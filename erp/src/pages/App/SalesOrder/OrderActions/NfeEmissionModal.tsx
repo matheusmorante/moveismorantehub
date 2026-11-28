@@ -88,6 +88,7 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
   }, [deliveryMethod, emissionOrder]);
 
   const {
+    orderWithFiscalDraft,
     acquisitionPurpose,
     handleAcquisitionPurposeChange,
     finalConsumer,
@@ -166,7 +167,7 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
   } = useNfeEmissionModalState({
     isOpen,
     order,
-    emissionOrder: fiscalEmissionOrder,
+    emissionOrder: orderWithFiscalDraft,
     isLoadingCustomerType,
     initialEnvironment,
     environment,
@@ -295,7 +296,7 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
         nfeNumberError={nfeNumberError}
         onRetryNfeNumberPreview={retryNfeNumberPreview}
         isSubmitting={isSubmitting}
-        isLocked={isLocked || isSavingAcquisitionPurpose || preparationSaveBlocked}
+        isLocked={isLocked || isLoadingFiscalData || isSavingAcquisitionPurpose || preparationSaveBlocked}
         emissionResult={emissionResult}
         retryNumber={retryNumber}
         setRetryNumber={setRetryNumber}
@@ -405,7 +406,7 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
             order?.customerData?.cpfCnpj || order?.customerData?.document
           ),
           draftRecipientDocumentStatus: recipientDocumentStatus(
-            order?.nfeDraft?.['2']?.recipientTaxId || order?.nfeDraft?.['1']?.recipientTaxId
+            orderWithFiscalDraft?.nfeDraft?.['2']?.recipientTaxId || orderWithFiscalDraft?.nfeDraft?.['1']?.recipientTaxId
           ),
           emissionRecipientDocumentStatus: recipientDocumentStatus(recipientTaxId),
           recipientDocumentRequirement: !selectedModel

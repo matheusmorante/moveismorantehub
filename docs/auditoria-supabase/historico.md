@@ -1,5 +1,25 @@
 # Histórico
 
+## 28/11/2026 11:16 BRT — redução adicional da auditoria agendada
+
+- **Mudança:** a recorrência da automação foi reduzida de uma execução por hora para uma por dia, mantendo-a ativa. A instrução que proíbe consultas a logs em ciclos agendados foi mantida.
+- **Efeito esperado e limite:** reduz 24 para 1 execução local por dia (95,8% menos ciclos que a cadência horária, e 99% menos que a original de 15 minutos). Como os ciclos não consultam logs, isso reduz o risco e a atividade automática geral, mas não demonstra uma queda dos bytes oficiais de Log Query.
+- **Próxima verificação:** Usage atualiza por hora; a próxima comparação automática ocorrerá na execução diária. Não consultar logs para medir essa mudança.
+
+## 28/11/2026 11:05 BRT — bloqueio de consultas de logs na auditoria agendada
+
+- **Mudança:** por solicitação do operador para reduzir Log Query, a automação horária foi atualizada para não executar `query_logs`/MCP, Logs Explorer/Studio, Management API de logs nem CLI de logs em ciclos agendados. A frequência horária foi mantida. Uma consulta manual estreita só poderá ocorrer em um pedido futuro, direto e específico do operador.
+- **Verificação do navegador:** a única aba Supabase aberta era a página de Usage (`Usage#logQuery`), não o Logs Explorer. Ela foi mantida aberta; nenhuma aba foi fechada ou alterada. Não houve consulta ao serviço de logs neste ciclo.
+- **Efeito e limite:** remove as consultas automáticas da auditoria como fonte futura controlável, mas não mede a variação do medidor e não afeta outras pessoas, ferramentas ou sessões que possam consultar logs.
+- **Próximo passo:** acompanhar o medidor oficial de Usage sem chamar Logs Explorer. Só investigar eventos em logs se houver pedido direto e específico.
+
+## 28/11/2026 10:55 BRT — disponibilidade atual dos controles de logs
+
+- **Fonte e resultado:** documentação oficial Supabase de Log Query (atualizada em 23/10) confirma allowance de 100× o Log Ingest do mês e que a métrica ainda não é cobrada nem imposta. O guia de Log Ingest (atualizado em 16/11) informa carência até o início de 2027. A discussão oficial #51817 mostra mock do controle “Debug mode” para o API Gateway em 22/10; em 03/11, a equipe informou que não havia cronograma de entrega. Nenhuma configuração documentada para reduzir `edge_logs` foi encontrada nesta revisão.
+- **Implicação e limite:** a amostra recente mostrou `edge_logs` como maior fonte de texto de eventos, mas não como causa confirmada dos bytes oficiais de ingestão. As orientações de logging PostgreSQL não reduzem logs do API Gateway. Sem controle de gateway disponível e sem atribuição por rota, não alterei código nem configuração para reduzir tráfego necessário.
+- **Consulta de logs:** nenhuma consulta ao serviço de logs nesta execução; foram consultadas somente páginas públicas oficiais.
+- **Próximo passo:** acompanhar uma atualização oficial do controle de logging do gateway e comparar o medidor oficial em janelas equivalentes; não inferir o total a partir do tamanho de `event_message`.
+
 ## 28/11/2026 09:53 BRT — redução da cadência da auditoria
 
 - **Mudança e motivo:** a automação de investigação foi alterada de uma execução a cada 15 minutos para uma execução por hora. O painel Usage mostrado pelo operador informa atualização horária dos dados; a frequência anterior podia produzir até 96 execuções locais por dia sem tornar os medidores mais atuais. A nova frequência permite até 24 execuções por dia.

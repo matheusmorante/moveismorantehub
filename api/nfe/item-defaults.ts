@@ -13,7 +13,8 @@ import { authorizeFiscalOperator } from './fiscalAuthorization';
 import type { FiscalDatabase } from './fiscalDatabaseTypes';
 import { resolvePreparedItems } from './item-defaults/resolvePreparedItems';
 import { getResponsibleTechnicianConfigurationIssues } from './responsibleTechnician';
-import { hasFiscalItemSnapshot } from '../../shared-utils/orderItemFiscalSnapshot';
+import { needsLegacyCatalogSource } from './normal-sale/legacyItemFiscalSource';
+import type { FiscalSnapshotItem } from '../../shared-utils/orderItemFiscalSnapshot';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
@@ -97,31 +98,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .maybeSingle();
     if (appError || !app?.data) throw new Error('Configuração do emitente indisponível.');
     const items =
-      (order.order_data?.items as Array<Record<string, unknown>> | undefined)?.filter(
+      (order.order_data?.items as Array<FiscalSnapshotItem & Record<string, unknown>> | undefined)?.filter(
         (item) => item.itemType !== 'service'
       ) || [];
     if (items.length > 990) throw new Error('Pedido excede o limite de itens da NF-e.');
-    const productIds = Array.from(
-      new Set(
-        items.flatMap((item) =>
-          !hasFiscalItemSnapshot(item) &&
-          typeof (item.productId || item.fiscalSnapshotProductId) === 'string' &&
-          /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
-            String(item.productId || item.fiscalSnapshotProductId)
-          )
-            ? [String(item.productId || item.fiscalSnapshotProductId)]
-            : []
-        )
-      )
-    );
-    const products = productIds.length
-      ? await db.from('products').select('id,fiscal,unit').in('id', productIds)
-      : { data: [], error: null };
-    // The current schema persists fiscal data on products and order items;
-    // product_variations has no fiscal column. Do not invent a storage contract.
-    if (products.error)
+    const catalog = items.some(needsLegacyCatalogSource)
+      ? await db.rpc('capture_nfe_sale_legacy_catalog', { p_order_id: body.orderId })
+      : { data: null, error: null };
+    if (catalog.error)
       throw new Error(
-        `Não foi possível conferir exceções fiscais do cadastro: ${products.error.message}`
+        `Não foi possível conferir exceções fiscais do cadastro: ${catalog.error.message}`
       );
     const shipping = (order.order_data?.shipping as Record<string, unknown> | undefined) || {};
     const customerData =
@@ -145,7 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (order.order_data?.fiscalContext as Record<string, unknown> | undefined) || {};
     const resolved = resolvePreparedItems({
       items,
-      products: products.data || [],
+      legacyItemCatalog: catalog.data,
       configuration,
       issuerCrt: String(app.data.companyCRT || ''),
       destination,

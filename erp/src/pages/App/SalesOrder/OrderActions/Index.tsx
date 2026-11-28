@@ -126,7 +126,7 @@ const OrderActions = ({ order, context = 'list' }: { order: Order; context?: 'fo
                   return;
                 }
                 if (!handleAction(btn.action)) return;
-                void markClicked(btn.key as keyof IsButtonsClicked);
+                if (btn.action !== 'ISSUE_NFE') void markClicked(btn.key as keyof IsButtonsClicked);
               }}
             >
               <i className={`bi ${btn.icon} text-sm`} />

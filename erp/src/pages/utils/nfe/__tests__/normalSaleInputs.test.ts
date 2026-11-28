@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FiscalDatabase } from '../../../../../../api/nfe/fiscalDatabaseTypes';
 import type { FiscalSnapshotCandidate } from '../../../../../../api/nfe/fiscalSnapshot';
 import { loadNormalSaleInputs } from '../../../../../../api/nfe/normal-sale/inputLoader';
+import { resolveLegacyItemFiscal } from '../../../../../../api/nfe/normal-sale/legacyItemFiscalSource';
 import {
   normalSaleContributionSettingsId,
   resolveNormalSaleContribution,
@@ -89,7 +90,8 @@ function database(includeDecision: boolean, paymentFeeDecision: Record<string, s
       }),
     })),
   }));
-  return { db: { from } as unknown as SupabaseClient<FiscalDatabase>, requestedSettings, from };
+  const rpc = vi.fn();
+  return { db: { from, rpc } as unknown as SupabaseClient<FiscalDatabase>, requestedSettings, from, rpc };
 }
 
 describe('carregamento da decisão de venda normal', () => {
@@ -137,5 +139,37 @@ describe('carregamento da decisão de venda normal', () => {
 
     expect(from).not.toHaveBeenCalledWith('people');
     expect(candidate.fiscalInputs?.customer).toEqual({});
+  });
+
+  it('captura unidade e variação de item legado somente no snapshot da nota', async () => {
+    const { db, rpc } = database(true);
+    const candidate = facts();
+    const productId = '39f432e7-13ec-4a0f-8f62-5f16a95b6d59';
+    const line = {
+      productId, variationId: 'variation-1', quantity: 2, unitPrice: 350,
+      fiscal: { ncm: '94036000' },
+    };
+    candidate.order.data.items = [line];
+    const original = structuredClone(candidate.order.data);
+    const legacyItemCatalog = {
+      [`${productId}:variation-1`]: {
+        unit: 'CX',
+        fiscal: { origem: '0' },
+        variationFiscal: { origem: '2' },
+      },
+    };
+    rpc.mockResolvedValue({ data: legacyItemCatalog, error: null });
+
+    await loadNormalSaleInputs(db, candidate, {});
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('capture_nfe_sale_legacy_catalog', { p_order_id: candidate.order.id });
+    expect(candidate.order.data).toEqual(original);
+    expect(candidate.fiscalInputs?.legacyItemCatalog).toEqual(legacyItemCatalog);
+    expect(resolveLegacyItemFiscal(line, candidate.fiscalInputs)).toMatchObject({
+      commercialUnit: 'CX', taxableUnit: 'CX', origem: '2', ncm: '94036000',
+    });
+    expect(resolveLegacyItemFiscal(line, {})).toBeUndefined();
+    expect(resolveLegacyItemFiscal(line, { legacyItemCatalog: {} })).toBeUndefined();
   });
 });

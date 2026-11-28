@@ -29,4 +29,20 @@ describe('pagamentos da nota com taxas de maquininha', () => {
     expect(screen.getByText('Taxas de pagamento').parentElement).toHaveTextContent(/R\$\s*19,96/);
     expect(screen.getByText(/Inclui .*19,96 de taxa/)).toBeInTheDocument();
   });
+
+  it('exibe outras despesas de serviços no resumo financeiro da nota', () => {
+    const order = {
+      items: [
+        { itemType: 'product', description: 'Armário', quantity: 1, unitPrice: 500, unitDiscount: 0, discountType: 'fixed' },
+        { itemType: 'service', description: 'Montagem', quantity: 1, unitPrice: 100, unitDiscount: 0, discountType: 'fixed' },
+      ],
+      shipping: { value: 0, deliveryMethod: 'pickup' },
+      payments: [{ method: 'Pix', status: 'Pago', amount: 600, fee: 0, feeType: 'fixed' }],
+      paymentsSummary: { totalPaymentsFee: 0, totalOrderValue: 600 },
+    } as Order;
+
+    render(<NfePaymentTab order={order} itemsTotal={500} freightTotal={0} discountTotal={0} invoiceTotal={600} />);
+
+    expect(screen.getByText('Outras despesas (serviços)').parentElement).toHaveTextContent(/R\$\s*100,00/);
+  });
 });

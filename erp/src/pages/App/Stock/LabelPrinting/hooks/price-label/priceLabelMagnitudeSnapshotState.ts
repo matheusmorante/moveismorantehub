@@ -1,3 +1,5 @@
+export type PriceLabelMagnitudeSnapshotSetters = Record<string, (value: any) => void>;
+
 /** Monta a projeção de layout e tamanhos utilizada pela restauração seletiva de snapshot da etiqueta. */
 export function buildPriceLabelCurrentLayout(state: {
   titlePos: { x: number; y: number };

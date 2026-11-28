@@ -1,10 +1,15 @@
 import type { FiscalTables } from './fiscalDatabaseTables';
+import type { FiscalJsonValue } from './fiscalSnapshot';
 
 export type FiscalDatabase = {
   public: {
     Tables: FiscalTables;
     Views: Record<string, never>;
     Functions: {
+      capture_nfe_sale_legacy_catalog: {
+        Args: { p_order_id: string };
+        Returns: Record<string, FiscalJsonValue>;
+      };
       is_order_edit_reversal_confirmed: {
         Args: { p_original_document_id: string };
         Returns: boolean;

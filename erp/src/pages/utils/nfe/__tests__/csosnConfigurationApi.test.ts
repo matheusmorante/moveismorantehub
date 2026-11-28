@@ -21,7 +21,7 @@ function database() {
   const productId = '00000000-0000-0000-0000-000000000001';
   const items: Record<string, unknown>[] = [
     { fiscal: { cst: '102' } },
-    { productId, fiscal: { cst: '102' } },
+    { productId, variationId: 'synthetic-variation', fiscal: { cst: '102' } },
   ];
   let role = 'administrator';
   let writeFails = false;
@@ -45,15 +45,20 @@ function database() {
                 : { order_data: { items } },
         }),
       }),
-      in: async () => ({
-        error: null,
-        data: table === 'products' ? [{ id: productId, fiscal: { cst: '500' } }] : [],
-      }),
     }),
   }));
+  const rpc = vi.fn(async () => ({
+    error: null,
+    data: {
+      [`${productId}:synthetic-variation`]: {
+        unit: 'UN', fiscal: { cst: '500' }, variationFiscal: { commercialUnit: 'CX', taxableUnit: 'CX' },
+      },
+    },
+  }));
   return {
-    db: { from },
+    db: { from, rpc },
     from,
+    rpc,
     upsert,
     app,
     items,
@@ -113,11 +118,13 @@ describe('configuração e preparação CSOSN server-side', () => {
     mocks.createClient.mockReturnValue(state.db);
     const before = structuredClone(state.items);
     const result = await call('POST', { environment: 2, orderId: 'synthetic' });
+    expect(result.status, result.value?.error).toBe(200);
     expect(result.value.items).toEqual([
       { itemNumber: 1, csosn: '102', source: 'catalog', cfop: '5102', cfopSource: 'INTERNAL_RULE' },
-      { itemNumber: 2, csosn: '102', source: 'catalog' },
+      { itemNumber: 2, csosn: '102', source: 'catalog', commercialUnit: 'CX', taxableUnit: 'CX' },
     ]);
     expect(state.items).toEqual(before);
+    expect(state.rpc).toHaveBeenCalledWith('capture_nfe_sale_legacy_catalog', { p_order_id: 'synthetic' });
     expect(state.upsert).not.toHaveBeenCalled();
   });
   it('não grava produção nem permite campos tributários adicionais', async () => {

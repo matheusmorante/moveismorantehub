@@ -11,6 +11,7 @@ import type {
 import type { ResolvedSimplesNormalSaleContribution } from '../simplesNormalSaleContribution';
 import { obj, required } from './values';
 import { hasFiscalItemSnapshot } from '../../../shared-utils/orderItemFiscalSnapshot';
+import { resolveLegacyItemFiscal } from './legacyItemFiscalSource';
 
 type ReadyFiscalModelDecision = Extract<FiscalModelDecision, { status: 'ready' }>;
 
@@ -50,12 +51,13 @@ export function determineNormalSaleItems(params: {
   const traces: FiscalDecisionTrace[] = composition.products.map(({ item }, index) => {
     const selected = selections[String(index + 1)];
     const itemRecord = item as any;
-    const saved = itemRecord.fiscal || {};
-    const productFiscal = hasFiscalItemSnapshot(itemRecord)
+    const legacyFiscal = resolveLegacyItemFiscal(itemRecord, snapshot.fiscalInputs);
+    const saved = legacyFiscal || itemRecord.fiscal || {};
+    const productFiscal = legacyFiscal || hasFiscalItemSnapshot(itemRecord)
       ? {}
       : catalog[item.productId || itemRecord.fiscalSnapshotProductId || ''] || {};
     const commercialUnit = String(
-      saved.commercialUnit || productFiscal.commercialUnit || productFiscal.unit || 'UN'
+      saved.commercialUnit || saved.unit || productFiscal.commercialUnit || productFiscal.unit || 'UN'
     );
     commercialUnits[index] = commercialUnit;
     const taxableUnit = String(saved.taxableUnit || productFiscal.taxableUnit || commercialUnit);
@@ -147,7 +149,7 @@ export function determineNormalSaleItems(params: {
     };
   });
   const determinedItems = composition.products.map(
-    ({ item, vProdCents, vDescCents }, index): DeterminedFiscalItem => {
+    ({ item, vProdCents, vDescCents, vOutroCents }, index): DeterminedFiscalItem => {
       const selected = selections[String(index + 1)];
       return {
         itemNumber: index + 1,
@@ -163,7 +165,7 @@ export function determineNormalSaleItems(params: {
           freight: index === 0 ? freight / 100 : 0,
           insurance: 0,
           otherExpenses:
-            ((index === 0 ? composition.vOutroCents : 0) + (paymentFeeItemCents[index] || 0)) / 100,
+            (vOutroCents + (paymentFeeItemCents[index] || 0)) / 100,
         },
         classification: {
           ncm: selected.ncm,

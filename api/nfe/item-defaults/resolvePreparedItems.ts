@@ -1,17 +1,14 @@
 import { determineSaleCfop, getCfopDefinition } from '../../../shared-utils/fiscalCfopModel';
 import { type HmlCsosnConfiguration, resolveItemCsosn } from '../csosnPolicy';
+import type { FiscalSnapshotItem } from '../../../shared-utils/orderItemFiscalSnapshot';
+import { isRecord } from '../../../shared-utils/fiscalDocumentModel';
+import { getLegacyItemCatalogSource, resolveLegacyItemFiscal } from '../normal-sale/legacyItemFiscalSource';
 
-type FiscalProduct = {
-  id: string;
-  fiscal: Record<string, unknown> | null;
-  unit?: string | null;
-};
-
-type OrderItem = Record<string, unknown>;
+type OrderItem = FiscalSnapshotItem & Record<string, unknown>;
 
 export function resolvePreparedItems(params: {
   items: readonly OrderItem[];
-  products: readonly FiscalProduct[];
+  legacyItemCatalog: unknown;
   configuration: HmlCsosnConfiguration;
   issuerCrt: string;
   destination: '1' | '2' | '3';
@@ -21,7 +18,7 @@ export function resolvePreparedItems(params: {
 }) {
   const {
     items,
-    products,
+    legacyItemCatalog,
     configuration,
     issuerCrt,
     destination,
@@ -29,17 +26,14 @@ export function resolvePreparedItems(params: {
     recipientIeIndicator,
     finalConsumer,
   } = params;
-  const productsById = new Map(products.map((product) => [product.id, product]));
-
+  const inputs = { legacyItemCatalog };
   return items.map((item, index) => {
-    const itemId = typeof item.productId === 'string' ? item.productId : '';
-    const product = productsById.get(itemId);
-    const itemFiscal =
-      item.fiscal && typeof item.fiscal === 'object' && !Array.isArray(item.fiscal)
-        ? (item.fiscal as Record<string, unknown>)
-        : {};
-    const catalogCst = product?.fiscal?.cst;
-    const catalogCfop = product?.fiscal?.cfop;
+    const catalog = getLegacyItemCatalogSource(item, inputs);
+    const productFiscal = isRecord(catalog?.fiscal) ? catalog.fiscal : {};
+    const variationFiscal = isRecord(catalog?.variationFiscal) ? catalog.variationFiscal : {};
+    const itemFiscal = resolveLegacyItemFiscal(item, inputs) ?? (isRecord(item.fiscal) ? item.fiscal : {});
+    const catalogCst = variationFiscal.cst ?? productFiscal.cst;
+    const catalogCfop = variationFiscal.cfop ?? productFiscal.cfop;
     const savedCfop = typeof itemFiscal.cfop === 'string' ? itemFiscal.cfop : undefined;
     const rawSourceCfop = savedCfop || (typeof catalogCfop === 'string' ? catalogCfop : undefined);
     const sourceCfop =
@@ -97,13 +91,12 @@ export function resolvePreparedItems(params: {
               : undefined,
       }),
       ...(cfop ? { cfop, cfopSource } : {}),
-      ...(typeof itemFiscal.commercialUnit === 'string' || typeof product?.unit === 'string'
-        ? { commercialUnit: String(itemFiscal.commercialUnit || product?.unit) }
+      ...(typeof itemFiscal.commercialUnit === 'string'
+        ? { commercialUnit: itemFiscal.commercialUnit }
         : {}),
       ...(typeof itemFiscal.taxableUnit === 'string' ||
-      typeof itemFiscal.commercialUnit === 'string' ||
-      typeof product?.unit === 'string'
-        ? { taxableUnit: String(itemFiscal.taxableUnit || itemFiscal.commercialUnit || product?.unit) }
+        typeof itemFiscal.commercialUnit === 'string'
+        ? { taxableUnit: String(itemFiscal.taxableUnit || itemFiscal.commercialUnit) }
         : {}),
     };
   });

@@ -14,6 +14,7 @@ import {
   getOrderPaymentDueDate,
   isPromissoryPaymentMethod,
 } from '../../../../../../../shared-utils/orderPaymentState';
+import { composeServiceFiscalValues } from '@/pages/utils/nfe/serviceFiscalComposition';
 
 interface NfePaymentTabProps {
   order: Order;
@@ -53,6 +54,7 @@ export const NfePaymentTab: React.FC<NfePaymentTabProps> = ({
     invoiceTotal
   );
   const paymentFees = payments.reduce((sum, payment) => sum + getFixedFee(payment), 0);
+  const serviceOtherExpenses = composeServiceFiscalValues(order.items || [], '55').vOutroCents / 100;
   const totalPaid = assessment.paidCents / 100;
   const amountRemaining = Math.max(0, assessment.totalCents - assessment.paidCents) / 100;
   const pendingPayments = payments.filter(
@@ -158,6 +160,17 @@ export const NfePaymentTab: React.FC<NfePaymentTabProps> = ({
               {formatCurrency(paymentFees)}
             </p>
           </div>
+
+          {serviceOtherExpenses > 0 && (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Outras despesas (serviços)
+              </span>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-1">
+                {formatCurrency(serviceOtherExpenses)}
+              </p>
+            </div>
+          )}
 
           <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900">
             <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">

@@ -43,13 +43,16 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
     updatedAt: '2026-10-08T13:20:10.716Z',
     status: 'scheduled',
     items: [legacyItem],
+    shipping: { deliveryMethod: 'delivery', manipulationType: 'assembled', shippingCost: 25 },
+    payments: [{ amount: 125, paymentMethod: 'pix' }],
+    totalValue: 125,
   } as unknown as Order;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.fetchOrderById.mockResolvedValue(persistedOrder);
     mocks.ensureOrderItemsHaveFiscalSnapshots.mockResolvedValue([snapshotItem]);
-    mocks.updateOrder.mockResolvedValue(undefined);
+    mocks.findAuthorizedFiscalDocument.mockResolvedValue(null);
   });
 
   it('recupera do XML autorizado e não altera o pedido já vinculado à NF-e', async () => {
@@ -107,13 +110,8 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
     expect(mocks.updateOrder).not.toHaveBeenCalled();
   });
 
-  it('continua persistindo snapshot de catálogo quando não existe nota autorizada', async () => {
-    mocks.findAuthorizedFiscalDocument.mockResolvedValue(null);
-    mocks.fetchOrderById.mockResolvedValueOnce(persistedOrder).mockResolvedValueOnce({
-      ...persistedOrder,
-      updatedAt: '2026-10-08T13:20:11.716Z',
-      items: [snapshotItem],
-    });
+  it('abre venda legada com os dados fiscais em memória sem gravar modalidade, itens ou pagamentos', async () => {
+    const before = structuredClone(persistedOrder);
 
     const prepared = await prepareOrderFiscalSnapshotForEmission(persistedOrder, 1);
 
@@ -121,16 +119,10 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
       persistedOrder.items,
       undefined
     );
-    expect(mocks.updateOrder).toHaveBeenCalledWith(
-      persistedOrder.id,
-      { items: [snapshotItem] },
-      persistedOrder,
-      persistedOrder.updatedAt,
-      { metadataOnly: true }
-    );
-    expect(prepared.items).toEqual([snapshotItem]);
-    expect(prepared.updatedAt).toBe('2026-10-08T13:20:11.716Z');
-    expect(mocks.fetchOrderById).toHaveBeenCalledTimes(2);
+    expect(prepared).toEqual({ ...before, items: [snapshotItem] });
+    expect(persistedOrder).toEqual(before);
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
+    expect(mocks.fetchOrderById).toHaveBeenCalledTimes(1);
   });
 
   it('falha fechado se não conseguir verificar a existência de nota autorizada', async () => {
@@ -145,46 +137,42 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
 
   it.each([
     null,
-    { ...persistedOrder, items: [snapshotItem] },
+    { ...persistedOrder, updatedAt: undefined, items: [snapshotItem] },
     { ...persistedOrder, updatedAt: 'inválido', items: [snapshotItem] },
-    { ...persistedOrder, updatedAt: '2026-10-08T13:20:11.716Z' },
+    { ...persistedOrder, items: undefined },
     { ...persistedOrder, id: 'outro-pedido', updatedAt: '2026-10-08T13:20:11.716Z', items: [snapshotItem] },
-  ])('não libera emissão sem conferir versão e snapshots persistidos (%#)', async (saved) => {
-    mocks.findAuthorizedFiscalDocument.mockResolvedValue(null);
-    mocks.fetchOrderById.mockResolvedValueOnce(persistedOrder).mockResolvedValueOnce(saved);
+  ])('não abre a emissão com pedido ausente, incompleto ou divergente (%#)', async (saved) => {
+    mocks.fetchOrderById.mockResolvedValueOnce(saved);
 
     await expect(prepareOrderFiscalSnapshotForEmission(persistedOrder, 2)).rejects.toThrow(
-      'Não foi possível conferir a versão salva dos itens fiscais.'
+      'Não foi possível recarregar o pedido para preparar os dados fiscais.'
     );
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureOrderItemsHaveFiscalSnapshots).not.toHaveBeenCalled();
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
   });
 
-  it('limita a espera de gravação incerta e não repete a atualização', async () => {
+  it('limita a espera de leitura do catálogo fiscal', async () => {
     vi.useFakeTimers();
     try {
-      mocks.findAuthorizedFiscalDocument.mockResolvedValue(null);
-      mocks.updateOrder.mockReturnValue(new Promise(() => {}));
+      mocks.ensureOrderItemsHaveFiscalSnapshots.mockReturnValue(new Promise(() => {}));
       const result = expect(prepareOrderFiscalSnapshotForEmission(persistedOrder, 2)).rejects.toThrow(
-        'Não foi possível confirmar o salvamento dos itens fiscais no prazo.'
+        'Não foi possível carregar os dados fiscais dos itens no prazo.'
       );
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(15_000);
       await result;
-      expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
+      expect(mocks.updateOrder).not.toHaveBeenCalled();
       expect(mocks.fetchOrderById).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
 
-  it('mantém NCM vazio legível para correção no modal, usando a versão salva', async () => {
+  it('mantém NCM vazio legível no modal sem alterar a versão da venda', async () => {
     const incompleteItem = { ...snapshotItem, fiscal: { ...snapshotItem.fiscal, ncm: '' } };
-    const saved = { ...persistedOrder, updatedAt: '2026-10-08T13:20:11.716Z', items: [incompleteItem] };
-    mocks.findAuthorizedFiscalDocument.mockResolvedValue(null);
     mocks.ensureOrderItemsHaveFiscalSnapshots.mockResolvedValue([incompleteItem]);
-    mocks.fetchOrderById.mockResolvedValueOnce(persistedOrder).mockResolvedValueOnce(saved);
 
     const prepared = await prepareOrderFiscalSnapshotForEmission(persistedOrder, 2);
-    expect(prepared).toBe(saved);
+    expect(prepared.updatedAt).toBe(persistedOrder.updatedAt);
     expect(prepared.items[0].fiscal?.ncm).toBe('');
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
   });
 
   it('não usa XML autorizado de homologação para preparar produção nem altera o pedido protegido', async () => {
@@ -211,7 +199,7 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
     expect(prepared.items).toEqual([snapshotItem]);
   });
 
-  it('detecta documento homologado fora do nfeData e não grava snapshots no pedido protegido', async () => {
+  it('não consulta documento de outro ambiente ao preparar o formulário', async () => {
     const homologationDocument = {
       id: 'document-hml',
       order_id: persistedOrder.id,
@@ -227,13 +215,11 @@ describe('prepareOrderFiscalSnapshotForEmission', () => {
 
     const prepared = await prepareOrderFiscalSnapshotForEmission(persistedOrder, 1);
 
-    expect(mocks.findAuthorizedFiscalDocument).toHaveBeenNthCalledWith(1, persistedOrder.id, {
+    expect(mocks.findAuthorizedFiscalDocument).toHaveBeenCalledWith(persistedOrder.id, {
       throwOnError: true,
       environment: 1,
     });
-    expect(mocks.findAuthorizedFiscalDocument).toHaveBeenNthCalledWith(2, persistedOrder.id, {
-      throwOnError: true,
-    });
+    expect(mocks.findAuthorizedFiscalDocument).toHaveBeenCalledTimes(1);
     expect(mocks.fetchFiscalDocumentDetails).not.toHaveBeenCalled();
     expect(mocks.ensureOrderItemsHaveFiscalSnapshots).toHaveBeenCalledWith(
       persistedOrder.items,
