@@ -2,9 +2,10 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronRight, Clock3, UserRound } from 'lucide-react-native';
 import { MobileDrill } from '../../../components/shared/MobileDrill';
-import { formatItemDisplayName } from '../../../utils/productNameFormatters';
+import { OperationItemsList } from '../../../components/orders/OperationItemsList';
 import { formatOrderCode } from '../../../utils/orderUtils';
 import { getOrderOperationLabel } from '../../../../../shared-utils/orderAppointmentOccurrences';
+import { presentOperationCardItems } from '../../../../../shared-utils/orders/operationCardItems';
 
 interface AssemblyOrderCardProps {
   order: any;
@@ -25,9 +26,7 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
   scheduledTime,
   responsibleName,
 }) => {
-  const name = formatItemDisplayName(item);
-  const quantity = Number(item?.quantity || item?.qty || 1);
-  const productName = quantity > 1 ? `${quantity}x ${name}` : name;
+  const itemList = presentOperationCardItems([item], { assemblyKind: isOutside ? 'outside' : 'depot' });
   const orderCode = formatOrderCode(order);
   const operationLabel = getOrderOperationLabel(order);
   const customer = String(
@@ -57,12 +56,6 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
     >
       <View style={styles.cardContent}>
         <View style={styles.mainContent}>
-          <Text
-            numberOfLines={2}
-            style={[styles.productName, isDarkMode && styles.productNameDark]}
-          >
-            {productName}
-          </Text>
           <Text
             numberOfLines={1}
             style={[styles.customerName, isDarkMode && styles.customerNameDark]}
@@ -113,6 +106,7 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
         </View>
         <ChevronRight size={18} color={isDarkMode ? '#94a3b8' : '#64748b'} />
       </View>
+      <OperationItemsList content={itemList} title="Itens para montagem" dark={isDarkMode} />
     </TouchableOpacity>
   );
 };
@@ -130,8 +124,6 @@ const styles = StyleSheet.create({
   cardOutsideDark: { backgroundColor: '#450a0a', borderBottomColor: '#991b1b' },
   cardContent: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   mainContent: { flex: 1, minWidth: 0, gap: 3 },
-  productName: { color: '#0f172a', fontSize: 13, lineHeight: 18, fontWeight: '800' },
-  productNameDark: { color: '#f8fafc' },
   customerName: { color: '#64748b', fontSize: 12, fontWeight: '600' },
   customerNameDark: { color: '#cbd5e1' },
   metadataRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 },
