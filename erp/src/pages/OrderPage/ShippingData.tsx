@@ -4,8 +4,10 @@ import type FullAddress from '../types/fullAddress.type';
 import PickupIcon from '@/components/shared/PickupIcon';
 import { formatDate, stringifyFullAddress, stringifyFullAddressWithObservation, toTitleCase } from '../utils/shared/formatters';
 import { splitNoticeTags } from '../utils/shared/noticeTags';
+import { getAddressMapUrl } from '../utils/order/orderDeliveryAddress';
 import { DELIVERY_NOTICE_OPTIONS } from '@/pages/App/SalesOrder/components/steps/logisticsNoticeRules';
 import { NumericFormat as NumericFormatBase } from 'react-number-format';
+import ExactLocationLink from './ExactLocationLink';
 const NumericFormat = NumericFormatBase as any;
 
 interface Props {
@@ -96,12 +98,16 @@ const ShippingData = ({
   const operationCount = operations.length;
   const operationDetails = operations.map((operation, index) => {
     const deliveryMethod = operation.deliveryMethod ?? shipping.deliveryMethod;
+    const isDelivery = deliveryMethod === 'delivery';
     const useCustomerAddress = operation.useCustomerAddress ?? shipping.useCustomerAddress !== false;
     const address = useCustomerAddress
       ? customerAddress || operation.deliveryAddress || shipping.deliveryAddress
       : operation.deliveryAddress || shipping.deliveryAddress;
-    const addressText = !shipping.noAddress && deliveryMethod === 'delivery'
+    const addressText = !shipping.noAddress && isDelivery
       ? stringifyFullAddressWithObservation(address)
+      : '';
+    const mapsUrl = !shipping.noAddress && isDelivery
+      ? getAddressMapUrl(address) || (operationCount === 1 ? routeUrl?.trim() || '' : '')
       : '';
     const usesCustomerAddress = useCustomerAddress || Boolean(
       addressText && normalizeAddress(address) === normalizeAddress(customerAddress)
@@ -140,6 +146,7 @@ const ShippingData = ({
       id: operation.id || `operation-${index + 1}`,
       index,
       deliveryMethod,
+      mapsUrl,
       mainSchedule,
       alternatives,
       addressText: addressText && !usesCustomerAddress ? addressText : '',
@@ -190,6 +197,10 @@ const ShippingData = ({
                       </div>
                     )}
                   </section>
+                )}
+
+                {isOperationInfo && isDelivery && operation.mapsUrl && (
+                  <ExactLocationLink url={operation.mapsUrl} />
                 )}
 
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
