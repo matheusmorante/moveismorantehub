@@ -51,7 +51,6 @@ const getOperationAddressFields = (address: FullAddress | undefined) => {
       value: [toTitleCase(address?.street || ''), address?.number].filter(Boolean).join(', ') ||
         address?.formattedAddress || stringifyFullAddress(address) || '—',
     },
-    { label: 'Complemento', value: toTitleCase(address?.complement || '') || '—' },
     { label: 'Bairro', value: toTitleCase(address?.neighborhood || '') || '—' },
     {
       label: 'Cidade',
@@ -60,6 +59,9 @@ const getOperationAddressFields = (address: FullAddress | undefined) => {
         .join(' - ') || '—',
     },
   ];
+  const complement = toTitleCase(address?.complement || '').trim();
+  if (complement) fields.splice(1, 0, { label: 'Complemento', value: complement });
+
   const observation = address?.observation?.trim();
   if (observation) fields.push({ label: 'Observações', value: observation });
   return fields;

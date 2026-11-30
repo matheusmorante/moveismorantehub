@@ -14,6 +14,12 @@ export const AFTERNOON_SHIFT = {
   label: '13:00 às 18:00',
 } as const;
 
+export const FULL_DAY_SHIFT = {
+  startTime: '09:00',
+  endTime: '18:00',
+  label: '09:00 às 18:00',
+} as const;
+
 export const getSaoPauloDateParts = (
   referenceDate: Date = new Date()
 ): { year: number; month: number; day: number } => {

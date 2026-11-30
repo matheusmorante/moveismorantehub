@@ -1,6 +1,7 @@
 import Shipping from '../../../../types/Shipping.type';
 import {
   AFTERNOON_SHIFT,
+  FULL_DAY_SHIFT,
   MORNING_SHIFT,
   extractScheduleTimes,
   formatScheduleDateBr,
@@ -12,7 +13,13 @@ import {
 } from '../../../../../../../shared-utils/commercialOrderRules';
 
 export type DateScheduleMode = 'today' | 'tomorrow' | 'custom_date' | 'custom_date_range' | null;
-export type TimeScheduleMode = 'morning' | 'afternoon' | 'custom_time' | 'custom_time_range' | null;
+export type TimeScheduleMode =
+  | 'morning'
+  | 'afternoon'
+  | 'full_day'
+  | 'custom_time'
+  | 'custom_time_range'
+  | null;
 
 export interface SchedulingSessionMemory {
   initialized: boolean;
@@ -80,6 +87,8 @@ export const deriveSchedulingSessionMemory = (
       memory.timeMode = 'morning';
     } else if (startTime === AFTERNOON_SHIFT.startTime && endTime === AFTERNOON_SHIFT.endTime) {
       memory.timeMode = 'afternoon';
+    } else if (startTime === FULL_DAY_SHIFT.startTime && endTime === FULL_DAY_SHIFT.endTime) {
+      memory.timeMode = 'full_day';
     } else {
       memory.timeMode = 'custom_time_range';
       memory.customRangeStartTime = startTime;
@@ -120,6 +129,9 @@ export const resolveEffectiveTimeMode = (
     }
     if (startTime === AFTERNOON_SHIFT.startTime && endTime === AFTERNOON_SHIFT.endTime) {
       return 'afternoon';
+    }
+    if (startTime === FULL_DAY_SHIFT.startTime && endTime === FULL_DAY_SHIFT.endTime) {
+      return 'full_day';
     }
     if (startTime || endTime) {
       return 'custom_time_range';
@@ -167,6 +179,7 @@ export const resolveSummaryTimeText = (
 ): string => {
   if (effectiveTimeMode === 'morning') return MORNING_SHIFT.label;
   if (effectiveTimeMode === 'afternoon') return AFTERNOON_SHIFT.label;
+  if (effectiveTimeMode === 'full_day') return `O dia todo · ${FULL_DAY_SHIFT.label}`;
   if (effectiveTimeMode === 'custom_time') {
     return isValidScheduleTime(customTimeValue)
       ? normalizeScheduleTime(customTimeValue)

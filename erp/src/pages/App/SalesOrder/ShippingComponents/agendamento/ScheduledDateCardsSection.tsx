@@ -21,6 +21,16 @@ import {
 } from './agendamentoSessionMemory';
 import { ScheduleModeToggle } from './ScheduleModeToggle';
 
+const getWeekdayLabel = (weekday: string, isNextOccurrence: boolean): string => {
+  const shortWeekday = weekday.replace(/-feira$/, '');
+  const isMasculine = shortWeekday === 'sábado';
+  const prefix = isNextOccurrence
+    ? isMasculine ? 'Próximo' : 'Próxima'
+    : isMasculine ? 'Nesse' : 'Nessa';
+
+  return `${prefix} ${shortWeekday}`;
+};
+
 interface ScheduledDateCardsSectionProps {
   baseId: string;
   isExpanded: boolean;
@@ -62,12 +72,30 @@ export const ScheduledDateCardsSection = ({
       ? effectiveDateMode
       : 'custom_date'
   );
-  const todayInfo = getSaoPauloDayInfo(0);
-  const tomorrowInfo = getSaoPauloDayInfo(1);
+  const scheduleReferenceDate = new Date();
+  const todayInfo = getSaoPauloDayInfo(0, scheduleReferenceDate);
+  const tomorrowInfo = getSaoPauloDayInfo(1, scheduleReferenceDate);
+  const upcomingDateOptions = Array.from({ length: 7 }, (_, index) => {
+    const offset = index + 1;
+    const dayInfo = getSaoPauloDayInfo(offset, scheduleReferenceDate);
+    if (dayInfo.weekday === 'domingo') return null;
+
+    return {
+      ...dayInfo,
+      offset,
+      label: getWeekdayLabel(dayInfo.weekday, dayInfo.weekday === todayInfo.weekday),
+    };
+  }).filter((option) => option !== null);
+  const selectedWeekdayOption = upcomingDateOptions.find(
+    (option) =>
+      (effectiveDateMode === 'tomorrow' && option.offset === 1) ||
+      (effectiveDateMode === 'custom_date' && option.isoDate === customDateValue)
+  );
   const customDatePanelId = `${baseId}-custom-date-panel`;
   const customDateRangePanelId = `${baseId}-custom-date-range-panel`;
 
   const isCustomDateSelected = effectiveDateMode === 'custom_date';
+  const isCustomDateCardSelected = isCustomDateSelected && !selectedWeekdayOption;
   React.useEffect(() => {
     setIsCustomDateRangeExpanded(effectiveDateMode === 'custom_date_range');
     if (effectiveDateMode && effectiveDateMode !== 'custom_date_range') {
@@ -84,7 +112,7 @@ export const ScheduledDateCardsSection = ({
   const isCustomDateInvalid = Boolean(
     dateError && (isCustomDateSelected || (!effectiveDateMode && !isCustomDateRangeSelected))
   );
-  const customDateInputClassName = isCustomDateSelected || isCustomDateInvalid
+  const customDateInputClassName = isCustomDateCardSelected || isCustomDateInvalid
     ? getBottomBorderInputClasses(isCustomDateInvalid, isCustomDateFilled)
     : 'w-full border-0 border-b-2 border-slate-300 rounded-none bg-transparent px-1 py-2 text-sm font-bold text-slate-500 outline-none shadow-none focus:border-slate-400 focus:ring-0 transition-colors [color-scheme:light] dark:border-slate-600 dark:text-slate-400 dark:focus:border-slate-500 dark:[color-scheme:dark]';
   const isCustomDateRangeInvalid = Boolean(dateError && isCustomDateRangeSelected);
@@ -108,15 +136,18 @@ export const ScheduledDateCardsSection = ({
     effectiveDateMode === 'tomorrow' ||
     (isCustomDateSelected && isCustomDateFilled && !isCustomDateInvalid) ||
     isCustomDateRangeValid;
-  const selectionSummary = effectiveDateMode === 'today'
-    ? `Hoje · ${todayInfo.formattedDate}`
-    : effectiveDateMode === 'tomorrow'
-      ? `Amanhã · ${tomorrowInfo.formattedDate}`
-      : isCustomDateSelected && isCustomDateFilled
-        ? customDateValue.split('-').reverse().join('/')
-        : isCustomDateRangeValid
-          ? `${customRangeStartDateValue.split('-').reverse().join('/')} a ${customRangeEndDateValue.split('-').reverse().join('/')}`
-          : '';
+  const selectionSummary =
+    effectiveDateMode === 'today'
+      ? `Hoje · ${todayInfo.formattedDate}`
+      : selectedWeekdayOption
+        ? `${selectedWeekdayOption.label} · ${selectedWeekdayOption.formattedDate}`
+        : effectiveDateMode === 'tomorrow'
+          ? `Amanhã · ${tomorrowInfo.formattedDate}`
+          : isCustomDateSelected && isCustomDateFilled
+            ? customDateValue.split('-').reverse().join('/')
+            : isCustomDateRangeValid
+              ? `${customRangeStartDateValue.split('-').reverse().join('/')} a ${customRangeEndDateValue.split('-').reverse().join('/')}`
+              : '';
 
   return (
     <div className="flex flex-col gap-4">
@@ -227,47 +258,60 @@ export const ScheduledDateCardsSection = ({
           </div>
         </button>
 
-        <button
-          type="button"
-          disabled={isScheduleReadOnly}
-          aria-pressed={effectiveDateMode === 'tomorrow'}
-          onClick={() => onSelectDateMode('tomorrow')}
-          className={`${getCardContainerClasses(
-            effectiveDateMode === 'tomorrow'
-          )} flex h-full flex-col items-center justify-center px-4 py-3.5 text-center`}
-        >
-          <div className="flex min-w-0 flex-col items-center justify-center gap-1 text-center">
-            <div className="flex items-center justify-center gap-1">
-              <Calendar
-                className={`h-4 w-4 shrink-0 ${getCardIconClasses(
-                  effectiveDateMode === 'tomorrow'
-                )}`}
-              />
-              <span
-                className={`text-sm font-bold leading-tight ${getCardTitleClasses(
-                  effectiveDateMode === 'tomorrow'
-                )}`}
-              >
-                Amanhã
-              </span>
-              {effectiveDateMode === 'tomorrow' && (
-                <Check
-                  data-testid="card-check-tomorrow"
-                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                />
-              )}
-            </div>
-              <span
-                className={`block text-xs font-medium ${
-                  effectiveDateMode === 'tomorrow'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                ({tomorrowInfo.weekday}, {tomorrowInfo.formattedDate})
-              </span>
-          </div>
-        </button>
+        {upcomingDateOptions.map((option) => {
+          const isTomorrow = option.offset === 1;
+          const isSelected =
+            (isTomorrow && effectiveDateMode === 'tomorrow') ||
+            (effectiveDateMode === 'custom_date' && customDateValue === option.isoDate);
+
+          return (
+            <button
+              key={option.isoDate}
+              type="button"
+              disabled={isScheduleReadOnly}
+              aria-pressed={isSelected}
+              onClick={() => {
+                if (isTomorrow) onSelectDateMode('tomorrow');
+                else onCustomDateChange(option.isoDate);
+              }}
+              className={`${getCardContainerClasses(
+                isSelected,
+                Boolean(dateError && isSelected)
+              )} flex h-full flex-col items-center justify-center px-4 py-3.5 text-center`}
+            >
+              <div className="flex min-w-0 flex-col items-center justify-center gap-1 text-center">
+                <div className="flex items-center justify-center gap-1">
+                  <Calendar
+                    className={`h-4 w-4 shrink-0 ${getCardIconClasses(isSelected)}`}
+                  />
+                  <span
+                    className={`text-sm font-bold leading-tight ${getCardTitleClasses(isSelected)}`}
+                  >
+                    {option.label}
+                  </span>
+                  {isSelected && (
+                    <Check
+                      data-testid={
+                        isTomorrow ? 'card-check-tomorrow' : `card-check-weekday-${option.isoDate}`
+                      }
+                      className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    />
+                  )}
+                </div>
+                <div
+                  className={`flex flex-wrap items-center justify-center gap-x-1 text-xs font-medium ${
+                    isSelected
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {isTomorrow && <span>Amanhã</span>}
+                  <span>({option.weekday}, {option.formattedDate})</span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
       <div
         data-testid="card-container-custom-date"
         onClick={() => {
@@ -276,7 +320,7 @@ export const ScheduledDateCardsSection = ({
           }
         }}
         className={`col-span-2 min-w-0 cursor-pointer md:col-span-1 ${getCardContainerClasses(
-          isCustomDateSelected,
+          isCustomDateCardSelected,
           isCustomDateInvalid,
           isCustomDateFilled
         )}`}
@@ -284,19 +328,19 @@ export const ScheduledDateCardsSection = ({
         <button
           type="button"
           disabled={isScheduleReadOnly}
-          aria-pressed={isCustomDateSelected}
+          aria-pressed={isCustomDateCardSelected}
           className="w-full flex items-center justify-center px-4 py-1 text-center"
         >
           <div className="flex min-w-0 items-center gap-2">
             <CalendarDays
               className={`h-4 w-4 shrink-0 ${isCustomDateInvalid ? 'text-red-600 dark:text-red-400' : getCardIconClasses(
-                isCustomDateSelected,
+                isCustomDateCardSelected,
                 isCustomDateFilled
               )}`}
             />
             <span
               className={`whitespace-nowrap text-sm font-bold ${isCustomDateInvalid ? 'text-red-600 dark:text-red-400' : getCardTitleClasses(
-                isCustomDateSelected,
+                isCustomDateCardSelected,
                 isCustomDateFilled
               )}`}
             >
@@ -322,7 +366,7 @@ export const ScheduledDateCardsSection = ({
               }}
               className={`${customDateInputClassName} !w-[170px] max-w-full`}
             />
-            {isCustomDateSelected && isCustomDateFilled && !isCustomDateInvalid && (
+            {isCustomDateCardSelected && isCustomDateFilled && !isCustomDateInvalid && (
               <Check
                 data-testid="card-check-custom-date"
                 aria-hidden="true"

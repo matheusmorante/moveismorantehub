@@ -227,15 +227,6 @@ const AssemblyListPage = () => {
 
     return (
       <div className="w-full space-y-4">
-        <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-            <i className="bi bi-tools" /> Montagem no depósito
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
-            <i className="bi bi-tools" /> Montagem fora
-          </span>
-        </div>
-
         {loading ? (
           <div className="flex items-center justify-center gap-3 py-16 text-sm font-semibold text-slate-500 dark:text-slate-400">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />

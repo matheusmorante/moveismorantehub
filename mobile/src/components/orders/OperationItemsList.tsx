@@ -12,10 +12,16 @@ export function OperationItemsList({
   content,
   title = 'Itens do pedido',
   dark = false,
+  showHeader = true,
+  showLegend = true,
+  showAssemblyIndicators = true,
 }: {
   content: OperationCardItems;
   title?: string;
   dark?: boolean;
+  showHeader?: boolean;
+  showLegend?: boolean;
+  showAssemblyIndicators?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const { rows, units, legend } = content;
@@ -33,10 +39,12 @@ export function OperationItemsList({
 
   return (
     <View style={[styles.panel, dark && styles.panelDark]}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={[styles.title, primary]}>{title}</Text>
-        <Text style={[styles.units, secondary]}>{unitsLabel}</Text>
-      </View>
+      {showHeader && (
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={[styles.title, primary]}>{title}</Text>
+          <Text style={[styles.units, secondary]}>{unitsLabel}</Text>
+        </View>
+      )}
 
       <View
         style={styles.grid}
@@ -51,13 +59,15 @@ export function OperationItemsList({
               accessibilityLabel={[`${row.quantity}× ${row.description}`, row.details, label].filter(Boolean).join('. ')}
               style={[styles.row, { width: columnWidth }]}
             >
-              <View style={[styles.bar, { backgroundColor: color }]} />
+              {showAssemblyIndicators && (
+                <View style={[styles.bar, { backgroundColor: color }]} />
+              )}
               <Text style={[styles.quantity, primary]}>{row.quantity}×</Text>
               <View style={styles.itemText}>
                 <Text style={[styles.description, primary]}>{row.description}</Text>
                 {!!row.details && <Text style={[styles.details, secondary]}>{row.details}</Text>}
               </View>
-              {row.assembly !== 'none' && (
+              {showAssemblyIndicators && row.assembly !== 'none' && (
                 <View style={styles.itemIcon}><MobileDrill size={14} color={color} /></View>
               )}
             </View>
@@ -65,19 +75,21 @@ export function OperationItemsList({
         })}
       </View>
 
-      <View style={[styles.legend, dark && styles.legendDark]}>
-        {legend.map((kind) => {
-          const { label, color } = operationItemAssembly[kind];
-          return (
-            <View key={kind} style={styles.legendEntry}>
-              {kind === 'none'
-                ? <View style={[styles.dot, { backgroundColor: color }]} />
-                : <MobileDrill size={13} color={color} />}
-              <Text style={[styles.legendText, secondary]}>{label}</Text>
-            </View>
-          );
-        })}
-      </View>
+      {showLegend && (
+        <View style={[styles.legend, dark && styles.legendDark]}>
+          {legend.map((kind) => {
+            const { label, color } = operationItemAssembly[kind];
+            return (
+              <View key={kind} style={styles.legendEntry}>
+                {kind === 'none'
+                  ? <View style={[styles.dot, { backgroundColor: color }]} />
+                  : <MobileDrill size={13} color={color} />}
+                <Text style={[styles.legendText, secondary]}>{label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }

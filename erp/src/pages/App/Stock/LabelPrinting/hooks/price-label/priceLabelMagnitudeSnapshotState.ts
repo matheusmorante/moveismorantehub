@@ -164,7 +164,7 @@ export function buildPriceLabelMagnitudeSnapshot(state: Record<string, any>) {
 
 /** Reúne os setters de estado usados para aplicar snapshots por grandeza. */
 export function buildPriceLabelMagnitudeSnapshotSetters(
-  state: PriceLabelMagnitudeSnapshotSetters
+  state: Record<string, any>
 ): PriceLabelMagnitudeSnapshotSetters {
   return {
     setTitle: state.setTitle,

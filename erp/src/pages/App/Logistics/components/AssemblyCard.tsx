@@ -166,10 +166,7 @@ const AssemblyCard: React.FC<AssemblyCardProps> = ({
         )}
 
         {/* ─ Itens ─ */}
-        <div className="space-y-2 mt-4">
-          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-            Itens para Montagem:
-          </span>
+        <div className="mt-4">
           <div className="flex flex-wrap gap-2 mt-1">
             {item.items.map((it: any, iidx: number) => (
               <div

@@ -3,6 +3,7 @@ import type Shipping from '../../../../types/Shipping.type';
 import type { ValidationErrors } from '../../../../utils/sales/validations';
 import {
   AFTERNOON_SHIFT,
+  FULL_DAY_SHIFT,
   MORNING_SHIFT,
   extractScheduleTimes,
   getSaoPauloDayInfo,
@@ -96,6 +97,12 @@ export const AlternativeScheduleFields: React.FC<AlternativeScheduleFieldsProps>
       updateScheduleFields({ type: 'range', startTime: MORNING_SHIFT.startTime, endTime: MORNING_SHIFT.endTime });
     } else if (mode === 'afternoon') {
       updateScheduleFields({ type: 'range', startTime: AFTERNOON_SHIFT.startTime, endTime: AFTERNOON_SHIFT.endTime });
+    } else if (mode === 'full_day') {
+      updateScheduleFields({
+        type: 'range',
+        startTime: FULL_DAY_SHIFT.startTime,
+        endTime: FULL_DAY_SHIFT.endTime,
+      });
     } else if (mode === 'custom_time') {
       updateScheduleFields({ type: 'fixed', startTime: memory.customTime, endTime: '' });
     } else if (mode === 'custom_time_range') {

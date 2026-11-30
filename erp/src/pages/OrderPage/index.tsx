@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type Order from '@/pages/types/order.type';
+import { resolveMissingDeliveryDurationForPrint } from './estimatedDeliveryTimeForPrint';
 import OrderPrintDocument from './OrderPrintDocument';
 
 const OrderPage = () => {
@@ -16,14 +18,52 @@ const OrderPage = () => {
   const isOperationInfo = queryParams.get('type') === 'operation-info';
   const isSilent = queryParams.get('silent') === '1';
   const hasPrintedRef = useRef(false);
+  const [printOrder, setPrintOrder] = useState<Order | null>(order);
+  const [isPreparingEstimate, setIsPreparingEstimate] = useState(Boolean(order && isOperationInfo));
 
   useEffect(() => {
-    if (order && !isSilent && !hasPrintedRef.current) {
+    let active = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+
+    if (!order || !isOperationInfo) {
+      setPrintOrder(order);
+      setIsPreparingEstimate(false);
+      return;
+    }
+
+    setPrintOrder(order);
+    setIsPreparingEstimate(true);
+    timeout = setTimeout(() => {
+      active = false;
+      setIsPreparingEstimate(false);
+    }, 25_000);
+
+    void resolveMissingDeliveryDurationForPrint(order)
+      .then((resolvedOrder) => {
+        if (!active) return;
+        if (timeout) clearTimeout(timeout);
+        setPrintOrder(resolvedOrder);
+        setIsPreparingEstimate(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        if (timeout) clearTimeout(timeout);
+        setIsPreparingEstimate(false);
+      });
+
+    return () => {
+      active = false;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [order, isOperationInfo]);
+
+  useEffect(() => {
+    if (printOrder && !isPreparingEstimate && !isSilent && !hasPrintedRef.current) {
       hasPrintedRef.current = true;
       const timer = setTimeout(() => window.print(), 500);
       return () => clearTimeout(timer);
     }
-  }, [order, isSilent]);
+  }, [printOrder, isPreparingEstimate, isSilent]);
 
   if (!order) {
     return (
@@ -42,11 +82,23 @@ const OrderPage = () => {
   }
 
   return (
-    <OrderPrintDocument
-      order={order}
-      isBudget={isBudget}
-      isOperationInfo={isOperationInfo}
-    />
+    <>
+      {isPreparingEstimate && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-3 top-3 z-50 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg print:hidden"
+        >
+          <i className="bi bi-arrow-repeat animate-spin" aria-hidden="true" />
+          Calculando o tempo estimado da rota…
+        </div>
+      )}
+      <OrderPrintDocument
+        order={printOrder || order}
+        isBudget={isBudget}
+        isOperationInfo={isOperationInfo}
+      />
+    </>
   );
 };
 

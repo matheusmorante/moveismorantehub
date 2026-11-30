@@ -106,7 +106,13 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
         </View>
         <ChevronRight size={18} color={isDarkMode ? '#94a3b8' : '#64748b'} />
       </View>
-      <OperationItemsList content={itemList} title="Itens para montagem" dark={isDarkMode} />
+      <OperationItemsList
+        content={itemList}
+        dark={isDarkMode}
+        showHeader={false}
+        showLegend={false}
+        showAssemblyIndicators={false}
+      />
     </TouchableOpacity>
   );
 };

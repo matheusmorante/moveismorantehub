@@ -48,7 +48,7 @@ export const resolveOrderItemTypeLabel = (
 export const resolveOrderItemHandling = (
   item?: OrderItemPresentationInput | null
 ): string => {
-  if (!item) return '';
+  if (!item || item.itemType === 'service' || item.item_type === 'service') return '';
   return (
     asText(item.handlingType) ||
     asText(item.handling) ||
