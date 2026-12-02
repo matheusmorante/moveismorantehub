@@ -399,6 +399,8 @@ export const useOrderHistory = (filters?: any) => {
   };
 
   const handleAction = async (actionKey: string, order: Order) => {
+    // The fiscal modal is opened by the caller. Opening it is not a sale action to persist.
+    if (actionKey === 'issueNfe' || actionKey === 'ISSUE_NFE') return;
     const directSendKey =
       actionKey === 'sendCustomerOrderDirectApi' && order.id ? String(order.id) : null;
     if (directSendKey && directSendActionsInFlight.current.has(directSendKey)) return;

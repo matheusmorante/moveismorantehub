@@ -9,15 +9,19 @@ export const getEffectiveOrderDeliveryAddress = (
     ? order.shipping.deliveryAddress
     : order.customerData?.fullAddress;
 
+/** Retorna o link manual associado a um endereço, incluindo nomes legados do campo. */
+export const getAddressMapUrl = (address: FullAddress | undefined): string => {
+  const candidate = address as
+    | (FullAddress & { googleMapsUrl?: string; mapsLink?: string })
+    | undefined;
+  return (candidate?.mapsUrl || candidate?.googleMapsUrl || candidate?.mapsLink || '').trim();
+};
+
 /** Retorna apenas a URL manual da rota; endereço sem link não gera URL automaticamente. */
 export const getEffectiveOrderDeliveryMapUrl = (
   order: Pick<Order, 'customerData' | 'shipping'>
 ): string => {
   if (order.shipping?.noAddress || order.shipping?.deliveryMethod === 'pickup') return '';
 
-  const address = getEffectiveOrderDeliveryAddress(order) as
-    | (FullAddress & { googleMapsUrl?: string; mapsLink?: string })
-    | undefined;
-  const value = address?.mapsUrl || address?.googleMapsUrl || address?.mapsLink || '';
-  return value.trim();
+  return getAddressMapUrl(getEffectiveOrderDeliveryAddress(order));
 };

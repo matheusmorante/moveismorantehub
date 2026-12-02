@@ -46,9 +46,11 @@ export const ScheduledTimeCardsSection = ({
     effectiveTimeMode === 'custom_time_range'
   );
   const [lastFixedTimeMode, setLastFixedTimeMode] = React.useState<
-    'morning' | 'afternoon' | 'custom_time'
+    'morning' | 'afternoon' | 'full_day' | 'custom_time'
   >(
-    effectiveTimeMode === 'morning' || effectiveTimeMode === 'afternoon'
+    effectiveTimeMode === 'morning' ||
+    effectiveTimeMode === 'afternoon' ||
+    effectiveTimeMode === 'full_day'
       ? effectiveTimeMode
       : 'custom_time'
   );
@@ -61,6 +63,7 @@ export const ScheduledTimeCardsSection = ({
     if (
       effectiveTimeMode === 'morning' ||
       effectiveTimeMode === 'afternoon' ||
+      effectiveTimeMode === 'full_day' ||
       effectiveTimeMode === 'custom_time'
     ) {
       setLastFixedTimeMode(effectiveTimeMode);
@@ -99,17 +102,20 @@ export const ScheduledTimeCardsSection = ({
   const isTimeSummaryDefined =
     effectiveTimeMode === 'morning' ||
     effectiveTimeMode === 'afternoon' ||
+    effectiveTimeMode === 'full_day' ||
     isCustomTimeValid ||
     isCustomTimeRangeValid;
   const selectionSummary = effectiveTimeMode === 'morning'
     ? 'De manhã · 09:00 às 12:00'
     : effectiveTimeMode === 'afternoon'
       ? 'À tarde · 13:00 às 18:00'
-      : isCustomTimeValid
-        ? customTimeValue
-        : isCustomTimeRangeValid
-          ? `${customRangeStartTimeValue} às ${customRangeEndTimeValue}`
-          : '';
+      : effectiveTimeMode === 'full_day'
+        ? 'O dia todo · 09:00 às 18:00'
+        : isCustomTimeValid
+          ? customTimeValue
+          : isCustomTimeRangeValid
+            ? `${customRangeStartTimeValue} às ${customRangeEndTimeValue}`
+            : '';
 
   return (
     <div className="flex flex-col gap-4 pt-4 border-t border-slate-100 dark:border-slate-800/50">
@@ -177,7 +183,7 @@ export const ScheduledTimeCardsSection = ({
       {isExpanded && <div id={`${baseId}-scheduled-time-content`} className="flex flex-col gap-4 animate-fade-in">
       {!isCustomTimeRangeSelected && (
       <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         <button
           type="button"
           disabled={isScheduleReadOnly}
@@ -259,6 +265,48 @@ export const ScheduledTimeCardsSection = ({
               </span>
           </div>
         </button>
+
+        <button
+          type="button"
+          disabled={isScheduleReadOnly}
+          aria-pressed={effectiveTimeMode === 'full_day'}
+          onClick={() => onSelectTimeMode('full_day')}
+          className={`${getCardContainerClasses(
+            effectiveTimeMode === 'full_day'
+          )} flex h-full items-center justify-center px-4 py-3.5 text-center`}
+        >
+          <div className="flex min-w-0 flex-col items-center justify-center gap-1 text-center">
+            <div className="flex items-center justify-center gap-1">
+              <Sun
+                aria-hidden="true"
+                className={`h-4 w-4 shrink-0 ${getCardIconClasses(effectiveTimeMode === 'full_day')}`}
+              />
+              <span
+                className={`text-sm font-bold leading-tight ${getCardTitleClasses(
+                  effectiveTimeMode === 'full_day'
+                )}`}
+              >
+                O dia todo
+              </span>
+              {effectiveTimeMode === 'full_day' && (
+                <Check
+                  data-testid="card-check-full-day"
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                />
+              )}
+            </div>
+            <span
+              className={`text-xs font-medium ${
+                effectiveTimeMode === 'full_day'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              (09:00 às 18:00)
+            </span>
+          </div>
+        </button>
+
       <div
         data-testid="card-container-custom-time"
         onClick={() => {

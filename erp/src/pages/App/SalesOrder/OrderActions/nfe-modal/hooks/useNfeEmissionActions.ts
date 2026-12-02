@@ -10,7 +10,6 @@ import { nfeEmissionFormSchema } from '../../../../../../../../shared-utils/nfeE
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { getSettings } from '@/pages/utils/settingsService';
 import type { FiscalFieldError } from '../types/nfeEmission.types';
-import { backfillLegacyOrderItemSnapshots } from '../services/nfeSnapshotBackfillService';
 import {
   buildFailedEmissionResult,
   createPreviewContextKey,
@@ -69,7 +68,6 @@ export function useNfeEmissionActions({
   const localSubmissionInProgress = useRef(false);
   const submissionInProgress = fiscalOperationLock ?? localSubmissionInProgress;
   const lastEmissionProductionConfirmation = useRef(false);
-  const persistedLegacySnapshotOrderIds = useRef(new Set<string>());
   const canOperateFiscalRef = useRef(canOperateFiscal);
   canOperateFiscalRef.current = canOperateFiscal;
 
@@ -227,15 +225,6 @@ export function useNfeEmissionActions({
         else setIsSubmitting(true);
 
         try {
-          await backfillLegacyOrderItemSnapshots({
-            order: validatedOrder,
-            nfeItems: validatedItems,
-            previewOnly,
-            isRetry,
-            persistedOrderIds: persistedLegacySnapshotOrderIds.current,
-          });
-          if (operationOwner.current !== owner) return;
-
           await executeEmissionPipeline({
             order: validatedOrder,
             nfeItems: validatedItems,

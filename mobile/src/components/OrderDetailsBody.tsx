@@ -138,6 +138,15 @@ export function OrderDetailsBody({
         shippingValue={shippingValue}
         total={totalValue}
         dark={isDarkMode}
+        handlingOptions={handlingOptions}
+        fallbackHandling={order.scheduleAppointment ? undefined : handling}
+        isReturn={isReturn}
+        assemblyKind={
+          order.taskType === 'assembly' &&
+          String(data.orderType || order.order_type || '').toLowerCase() === 'showroom'
+            ? 'depot'
+            : undefined
+        }
       />
       <OrderPaymentSection
         payments={payments}

@@ -207,10 +207,7 @@ export const PersonAddressSection: React.FC<PersonAddressSectionProps> = ({
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
                     <i className="bi bi-geo-alt-fill text-red-500"></i>
-                    Link do Google Maps da Localização{' '}
-                    <span className="text-[9px] font-normal text-slate-400">
-                      (Opcional - caso não localize por rua/número)
-                    </span>
+                    Link da localização exata
                   </label>
                   {formData.fullAddress?.mapsUrl && (
                     <a
@@ -231,6 +228,9 @@ export const PersonAddressSection: React.FC<PersonAddressSectionProps> = ({
                   className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-bold dark:text-slate-100 placeholder:font-normal"
                   placeholder="https://maps.app.goo.gl/... ou link copiado do Google Maps"
                 />
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Opcional. Use quando o endereço não for localizado por rua e número.
+                </p>
               </div>
               <div className="md:col-span-4 flex flex-col gap-2">
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">

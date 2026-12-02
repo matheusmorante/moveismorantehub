@@ -4,15 +4,26 @@ type OrderPresentationInput = {
   order_type?: string | null;
   deliveryMethod?: string | null;
   delivery_method?: string | null;
-  shipping?: { deliveryMethod?: string | null } | null;
+  shipping?: ShippingPresentationInput | null;
   returnMethod?: string | null;
   order_data?: {
     orderType?: string | null;
     order_type?: string | null;
     deliveryMethod?: string | null;
     delivery_method?: string | null;
-    shipping?: { deliveryMethod?: string | null } | null;
+    shipping?: ShippingPresentationInput | null;
     returnMethod?: string | null;
+  } | null;
+};
+
+type ShippingPresentationInput = {
+  deliveryMethod?: string | null;
+  scheduling?: {
+    immediatePickup?: boolean | null;
+    appointments?: Array<{
+      deliveryMethod?: string | null;
+      scheduling?: { immediatePickup?: boolean | null } | null;
+    }> | null;
   } | null;
 };
 
@@ -39,6 +50,26 @@ const resolveMethod = (order: OrderPresentationInput): 'delivery' | 'pickup' | u
   if (['pickup', 'retirada', 'retirar', 'pick-up'].includes(method)) return 'pickup';
   if (['delivery', 'entrega', 'deliver'].includes(method)) return 'delivery';
   return undefined;
+};
+
+const isCurrentImmediatePickup = (order: OrderPresentationInput): boolean => {
+  const shippingSources = [order.shipping, order.order_data?.shipping].filter(
+    (shipping): shipping is ShippingPresentationInput => Boolean(shipping)
+  );
+
+  return shippingSources.some((shipping) => {
+    const scheduling = shipping.scheduling;
+    const appointments = scheduling?.appointments;
+    if (appointments && appointments.length > 1) return false;
+    if (scheduling?.immediatePickup) return true;
+
+    const appointment = appointments?.[0];
+    const method = String(appointment?.deliveryMethod || shipping.deliveryMethod || '')
+      .trim()
+      .toLocaleLowerCase('pt-BR');
+    return ['pickup', 'retirada', 'retirar', 'pick-up'].includes(method) &&
+      Boolean(appointment?.scheduling?.immediatePickup);
+  });
 };
 
 const isSalesOrder = (order: OrderPresentationInput) => {
@@ -160,7 +191,7 @@ export const getOrderStatusLabel = (
     }
   }
   if (status === 'scheduled' && isSalesOrder(order) && resolveMethod(order) === 'pickup') {
-    return 'Aguardando retirada';
+    return isCurrentImmediatePickup(order) ? 'Retirado' : 'Aguardando retirada';
   }
   if (!['fulfilled', 'atendido', 'delivered', 'entregue', 'retirado'].includes(status)) {
     return fallbackStatus;

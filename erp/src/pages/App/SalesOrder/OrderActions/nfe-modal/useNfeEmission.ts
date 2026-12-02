@@ -16,6 +16,7 @@ import { useNfeRecipientTaxId } from './hooks/useNfeRecipientTaxId';
 import { useNfeSequencePreview } from './hooks/useNfeSequencePreview';
 import { useNfeTransport } from './hooks/useNfeTransport';
 import { useNfePreparationForms } from './hooks/useNfePreparationForms';
+import { useNfeSaleDrafts } from './hooks/useNfeSaleDrafts';
 import {
   clearFiscalEmissionDrafts,
   type FiscalFieldError,
@@ -26,12 +27,17 @@ export type { FiscalFieldError };
 export { clearFiscalEmissionDrafts };
 
 export function useNfeEmission(
-  order: Order | null,
+  sourceOrder: Order | null,
   onSuccess?: (result: NfeEmissionResult) => void
 ) {
   const { profile } = useAuth();
   const canOperateFiscal = hasFiscalOperationRole(profile);
   const [environment, setEnvironment] = useState<1 | 2>(DEFAULT_NFE_ENVIRONMENT);
+  const {
+    order, rows: draftRows, isLoading: isLoadingDrafts, error: draftLoadError,
+  } = useNfeSaleDrafts(sourceOrder, canOperateFiscal, profile?.id);
+  const draftRevision = draftRows?.find((row) => row.environment === environment)?.revision
+    ?? (draftRows ? null : undefined);
   const fiscalOperationLock = useRef(false);
   const issuerUf = getSettings().companyUF || '';
   const environmentKey = environment === 1 ? '1' : '2';
@@ -71,8 +77,8 @@ export function useNfeEmission(
   // 1. Itens e Enriquecimento Fiscal
   const {
     nfeItems,
-    isLoadingFiscalData,
-    fiscalPreparationError,
+    isLoadingFiscalData: isLoadingItems,
+    fiscalPreparationError: itemPreparationError,
     handleUpdateItemFiscal,
     handleBatchUpdateItems,
   } = useNfeItemEnrichment({
@@ -83,11 +89,13 @@ export function useNfeEmission(
     recipientIeIndicator,
     model: modelDecision?.status === 'ready' ? modelDecision.model : undefined,
   });
+  const isLoadingFiscalData = isLoadingItems || isLoadingDrafts;
+  const fiscalPreparationError = itemPreparationError || draftLoadError;
   const {
     handleAcquisitionPurposeChange, handleSaveDraft, discardNfeDraft, isSavingAcquisitionPurpose,
     isSavingPreparation, preparationSaveError, preparationSaveBlocked, canUsePreparation,
   } = useNfePreparationForms({
-    order, environment, operatorId: profile?.id, canOperateFiscal,
+    order, environment, operatorId: profile?.id, canOperateFiscal, draftRevision,
     acquisitionPurpose, recipientTaxId, nfeItems, isLoadingFiscalData,
     onPurposeSaved: setSavedAcquisitionPurpose,
     isFiscalOperationActive: () => fiscalOperationLock.current,
@@ -177,6 +185,7 @@ export function useNfeEmission(
   });
 
   return {
+    orderWithFiscalDraft: order,
     acquisitionPurpose,
     handleAcquisitionPurposeChange,
     requiresExplicitAcquisitionPurpose,

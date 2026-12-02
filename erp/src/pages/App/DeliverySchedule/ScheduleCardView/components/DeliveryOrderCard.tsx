@@ -9,18 +9,18 @@ import {
 } from '../../../../utils/orderTypeColorUtils';
 import { splitNoticeTags } from '../../../../utils/shared/noticeTags';
 import { resolveEffectiveSchedule } from '../../../../../../../shared-utils/commercialOrderRules';
+import { presentOperationCardItems } from '../../../../../../../shared-utils/orders/operationCardItems';
 import { CardHeaderBadges } from './CardHeaderBadges';
 import { CardLinkedOrderOverlay } from './CardLinkedOrderOverlay';
 import { CardTimeStatusBar } from './CardTimeStatusBar';
 import { CardItemsList } from './CardItemsList';
-import {
-  checkHasInternalAssembly,
-  checkHasOutsideAssembly,
-  resolveCardDisplayTime,
-} from './cardViewHelpers';
+import { resolveCardDisplayTime } from './cardViewHelpers';
 
 interface DeliveryOrderCardProps {
-  order: Order;
+  order: Order & {
+    scheduleAppointment?: unknown;
+    handlingType?: string;
+  };
   index: number;
   onOrderClick: (order: Order) => void;
   isReadOnly?: boolean;
@@ -58,14 +58,18 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
     ...(settings.pickupHandlingOptions || []),
   ];
 
-  const allItems = [...(order.items || []), ...((order.assistanceItems as any) || [])];
+  const allItems = [...(order.items || []), ...(order.assistanceItems || [])];
   const isReturn =
     order.orderType === 'return' ||
     (order as any).type === 'return' ||
     (order as any).is_return === true;
 
-  const hasOutsideAssembly = !isReturn && checkHasOutsideAssembly(allItems, allOptions);
-  const hasInternalAssembly = !isReturn && checkHasInternalAssembly(allItems, allOptions);
+  const items = presentOperationCardItems(allItems, {
+    handlingOptions: allOptions,
+    fallbackHandling: order.scheduleAppointment ? undefined : order.handlingType,
+    isReturn,
+    assemblyKind: isAssemblyTask && order.orderType === 'showroom' ? 'depot' : undefined,
+  });
 
   const statuses = settings.orderStatuses?.map((s) => ({
     ...s,
@@ -96,8 +100,8 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
           orderType={order.orderType}
           isAssistance={isAssistance}
           isPickup={isPickup}
-          hasInternalAssembly={hasInternalAssembly}
-          hasOutsideAssembly={hasOutsideAssembly}
+          hasInternalAssembly={items.legend.includes('depot')}
+          hasOutsideAssembly={items.legend.includes('outside')}
           isAssemblyTask={isAssemblyTask}
           isUsingAlternative={isUsingAlternative}
           activeOption={activeOption}
@@ -187,12 +191,9 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
           )}
         </div>
 
-        {/* Lista de Itens com Selo de Montagem */}
         <CardItemsList
-          items={allItems}
-          isAssemblyTask={isAssemblyTask}
-          isAssistance={isAssistance}
-          allOptions={allOptions}
+          content={items}
+          title={isAssemblyTask ? 'Itens para montagem' : isAssistance ? 'Peças / Materiais' : undefined}
         />
 
         {/* Observações com Tags */}

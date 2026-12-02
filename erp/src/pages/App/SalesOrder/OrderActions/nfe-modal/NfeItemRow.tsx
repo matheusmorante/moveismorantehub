@@ -136,11 +136,9 @@ export const NfeItemRow: React.FC<Props> = ({
                 {formatCurrency(itemTotal)}
               </span>
             </p>
-            {values.incorporatedServices.length > 0 && (
-              <p className="mt-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                Serviços incorporados: {values.incorporatedServices.map((service) =>
-                  `${service.description || 'Serviço'} ${formatCurrency(service.allocatedCents / 100)} (total ${formatCurrency(service.totalServiceCents / 100)})`
-                ).join(' · ')}
+            {values.vOutroCents > 0 && (
+              <p className="mt-1 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
+                Outras despesas acessórias (serviços rateados): {formatCurrency(values.vOutroCents / 100)}
               </p>
             )}
           </div>

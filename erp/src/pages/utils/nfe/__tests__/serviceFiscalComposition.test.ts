@@ -26,12 +26,13 @@ const product = (
 
 const service = (
   unitPrice: number,
-  linkedProductOrderItemIds?: string | string[],
-  quantity = 1
+  description = 'Montagem',
+  quantity = 1,
+  linkedProductOrderItemIds?: string | string[]
 ): Item => ({
   orderItemId: `serv-${unitPrice}`,
   itemType: 'service',
-  description: 'Montagem',
+  description,
   quantity,
   unitPrice,
   unitDiscount: 0,
@@ -77,68 +78,66 @@ describe('service fiscal composition', () => {
     ).toThrow(/CRT 1/);
   });
 
-  it('incorporates each linked service once and leaves services without links pending', () => {
+  it('routes all services to vOutro proportionally to net product value without requiring product links', () => {
     const result = composeServiceFiscalValues([
       product('A', 1500),
-      product('B', 800),
-      service(100, 'A'),
-      service(50, 'A'),
-      service(30, 'B'),
-      service(20),
+      product('B', 500),
+      service(100, 'Montagem'),
+      service(50, 'Instalação', 1, 'A'),
+      service(50, 'Ajuste'),
     ]);
-    expect(result.products.map((line) => line.vProdCents)).toEqual([165000, 83000]);
-    expect(result.incorporatedServiceCents).toBe(18000);
-    expect(result.pendingServices.map((line) => line.amountCents)).toEqual([2000]);
-    expect(result.pendingServices[0].reason).toBe('missing_product_link');
-    expect(result.vOutroCents).toBe(0);
-    expect(result.additionalInformation).toContain('Produto A');
-    expect(result.additionalInformation).toContain('Produto B');
+    expect(result.products.map((line) => line.vProdCents)).toEqual([150000, 50000]);
+    expect(result.products.map((line) => line.vOutroCents)).toEqual([15000, 5000]);
+    expect(result.vOutroCents).toBe(20000);
+    expect(result.incorporatedServiceCents).toBe(0);
+    expect(result.pendingServices).toEqual([]);
+    expect(result.additionalInformation).toContain('R$ 200,00 em serviços acessórios do pedido');
+    expect(result.additionalInformation).toContain('"Montagem" (R$ 100,00)');
+    expect(result.additionalInformation).toContain('"Instalação" (R$ 50,00)');
+    expect(result.additionalInformation).toContain('"Ajuste" (R$ 50,00)');
+    expect(result.additionalInformation).toContain('outras despesas acessórias (vOutro)');
   });
 
-  it('uses the order link without a service catalog or fiscal-treatment snapshot', () => {
-    const orderItems = [product('A', 1500), service(100, 'A')];
+  it('does not mutate commercial order items or require legacy link metadata', () => {
+    const orderItems = [product('A', 1500), service(100, 'Montagem')];
     const before = structuredClone(orderItems);
     const composition = composeServiceFiscalValues(orderItems, '55');
-    expect(composition.products[0].vProdCents).toBe(160000);
+    expect(composition.products[0].vProdCents).toBe(150000);
+    expect(composition.products[0].vOutroCents).toBe(10000);
     expect(composition.pendingServices).toEqual([]);
-    expect(composition.vOutroCents).toBe(0);
+    expect(composition.vOutroCents).toBe(10000);
     expect(orderItems).toEqual(before);
     expect(orderItems[0].unitPrice).toBe(1500);
   });
 
-  it('distributes service cents by linked product quantities with a stable product-order remainder', () => {
+  it('distributes service vOutro cents proportionally by net value with stable remainder order', () => {
     const composition = composeServiceFiscalValues([
       product('A', 10, 2),
-      product('B', 20, 1),
-      service(1, ['B', 'A']),
+      product('B', 10, 1),
+      service(1, 'Montagem'),
     ]);
-    expect(composition.products.map((line) => line.vProdCents)).toEqual([2067, 2033]);
-    expect(composition.incorporatedServiceCents).toBe(100);
-    expect(composition.products.map((line) => line.incorporatedServices[0]?.allocatedCents)).toEqual([
-      67,
-      33,
-    ]);
-    expect(composition.vOutroCents).toBe(0);
-    expect(composition.additionalInformation).toContain('rateio do serviço "Montagem"');
-    expect(composition.additionalInformation).toContain('R$ 0,67');
-    expect(composition.additionalInformation).toContain('R$ 0,33');
-    expect(composition.additionalInformation).toContain('valor total do serviço no pedido: R$ 1,00');
+    expect(composition.products.map((line) => line.vProdCents)).toEqual([2000, 1000]);
+    expect(composition.products.map((line) => line.vOutroCents)).toEqual([67, 33]);
+    expect(composition.vOutroCents).toBe(100);
+    expect(composition.additionalInformation).toContain('"Montagem" (R$ 1,00)');
+    expect(composition.additionalInformation).toContain('rateados proporcionalmente ao valor líquido dos produtos');
   });
 
-  it('preserves product discounts and rounds the final fiscal item totals in cents', () => {
+  it('preserves product discounts, keeps vProd pure, and places service value in vOutro XML', () => {
     const result = composeServiceFiscalValues([
       { ...product('A', 10.01, 3), unitDiscount: 10, discountType: 'percentage' },
-      service(1, 'A'),
+      service(1, 'Montagem'),
     ]);
-    expect(result.products[0].vProdCents).toBe(3103);
+    expect(result.products[0].vProdCents).toBe(3003);
     expect(result.products[0].vDescCents).toBe(300);
-    expect(result.vOutroCents).toBe(0);
+    expect(result.products[0].vOutroCents).toBe(100);
+    expect(result.vOutroCents).toBe(100);
 
     const serialized = buildItemsXml(
       {
         items: [
           { ...product('Q', 10.01, 3), unitDiscount: 10, discountType: 'percentage' },
-          service(1, 'Q'),
+          service(1, 'Montagem'),
         ],
       } as any,
       settings,
@@ -146,8 +145,10 @@ describe('service fiscal composition', () => {
       '55'
     );
     expect(serialized.itemsXml).toContain('<qCom>3.0000</qCom>');
-    expect(serialized.itemsXml).toContain('<vUnCom>10.3433333333</vUnCom>');
-    expect(serialized.itemsXml).toContain('<vProd>31.03</vProd>');
+    expect(serialized.itemsXml).toContain('<vUnCom>10.0100000000</vUnCom>');
+    expect(serialized.itemsXml).toContain('<vProd>30.03</vProd>');
+    expect(serialized.itemsXml).toContain('<vDesc>3.00</vDesc>');
+    expect(serialized.itemsXml).toContain('<vOutro>1.00</vOutro>');
   });
 
   it('uses the exact homologation description only on the first NFC-e item', () => {
@@ -164,9 +165,9 @@ describe('service fiscal composition', () => {
     expect(productionNfce).toContain('<xProd>Produto A</xProd>');
   });
 
-  it('composes two units at R$ 500 with a R$ 100 service as one item at R$ 550', () => {
+  it('composes two units at R$ 500 with a R$ 100 service as vProd 1000 and vOutro 100', () => {
     const order = {
-      items: [product('A', 500, 2), service(100, 'A')],
+      items: [product('A', 500, 2), service(100, 'Montagem')],
       shipping: { value: 0, deliveryMethod: 'pickup' },
       payments: [],
     } as any;
@@ -175,29 +176,34 @@ describe('service fiscal composition', () => {
       const composition = composeServiceFiscalValues(order.items, model);
       const serialized = buildItemsXml(order, settings, true, model);
       const totals = buildTotalsAndPaymentXml(order, serialized.vProdTotal, serialized.vDescTotal, model);
-      expect(composition.products[0].vProdCents).toBe(110000);
+      expect(composition.products[0].vProdCents).toBe(100000);
+      expect(composition.products[0].vOutroCents).toBe(10000);
       expect(serialized.itemsXml.match(/<det /g)).toHaveLength(1);
       expect(serialized.itemsXml).toContain('<qCom>2.0000</qCom>');
-      expect(serialized.itemsXml).toContain('<vUnCom>550.0000000000</vUnCom>');
-      expect(serialized.itemsXml).toContain('<vProd>1100.00</vProd>');
-      expect(totals).toContain('<vOutro>0.00</vOutro>');
+      expect(serialized.itemsXml).toContain('<vUnCom>500.0000000000</vUnCom>');
+      expect(serialized.itemsXml).toContain('<vProd>1000.00</vProd>');
+      expect(serialized.itemsXml).toContain('<vOutro>100.00</vOutro>');
+      expect(totals).toContain('<vOutro>100.00</vOutro>');
       expect(totals).toContain('<vNF>1100.00</vNF>');
-      expect(totals).toContain('O valor fiscal do item');
-      expect(totals).toContain('rateio considera as quantidades dos produtos vinculados');
-      expect(totals).toContain('não afirma que o serviço foi executado em cada unidade');
+      expect(totals).toContain(`O valor total desta ${model === '65' ? 'NFC-e' : 'NF-e'} inclui R$ 100,00`);
+      expect(totals).toContain('outras despesas acessórias (vOutro)');
+      expect(totals).toContain('não sendo cobrados novamente em separado');
     }
   });
 
-  it('blocks a service without linked products and permits linked services in production', () => {
+  it('permits unlinked services in both models/environments and blocks only when order has no products', () => {
     for (const model of ['55', '65'] as const) {
-      const unlinked = { items: [product('A', 500), service(100)] } as any;
-      expect(() => buildItemsXml(unlinked, settings, true, model)).toThrow(/precisa estar vinculado/);
-
-      const linkedOrder = { items: [product('A', 500), service(100, 'A')] } as any;
-      const composition = composeServiceFiscalValues(linkedOrder.items, model);
+      const unlinkedOrder = { items: [product('A', 500), service(100, 'Montagem')] } as any;
+      const composition = composeServiceFiscalValues(unlinkedOrder.items, model);
       expect(() => assertServiceFiscalCompositionReady(composition)).not.toThrow();
-      const productionXml = buildItemsXml(linkedOrder, settings, false, model);
-      expect(productionXml.itemsXml).toContain('<vProd>600.00</vProd>');
+      const productionXml = buildItemsXml(unlinkedOrder, settings, false, model);
+      expect(productionXml.itemsXml).toContain('<vProd>500.00</vProd>');
+      expect(productionXml.itemsXml).toContain('<vOutro>100.00</vOutro>');
+
+      const serviceOnlyOrder = { items: [service(100, 'Montagem')] } as any;
+      expect(() => buildItemsXml(serviceOnlyOrder, settings, true, model)).toThrow(
+        /exige pelo menos um produto/
+      );
     }
   });
 });

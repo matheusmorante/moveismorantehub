@@ -1,5 +1,5 @@
 import type Order from '../types/order.type';
-import { fetchOrderById, updateOrder } from './orderHistoryService';
+import { fetchOrderById } from './orderHistoryService';
 import { ensureOrderItemsHaveFiscalSnapshots } from './orderFiscalSnapshotService';
 import { findAuthorizedFiscalDocument } from './nfe/findAuthorizedFiscalDocument';
 import { fetchFiscalDocumentDetails } from '@/pages/App/FiscalDocuments/services/fiscalDocumentsService';
@@ -10,7 +10,7 @@ import {
 import { withTimeout } from '../../../../shared-utils/core/withTimeout';
 
 /**
- * Completes and persists legacy item snapshots for the selected fiscal environment.
+ * Resolves legacy item data in memory for the selected fiscal environment.
  * An authorized invoice from another environment is never used as a source for it.
  */
 const inFlightPreparations = new Map<string, Promise<Order>>();
@@ -33,7 +33,9 @@ async function prepareOrderFiscalSnapshot(order: Order, environment: 1 | 2): Pro
     null,
     'nfe:recarregar-pedido-antes-da-emissao'
   );
-  if (!persistedOrder?.id) {
+  if (!persistedOrder || persistedOrder.id !== order.id ||
+      !persistedOrder.updatedAt || !Number.isFinite(Date.parse(persistedOrder.updatedAt)) ||
+      !Array.isArray(persistedOrder.items)) {
     throw new Error('Não foi possível recarregar o pedido para preparar os dados fiscais.');
   }
 
@@ -48,20 +50,23 @@ async function prepareOrderFiscalSnapshot(order: Order, environment: 1 | 2): Pro
     ? persistedOrder.nfeData || undefined
     : undefined;
   let hasAuthorizedInvoice = hasPersistedAuthorizedInvoice({ nfeData: invoiceSnapshotSource });
-  let hasAnyAuthorizedInvoice =
-    hasPersistedAuthorizedInvoice(persistedOrder) ||
-    ['autorizada', 'homologada'].includes(orderNfeStatus);
   const orderIndicatesAuthorizedInvoice =
     orderInvoiceMatchesEnvironment && ['autorizada', 'homologada'].includes(orderNfeStatus);
 
   if (!hasAuthorizedInvoice) {
-    const authorizedDocument = await findAuthorizedFiscalDocument(persistedOrder.id, {
-      throwOnError: true,
-      environment,
-    });
+    const authorizedDocument = await withTimeout(
+      findAuthorizedFiscalDocument(persistedOrder.id, { throwOnError: true, environment }),
+      15_000, undefined, 'nfe:localizar-documento-autorizado'
+    );
+    if (authorizedDocument === undefined) {
+      throw new Error('Não foi possível confirmar a nota fiscal vinculada no prazo.');
+    }
     if (authorizedDocument) {
-      hasAnyAuthorizedInvoice = true;
-      const details = await fetchFiscalDocumentDetails(authorizedDocument.id);
+      const details = await withTimeout(
+        fetchFiscalDocumentDetails(authorizedDocument.id),
+        15_000, null, 'nfe:carregar-documento-autorizado'
+      );
+      if (!details) throw new Error('Não foi possível carregar o XML da nota autorizada no prazo.');
       const document = details.document;
       if (
         (document.status !== 'autorizada' && document.status !== 'homologada') ||
@@ -87,19 +92,14 @@ async function prepareOrderFiscalSnapshot(order: Order, environment: 1 | 2): Pro
       throw new Error(
         'O pedido indica uma nota autorizada, mas o documento fiscal vinculado não foi localizado.'
       );
-    } else if (!hasAnyAuthorizedInvoice) {
-      // A nota de outro ambiente ainda protege o pedido contra alterações comerciais.
-      // Detectá-la evita tentar gravar snapshots no order_data bloqueado pelo guard fiscal.
-      hasAnyAuthorizedInvoice = Boolean(
-        await findAuthorizedFiscalDocument(persistedOrder.id, { throwOnError: true })
-      );
     }
   }
 
-  const items = await ensureOrderItemsHaveFiscalSnapshots(
-    persistedOrder.items || [],
-    invoiceSnapshotSource
+  const items = await withTimeout(
+    ensureOrderItemsHaveFiscalSnapshots(persistedOrder.items, invoiceSnapshotSource),
+    15_000, null, 'nfe:carregar-dados-fiscais-dos-itens'
   );
+  if (!items) throw new Error('Não foi possível carregar os dados fiscais dos itens no prazo.');
   const unresolvedItemNumbers = items.flatMap((item, index) =>
     item.itemType !== 'service' && !hasFiscalItemSnapshot(item) ? [index + 1] : []
   );
@@ -111,53 +111,6 @@ async function prepareOrderFiscalSnapshot(order: Order, environment: 1 | 2): Pro
     throw new Error(
       `${source}: ${unresolvedItemNumbers.join(', ')}. Confira os itens antes de emitir.`
     );
-  }
-
-  // Pedidos com qualquer nota autorizada continuam protegidos. O snapshot de
-  // outro ambiente pode ser usado em memória, mas nunca gravado sobre a venda.
-  if (!hasAnyAuthorizedInvoice) {
-    if (!persistedOrder.updatedAt) {
-      throw new Error('Não foi possível confirmar a versão do pedido para salvar os dados fiscais.');
-    }
-
-    try {
-      const written = await withTimeout(
-        updateOrder(
-          persistedOrder.id,
-          { items },
-          persistedOrder,
-          persistedOrder.updatedAt,
-          { metadataOnly: true }
-        ).then(() => true),
-        30_000, null, 'nfe:preparar-snapshot'
-      );
-      if (written === null) {
-        throw new Error('Não foi possível confirmar o salvamento dos itens fiscais no prazo. Reabra a emissão para conferir o pedido.');
-      }
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : error && typeof error === 'object' && 'message' in error &&
-              typeof error.message === 'string'
-            ? error.message
-            : 'Não foi possível salvar os dados fiscais dos itens do pedido.';
-      throw new Error(message, { cause: error });
-    }
-
-    // The write advances updated_at. Passing the pre-write order to the modal
-    // makes its next version-guarded fiscal save conflict with our own write.
-    const savedOrder = await withTimeout(
-      fetchOrderById(persistedOrder.id), 15_000, null, 'nfe:conferir-snapshot'
-    );
-    if (!savedOrder || savedOrder.id !== persistedOrder.id ||
-        !savedOrder.updatedAt || !Number.isFinite(Date.parse(savedOrder.updatedAt)) ||
-        savedOrder.updatedAt === persistedOrder.updatedAt ||
-        !Array.isArray(savedOrder.items) || !savedOrder.items.length ||
-        savedOrder.items.some((item) => item.itemType !== 'service' && !hasFiscalItemSnapshot(item))) {
-      throw new Error('Não foi possível conferir a versão salva dos itens fiscais. Reabra a emissão para atualizar o pedido.');
-    }
-    return savedOrder;
   }
 
   return { ...persistedOrder, items };

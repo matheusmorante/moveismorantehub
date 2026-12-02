@@ -4,7 +4,7 @@ import type { FiscalDatabase } from '../fiscalDatabaseTypes';
 import type { FiscalJsonValue, FiscalSnapshotCandidate } from '../fiscalSnapshot';
 import { normalSaleContributionSettingsId } from '../simplesNormalSaleContribution';
 import { obj } from './values';
-import { hasFiscalItemSnapshot } from '../../../shared-utils/orderItemFiscalSnapshot';
+import { needsLegacyCatalogSource, resolveLegacyItemFiscal } from './legacyItemFiscalSource';
 /** Read-only preflight inputs; the canonical snapshot RPC captures these again under locks. */
 export async function loadNormalSaleInputs(
   db: SupabaseClient<FiscalDatabase>,
@@ -30,9 +30,9 @@ export async function loadNormalSaleInputs(
   const codes = [...new Set(Object.values(selections).map((selected) => selected.ncm))];
   if (!codes.length) throw new Error('Confirme os campos fiscais de todos os itens no modal.');
 
-  const [catalog, customer, decision, ncms] = await Promise.all([
+  const [catalog, customer, decision, ncms, legacyCatalog] = await Promise.all([
     ids.length
-      ? db.from('products').select('id,fiscal,unit').in('id', ids)
+      ? db.from('products').select('id,fiscal').in('id', ids)
       : Promise.resolve({ data: [], error: null }),
     customerId
       ? db
@@ -43,12 +43,16 @@ export async function loadNormalSaleInputs(
       : Promise.resolve({ data: null, error: null }),
     db.from('settings').select('id,data').in('id', [normalSaleContributionSettingsId()]),
     db.from('ncms').select('code,active,is_active,start_date,end_date').in('code', codes),
+    items.some(needsLegacyCatalogSource)
+      ? db.rpc('capture_nfe_sale_legacy_catalog', { p_order_id: facts.order.id })
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (
     catalog.error ||
     customer.error ||
     decision.error ||
     ncms.error ||
+    legacyCatalog.error ||
     (customerId && (!customer.data || customer.data.deleted))
   )
     throw new Error('Cadastro real do destinatário ou fatos fiscais indisponíveis.');
@@ -73,6 +77,7 @@ export async function loadNormalSaleInputs(
       (row) => row.id === normalSaleContributionSettingsId()
     )?.data || null) as FiscalJsonValue,
     fiscalDefaults: (appSettings.fiscalDefaults || null) as FiscalJsonValue,
+    ...(legacyCatalog.data ? { legacyItemCatalog: legacyCatalog.data } : {}),
   };
   const fiscalInputs = facts.fiscalInputs as Record<string, FiscalJsonValue>;
   const date = facts.capturedAt.slice(0, 10);
@@ -82,11 +87,12 @@ export async function loadNormalSaleInputs(
       Number(itemNumber) - 1
     ];
     const savedItemFiscal = item?.fiscal && typeof item.fiscal === 'object' ? item.fiscal : {};
+    const legacyFiscal = item ? resolveLegacyItemFiscal(item, fiscalInputs) : undefined;
     const savedProductFiscal =
       item?.productId && products[item.productId] && typeof products[item.productId] === 'object'
         ? (products[item.productId] as Record<string, unknown>)
         : {};
-    const originalNcm = String(savedItemFiscal.ncm || savedProductFiscal.ncm || '').replace(
+    const originalNcm = String(savedItemFiscal.ncm || legacyFiscal?.ncm || savedProductFiscal.ncm || '').replace(
       /\D/g,
       ''
     );

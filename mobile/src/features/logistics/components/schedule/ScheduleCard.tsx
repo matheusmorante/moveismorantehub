@@ -3,13 +3,10 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { MapPin, Clock } from 'lucide-react-native';
 import { DeliveryRouteItem } from '../../hooks/useDeliveryRoute';
 import { analyzeOrderServiceHandlings } from '../../utils/scheduleServiceEstimator';
-import {
-  isAssemblyInternalType,
-  isAssemblyOutsideType,
-  type AssemblyHandlingItem,
-  type AssemblyHandlingOption,
-} from '../../../../utils/aiSummaryHelper';
+import type { AssemblyHandlingOption } from '../../../../utils/aiSummaryHelper';
+import { OperationItemsList } from '../../../../components/orders/OperationItemsList';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
+import { presentOperationCardItems } from '../../../../../../shared-utils/orders/operationCardItems';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import { ScheduleCardBadges } from './ScheduleCardBadges';
 import { ScheduleAlternativesInfo } from './ScheduleAlternativesInfo';
@@ -28,31 +25,21 @@ export const ScheduleCard: React.FC<Props> = ({
   isDarkMode = false,
 }) => {
   const oData = item.order?.order_data || item.order || {};
-  const serviceSummary = analyzeOrderServiceHandlings(
-    oData.items || item.order?.items || oData.assistanceItems || []
-  );
-  const items = oData.items || item.order?.items || oData.assistanceItems || [];
-  const orderHandling = oData.handlingType || item.order?.handling_type || oData.handling;
-  const isReturn =
-    String(
-      oData.orderType || oData.order_type || item.order?.orderType || item.order?.order_type || ''
-    ).toLowerCase() === 'return';
-
-  const hasOutsideAssembly =
-    !isReturn &&
-    (serviceSummary.hasOutsideAssembly ||
-      isAssemblyOutsideType(orderHandling, handlingOptions) ||
-      items.some((entry: AssemblyHandlingItem) =>
-        isAssemblyOutsideType(entry?.handlingType || entry?.handling || undefined, handlingOptions)
-      ));
-
-  const hasDepotAssembly =
-    !isReturn &&
-    (serviceSummary.hasDepotAssembly ||
-      isAssemblyInternalType(orderHandling, handlingOptions) ||
-      items.some((entry: AssemblyHandlingItem) =>
-        isAssemblyInternalType(entry?.handlingType || entry?.handling || undefined, handlingOptions)
-      ));
+  const items = [
+    ...(oData.items || item.order?.items || []),
+    ...(oData.assistanceItems || item.order?.assistance_items || []),
+  ].filter(Boolean);
+  const serviceSummary = analyzeOrderServiceHandlings(items);
+  const orderType = String(
+    oData.orderType || oData.order_type || item.order?.orderType || item.order?.order_type || ''
+  ).toLowerCase();
+  const itemList = presentOperationCardItems(items, {
+    handlingOptions,
+    fallbackHandling: item.order?.scheduleAppointment
+      ? undefined
+      : oData.handlingType || item.order?.handling_type || oData.handling,
+    isReturn: orderType === 'return' || item.order?.is_return === true,
+  });
 
   // Endereço e localização
   const shipping = oData.shipping || item.order?.shipping || {};
@@ -150,8 +137,8 @@ export const ScheduleCard: React.FC<Props> = ({
         activityLabel={item.activityLabel}
         activityColor={item.activityColor}
         activityBackgroundColor={item.activityBackgroundColor}
-        hasDepotAssembly={hasDepotAssembly}
-        hasOutsideAssembly={hasOutsideAssembly}
+        hasDepotAssembly={itemList.legend.includes('depot')}
+        hasOutsideAssembly={itemList.legend.includes('outside')}
         hasWallInstallation={serviceSummary.hasWallInstallation}
         showActivityLabel={item.activityType !== 'delivery'}
         isDarkMode={isDarkMode}
@@ -216,6 +203,12 @@ export const ScheduleCard: React.FC<Props> = ({
         </View>
       ) : null}
 
+      <OperationItemsList
+        content={itemList}
+        title={orderType === 'assistance' ? 'Peças / Materiais' : undefined}
+        dark={isDarkMode}
+      />
+
       <View style={styles.cardFooter}>
         {isDeliveryActivity && (item.status !== 'pending' || isPreparationStarted) ? (
           <View
@@ -232,9 +225,11 @@ export const ScheduleCard: React.FC<Props> = ({
           <View />
         )}
         <View style={styles.footerDetails}>
-          <Text style={[styles.productsCountText, isDarkMode && styles.textMuted]}>
-            {item.itemsCount} {item.itemsCount === 1 ? 'item' : 'itens'}
-          </Text>
+          {itemList.rows.length === 0 && (
+            <Text style={[styles.productsCountText, isDarkMode && styles.textMuted]}>
+              {item.itemsCount} {item.itemsCount === 1 ? 'item' : 'itens'}
+            </Text>
+          )}
           {statusBadge ? (
             <View style={[styles.statusBadge, { backgroundColor: statusBadge.backgroundColor }]}>
               <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>

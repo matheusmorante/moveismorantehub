@@ -2,16 +2,12 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Clock, MapPin, Navigation, Package, Truck, Wrench } from 'lucide-react-native';
 import { MobileDrill } from '../../../components/shared/MobileDrill';
-import { OrderItemChip } from '../../../components/orders/OrderItemChip';
+import { OperationItemsList } from '../../../components/orders/OperationItemsList';
 import { formatFullAddress, formatOrderCode } from '../../../utils/orderUtils';
-import {
-  isAssemblyOutsideType,
-  isAssemblyInternalType,
-  type AssemblyHandlingItem,
-  type AssemblyHandlingOption,
-} from '../../../utils/aiSummaryHelper';
+import type { AssemblyHandlingOption } from '../../../utils/aiSummaryHelper';
 import { OrderCardDeliveryFooter } from '../../../components/cards/OrderCardDeliveryFooter';
 import { getOperationalScheduleDate } from '../../../utils/operationalSchedule';
+import { presentOperationCardItems } from '../../../../../shared-utils/orders/operationCardItems';
 
 export interface LogisticsOrderCardProps {
   order: any;
@@ -60,7 +56,7 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
   const displayTime = formatDisplayTime(sched, o);
   const displayDate = formatDisplayDate(getOperationalScheduleDate(o) || sched.date || sched.startDate);
   const orderCode = formatOrderCode(o);
-  const items = oData.items || o?.items || oData.assistanceItems || o?.assistance_items || [];
+  const items = [...(oData.items || o?.items || []), ...(oData.assistanceItems || o?.assistance_items || [])];
 
   const orderType = (o?.order_type || oData.orderType || '').toLowerCase();
   const taskType = (o?.task_type || oData.taskType || '').toLowerCase();
@@ -80,16 +76,11 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
     ''
   ).toString();
 
-  const hasOutsideAssembly =
-    isAssemblyOutsideType(orderHandling, handlingOptions) ||
-    items.some((i: AssemblyHandlingItem) =>
-      isAssemblyOutsideType((i.handlingType || i.handling || '').toString(), handlingOptions)
-    );
-  const hasInternalAssembly =
-    isAssemblyInternalType(orderHandling, handlingOptions) ||
-    items.some((i: AssemblyHandlingItem) =>
-      isAssemblyInternalType((i.handlingType || i.handling || '').toString(), handlingOptions)
-    );
+  const itemList = presentOperationCardItems(items, {
+    handlingOptions,
+    fallbackHandling: o?.scheduleAppointment ? undefined : orderHandling,
+    isReturn: orderType === 'return' || o?.is_return === true,
+  });
 
   const distanceKm = shipping.distance != null ? Number(shipping.distance).toFixed(1) : null;
   const durationMin =
@@ -123,14 +114,14 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
             <Text style={styles.handlingBadgeText}>{primaryBadgeConfig.label}</Text>
           </View>
 
-          {hasInternalAssembly && (
+          {itemList.legend.includes('depot') && (
             <View style={[styles.handlingBadge, styles.badgeInternal]}>
               <MobileDrill size={12} color="#ffffff" />
               <Text style={styles.handlingBadgeText}>MONTAGEM DEPÓSITO</Text>
             </View>
           )}
 
-          {hasOutsideAssembly && (
+          {itemList.legend.includes('outside') && (
             <View style={[styles.handlingBadge, styles.badgeOutside]}>
               <MobileDrill size={12} color="#ffffff" />
               <Text style={styles.handlingBadgeText}>MONTAGEM FORA</Text>
@@ -195,25 +186,11 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
         </View>
       ) : null}
 
-      {/* Items Container Pills */}
-      {items.length > 0 ? (
-        <View style={[styles.itemsContainer, isDarkMode && styles.itemsContainerDark]}>
-          <Text style={styles.itemsSectionTitle}>
-            {isAssistance ? 'PEÇAS / MATERIAIS' : 'ITENS DO PEDIDO'}
-          </Text>
-          <Text style={styles.itemsPillsRow}>
-            {items.map((item: any, idx: number) => {
-              const itemKey = item?.id || item?.product_id || item?.code || `item-${idx}`;
-              return (
-                <React.Fragment key={itemKey}>
-                  <OrderItemChip item={item} handlingOptions={handlingOptions} dark={isDarkMode} />
-                  {idx < items.length - 1 ? '  ' : null}
-                </React.Fragment>
-              );
-            })}
-          </Text>
-        </View>
-      ) : null}
+      <OperationItemsList
+        content={itemList}
+        title={isAssistance ? 'Peças / Materiais' : undefined}
+        dark={isDarkMode}
+      />
 
       {/* Rodapé de Etapas da Entrega */}
       <OrderCardDeliveryFooter
@@ -369,19 +346,4 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#64748b',
   },
-  itemsContainer: {
-    backgroundColor: '#f8fafc',
-    padding: 8,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  itemsContainerDark: { backgroundColor: '#0f172a' },
-  itemsSectionTitle: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#64748b',
-    marginBottom: 6,
-    letterSpacing: 0.5,
-  },
-  itemsPillsRow: { fontSize: 11, lineHeight: 24 },
 });

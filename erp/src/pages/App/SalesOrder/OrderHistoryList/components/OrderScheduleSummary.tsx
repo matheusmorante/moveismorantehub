@@ -106,6 +106,17 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
         {entries.map((entry) => {
           const appointmentScheduling = entry.scheduling;
           const pending = Boolean(appointmentScheduling.pendingScheduling);
+          const entryMethod = String(entry.deliveryMethod || '').trim().toLocaleLowerCase('pt-BR');
+          const isImmediatePickup =
+            statusKey === 'scheduled' &&
+            ['pickup', 'retirada', 'retirar', 'pick-up'].includes(entryMethod) &&
+            Boolean(appointmentScheduling.immediatePickup);
+          const appointmentStatusKey = isImmediatePickup ? 'fulfilled' : statusKey;
+          const appointmentStatusColor = isImmediatePickup
+            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+            : statusColor;
+          const appointmentStatusIcon = isImmediatePickup ? 'bi-check-circle-fill' : statusIcon;
+          const appointmentStatusFallback = isImmediatePickup ? 'Atendido' : statusFallback;
           const appointmentTime =
             !hasAppointmentRecords && legacyTimeDisplay !== undefined
               ? legacyTimeDisplay
@@ -117,51 +128,27 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
             : '';
           const statusOrder = {
             ...order,
-            status: statusKey,
+            status: appointmentStatusKey,
             shipping: {
               ...order.shipping,
               deliveryMethod: entry.deliveryMethod,
               scheduling: appointmentScheduling,
             },
           };
-          const appointmentStatusLabel = getOrderStatusLabel(statusOrder, statusFallback);
+          const appointmentStatusLabel = getOrderStatusLabel(
+            statusOrder,
+            appointmentStatusFallback
+          );
           const statusBadge = order.orderType === 'sale' || (isTable && isAssistanceOrder) ? (
             <span
-              className={`inline-flex h-4 shrink-0 items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 ${statusColor}`}
+              className={`inline-flex h-4 shrink-0 items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 ${appointmentStatusColor}`}
               title={`Status: ${appointmentStatusLabel}`}
               aria-label={`Status: ${appointmentStatusLabel}`}
             >
-              <i className={`bi ${statusIcon} text-[10px] leading-none`} aria-hidden="true" />
+              <i className={`bi ${appointmentStatusIcon} text-[10px] leading-none`} aria-hidden="true" />
               {appointmentStatusLabel}
             </span>
           ) : null;
-
-          if (isTable && isAssistanceOrder) {
-            return (
-              <div
-                key={entry.id}
-                className="flex w-full items-center justify-between gap-2 whitespace-nowrap py-1 text-[11px]"
-              >
-                <div className="flex min-w-0 flex-col">
-                  {pending || !dateText ? (
-                    <span className="inline-flex h-4 items-center font-medium leading-4 text-amber-700 dark:text-amber-300">
-                      Falta definir
-                    </span>
-                  ) : (
-                    <span className="inline-flex h-4 items-center gap-1.5 font-medium leading-4 text-slate-700 dark:text-slate-300">
-                      {dateText}
-                    </span>
-                  )}
-                  {appointmentTime && !pending && (
-                    <span className="inline-flex h-4 items-center gap-1.5 font-medium leading-4 text-slate-700 dark:text-slate-300">
-                      {appointmentTime}
-                    </span>
-                  )}
-                </div>
-                {statusBadge}
-              </div>
-            );
-          }
 
           if (isTable) {
             return (
@@ -190,13 +177,20 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
                     {isAssistanceOrder ? 'Assistência' : entry.deliveryMethod === 'pickup' ? 'Retirada' : 'Entrega'}
                   </span>
                 </div>
-                {pending || !dateText ? (
-                  <span className="inline-flex h-4 items-center font-medium leading-4 text-amber-700 dark:text-amber-300">Falta definir</span>
-                ) : (
-                  <span className="inline-flex h-4 items-center gap-1.5 font-medium leading-4 text-slate-700 dark:text-slate-300">
-                    {dateText}
-                  </span>
-                )}
+                <div className="flex min-w-0 flex-col items-start">
+                  {pending || !dateText ? (
+                    <span className="inline-flex h-4 items-center font-medium leading-4 text-amber-700 dark:text-amber-300">Falta definir</span>
+                  ) : (
+                    <span className="inline-flex h-4 items-center gap-1.5 font-medium leading-4 text-slate-700 dark:text-slate-300">
+                      {dateText}
+                    </span>
+                  )}
+                  {isAssistanceOrder && appointmentTime && !pending && (
+                    <span className="inline-flex h-4 items-center gap-1.5 font-medium leading-4 text-slate-700 dark:text-slate-300">
+                      {appointmentTime}
+                    </span>
+                  )}
+                </div>
               </div>
             );
           }

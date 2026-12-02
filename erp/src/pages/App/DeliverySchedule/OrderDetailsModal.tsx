@@ -32,6 +32,9 @@ const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isRea
   const [order, setOrder] = useState(initialOrder);
   const [isRecalculating, setIsRecalculating] = useState(false);
   const isPickup = order.shipping?.deliveryMethod === 'pickup';
+  const isReturn = order.orderType === 'return' ||
+    (order as any).type === 'return' ||
+    (order as any).is_return === true;
 
   const handleRecalculate = async () => {
     if (!order.customerData?.fullAddress) return;
@@ -161,6 +164,13 @@ const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isRea
                   isAssistanceItem: true,
                 })),
               ]}
+              fallbackHandling={(order as any).scheduleAppointment ? undefined : (order as any).handlingType}
+              isReturn={isReturn}
+              assemblyKind={
+                (order as any).taskType === 'assembly' && order.orderType === 'showroom'
+                  ? 'depot'
+                  : undefined
+              }
             />
 
             {/* 3. Resumo Financeiro Minimalista (abaixo dos itens) */}

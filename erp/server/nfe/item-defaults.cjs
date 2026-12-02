@@ -786,11 +786,85 @@ async function authorizeFiscalOperator(client, authorizationHeader) {
   }
 }
 
+// shared-utils/fiscalDocumentModel.ts
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// shared-utils/orders/orderItemFiscalSnapshot.ts
+var ORDER_ITEM_FISCAL_SNAPSHOT_VERSION = 1;
+var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var nonEmptyString = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
+function hasFiscalItemSnapshot(item) {
+  const itemRecord = record(item);
+  const version = itemRecord.fiscalSnapshotVersion;
+  const fiscal = record(itemRecord.fiscal);
+  return typeof version === "number" && Number.isInteger(version) && version > 0 && Boolean(nonEmptyString(fiscal.commercialUnit)) && Boolean(nonEmptyString(fiscal.taxableUnit));
+}
+function createFiscalItemSnapshot(item, product, variation, options = {}) {
+  const itemRecord = record(item);
+  const {
+    fiscalSnapshotProductId: _oldProductRef,
+    fiscalSnapshotVariationId: _oldVariationRef,
+    ...itemWithoutOldSnapshotRefs
+  } = itemRecord;
+  const productFiscal = record(product.fiscal);
+  const variationFiscal = record(variation?.fiscal);
+  const existingFiscal = options.preserveExisting === false ? {} : record(itemRecord.fiscal);
+  const commercialUnit = nonEmptyString(existingFiscal.commercialUnit) || nonEmptyString(existingFiscal.unit) || nonEmptyString(variationFiscal.commercialUnit) || nonEmptyString(productFiscal.commercialUnit) || nonEmptyString(variationFiscal.unit) || nonEmptyString(productFiscal.unit) || nonEmptyString(product.unit) || "UN";
+  const taxableUnit = nonEmptyString(existingFiscal.taxableUnit) || nonEmptyString(variationFiscal.taxableUnit) || nonEmptyString(productFiscal.taxableUnit) || commercialUnit;
+  const productId = nonEmptyString(product.id) || nonEmptyString(itemRecord.productId) || (options.preserveExisting === false ? void 0 : nonEmptyString(itemRecord.fiscalSnapshotProductId));
+  const variationId = nonEmptyString(variation?.id) || nonEmptyString(itemRecord.variationId) || (options.preserveExisting === false ? void 0 : nonEmptyString(itemRecord.fiscalSnapshotVariationId));
+  return {
+    ...itemWithoutOldSnapshotRefs,
+    fiscalSnapshotVersion: ORDER_ITEM_FISCAL_SNAPSHOT_VERSION,
+    ...productId ? { fiscalSnapshotProductId: productId } : {},
+    ...variationId ? { fiscalSnapshotVariationId: variationId } : {},
+    fiscal: {
+      ...productFiscal,
+      ...variationFiscal,
+      ...existingFiscal,
+      commercialUnit,
+      taxableUnit
+    }
+  };
+}
+
+// api/nfe/normal-sale/values.ts
+var obj = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Fatos fiscais obrigat\xF3rios ausentes.");
+  return value;
+};
+
+// api/nfe/normal-sale/legacyItemFiscalSource.ts
+function needsLegacyCatalogSource(item) {
+  const productId = item.productId || item.fiscalSnapshotProductId;
+  return item.itemType !== "service" && !hasFiscalItemSnapshot(item) && typeof productId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
+}
+function getLegacyItemCatalogSource(item, inputs) {
+  if (!needsLegacyCatalogSource(item) || !isRecord(inputs) || !isRecord(inputs.legacyItemCatalog)) {
+    return void 0;
+  }
+  const productId = String(item.productId || item.fiscalSnapshotProductId).toLowerCase();
+  const variationId = item.variationId || item.fiscalSnapshotVariationId || "";
+  const source = inputs.legacyItemCatalog[`${productId}:${variationId}`];
+  return isRecord(source) ? source : void 0;
+}
+function resolveLegacyItemFiscal(item, inputs) {
+  const source = getLegacyItemCatalogSource(item, inputs);
+  if (!source) return void 0;
+  return obj(createFiscalItemSnapshot(
+    item,
+    { unit: source.unit, fiscal: source.fiscal },
+    { fiscal: source.variationFiscal },
+    { preserveExisting: true }
+  ).fiscal);
+}
+
 // api/nfe/item-defaults/resolvePreparedItems.ts
 function resolvePreparedItems(params) {
   const {
     items,
-    products,
+    legacyItemCatalog,
     configuration,
     issuerCrt,
     destination,
@@ -798,13 +872,14 @@ function resolvePreparedItems(params) {
     recipientIeIndicator,
     finalConsumer
   } = params;
-  const productsById = new Map(products.map((product) => [product.id, product]));
+  const inputs = { legacyItemCatalog };
   return items.map((item, index) => {
-    const itemId = typeof item.productId === "string" ? item.productId : "";
-    const product = productsById.get(itemId);
-    const itemFiscal = item.fiscal && typeof item.fiscal === "object" && !Array.isArray(item.fiscal) ? item.fiscal : {};
-    const catalogCst = product?.fiscal?.cst;
-    const catalogCfop = product?.fiscal?.cfop;
+    const catalog = getLegacyItemCatalogSource(item, inputs);
+    const productFiscal = isRecord(catalog?.fiscal) ? catalog.fiscal : {};
+    const variationFiscal = isRecord(catalog?.variationFiscal) ? catalog.variationFiscal : {};
+    const itemFiscal = resolveLegacyItemFiscal(item, inputs) ?? (isRecord(item.fiscal) ? item.fiscal : {});
+    const catalogCst = variationFiscal.cst ?? productFiscal.cst;
+    const catalogCfop = variationFiscal.cfop ?? productFiscal.cfop;
     const savedCfop = typeof itemFiscal.cfop === "string" ? itemFiscal.cfop : void 0;
     const rawSourceCfop = savedCfop || (typeof catalogCfop === "string" ? catalogCfop : void 0);
     const sourceCfop = rawSourceCfop && ["1949", "2949", "1202", "2202"].includes(rawSourceCfop) ? destination === "2" ? "6102" : "5102" : rawSourceCfop;
@@ -842,8 +917,8 @@ function resolvePreparedItems(params) {
         catalog: typeof itemFiscal.cst === "string" ? itemFiscal.cst : typeof catalogCst === "string" ? catalogCst : void 0
       }),
       ...cfop ? { cfop, cfopSource } : {},
-      ...typeof itemFiscal.commercialUnit === "string" || typeof product?.unit === "string" ? { commercialUnit: String(itemFiscal.commercialUnit || product?.unit) } : {},
-      ...typeof itemFiscal.taxableUnit === "string" || typeof itemFiscal.commercialUnit === "string" || typeof product?.unit === "string" ? { taxableUnit: String(itemFiscal.taxableUnit || itemFiscal.commercialUnit || product?.unit) } : {}
+      ...typeof itemFiscal.commercialUnit === "string" ? { commercialUnit: itemFiscal.commercialUnit } : {},
+      ...typeof itemFiscal.taxableUnit === "string" || typeof itemFiscal.commercialUnit === "string" ? { taxableUnit: String(itemFiscal.taxableUnit || itemFiscal.commercialUnit) } : {}
     };
   });
 }
@@ -885,16 +960,6 @@ function invalidConfigurationFields(config) {
 }
 function getResponsibleTechnicianConfigurationIssues(env = process.env, environment = 2) {
   return invalidConfigurationFields(readResponsibleTechnicianConfig(env, environment));
-}
-
-// shared-utils/orders/orderItemFiscalSnapshot.ts
-var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-var nonEmptyString = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
-function hasFiscalItemSnapshot(item) {
-  const itemRecord = record(item);
-  const version = itemRecord.fiscalSnapshotVersion;
-  const fiscal = record(itemRecord.fiscal);
-  return typeof version === "number" && Number.isInteger(version) && version > 0 && Boolean(nonEmptyString(fiscal.commercialUnit)) && Boolean(nonEmptyString(fiscal.taxableUnit));
 }
 
 // api/nfe/item-defaults.ts
@@ -963,19 +1028,10 @@ async function handler(req, res) {
       (item) => item.itemType !== "service"
     ) || [];
     if (items.length > 990) throw new Error("Pedido excede o limite de itens da NF-e.");
-    const productIds = Array.from(
-      new Set(
-        items.flatMap(
-          (item) => !hasFiscalItemSnapshot(item) && typeof (item.productId || item.fiscalSnapshotProductId) === "string" && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
-            String(item.productId || item.fiscalSnapshotProductId)
-          ) ? [String(item.productId || item.fiscalSnapshotProductId)] : []
-        )
-      )
-    );
-    const products = productIds.length ? await db.from("products").select("id,fiscal,unit").in("id", productIds) : { data: [], error: null };
-    if (products.error)
+    const catalog = items.some(needsLegacyCatalogSource) ? await db.rpc("capture_nfe_sale_legacy_catalog", { p_order_id: body.orderId }) : { data: null, error: null };
+    if (catalog.error)
       throw new Error(
-        `N\xE3o foi poss\xEDvel conferir exce\xE7\xF5es fiscais do cadastro: ${products.error.message}`
+        `N\xE3o foi poss\xEDvel conferir exce\xE7\xF5es fiscais do cadastro: ${catalog.error.message}`
       );
     const shipping = order.order_data?.shipping || {};
     const customerData = order.order_data?.customerData || {};
@@ -994,7 +1050,7 @@ async function handler(req, res) {
     const fiscalContext = order.order_data?.fiscalContext || {};
     const resolved = resolvePreparedItems({
       items,
-      products: products.data || [],
+      legacyItemCatalog: catalog.data,
       configuration,
       issuerCrt: String(app.data.companyCRT || ""),
       destination,

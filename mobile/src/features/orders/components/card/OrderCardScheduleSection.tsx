@@ -19,6 +19,7 @@ export interface OrderCardAppointment {
     endTime?: string;
     pendingScheduling?: boolean;
     notInformed?: boolean;
+    immediatePickup?: boolean;
   };
 }
 
@@ -166,14 +167,24 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
                     ? `${schedule.startTime} às ${schedule.endTime}`
                     : schedule.startTime || schedule.time || '';
                 const entryPickup = entry.deliveryMethod === 'pickup';
+                const isImmediatePickup =
+                  statusKey === 'scheduled' && entryPickup && Boolean(schedule.immediatePickup);
+                const entryStatusKey = isImmediatePickup ? 'fulfilled' : statusKey;
+                const entryStatusConfig = getStatusConfig(entryStatusKey);
+                const entryStatusFallback =
+                  STATUS_FALLBACK_LABELS[entryStatusKey] || entryStatusKey;
                 const appointmentStatusLabel = getOrderStatusLabel(
                   {
                     ...order,
                     ...data,
-                    status: statusKey,
-                    shipping: { ...shipping, deliveryMethod: entry.deliveryMethod },
+                    status: entryStatusKey,
+                    shipping: {
+                      ...shipping,
+                      deliveryMethod: entry.deliveryMethod,
+                      scheduling: schedule,
+                    },
                   },
-                  statusFallback
+                  entryStatusFallback
                 );
 
                 return (
@@ -182,13 +193,13 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
                       style={[
                         styles.appointmentStatusBadge,
                         {
-                          backgroundColor: appointmentStatusConfig.bg,
-                          borderColor: appointmentStatusConfig.border,
+                          backgroundColor: entryStatusConfig.bg,
+                          borderColor: entryStatusConfig.border,
                         },
                       ]}
                       accessibilityLabel={`Status: ${appointmentStatusLabel}`}
                     >
-                      {renderAppointmentStatusIcon(appointmentStatusConfig.icon)}
+                      {renderAppointmentStatusIcon(entryStatusConfig.icon)}
                       <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
                     </View>
                     <View

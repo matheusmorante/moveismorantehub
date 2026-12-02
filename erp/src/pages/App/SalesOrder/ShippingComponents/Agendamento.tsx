@@ -3,6 +3,7 @@ import Shipping from '../../../types/Shipping.type';
 import { ValidationErrors } from '../../../utils/sales/validations';
 import {
   AFTERNOON_SHIFT,
+  FULL_DAY_SHIFT,
   MORNING_SHIFT,
   extractScheduleTimes,
   getSaoPauloDayInfo,
@@ -188,6 +189,12 @@ const Agendamento = ({
         type: 'range',
         startTime: AFTERNOON_SHIFT.startTime,
         endTime: AFTERNOON_SHIFT.endTime,
+      });
+    } else if (mode === 'full_day') {
+      updateScheduleFields({
+        type: 'range',
+        startTime: FULL_DAY_SHIFT.startTime,
+        endTime: FULL_DAY_SHIFT.endTime,
       });
     } else if (mode === 'custom_time') {
       updateScheduleFields({ type: 'fixed', startTime: memory.customTime, endTime: '' });

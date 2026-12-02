@@ -36,6 +36,12 @@ Uma única agregação somente leitura consultou a janela inédita de 28/11/2026
 
 Na documentação oficial, `edge_logs` representa requisições HTTP que passam pelo API Gateway, inclusive REST e GraphQL; `function_edge_logs` representa requisições/respostas de invocações de Edge Functions e `function_logs` representa saída de `console.*` dentro delas. As duas fontes de função não apareceram nesta amostra. `auto_explain` não apareceu no texto da janela. Portanto, nesta amostra, o API Gateway foi o maior componente visível do texto dos eventos — aproximadamente 85,0% dos 82.404 bytes de `event_message`. O comprimento do campo não é a medida oficial do Log Ingest: exclui outros campos e metadados e não informa compressão, agregação ou comportamento em outros intervalos. A leitura não atribui chamadas a um cliente específico nem explica o total de novembro. [Referência de fontes e campos](https://supabase.com/docs/guides/observability/log-field-reference).
 
+## Controles de volume do API Gateway
+
+A documentação de Log Ingest, atualizada em 16/11/2026, orienta ajustes de configuração do PostgreSQL, mas não oferece um controle documentado de amostragem ou redução da verbosidade de `edge_logs`. Na discussão oficial sobre controles de ingestão do API Gateway, um integrante da equipe Supabase publicou um mock de “Debug mode” em 22/10; em 03/11, informou que ainda não havia prazo para disponibilizar o recurso. O tópico não apresenta atualização da equipe depois dessa resposta na consulta de 28/11. Portanto, não há base pública vigente nesta revisão para reduzir a ingestão de `edge_logs` por configuração do projeto. [Guia de Log Ingest](https://supabase.com/docs/guides/platform/manage-your-usage/logs-ingest) · [Discussão #51817](https://github.com/orgs/supabase/discussions/51817).
+
+O guia descreve o medidor como bytes ingeridos pelos serviços e informa um período de carência até o início de 2027; Log Ingest ainda não está sendo cobrado no estado consultado. Isso não altera o medidor nem o identifica por cliente. A janela de 28/11 continua sendo apenas uma amostra de texto e não justifica reduzir requisições funcionais do ERP/app.
+
 ## Fontes candidatas no código
 
 Uma busca estática encontrou chamadas console.* explícitas em 6 de 18 arquivos TypeScript sob supabase/functions. Isso localiza emissores possíveis, não prova que foram executados nem mede frequência ou bytes:

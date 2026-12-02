@@ -10,6 +10,7 @@ import {
   DELIVERY_NOTICE_OPTIONS,
   normalizeNotice,
 } from '@/pages/App/SalesOrder/components/steps/logisticsNoticeRules';
+import { getAddressMapUrl } from '../order/orderDeliveryAddress';
 
 export type OperationScheduleOption = {
   date?: string;
@@ -202,9 +203,13 @@ export const buildDeliveryOperationsBlock = (order: Order): string => {
     const addressText = !shipping?.noAddress && operation.deliveryMethod === 'delivery'
       ? stringifyFullAddressWithObservation(address)
       : '';
+    const mapsUrl = !shipping?.noAddress && operation.deliveryMethod === 'delivery'
+      ? getAddressMapUrl(address)
+      : '';
     return {
       ...operation,
       addressText,
+      mapsUrl,
     };
   });
 
@@ -223,6 +228,9 @@ export const buildDeliveryOperationsBlock = (order: Order): string => {
     ];
     if (operation.deliveryMethod === 'delivery' && operation.addressText) {
       lines.push(`🏠 *Endereço:* ${operation.addressText}`);
+    }
+    if (operation.mapsUrl) {
+      lines.push(`📍 *Link da localização exata:* ${operation.mapsUrl}`);
     }
     if (operation.deliveryMethod === 'delivery' && (operation.freightValue || 0) > 0) {
       lines.push(`🚚 *Frete:* ${formatCurrency(operation.freightValue)}`);

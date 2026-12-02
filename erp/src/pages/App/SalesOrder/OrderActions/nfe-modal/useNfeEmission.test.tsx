@@ -17,6 +17,7 @@ import { useNfeItemEnrichment } from './hooks/useNfeItemEnrichment';
 import { clearFiscalEmissionDrafts, useNfeEmission } from './useNfeEmission';
 import { registerNfeEmissionDraftPersistenceCases } from './useNfeEmissionDraftPersistenceCases';
 import { registerNfeEmissionEnvironmentChoiceCases } from './useNfeEmissionEnvironmentChoiceCases';
+import type { NfeSaleDraftRow, saveNfeSaleDraft } from './services/nfeDraftService';
 
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
@@ -35,8 +36,8 @@ const mocks = vi.hoisted(() => ({
   beginConfirmedReplacement: vi.fn(),
   buildFiscalChoices: vi.fn(),
   updateOrder: vi.fn(),
-  fetchOrderById: vi.fn(),
-  persistedOrders: new Map<string, any>(),
+  saveDraft: vi.fn(),
+  persistedDrafts: new Map<string, NfeSaleDraftRow>(),
   prepareOrderSnapshot: vi.fn(),
   profileRole: 'administrator' as string,
 }));
@@ -86,15 +87,22 @@ vi.mock('@/pages/utils/nfeEmissionSnapshotService', () => ({
   prepareOrderFiscalSnapshotForEmission: mocks.prepareOrderSnapshot,
 }));
 vi.mock('@/pages/utils/orderHistoryService', () => ({
-  updateOrder: async (...args: any[]) => {
-    const [id, changes, source] = args;
-    const known = mocks.persistedOrders.get(id) || source || { id, items: [] };
-    const previous = { ...known, updatedAt: known.updatedAt || '2026-10-01T00:00:00Z' };
-    if (!mocks.persistedOrders.has(id)) mocks.persistedOrders.set(id, previous);
-    await mocks.updateOrder(...args);
-    mocks.persistedOrders.set(id, { ...previous, ...changes, id, updatedAt: new Date(Date.parse(previous.updatedAt || '2026-10-01T00:00:00Z') + 1000).toISOString() });
+  updateOrder: mocks.updateOrder,
+}));
+vi.mock('./services/nfeDraftService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./services/nfeDraftService')>(),
+  loadNfeSaleDrafts: async (orderId: string) => [1, 2].flatMap((environment) => {
+    const row = mocks.persistedDrafts.get(`${orderId}:${environment}`);
+    return row ? [structuredClone(row)] : [];
+  }),
+  saveNfeSaleDraft: async (input: Parameters<typeof saveNfeSaleDraft>[0]) => {
+    await mocks.saveDraft(input);
+    const key = `${input.orderId}:${input.environment}`;
+    if ((mocks.persistedDrafts.get(key)?.revision ?? null) !== input.expectedRevision) return null;
+    const revision = (input.expectedRevision ?? 0) + 1;
+    mocks.persistedDrafts.set(key, { environment: input.environment, draft: structuredClone(input.draft), revision });
+    return revision;
   },
-  fetchOrderById: mocks.fetchOrderById,
 }));
 vi.mock('./NcmSelect', () => ({
   NcmSelect: ({
@@ -123,6 +131,7 @@ vi.mock('react-toastify', () => ({
 describe('preenchimento dos itens da NF-e', () => {
   afterEach(() => {
     cleanup();
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
   beforeEach(() => {
@@ -152,8 +161,7 @@ describe('preenchimento dos itens da NF-e', () => {
     });
     mocks.nextNumber.mockResolvedValue(102);
     mocks.updateOrder.mockResolvedValue(undefined);
-    mocks.persistedOrders.clear();
-    mocks.fetchOrderById.mockImplementation(async (id: string) => structuredClone(mocks.persistedOrders.get(id) || null));
+    mocks.persistedDrafts.clear();
     mocks.getSession.mockResolvedValue({
       data: { session: { access_token: 'synthetic-test-token' } },
       error: null,
@@ -190,6 +198,7 @@ describe('preenchimento dos itens da NF-e', () => {
   }
   const order: any = {
     id: 'synthetic-order',
+    updatedAt: '2026-10-01T00:00:00Z',
     fiscalContext: { finalConsumer: false },
     shipping: { deliveryMethod: 'pickup' },
     customerData: { cpfCnpj: '12345678909', ieIndicator: '1', ie: '1234567890' },
@@ -299,7 +308,7 @@ describe('preenchimento dos itens da NF-e', () => {
       updatedAt: '2026-10-27T12:00:00.000Z',
       nfeDraft: { [environmentKey]: originalDraft },
     };
-    mocks.persistedOrders.set(id, sourceOrder);
+    const draftKey = `${id}:${DEFAULT_NFE_ENVIRONMENT}`;
     const onClose = vi.fn();
     render(<NfeEmissionModal isOpen order={sourceOrder as any} onClose={onClose} />);
     await prepareNfeEmission();
@@ -309,42 +318,42 @@ describe('preenchimento dos itens da NF-e', () => {
     fireEvent.change(recipientField, { target: { value: '11144477735' } });
     fireEvent.blur(recipientField);
     await waitFor(() => {
-      expect(mocks.persistedOrders.get(id).nfeDraft[environmentKey].recipientTaxId).not.toBe(
+      expect(mocks.persistedDrafts.get(draftKey)?.draft?.recipientTaxId).not.toBe(
         originalDraft.recipientTaxId
       );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(mocks.persistedOrders.get(id).nfeDraft[environmentKey]).toEqual(originalDraft);
-    expect(mocks.persistedOrders.get(id).customerData).toEqual(sourceOrder.customerData);
+    expect(mocks.persistedDrafts.get(draftKey)?.draft).toEqual(originalDraft);
+    expect(sourceOrder.nfeDraft[environmentKey]).toEqual(originalDraft);
   });
 
   it('descarta o rascunho ainda na fila quando o proprietário muda de pedido', async () => {
     let finishFirst!: () => void;
-    mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
     const { result, rerender } = renderHook(({ id }) => useNfeEmission({ ...order, id }), { initialProps: { id: 'old-outbound-draft' } });
     await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     let first!: Promise<void>;
     act(() => { first = result.current.handleSaveDraft(); });
-    await waitFor(() => expect(mocks.updateOrder).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
     let queued!: Promise<void>;
     act(() => { queued = result.current.handleSaveDraft(); });
     rerender({ id: 'new-outbound-draft' });
     await act(async () => { finishFirst(); await Promise.all([first, queued]); });
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
-    expect(mocks.updateOrder.mock.calls[0][0]).toBe('old-outbound-draft');
+    expect(mocks.saveDraft).toHaveBeenCalledTimes(1);
+    expect(mocks.saveDraft.mock.calls[0][0].orderId).toBe('old-outbound-draft');
   });
 
   it.each(['ambiente', 'desmontagem', 'ida e volta'])(
     'descarta autosave obsoleto na fila após %s', async (transition) => {
       let finishFirst!: () => void;
-      mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+      mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
       const { result, rerender, unmount } = renderHook(({ id }) => useNfeEmission({ ...order, id }), { initialProps: { id: 'draft-context-a' } });
       await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
       let first!: Promise<void>;
       act(() => { first = result.current.handleSaveDraft(); });
-      await waitFor(() => expect(mocks.updateOrder).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
       let queued!: Promise<void>;
       act(() => { queued = result.current.handleSaveDraft(); });
       if (transition === 'ambiente') {
@@ -356,35 +365,36 @@ describe('preenchimento dos itens da NF-e', () => {
         rerender({ id: 'draft-context-a' });
       }
       await act(async () => { finishFirst(); await Promise.all([first, queued]); });
-      expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
+      expect(mocks.saveDraft).toHaveBeenCalledTimes(1);
     }
   );
 
   it('continua a fila de rascunhos após uma falha de persistência sem repetir o envio falho', async () => {
     let rejectFirst!: (reason: Error) => void;
-    mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectFirst = reject; }));
+    mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectFirst = reject; }));
     const { result } = renderHook(() => useNfeEmission({ ...order, id: 'failed-outbound-queue' }));
     await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     act(() => result.current.handleUpdateItemFiscal(0, { ncm: '94035000' }));
     let first!: Promise<void>;
     act(() => { first = result.current.handleSaveDraft(); });
-    await waitFor(() => expect(mocks.updateOrder).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
     act(() => result.current.handleUpdateItemFiscal(0, { ncm: '94036000' }));
     let queued!: Promise<void>;
     act(() => { queued = result.current.handleSaveDraft(); });
     await act(async () => { rejectFirst(new Error('synthetic rejected save')); await Promise.all([first, queued]); });
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(2);
-    expect(mocks.updateOrder.mock.calls[1][1].nfeDraft[String(result.current.environment)].items[0].fiscal.ncm).toBe('94036000');
-    expect(mocks.toast).toHaveBeenCalledWith('Não foi possível salvar os dados fiscais do rascunho no pedido.');
+    expect(mocks.saveDraft).toHaveBeenCalledTimes(2);
+    expect(mocks.saveDraft.mock.calls[1][0].draft.items[0].fiscal.ncm).toBe('94036000');
+    expect(mocks.toast).toHaveBeenCalledWith('synthetic rejected save');
   });
 
   it('não aplica finalidade antiga ao trocar o pedido durante a gravação', async () => {
     let finish!: () => void;
-    mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     const { result, rerender } = renderHook(({ id, purpose }) => useNfeEmission({ ...order, id, fiscalContext: { acquisitionPurpose: purpose } }), { initialProps: { id: 'purpose-old', purpose: 'use_consumption' as 'use_consumption' | 'fixed_asset' } });
+    await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     let pending!: Promise<void>;
     await act(async () => { pending = result.current.handleAcquisitionPurposeChange('resale'); });
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(1);
+    expect(mocks.saveDraft).toHaveBeenCalledTimes(1);
     rerender({ id: 'purpose-new', purpose: 'fixed_asset' });
     await act(async () => { finish(); await pending; });
     expect(result.current.acquisitionPurpose).toBe('fixed_asset');
@@ -392,23 +402,25 @@ describe('preenchimento dos itens da NF-e', () => {
 
   it.each(['rascunho', 'finalidade'])('serializa finalidade e rascunho quando %s começa primeiro', async (firstKind) => {
     let finish!: () => void;
-    mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     const { result } = renderHook(() => useNfeEmission({ ...order, id: 'preparation-shared-queue' }));
     await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     let first!: Promise<void>;
     await act(async () => { first = firstKind === 'rascunho' ? result.current.handleSaveDraft() : result.current.handleAcquisitionPurposeChange('fixed_asset'); });
+    act(() => result.current.handleUpdateItemFiscal(0, { ncm: '94035000' }));
     let second!: Promise<void>;
     await act(async () => { second = firstKind === 'rascunho' ? result.current.handleAcquisitionPurposeChange('fixed_asset') : result.current.handleSaveDraft(); });
-    const concurrentCalls = mocks.updateOrder.mock.calls.length;
+    const concurrentCalls = mocks.saveDraft.mock.calls.length;
     await act(async () => { finish(); await Promise.all([first, second]); });
     expect(concurrentCalls).toBe(1);
-    expect(mocks.updateOrder).toHaveBeenCalledTimes(2);
+    expect(mocks.saveDraft).toHaveBeenCalledTimes(2);
+    expect(mocks.saveDraft.mock.calls[1][0].draft.acquisitionPurpose).toBe('fixed_asset');
     expect(result.current.acquisitionPurpose).toBe('fixed_asset');
   });
 
   it('limita a espera da finalidade sem aceitar a confirmação tardia', async () => {
     let finish!: () => void;
-    mocks.updateOrder.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    mocks.saveDraft.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     const { result } = renderHook(() => useNfeEmission({ ...order, id: 'purpose-timeout', fiscalContext: { acquisitionPurpose: 'fixed_asset' } }));
     await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -1762,8 +1774,15 @@ describe('preenchimento dos itens da NF-e', () => {
   });
   it('exige e persiste a finalidade da compra antes de resolver o modelo fiscal', async () => {
     const unspecifiedOrder = structuredClone(order);
-    unspecifiedOrder.shipping = { deliveryMethod: 'delivery', deliveryAddress: { state: 'SC' } };
+    unspecifiedOrder.shipping = {
+      deliveryMethod: 'delivery',
+      deliveryAddress: { state: 'SC' },
+      manipulationType: 'assembled',
+      shippingCost: 25,
+    };
     unspecifiedOrder.fiscalContext = { finalConsumer: true };
+    unspecifiedOrder.totalValue = 725;
+    const originalSale = structuredClone(unspecifiedOrder);
     render(<NfeEmissionModal isOpen order={unspecifiedOrder} onClose={vi.fn()} />);
     await prepareNfeEmission();
     fireEvent.click(screen.getByRole('tab', { name: 'Transporte' }));
@@ -1773,18 +1792,17 @@ describe('preenchimento dos itens da NF-e', () => {
     expect(screen.getByRole('option', { name: 'Selecione a finalidade' })).toBeTruthy();
     const purpose = screen.getByLabelText('Finalidade da compra');
     fireEvent.change(purpose, { target: { value: 'use_consumption' } });
-    await waitFor(() => expect(mocks.updateOrder).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/NF-e · modelo 55 necessária/)).toBeTruthy());
-    const environmentDraft = mocks.updateOrder.mock.calls[0][1].nfeDraft[
-      String(DEFAULT_NFE_ENVIRONMENT)
-    ];
+    expect(mocks.saveDraft.mock.calls[0][0]).toMatchObject({
+      orderId: unspecifiedOrder.id, environment: DEFAULT_NFE_ENVIRONMENT,
+    });
+    const environmentDraft = mocks.saveDraft.mock.calls[0][0].draft;
     expect(environmentDraft).toMatchObject({
       acquisitionPurpose: 'use_consumption',
       items: expect.any(Array),
     });
-    expect(mocks.updateOrder.mock.calls[0][1]).not.toHaveProperty('fiscalContext');
-    expect(mocks.updateOrder.mock.calls[0][2]).toMatchObject({ id: unspecifiedOrder.id });
-    expect(mocks.updateOrder.mock.calls[0][4]).toEqual({ metadataOnly: true });
+    expect(environmentDraft).not.toHaveProperty('fiscalContext');
     expect(screen.getByText(/NF-e · modelo 55 necessária/)).toBeTruthy();
     expect(purpose.className).toContain('border-0');
     expect(purpose.className).toContain('border-b-2');
@@ -1796,11 +1814,12 @@ describe('preenchimento dos itens da NF-e', () => {
     expect(screen.queryByLabelText('Entrega própria da loja')).toBeNull();
     expect(screen.queryByLabelText('Cartão em terminal separado')).toBeNull();
     fireEvent.change(purpose, { target: { value: 'resale' } });
-    await waitFor(() => expect(mocks.updateOrder).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/NF-e · modelo 55 necessária/)).toBeTruthy();
     expect(screen.getByText(/Mercadoria destinada à revenda/)).toBeTruthy();
     expect(unspecifiedOrder.fiscalContext).toEqual({ finalConsumer: true });
     expect(unspecifiedOrder.nfeDraft).toBeUndefined();
+    expect(unspecifiedOrder).toEqual(originalSale);
   });
 
   it('não usa indFinal=true como padrão quando o pedido não tem finalidade persistida', () => {
@@ -1816,16 +1835,17 @@ describe('preenchimento dos itens da NF-e', () => {
   it('mantém emissão bloqueada se a persistência da finalidade falhar', async () => {
     const unspecifiedOrder = structuredClone(order);
     unspecifiedOrder.shipping = { deliveryMethod: 'delivery', deliveryAddress: { state: 'SC' } };
-    mocks.updateOrder.mockRejectedValueOnce(new Error('TEST_AUT_SAVE_FAILURE'));
+    const failureMessage = 'Não foi possível salvar o rascunho fiscal.';
+    mocks.saveDraft.mockRejectedValueOnce(new Error(failureMessage));
     const { result } = renderHook(() => useNfeEmission(unspecifiedOrder));
+    await waitFor(() => expect(result.current.isLoadingFiscalData).toBe(false));
     await act(async () => result.current.handleAcquisitionPurposeChange('use_consumption'));
     expect(result.current.acquisitionPurpose).toBeNull();
     expect(result.current.finalConsumer).toBeUndefined();
     await act(async () => result.current.handlePreviewXml());
     expect(mocks.emit).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith(
-      'Não foi possível salvar a finalidade da compra no rascunho fiscal.'
-    );
+    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(failureMessage);
   });
 
   it('bloqueia NF-e 55 sem CPF/CNPJ antes de chamar a emissão', async () => {
@@ -1886,19 +1906,17 @@ describe('preenchimento dos itens da NF-e', () => {
     };
     mocks.emit.mockResolvedValue({ success: false, error: 'TEST_AUT_CONTROLLED' });
     render(<NfeEmissionModal isOpen order={nfceDeliveryOrder} onClose={vi.fn()} />);
+    await prepareNfeEmission();
+    fireEvent.click(screen.getByRole('tab', { name: 'Transporte' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Informar entrega ao cliente?' }));
     await requestXmlPreview();
     fireEvent.click(screen.getByRole('tab', { name: 'Informações do Cliente' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Informações do Cliente' }));
-    expect(
-      screen.getByText(
-        'Como este pedido será entregue no endereço do cliente, o CPF do destinatário é obrigatório para a NFC-e.'
-      )
-    ).toBeTruthy();
     expect(
       await screen.findByText(
         'Como este pedido será entregue no endereço do cliente, o CPF do destinatário é obrigatório para a NFC-e.'
       )
     ).toBeTruthy();
+    expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.emit).not.toHaveBeenCalled();
   });
 

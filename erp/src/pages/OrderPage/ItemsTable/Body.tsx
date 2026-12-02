@@ -28,7 +28,8 @@ const Body = ({ items, compact = false, deliveryMethod }: Props) => {
       {items.map((item, index) => {
         const fixedDiscount = getFixedDiscount(item);
         const total = (item.unitPrice - (fixedDiscount || 0)) * item.quantity;
-        const handlingLabel = (item.handlingType || item.condition || '').trim();
+        const isService = item.itemType === 'service';
+        const handlingLabel = isService ? '' : (item.handlingType || item.condition || '').trim();
         const handlingOpt = modalityOptions.find((o) => o.label === handlingLabel);
         const bgColor = handlingOpt?.color || '#3b82f6';
 

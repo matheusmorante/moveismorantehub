@@ -247,7 +247,7 @@ export const CustomDeliveryAddressFields: React.FC<CustomDeliveryAddressFieldsPr
           <div className="flex items-center justify-between mb-1 ml-1">
             <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
               <i className="bi bi-geo-alt-fill text-red-500" />
-              URL manual das coordenadas (se não localizar o endereço)
+              Link da localização exata
             </label>
             {shipping.deliveryAddress?.mapsUrl && (
               <a

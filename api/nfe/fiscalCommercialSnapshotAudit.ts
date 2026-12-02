@@ -40,7 +40,7 @@ export function assertFiscalDocumentMatchesCommercialSnapshot(
   if (composition.products.length !== document.items.length)
     mismatches.push({ field: 'itens.count', expected: composition.products.length, actual: document.items.length });
 
-  composition.products.forEach(({ item, vProdCents, vDescCents }, index) => {
+  composition.products.forEach(({ item, vProdCents, vDescCents, vOutroCents }, index) => {
     const fiscalItem = document.items[index];
     if (!fiscalItem) return;
     const n = index + 1;
@@ -50,7 +50,7 @@ export function assertFiscalDocumentMatchesCommercialSnapshot(
     const gross = vProdCents / 100;
     const freight = index === 0 ? Number((snapshot.order.data.shipping as Record<string, unknown> | undefined)?.value || 0) : 0;
     const otherExpenses =
-      ((index === 0 ? composition.vOutroCents : 0) +
+      (vOutroCents +
         (paymentFeeComposition.itemFeeCents[index] || 0)) /
       100;
     const fields: Array<[string, string | number, string | number, number?]> = [

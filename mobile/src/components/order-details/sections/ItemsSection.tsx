@@ -1,13 +1,12 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ChevronDown, ChevronUp, DollarSign, FileText, PackageCheck } from 'lucide-react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { DollarSign, FileText, PackageCheck } from 'lucide-react-native';
 import { SectionCard, SectionHeader } from './SectionCard';
-import { formatItemDisplayName } from '../../../utils/productNameFormatters';
+import { MobileDrill } from '../../shared/MobileDrill';
+import { resolveOrderItemHandling } from '../../../../../shared-utils/orderItemPresentation';
 import {
-  resolveOrderItemHandling,
-  resolveOrderItemTypeLabel,
-  summarizeOrderItemHandling,
-} from '../../../../../shared-utils/orderItemPresentation';
+  operationItemAssembly,
+  presentOperationCardItems,
+} from '../../../../../shared-utils/orders/operationCardItems';
 
 interface ItemsSectionProps {
   items: any[];
@@ -15,6 +14,10 @@ interface ItemsSectionProps {
   itemsSummary?: any;
   shippingValue?: number;
   dark?: boolean;
+  handlingOptions?: any[];
+  fallbackHandling?: unknown;
+  isReturn?: boolean;
+  assemblyKind?: keyof typeof operationItemAssembly;
 }
 
 export function ItemsSection({
@@ -23,12 +26,19 @@ export function ItemsSection({
   itemsSummary,
   shippingValue = 0,
   dark,
+  handlingOptions = [],
+  fallbackHandling,
+  isReturn = false,
+  assemblyKind,
 }: ItemsSectionProps) {
   const { width } = useWindowDimensions();
   const isNarrow = width < 640;
-  const [expandedHandlingItems, setExpandedHandlingItems] = React.useState<Set<number>>(
-    () => new Set()
-  );
+  const operationItems = presentOperationCardItems(items || [], {
+    handlingOptions,
+    fallbackHandling,
+    isReturn,
+    assemblyKind,
+  });
   const calculatedItemsSubtotal = (items || []).reduce((acc: number, item: any) => {
     const qty = Number(item.quantity || item.qty || 1);
     const unitPrice = Number(item.unitPrice || item.price || item.total || 0);
@@ -42,18 +52,21 @@ export function ItemsSection({
   return (
     <>
       <SectionCard dark={dark}>
-        <SectionHeader
-          dark={dark}
-          icon={<FileText size={18} color="#7c3aed" />}
-          title={`ITENS DO PEDIDO (${items?.length || 0})`}
-        />
+        <View style={styles.itemsHeader}>
+          <SectionHeader
+            dark={dark}
+            icon={<FileText size={18} color="#7c3aed" />}
+            title={`ITENS DO PEDIDO (${items?.length || 0})`}
+          />
+          <Text style={[styles.units, dark && styles.unitsDark]}>
+            {operationItems.units} {operationItems.units === 1 ? 'unidade' : 'unidades'}
+          </Text>
+        </View>
         <View style={styles.itemsListContainer}>
           {(items || []).map((item: any, index: number) => {
+            const row = operationItems.rows[index];
+            const assembly = operationItemAssembly[row?.assembly || 'none'];
             const handlingType = resolveOrderItemHandling(item);
-            const handlingSummary = summarizeOrderItemHandling(handlingType);
-            const itemTypeLabel = resolveOrderItemTypeLabel(item);
-            const canExpandHandling = handlingType !== handlingSummary;
-            const isHandlingExpanded = expandedHandlingItems.has(index);
             const qty = Number(item.quantity || item.qty || 1);
             const unitPrice = Number(item.unitPrice || 0);
             const unitDiscount = Number(item.unitDiscount || 0);
@@ -82,68 +95,34 @@ export function ItemsSection({
                   dark && styles.itemCardDark,
                 ]}
               >
+                <View style={[styles.assemblyBar, { backgroundColor: assembly.color }]} />
                 <View style={styles.itemInfo}>
                   <View style={styles.primaryRow}>
                     <Text style={[styles.quantity, dark && styles.light]}>{qty}×</Text>
-                    <Text style={[styles.productName, dark && styles.light]}>
-                      {formatItemDisplayName(item)}
-                    </Text>
+                    <View style={styles.itemDescription}>
+                      <Text style={[styles.productName, dark && styles.light]}>
+                        {row?.description || item.description}
+                      </Text>
+                      {!!row?.details && (
+                        <Text style={[styles.itemDetails, dark && styles.itemDetailsDark]}>
+                          {row.details}
+                        </Text>
+                      )}
+                    </View>
                   </View>
-                  {(itemTypeLabel || handlingType) && (
+                  {handlingType && (
                     <View style={styles.itemLabels}>
-                      {itemTypeLabel ? (
-                        <View style={[styles.typeBadge, dark && styles.typeBadgeDark]}>
-                          <Text style={[styles.typeBadgeText, dark && styles.typeBadgeTextDark]}>
-                            {itemTypeLabel}
-                          </Text>
-                        </View>
-                      ) : null}
-                      {handlingType ? (
-                        canExpandHandling ? (
-                          <View style={styles.handlingGroup}>
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityState={{ expanded: isHandlingExpanded }}
-                              accessibilityLabel={
-                                isHandlingExpanded
-                                  ? 'Ocultar instrução completa de manuseio'
-                                  : `Ver instrução completa de manuseio: ${handlingType}`
-                              }
-                              onPress={() =>
-                                setExpandedHandlingItems((current) => {
-                                  const next = new Set(current);
-                                  if (next.has(index)) next.delete(index);
-                                  else next.add(index);
-                                  return next;
-                                })
-                              }
-                              style={styles.handlingInline}
-                            >
-                              <PackageCheck size={13} color={dark ? '#60a5fa' : '#3b82f6'} />
-                              <Text style={[styles.handlingText, dark && styles.handlingTextDark]}>
-                                {handlingSummary}
-                              </Text>
-                              {isHandlingExpanded ? (
-                                <ChevronUp size={13} color={dark ? '#94a3b8' : '#64748b'} />
-                              ) : (
-                                <ChevronDown size={13} color={dark ? '#94a3b8' : '#64748b'} />
-                              )}
-                            </Pressable>
-                            {isHandlingExpanded && (
-                              <Text style={[styles.handlingDetails, dark && styles.handlingTextDark]}>
-                                {handlingType}
-                              </Text>
-                            )}
-                          </View>
-                        ) : (
-                          <View style={styles.handlingInline}>
-                            <PackageCheck size={13} color={dark ? '#60a5fa' : '#3b82f6'} />
-                            <Text style={[styles.handlingText, dark && styles.handlingTextDark]}>
-                              {handlingSummary}
-                            </Text>
-                          </View>
-                        )
-                      ) : null}
+                      <View style={styles.handlingInline}>
+                        <PackageCheck size={13} color={assembly.color} />
+                        <Text style={[styles.handlingText, dark && styles.handlingTextDark]}>
+                          {handlingType}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                  {row?.assembly !== 'none' && row && (
+                    <View style={styles.assemblyIcon}>
+                      <MobileDrill size={14} color={assembly.color} />
                     </View>
                   )}
                 </View>
@@ -161,6 +140,21 @@ export function ItemsSection({
                     </Text>
                   )}
                 </View>
+              </View>
+            );
+          })}
+        </View>
+        <View style={[styles.legend, dark && styles.legendDark]}>
+          {operationItems.legend.map((kind) => {
+            const { label, color } = operationItemAssembly[kind];
+            return (
+              <View key={kind} style={styles.legendEntry}>
+                {kind === 'none' ? (
+                  <View style={[styles.legendDot, { backgroundColor: color }]} />
+                ) : (
+                  <MobileDrill size={13} color={color} />
+                )}
+                <Text style={[styles.legendText, dark && styles.legendTextDark]}>{label}</Text>
               </View>
             );
           })}
@@ -217,13 +211,18 @@ export function ItemsSection({
 const styles = StyleSheet.create({
   light: { color: '#f8fafc' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  itemsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  units: { fontSize: 12, color: '#475569', fontVariant: ['tabular-nums'] },
+  unitsDark: { color: '#cbd5e1' },
   itemsListContainer: { gap: 8, marginTop: 4 },
   itemCard: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 14,
+    paddingLeft: 22,
+    paddingRight: 14,
     paddingVertical: 12,
     backgroundColor: '#f8fafc',
     borderRadius: 14,
@@ -238,7 +237,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a',
     borderColor: '#334155',
   },
-  itemInfo: { flex: 1, minWidth: 0, gap: 5 },
+  assemblyBar: { position: 'absolute', top: 8, bottom: 8, left: 8, width: 4, borderRadius: 2 },
+  itemInfo: { flex: 1, minWidth: 0, gap: 5, position: 'relative', paddingRight: 20 },
+  itemDescription: { flex: 1, minWidth: 0 },
+  assemblyIcon: { position: 'absolute', top: 0, right: 0 },
   primaryRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -261,18 +263,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0f172a',
   },
+  itemDetails: { fontSize: 12, lineHeight: 17, color: '#475569' },
+  itemDetailsDark: { color: '#cbd5e1' },
   itemLabels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  typeBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  typeBadgeDark: { backgroundColor: '#1e293b' },
-  typeBadgeText: { fontSize: 9, fontWeight: '600', color: '#475569' },
-  typeBadgeTextDark: { color: '#cbd5e1' },
-  handlingGroup: { flexShrink: 1, minWidth: 0, gap: 2 },
   handlingInline: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -288,13 +281,21 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   handlingTextDark: { color: '#94a3b8' },
-  handlingDetails: {
-    marginLeft: 17,
-    flexShrink: 1,
-    fontSize: 9,
-    lineHeight: 13,
-    color: '#64748b',
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderTopWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingTop: 9,
+    marginTop: 10,
   },
+  legendDark: { borderColor: '#334155' },
+  legendEntry: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendText: { fontSize: 11, flexShrink: 1, color: '#475569' },
+  legendTextDark: { color: '#cbd5e1' },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
   priceContainer: { alignItems: 'flex-end', justifyContent: 'center', gap: 1 },
   priceContainerNarrow: { alignItems: 'flex-start' },
   price: { fontSize: 13, fontWeight: '900', color: '#16a34a' },

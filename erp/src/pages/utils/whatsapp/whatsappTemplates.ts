@@ -86,12 +86,18 @@ export const buildDeliveryMessage = (order: Order) => {
   const templateWithoutLegacySections = removeLegacyOperationSections(templateWithOperationNotices);
   const normalizedTemplate = removeLegacyLogisticsHeadings(
     removeLegacyGlobalItemsSection(templateWithoutLegacySections)
-  ).replace(/novo pedido/gi, 'Nova venda');
+  )
+    .replace(/novo pedido/gi, 'Nova venda')
+    .replace(
+      /(?:Google Maps Rota|Rota no Google Maps|Link do Google Maps da Localização|URL manual das coordenadas(?:\s*\([^)]*\))?)/gi,
+      'Link da localização exata'
+    );
   message = normalizedTemplate.includes('{{operations}}')
     ? normalizedTemplate.replace(/{{operations}}/g, () => operationBlock)
     : `${normalizedTemplate}\n\n${operationBlock}`;
 
-  const routeUrl = getEffectiveOrderDeliveryMapUrl(order);
+  const hasOperationMapUrl = operationBlock.includes('*Link da localização exata:*');
+  const routeUrl = hasOperationMapUrl ? '' : getEffectiveOrderDeliveryMapUrl(order);
   if (!routeUrl) message = removeOptionalRouteUrlSection(message);
 
   let finalMessage = message
@@ -120,6 +126,10 @@ export const buildDeliveryMessage = (order: Order) => {
       .replace(/Entrega/g, 'Retirada')
       .replace(/entrega/g, 'retirada')
       .replace(/ENTREGA/g, 'RETIRADA');
+  }
+
+  if (routeUrl && !finalMessage.includes(routeUrl)) {
+    finalMessage = `${finalMessage.trimEnd()}\n\n📍 *Link da localização exata:* ${routeUrl}`;
   }
 
   finalMessage = finalMessage.replace(/R\$\s*R\$/g, 'R$');

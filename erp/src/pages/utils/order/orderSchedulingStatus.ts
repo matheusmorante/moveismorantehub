@@ -57,10 +57,30 @@ export const resolveCompletedOrderStatus = (order: {
   orderType?: string;
   status?: string;
 }, now = new Date()): 'draft' | 'quoted' | 'scheduled' | 'fulfilled' => {
-  if (order.orderType === 'budget') return 'quoted';
+  const orderType = String(order.orderType || 'sale').trim().toLocaleLowerCase('pt-BR');
+  if (orderType === 'budget') return 'quoted';
 
   const shipping = order.shipping;
-  const isPickup = shipping?.deliveryMethod === 'pickup';
+  const appointments = shipping?.scheduling?.appointments || [];
+  if (['sale', 'showroom'].includes(orderType) && appointments.length > 0) {
+    const operationStatuses = appointments.map((appointment) =>
+      resolveCompletedOrderStatus(
+        {
+          ...order,
+          shipping: {
+            ...shipping,
+            deliveryMethod: appointment.deliveryMethod ?? shipping?.deliveryMethod,
+            scheduling: appointment.scheduling || {},
+          },
+        },
+        now
+      )
+    );
+    return operationStatuses.every((status) => status === 'fulfilled') ? 'fulfilled' : 'scheduled';
+  }
+
+  const deliveryMethod = String(shipping?.deliveryMethod || '').trim().toLocaleLowerCase('pt-BR');
+  const isPickup = ['pickup', 'retirada', 'retirar', 'pick-up'].includes(deliveryMethod);
 
   if (isPickup) {
     const scheduling = shipping?.scheduling;

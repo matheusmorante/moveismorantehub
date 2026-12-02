@@ -15,7 +15,7 @@
 | FISCAL-009 | `SELECT MAX(numero)+1` nunca é usado para reservar numeração. | Busca de todos os caminhos de emissão e prova do mecanismo de reserva. |
 | FISCAL-010 | XML aplicável é validado localmente contra o XSD oficial vigente antes do envio. | Cada endpoint transmissor valida o XML gerado e assinado com pacote rastreável. |
 | FISCAL-011 | A1, senha, chave privada, CSRT e tokens não aparecem em logs, traces ou frontend. | Inspeção de logs/telemetria/contratos e testes de sanitização. |
-| FISCAL-012 | Pedido de venda e documento fiscal são entidades distintas. | Identidades, estados e histórico separados; vínculo explícito e preservado. |
+| FISCAL-012 | Pedido de venda e documento fiscal são entidades distintas. A abertura, preparação, prévia, emissão e reconciliação da NF de saída preservam os dados comerciais do pedido. | O pedido é fonte somente de leitura no fluxo de emissão. Rascunhos e documentos fiscais têm persistência própria, com vínculo explícito à venda. |
 | FISCAL-013 | A NF-e preserva snapshot dos dados usados na emissão. | XML e itens/dados fiscais da tentativa sobrevivem a edições futuras do pedido/cadastro. |
 | FISCAL-014 | Falha local após autorização é reconciliável. | Chave, XML, resposta e protocolo recuperáveis; teste de falha na persistência. |
 | FISCAL-015 | Cancelar pedido ou estado local não cancela a NF-e na SEFAZ. | Evento fiscal com retorno/protocolo próprio e estado separado. |

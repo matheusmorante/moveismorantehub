@@ -8,8 +8,8 @@ vi.mock('react-native', () => ({
       return { interpolate: vi.fn(() => ({})) };
     }),
   },
-  View: 'div',
-  Text: 'span',
+  View: ({ accessibilityLabel, children }: any) => React.createElement('div', { 'aria-label': accessibilityLabel }, children),
+  Text: ({ children }: any) => React.createElement('span', null, children),
   TouchableOpacity: ({ testID: _testID, onPress, children, ...props }: any) =>
     React.createElement('button', { ...props, onClick: onPress }, children),
   StyleSheet: { create: (styles: unknown) => styles },
@@ -35,11 +35,6 @@ vi.mock('lucide-react-native', () => ({
 
 vi.mock('../../../../components/shared/MobileDrill', () => ({
   MobileDrill: () => null,
-}));
-
-vi.mock('../../../../utils/aiSummaryHelper', () => ({
-  isAssemblyInternalType: () => false,
-  isAssemblyOutsideType: () => false,
 }));
 
 import { ScheduleCard } from '../ScheduleCard';
@@ -111,5 +106,34 @@ describe('ScheduleCard - cartões compactos do cronograma', () => {
 
     expect(html).toContain('Deslocamento');
     expect(html).not.toContain('Iniciar fluxo operacional');
+  });
+
+  it('mostra os itens da operação com quantidade, variação e legenda de montagem', () => {
+    const html = renderToStaticMarkup(
+      <ScheduleCard
+        item={{ ...deliveryItem, order: {
+          ...deliveryItem.order,
+          scheduleAppointment: { index: 1, total: 2 },
+          order_data: {
+            ...deliveryItem.order.order_data,
+            handlingType: 'Montagem fora',
+            items: [
+              { id: 'armario', description: 'Armário', quantity: 2, material: 'MDF', color: 'Angelin', handlingType: 'Montagem no depósito' },
+              { id: 'balcao', description: 'Balcão', quantity: 1, handlingType: 'Montagem no local' },
+              { id: 'pia', description: 'Pia', quantity: 1 },
+            ],
+          },
+        } }}
+      />
+    );
+
+    expect(html).toContain('Itens do pedido');
+    expect(html).toContain('4 unidades');
+    expect(html).toContain('aria-label="2× Armário. MDF · Angelin. Montagem no depósito"');
+    expect(html).toContain('aria-label="1× Balcão. Montagem fora"');
+    expect(html).toContain('aria-label="1× Pia. Sem montagem"');
+    for (const label of ['Montagem no depósito', 'Montagem fora', 'Sem montagem']) {
+      expect(html).toContain(`<span>${label}</span>`);
+    }
   });
 });

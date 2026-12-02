@@ -171,8 +171,9 @@ const AddressEditor: React.FC<AddressEditorProps> = ({ title, initialAddress, on
                 <input {...register('observation')} className={fieldClass(false)} placeholder="Ex: casa verde em frente à padaria" />
               </div>
               <div className="sm:col-span-12">
-                <label className={labelClass(false)}>URL manual das coordenadas (opcional)</label>
+                <label className={labelClass(false)}>Link da localização exata</label>
                 <input {...register('mapsUrl')} type="url" className={fieldClass(false)} placeholder="Cole o link do ponto no Google Maps" />
+                <p className="mt-1 text-xs text-slate-500">Opcional. Cole o link do ponto exato no mapa.</p>
               </div>
             </div>
           </div>

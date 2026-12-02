@@ -2566,108 +2566,104 @@ var getItemNetCents = (item) => {
   const fixedDiscount = item.discountType === "fixed" ? unitDiscount : unitPrice * unitDiscount / 100;
   return toCents(Math.max(0, unitPrice - fixedDiscount) * quantity);
 };
-function allocateCentsByQuantity(amountCents, targets) {
-  const totalQuantity = targets.reduce((sum, target) => sum + target.quantity, 0);
-  const exactShares = targets.map((target) => amountCents * target.quantity / totalQuantity);
+function allocateCentsProportionally(amountCents, weights) {
+  if (amountCents <= 0 || !weights.length) return weights.map(() => 0);
+  const sanitizedWeights = weights.map(
+    (weight) => Number.isFinite(weight) && weight > 0 ? weight : 0
+  );
+  const totalWeight = sanitizedWeights.reduce((sum, weight) => sum + weight, 0);
+  const effectiveWeights = totalWeight > 0 ? sanitizedWeights : weights.map(() => 1);
+  const effectiveTotal = effectiveWeights.reduce((sum, weight) => sum + weight, 0);
+  const exactShares = effectiveWeights.map((weight) => amountCents * weight / effectiveTotal);
   const shares = exactShares.map(Math.floor);
-  let remainingCents = amountCents - shares.reduce((sum, share) => sum + share, 0);
+  const remainingCents = amountCents - shares.reduce((sum, share) => sum + share, 0);
   const byLargestRemainder = exactShares.map((exact, index) => ({ index, remainder: exact - shares[index] })).sort((left, right) => right.remainder - left.remainder || left.index - right.index);
   for (let index = 0; index < remainingCents; index += 1) {
     shares[byLargestRemainder[index % byLargestRemainder.length].index] += 1;
   }
   return shares;
 }
-function linkedProductIds(service) {
-  const configuredIds = Array.isArray(service.linkedProductOrderItemIds) && service.linkedProductOrderItemIds.length ? service.linkedProductOrderItemIds : service.linkedProductOrderItemId ? [service.linkedProductOrderItemId] : [];
-  const ids = configuredIds.filter((id) => typeof id === "string" && Boolean(id.trim())).map((id) => id.trim());
-  return { ids: [...new Set(ids)], malformed: ids.length !== configuredIds.length };
-}
 function servicesMissingProductLinksMessage(composition) {
   if (!composition.pendingServices.length) return "";
-  const issues = composition.pendingServices.map(({ item, amountCents, reason }) => {
+  const issues = composition.pendingServices.map(({ item, amountCents }) => {
     const name = normalizeLabel(item.description) || "Servi\xE7o sem descri\xE7\xE3o";
     const amount2 = formatBrl(amountCents);
-    return reason === "invalid_product_quantity" ? `\u201C${name}\u201D (${amount2}) est\xE1 vinculado a um produto com quantidade inv\xE1lida.` : `\u201C${name}\u201D (${amount2}) precisa estar vinculado a pelo menos um produto do pedido.`;
+    return `\u201C${name}\u201D (${amount2})`;
   });
-  return `A nota fiscal n\xE3o pode ser preparada enquanto houver servi\xE7os sem produto v\xE1lido vinculado: ${issues.join(" ")}`;
+  return `A nota fiscal de venda de mercadoria exige pelo menos um produto para ratear os servi\xE7os em outras despesas acess\xF3rias: ${issues.join(", ")}.`;
 }
 function assertServiceFiscalCompositionReady(composition) {
-  const missingProductLinksMessage = servicesMissingProductLinksMessage(composition);
-  if (missingProductLinksMessage) throw new Error(missingProductLinksMessage);
+  const pendingMessage = servicesMissingProductLinksMessage(composition);
+  if (pendingMessage) throw new Error(pendingMessage);
 }
 function composeServiceFiscalValues(items = [], mode = "55") {
   const products = items.map((item, itemIndex) => ({ item, itemIndex })).filter(({ item }) => item.itemType !== "service");
-  const services = items.filter((item) => item.itemType === "service");
-  const linkedServiceCents = /* @__PURE__ */ new Map();
-  const linkedServiceLines = /* @__PURE__ */ new Map();
+  const serviceItems = items.filter((item) => item.itemType === "service");
+  const services = [];
   const pendingServices = [];
-  let incorporatedServiceCents = 0;
-  for (const service of services) {
+  let totalServiceCents = 0;
+  for (const service of serviceItems) {
     const netCents = getItemNetCents(service);
     if (netCents <= 0) continue;
-    const { ids, malformed } = linkedProductIds(service);
-    const targets = ids.map((id) => products.find(({ item }) => item.orderItemId === id)?.item).filter((item) => Boolean(item)).sort(
-      (left, right) => products.findIndex(({ item }) => item === left) - products.findIndex(({ item }) => item === right)
-    );
-    if (!ids.length || malformed || targets.length !== ids.length) {
-      pendingServices.push({ item: service, amountCents: netCents, reason: "missing_product_link" });
-      continue;
-    }
-    const targetsWithQuantity = targets.map((item) => ({ item, quantity: Number(item.quantity) }));
-    if (targetsWithQuantity.some(
-      ({ quantity }) => !Number.isFinite(quantity) || quantity <= 0
-    )) {
-      pendingServices.push({ item: service, amountCents: netCents, reason: "invalid_product_quantity" });
-      continue;
-    }
-    const allocations = allocateCentsByQuantity(netCents, targetsWithQuantity);
-    targetsWithQuantity.forEach(({ item }, index) => {
-      const productId = item.orderItemId;
-      const allocatedCents = allocations[index];
-      if (allocatedCents <= 0) return;
-      linkedServiceCents.set(
-        productId,
-        (linkedServiceCents.get(productId) || 0) + allocatedCents
-      );
-      const lines = linkedServiceLines.get(productId) || [];
-      lines.push({
-        description: normalizeLabel(service.description),
-        allocatedCents,
-        totalServiceCents: netCents
+    if (!products.length) {
+      pendingServices.push({
+        item: service,
+        amountCents: netCents,
+        reason: "missing_products_for_service"
       });
-      linkedServiceLines.set(productId, lines);
+      continue;
+    }
+    services.push({
+      description: normalizeLabel(service.description) || "Servi\xE7o sem descri\xE7\xE3o",
+      amountCents: netCents
     });
-    incorporatedServiceCents += netCents;
+    totalServiceCents += netCents;
   }
-  const fiscalProducts = products.map(({ item, itemIndex }) => {
+  const baseProducts = products.map(({ item, itemIndex }) => {
     const quantity = Number(item.quantity) || 1;
     const grossCents = toCents((Number(item.unitPrice) || 0) * quantity);
     const netCents = getItemNetCents(item);
-    const incorporatedServices = item.orderItemId ? linkedServiceLines.get(item.orderItemId) || [] : [];
     return {
       item,
       itemIndex,
-      vProdCents: grossCents + (item.orderItemId ? linkedServiceCents.get(item.orderItemId) || 0 : 0),
+      vProdCents: grossCents,
       vDescCents: Math.max(0, grossCents - netCents),
-      incorporatedServices
+      netCents
     };
   });
+  const netWeights = baseProducts.map((product) => product.netCents);
+  const grossWeights = baseProducts.map((product) => product.vProdCents);
+  const quantityWeights = baseProducts.map(
+    (product) => Math.max(1, Number(product.item.quantity) || 1)
+  );
+  const weights = netWeights.some((weight) => weight > 0) ? netWeights : grossWeights.some((weight) => weight > 0) ? grossWeights : quantityWeights;
+  const allocatedVOutroCents = allocateCentsProportionally(totalServiceCents, weights);
+  const fiscalProducts = baseProducts.map(
+    ({ item, itemIndex, vProdCents, vDescCents }, index) => ({
+      item,
+      itemIndex,
+      vProdCents,
+      vDescCents,
+      vOutroCents: allocatedVOutroCents[index] || 0,
+      incorporatedServices: []
+    })
+  );
   const invoiceModel = mode === "65" ? "NFC-e" : "NF-e";
-  const additionalInformation = fiscalProducts.flatMap(
-    ({ item, incorporatedServices }) => incorporatedServices.map(
-      ({ description, allocatedCents, totalServiceCents }) => normalizeInfCplText(
-        `O valor fiscal do item "${normalizeLabel(item.description)}" inclui ${formatBrl(allocatedCents)} do rateio do servi\xE7o "${description || "Servi\xE7o sem descri\xE7\xE3o"}" (valor total do servi\xE7o no pedido: ${formatBrl(totalServiceCents)}). O rateio considera as quantidades dos produtos vinculados e \xE9 matem\xE1tico; n\xE3o afirma que o servi\xE7o foi executado em cada unidade. O servi\xE7o n\xE3o \xE9 cobrado novamente em separado na ${invoiceModel}.`
-      )
-    )
-  ).join("; ");
-  if (additionalInformation.length > 5e3)
-    throw new Error("O detalhamento dos servi\xE7os incorporados excede o limite de informa\xE7\xF5es adicionais da nota fiscal.");
+  const additionalInformation = totalServiceCents > 0 ? normalizeInfCplText(
+    `O valor total desta ${invoiceModel} inclui ${formatBrl(totalServiceCents)} em servi\xE7os acess\xF3rios do pedido, j\xE1 considerados no total comercial: ${services.map(({ description, amountCents }) => `"${description}" (${formatBrl(amountCents)})`).join("; ")}. Os valores de servi\xE7o foram lan\xE7ados em outras despesas acess\xF3rias (vOutro) e rateados proporcionalmente ao valor l\xEDquido dos produtos, n\xE3o sendo cobrados novamente em separado na ${invoiceModel}.`
+  ) : "";
+  if (additionalInformation.length > 5e3) {
+    throw new Error(
+      "O detalhamento dos servi\xE7os em outras despesas excede o limite de informa\xE7\xF5es adicionais da nota fiscal."
+    );
+  }
   return {
     products: fiscalProducts,
-    vOutroCents: 0,
+    vOutroCents: totalServiceCents,
+    services,
     pendingServices,
     ...additionalInformation ? { additionalInformation } : {},
-    incorporatedServiceCents
+    incorporatedServiceCents: 0
   };
 }
 
@@ -3036,7 +3032,7 @@ function assertFiscalDocumentMatchesCommercialSnapshot(snapshot, document) {
   const mismatches = [];
   if (composition.products.length !== document.items.length)
     mismatches.push({ field: "itens.count", expected: composition.products.length, actual: document.items.length });
-  composition.products.forEach(({ item, vProdCents, vDescCents }, index) => {
+  composition.products.forEach(({ item, vProdCents, vDescCents, vOutroCents }, index) => {
     const fiscalItem = document.items[index];
     if (!fiscalItem) return;
     const n = index + 1;
@@ -3045,7 +3041,7 @@ function assertFiscalDocumentMatchesCommercialSnapshot(snapshot, document) {
     const quantity = Number(item.quantity) || 1;
     const gross = vProdCents / 100;
     const freight2 = index === 0 ? Number(snapshot.order.data.shipping?.value || 0) : 0;
-    const otherExpenses = ((index === 0 ? composition.vOutroCents : 0) + (paymentFeeComposition.itemFeeCents[index] || 0)) / 100;
+    const otherExpenses = (vOutroCents + (paymentFeeComposition.itemFeeCents[index] || 0)) / 100;
     const fields2 = [
       [`itens[${n}].codigo`, code, fiscalItem.product.code],
       [`itens[${n}].descricao`, description, fiscalItem.product.description],
@@ -4781,6 +4777,7 @@ function hasResponsibleTechnicianCsrt(xml) {
 var HML_NORMAL_SALE_RULESET_VERSION = "HML_NORMAL_SALE_V2";
 
 // shared-utils/orders/orderItemFiscalSnapshot.ts
+var ORDER_ITEM_FISCAL_SNAPSHOT_VERSION = 1;
 var record3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var nonEmptyString = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
 function hasFiscalItemSnapshot(item) {
@@ -4788,6 +4785,34 @@ function hasFiscalItemSnapshot(item) {
   const version = itemRecord.fiscalSnapshotVersion;
   const fiscal = record3(itemRecord.fiscal);
   return typeof version === "number" && Number.isInteger(version) && version > 0 && Boolean(nonEmptyString(fiscal.commercialUnit)) && Boolean(nonEmptyString(fiscal.taxableUnit));
+}
+function createFiscalItemSnapshot(item, product, variation, options = {}) {
+  const itemRecord = record3(item);
+  const {
+    fiscalSnapshotProductId: _oldProductRef,
+    fiscalSnapshotVariationId: _oldVariationRef,
+    ...itemWithoutOldSnapshotRefs
+  } = itemRecord;
+  const productFiscal = record3(product.fiscal);
+  const variationFiscal = record3(variation?.fiscal);
+  const existingFiscal = options.preserveExisting === false ? {} : record3(itemRecord.fiscal);
+  const commercialUnit = nonEmptyString(existingFiscal.commercialUnit) || nonEmptyString(existingFiscal.unit) || nonEmptyString(variationFiscal.commercialUnit) || nonEmptyString(productFiscal.commercialUnit) || nonEmptyString(variationFiscal.unit) || nonEmptyString(productFiscal.unit) || nonEmptyString(product.unit) || "UN";
+  const taxableUnit = nonEmptyString(existingFiscal.taxableUnit) || nonEmptyString(variationFiscal.taxableUnit) || nonEmptyString(productFiscal.taxableUnit) || commercialUnit;
+  const productId = nonEmptyString(product.id) || nonEmptyString(itemRecord.productId) || (options.preserveExisting === false ? void 0 : nonEmptyString(itemRecord.fiscalSnapshotProductId));
+  const variationId = nonEmptyString(variation?.id) || nonEmptyString(itemRecord.variationId) || (options.preserveExisting === false ? void 0 : nonEmptyString(itemRecord.fiscalSnapshotVariationId));
+  return {
+    ...itemWithoutOldSnapshotRefs,
+    fiscalSnapshotVersion: ORDER_ITEM_FISCAL_SNAPSHOT_VERSION,
+    ...productId ? { fiscalSnapshotProductId: productId } : {},
+    ...variationId ? { fiscalSnapshotVariationId: variationId } : {},
+    fiscal: {
+      ...productFiscal,
+      ...variationFiscal,
+      ...existingFiscal,
+      commercialUnit,
+      taxableUnit
+    }
+  };
 }
 
 // api/nfe/interstate-outbound-fiscal-matrix/rules.ts
@@ -5493,6 +5518,31 @@ function validateInterstateNormalSaleMatrix(params) {
   }
 }
 
+// api/nfe/normal-sale/legacyItemFiscalSource.ts
+function needsLegacyCatalogSource(item) {
+  const productId = item.productId || item.fiscalSnapshotProductId;
+  return item.itemType !== "service" && !hasFiscalItemSnapshot(item) && typeof productId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
+}
+function getLegacyItemCatalogSource(item, inputs) {
+  if (!needsLegacyCatalogSource(item) || !isRecord(inputs) || !isRecord(inputs.legacyItemCatalog)) {
+    return void 0;
+  }
+  const productId = String(item.productId || item.fiscalSnapshotProductId).toLowerCase();
+  const variationId = item.variationId || item.fiscalSnapshotVariationId || "";
+  const source = inputs.legacyItemCatalog[`${productId}:${variationId}`];
+  return isRecord(source) ? source : void 0;
+}
+function resolveLegacyItemFiscal(item, inputs) {
+  const source = getLegacyItemCatalogSource(item, inputs);
+  if (!source) return void 0;
+  return obj(createFiscalItemSnapshot(
+    item,
+    { unit: source.unit, fiscal: source.fiscal },
+    { fiscal: source.variationFiscal },
+    { preserveExisting: true }
+  ).fiscal);
+}
+
 // api/nfe/normal-sale/items.ts
 function determineNormalSaleItems(params) {
   const {
@@ -5516,10 +5566,11 @@ function determineNormalSaleItems(params) {
   const traces = composition.products.map(({ item }, index) => {
     const selected = selections[String(index + 1)];
     const itemRecord = item;
-    const saved = itemRecord.fiscal || {};
-    const productFiscal = hasFiscalItemSnapshot(itemRecord) ? {} : catalog[item.productId || itemRecord.fiscalSnapshotProductId || ""] || {};
+    const legacyFiscal = resolveLegacyItemFiscal(itemRecord, snapshot.fiscalInputs);
+    const saved = legacyFiscal || itemRecord.fiscal || {};
+    const productFiscal = legacyFiscal || hasFiscalItemSnapshot(itemRecord) ? {} : catalog[item.productId || itemRecord.fiscalSnapshotProductId || ""] || {};
     const commercialUnit = String(
-      saved.commercialUnit || productFiscal.commercialUnit || productFiscal.unit || "UN"
+      saved.commercialUnit || saved.unit || productFiscal.commercialUnit || productFiscal.unit || "UN"
     );
     commercialUnits[index] = commercialUnit;
     const taxableUnit = String(saved.taxableUnit || productFiscal.taxableUnit || commercialUnit);
@@ -5591,7 +5642,7 @@ function determineNormalSaleItems(params) {
     };
   });
   const determinedItems = composition.products.map(
-    ({ item, vProdCents, vDescCents }, index) => {
+    ({ item, vProdCents, vDescCents, vOutroCents }, index) => {
       const selected = selections[String(index + 1)];
       return {
         itemNumber: index + 1,
@@ -5606,7 +5657,7 @@ function determineNormalSaleItems(params) {
           discount: vDescCents / 100,
           freight: index === 0 ? freight / 100 : 0,
           insurance: 0,
-          otherExpenses: ((index === 0 ? composition.vOutroCents : 0) + (paymentFeeItemCents[index] || 0)) / 100
+          otherExpenses: (vOutroCents + (paymentFeeItemCents[index] || 0)) / 100
         },
         classification: {
           ncm: selected.ncm,
@@ -5879,13 +5930,14 @@ async function loadNormalSaleInputs(db, facts, appSettings) {
   const selections = parseFiscalItemSelections(facts.emissionRequest.itemFiscalSelections);
   const codes = [...new Set(Object.values(selections).map((selected) => selected.ncm))];
   if (!codes.length) throw new Error("Confirme os campos fiscais de todos os itens no modal.");
-  const [catalog, customer, decision, ncms] = await Promise.all([
-    ids.length ? db.from("products").select("id,fiscal,unit").in("id", ids) : Promise.resolve({ data: [], error: null }),
+  const [catalog, customer, decision, ncms, legacyCatalog] = await Promise.all([
+    ids.length ? db.from("products").select("id,fiscal").in("id", ids) : Promise.resolve({ data: [], error: null }),
     customerId ? db.from("people").select("id,full_name,cpf_cnpj,address,rg_ie,person_type_pf_pj,deleted").eq("id", customerId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     db.from("settings").select("id,data").in("id", [normalSaleContributionSettingsId()]),
-    db.from("ncms").select("code,active,is_active,start_date,end_date").in("code", codes)
+    db.from("ncms").select("code,active,is_active,start_date,end_date").in("code", codes),
+    items.some(needsLegacyCatalogSource) ? db.rpc("capture_nfe_sale_legacy_catalog", { p_order_id: facts.order.id }) : Promise.resolve({ data: null, error: null })
   ]);
-  if (catalog.error || customer.error || decision.error || ncms.error || customerId && (!customer.data || customer.data.deleted))
+  if (catalog.error || customer.error || decision.error || ncms.error || legacyCatalog.error || customerId && (!customer.data || customer.data.deleted))
     throw new Error("Cadastro real do destinat\xE1rio ou fatos fiscais indispon\xEDveis.");
   facts.fiscalInputs = {
     products: Object.fromEntries(
@@ -5905,7 +5957,8 @@ async function loadNormalSaleInputs(db, facts, appSettings) {
     contributionDecision: decision.data?.find(
       (row) => row.id === normalSaleContributionSettingsId()
     )?.data || null,
-    fiscalDefaults: appSettings.fiscalDefaults || null
+    fiscalDefaults: appSettings.fiscalDefaults || null,
+    ...legacyCatalog.data ? { legacyItemCatalog: legacyCatalog.data } : {}
   };
   const fiscalInputs = facts.fiscalInputs;
   const date = facts.capturedAt.slice(0, 10);
@@ -5913,8 +5966,9 @@ async function loadNormalSaleInputs(db, facts, appSettings) {
   const invalidSelection = Object.entries(selections).some(([itemNumber, selection]) => {
     const item = items.filter((candidate) => candidate.itemType !== "service")[Number(itemNumber) - 1];
     const savedItemFiscal = item?.fiscal && typeof item.fiscal === "object" ? item.fiscal : {};
+    const legacyFiscal = item ? resolveLegacyItemFiscal(item, fiscalInputs) : void 0;
     const savedProductFiscal = item?.productId && products[item.productId] && typeof products[item.productId] === "object" ? products[item.productId] : {};
-    const originalNcm = String(savedItemFiscal.ncm || savedProductFiscal.ncm || "").replace(
+    const originalNcm = String(savedItemFiscal.ncm || legacyFiscal?.ncm || savedProductFiscal.ncm || "").replace(
       /\D/g,
       ""
     );

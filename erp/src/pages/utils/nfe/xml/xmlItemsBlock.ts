@@ -30,11 +30,12 @@ export function buildItemsXml(
   const composition = composeServiceFiscalValues(order.items || [], model);
   assertServiceFiscalCompositionReady(composition);
   const itemsXml = composition.products
-    .map(({ item, itemIndex: sourceIndex, vProdCents, vDescCents }, index) => {
+    .map(({ item, itemIndex: sourceIndex, vProdCents, vDescCents, vOutroCents }, index) => {
       const itemIndex = index + 1;
       const qCom = item.quantity || 1;
       const vProd = fiscalMoneyFromCents(vProdCents);
       const itemDiscount = fiscalMoneyFromCents(vDescCents);
+      const itemOtherExpenses = fiscalMoneyFromCents(vOutroCents);
       const vUnCom = vProd / qCom;
 
       vProdTotal += vProd;
@@ -80,6 +81,7 @@ export function buildItemsXml(
         <qTrib>${qCom.toFixed(4)}</qTrib>
         <vUnTrib>${vUnCom.toFixed(10)}</vUnTrib>
         ${itemDiscount > 0 ? `<vDesc>${itemDiscount.toFixed(2)}</vDesc>` : ''}
+        ${itemOtherExpenses > 0 ? `<vOutro>${itemOtherExpenses.toFixed(2)}</vOutro>` : ''}
         <indTot>1</indTot>
       </prod>
       <imposto>

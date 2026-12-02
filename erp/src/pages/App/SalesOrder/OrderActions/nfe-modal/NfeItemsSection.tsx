@@ -291,6 +291,17 @@ export const NfeItemsSection: React.FC<Props> = ({
         </div>
       )}
 
+      {!serviceCompositionWarning && serviceComposition.vOutroCents > 0 && serviceComposition.additionalInformation && (
+        <div role="status" className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100">
+          <p className="font-bold">
+            Serviços do pedido lançados em Outras Despesas Acessórias (vOutro) e detalhados nas Informações Complementares (infCpl):
+          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed">
+            {serviceComposition.additionalInformation}
+          </p>
+        </div>
+      )}
+
       {/* Lista dos Itens da Venda */}
       <div className="flex flex-col gap-2.5 max-h-[360px] overflow-y-auto custom-scrollbar pr-1">
         {items.map((item, index) => {
