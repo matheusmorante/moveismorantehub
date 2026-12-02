@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Calendar,
   CalendarDays,
   CalendarRange,
   Check,
@@ -20,6 +19,16 @@ import {
   getCardTitleClasses,
 } from './agendamentoSessionMemory';
 import { ScheduleModeToggle } from './ScheduleModeToggle';
+import {
+  ScheduledDateMonthRail,
+  type ScheduledDateOption,
+} from './ScheduledDateMonthRail';
+
+const capitalizeDateLabel = (value: string): string =>
+  value.charAt(0).toLocaleUpperCase('pt-BR') + value.slice(1);
+
+const getWeekdayLabel = (weekday: string): string =>
+  capitalizeDateLabel(weekday.replace(/-feira$/, ''));
 
 interface ScheduledDateCardsSectionProps {
   baseId: string;
@@ -62,12 +71,63 @@ export const ScheduledDateCardsSection = ({
       ? effectiveDateMode
       : 'custom_date'
   );
-  const todayInfo = getSaoPauloDayInfo(0);
-  const tomorrowInfo = getSaoPauloDayInfo(1);
+  const scheduleReferenceDate = new Date();
+  const todayInfo = getSaoPauloDayInfo(0, scheduleReferenceDate);
+  const tomorrowInfo = getSaoPauloDayInfo(1, scheduleReferenceDate);
+  const upcomingDateOptions = Array.from({ length: 7 }, (_, index) => {
+    const offset = index + 1;
+    const dayInfo = getSaoPauloDayInfo(offset, scheduleReferenceDate);
+    if (dayInfo.weekday === 'domingo') return null;
+
+    return {
+      ...dayInfo,
+      offset,
+      label: offset === 1 ? 'Amanhã' : getWeekdayLabel(dayInfo.weekday),
+    };
+  }).filter((option) => option !== null);
+  const quickDateOptions: ScheduledDateOption[] = [
+    {
+      isoDate: todayInfo.isoDate,
+      formattedDate: todayInfo.formattedDate,
+      weekday: todayInfo.weekday,
+      label: 'Hoje',
+      kind: 'today',
+    },
+    ...upcomingDateOptions.map((option) => ({
+      isoDate: option.isoDate,
+      formattedDate: option.formattedDate,
+      weekday: option.weekday,
+      label: option.label,
+      kind: option.offset === 1 ? 'tomorrow' as const : 'weekday' as const,
+    })),
+  ];
+  const selectedWeekdayOption = upcomingDateOptions.find(
+    (option) =>
+      (effectiveDateMode === 'tomorrow' && option.offset === 1) ||
+      (effectiveDateMode === 'custom_date' && option.isoDate === customDateValue)
+  );
   const customDatePanelId = `${baseId}-custom-date-panel`;
   const customDateRangePanelId = `${baseId}-custom-date-range-panel`;
 
   const isCustomDateSelected = effectiveDateMode === 'custom_date';
+  const isCustomDateFilled = isValidScheduleDate(customDateValue);
+  const isCustomDateCardSelected = isCustomDateSelected && !selectedWeekdayOption;
+  const selectedQuickDate =
+    effectiveDateMode === 'today'
+      ? todayInfo.isoDate
+      : effectiveDateMode === 'tomorrow'
+        ? tomorrowInfo.isoDate
+        : isCustomDateSelected
+          ? customDateValue
+          : '';
+  const selectedFixedDateLabel =
+    effectiveDateMode === 'today'
+      ? todayInfo.formattedDate
+      : effectiveDateMode === 'tomorrow'
+        ? tomorrowInfo.formattedDate
+        : isCustomDateSelected && isCustomDateFilled
+          ? customDateValue.split('-').reverse().join('/')
+          : '';
   React.useEffect(() => {
     setIsCustomDateRangeExpanded(effectiveDateMode === 'custom_date_range');
     if (effectiveDateMode && effectiveDateMode !== 'custom_date_range') {
@@ -75,7 +135,6 @@ export const ScheduledDateCardsSection = ({
     }
   }, [effectiveDateMode]);
 
-  const isCustomDateFilled = isValidScheduleDate(customDateValue);
   const isCustomDateRangeSelected = effectiveDateMode === 'custom_date_range';
   const dateModeType = isCustomDateRangeSelected ? 'period' : 'fixed';
   const isCustomRangeStartFilled = isValidScheduleDate(customRangeStartDateValue);
@@ -84,9 +143,6 @@ export const ScheduledDateCardsSection = ({
   const isCustomDateInvalid = Boolean(
     dateError && (isCustomDateSelected || (!effectiveDateMode && !isCustomDateRangeSelected))
   );
-  const customDateInputClassName = isCustomDateSelected || isCustomDateInvalid
-    ? getBottomBorderInputClasses(isCustomDateInvalid, isCustomDateFilled)
-    : 'w-full border-0 border-b-2 border-slate-300 rounded-none bg-transparent px-1 py-2 text-sm font-bold text-slate-500 outline-none shadow-none focus:border-slate-400 focus:ring-0 transition-colors [color-scheme:light] dark:border-slate-600 dark:text-slate-400 dark:focus:border-slate-500 dark:[color-scheme:dark]';
   const isCustomDateRangeInvalid = Boolean(dateError && isCustomDateRangeSelected);
   const isCustomRangeStartInvalid = Boolean(
     dateError && isCustomDateRangeSelected && !isCustomRangeStartFilled
@@ -108,15 +164,18 @@ export const ScheduledDateCardsSection = ({
     effectiveDateMode === 'tomorrow' ||
     (isCustomDateSelected && isCustomDateFilled && !isCustomDateInvalid) ||
     isCustomDateRangeValid;
-  const selectionSummary = effectiveDateMode === 'today'
-    ? `Hoje · ${todayInfo.formattedDate}`
-    : effectiveDateMode === 'tomorrow'
-      ? `Amanhã · ${tomorrowInfo.formattedDate}`
-      : isCustomDateSelected && isCustomDateFilled
-        ? customDateValue.split('-').reverse().join('/')
-        : isCustomDateRangeValid
-          ? `${customRangeStartDateValue.split('-').reverse().join('/')} a ${customRangeEndDateValue.split('-').reverse().join('/')}`
-          : '';
+  const selectionSummary =
+    effectiveDateMode === 'today'
+      ? `Hoje · ${todayInfo.formattedDate}`
+      : effectiveDateMode === 'tomorrow'
+        ? `Amanhã · ${tomorrowInfo.formattedDate}`
+        : selectedWeekdayOption
+          ? `${selectedWeekdayOption.label} · ${selectedWeekdayOption.formattedDate}`
+          : isCustomDateSelected && isCustomDateFilled
+            ? customDateValue.split('-').reverse().join('/')
+            : isCustomDateRangeValid
+              ? `${customRangeStartDateValue.split('-').reverse().join('/')} a ${customRangeEndDateValue.split('-').reverse().join('/')}`
+              : '';
 
   return (
     <div className="flex flex-col gap-4">
@@ -184,154 +243,94 @@ export const ScheduledDateCardsSection = ({
       {isExpanded && <div id={`${baseId}-scheduled-date-content`} className="flex flex-col gap-4 animate-fade-in">
       {!isCustomDateRangeSelected && (
       <>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <button
-          type="button"
+      <div className="flex flex-col gap-4">
+        <ScheduledDateMonthRail
+          options={quickDateOptions}
+          selectedDate={selectedQuickDate}
           disabled={isScheduleReadOnly}
-          aria-pressed={effectiveDateMode === 'today'}
-          onClick={() => onSelectDateMode('today')}
-          className={`${getCardContainerClasses(
-            effectiveDateMode === 'today'
-          )} flex h-full flex-col items-center justify-center px-4 py-3.5 text-center`}
-        >
-          <div className="flex min-w-0 flex-col items-center justify-center gap-1 text-center">
-            <div className="flex items-center justify-center gap-1">
-              <Calendar
-                className={`h-4 w-4 shrink-0 ${getCardIconClasses(
-                  effectiveDateMode === 'today'
-                )}`}
-              />
-              <span
-                className={`text-sm font-bold leading-tight ${getCardTitleClasses(
-                  effectiveDateMode === 'today'
-                )}`}
-              >
-                Hoje
-              </span>
-              {effectiveDateMode === 'today' && (
-                <Check
-                  data-testid="card-check-today"
-                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                />
-              )}
-            </div>
-              <span
-                className={`block text-xs font-medium ${
-                  effectiveDateMode === 'today'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                ({todayInfo.weekday}, {todayInfo.formattedDate})
-              </span>
-          </div>
-        </button>
+          dateError={dateError}
+          onSelectDate={(option) => {
+            if (option.kind === 'today') onSelectDateMode('today');
+            else if (option.kind === 'tomorrow') onSelectDateMode('tomorrow');
+            else onCustomDateChange(option.isoDate);
+          }}
+        />
 
-        <button
-          type="button"
-          disabled={isScheduleReadOnly}
-          aria-pressed={effectiveDateMode === 'tomorrow'}
-          onClick={() => onSelectDateMode('tomorrow')}
-          className={`${getCardContainerClasses(
-            effectiveDateMode === 'tomorrow'
-          )} flex h-full flex-col items-center justify-center px-4 py-3.5 text-center`}
-        >
-          <div className="flex min-w-0 flex-col items-center justify-center gap-1 text-center">
-            <div className="flex items-center justify-center gap-1">
-              <Calendar
-                className={`h-4 w-4 shrink-0 ${getCardIconClasses(
-                  effectiveDateMode === 'tomorrow'
-                )}`}
-              />
-              <span
-                className={`text-sm font-bold leading-tight ${getCardTitleClasses(
-                  effectiveDateMode === 'tomorrow'
-                )}`}
-              >
-                Amanhã
-              </span>
-              {effectiveDateMode === 'tomorrow' && (
-                <Check
-                  data-testid="card-check-tomorrow"
-                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                />
-              )}
-            </div>
-              <span
-                className={`block text-xs font-medium ${
-                  effectiveDateMode === 'tomorrow'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                ({tomorrowInfo.weekday}, {tomorrowInfo.formattedDate})
-              </span>
-          </div>
-        </button>
-      <div
-        data-testid="card-container-custom-date"
-        onClick={() => {
-          if (!isScheduleReadOnly && !isCustomDateSelected) {
-            onSelectDateMode('custom_date');
+        <div
+          id={customDatePanelId}
+          data-testid="card-container-custom-date"
+          onClick={() => {
+            if (!isScheduleReadOnly && !isCustomDateSelected) {
+              onSelectDateMode('custom_date');
+            }
+          }}
+          className={
+            'relative flex min-h-11 w-full items-center justify-center overflow-hidden rounded-xl border transition-colors focus-within:ring-2 focus-within:ring-blue-500 ' +
+            (isCustomDateInvalid
+              ? 'border-red-500 bg-red-50/60 dark:border-red-400 dark:bg-red-950/30'
+              : isCustomDateCardSelected
+                ? isCustomDateFilled
+                  ? 'border-blue-600 bg-blue-50 dark:border-blue-400 dark:bg-blue-950/40'
+                  : 'border-amber-500 bg-amber-50/70 dark:border-amber-400 dark:bg-amber-950/30'
+                : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600')
           }
-        }}
-        className={`col-span-2 min-w-0 cursor-pointer md:col-span-1 ${getCardContainerClasses(
-          isCustomDateSelected,
-          isCustomDateInvalid,
-          isCustomDateFilled
-        )}`}
-      >
-        <button
-          type="button"
-          disabled={isScheduleReadOnly}
-          aria-pressed={isCustomDateSelected}
-          className="w-full flex items-center justify-center px-4 py-1 text-center"
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <CalendarDays
-              className={`h-4 w-4 shrink-0 ${isCustomDateInvalid ? 'text-red-600 dark:text-red-400' : getCardIconClasses(
-                isCustomDateSelected,
-                isCustomDateFilled
-              )}`}
-            />
-            <span
-              className={`whitespace-nowrap text-sm font-bold ${isCustomDateInvalid ? 'text-red-600 dark:text-red-400' : getCardTitleClasses(
-                isCustomDateSelected,
-                isCustomDateFilled
-              )}`}
-            >
-              Selecionar uma data
-            </span>
-          </div>
-        </button>
-
-        <div id={customDatePanelId} className="flex justify-center px-4 pb-2 pt-0 animate-fade-in">
-          <div className="relative w-fit max-w-full">
-            <input
-              id={`${baseId}-custom-date-input`}
-              type="date"
-              disabled={isScheduleReadOnly}
-              placeholder="Selecione uma data"
-              aria-label="Data desejada"
-              aria-invalid={isCustomDateInvalid}
-              title={isCustomDateInvalid ? dateError : undefined}
-              value={customDateValue}
-              onChange={(e) => {
-                if (!isCustomDateSelected) onSelectDateMode('custom_date');
-                onCustomDateChange(e.target.value);
-              }}
-              className={`${customDateInputClassName} !w-[170px] max-w-full`}
-            />
-            {isCustomDateSelected && isCustomDateFilled && !isCustomDateInvalid && (
+          <div
+            className={
+              'pointer-events-none flex items-center gap-2 px-4 text-sm font-semibold ' +
+              (isCustomDateInvalid
+                ? 'text-red-700 dark:text-red-300'
+                : isCustomDateCardSelected
+                  ? isCustomDateFilled
+                    ? 'text-blue-700 dark:text-blue-300'
+                    : 'text-amber-700 dark:text-amber-300'
+                  : 'text-slate-700 dark:text-slate-200')
+            }
+          >
+            <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>Selecionar outra data</span>
+            {isCustomDateCardSelected && (
               <Check
                 data-testid="card-check-custom-date"
                 aria-hidden="true"
-                className="pointer-events-none absolute right-7 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600 dark:text-emerald-400"
+                className={
+                  'h-4 w-4 shrink-0 ' +
+                  (isCustomDateFilled
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-amber-600 dark:text-amber-400')
+                }
               />
             )}
           </div>
+          <input
+            id={baseId + '-custom-date-input'}
+            type="date"
+            disabled={isScheduleReadOnly}
+            placeholder="Selecione uma data"
+            aria-label="Data desejada"
+            aria-invalid={isCustomDateInvalid}
+            title={isCustomDateInvalid ? dateError : undefined}
+            value={customDateValue}
+            onChange={(event) => {
+              if (!isCustomDateSelected) onSelectDateMode('custom_date');
+              onCustomDateChange(event.target.value);
+            }}
+            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+          />
         </div>
-      </div>
+
+        {selectedFixedDateLabel && (
+          <div
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
+          >
+            <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>Data selecionada:</span>
+            <strong className="font-semibold text-slate-800 dark:text-slate-100">
+              {selectedFixedDateLabel}
+            </strong>
+          </div>
+        )}
       </div>
       </>
       )}
