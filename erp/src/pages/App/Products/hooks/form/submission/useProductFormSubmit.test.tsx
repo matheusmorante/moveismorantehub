@@ -353,7 +353,7 @@ describe('conclusão do pai respeita os requisitos de cada variação', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('salva produto publicado sem abrir Swal quando características opcionais possuem apenas defaults vazios (brand="", line="", weight=0) e dimensões legadas', async () => {
+  it('salva produto publicado com marca e modelo nas características e campos legados vazios', async () => {
     const publishedLegacyProduct: Product = {
       ...complete,
       isDraft: false,
@@ -369,6 +369,8 @@ describe('conclusão do pai respeita os requisitos de cada variação', () => {
       weight: undefined,
       images: ['https://example.com/roupeiro.jpg'],
       technicalValues: {
+        Marca: 'Móveis Castro',
+        Modelo: 'Requinte',
         Cor: 'Castanho',
         Altura: '200',
         Largura: '200',

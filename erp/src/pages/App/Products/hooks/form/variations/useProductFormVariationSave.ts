@@ -66,20 +66,20 @@ export function useProductFormVariationSave({
           return false;
         }
 
-        const alreadyPresent = (current.variations || []).some(
-          (item) => String(item.id) === String(updatedVar.id)
-        );
-        const nextVariations = alreadyPresent
-          ? current.variations?.map((item) =>
-              String(item.id) === String(updatedVar.id) ? updatedVar : item
-            ) || []
-          : [...(current.variations || []), updatedVar];
-        const next: Partial<Product> = {
-          ...current,
-          hasVariations:
-            nextVariations.length > 1 || Boolean(current.isDraft && current.hasVariations),
-          variations: nextVariations,
+        const mergeVariation = (product: Partial<Product>): Partial<Product> => {
+          const variations = product.variations || [];
+          const alreadyPresent = variations.some((item) => String(item.id) === String(updatedVar.id));
+          const nextVariations = alreadyPresent
+            ? variations.map((item) => String(item.id) === String(updatedVar.id) ? updatedVar : item)
+            : [...variations, updatedVar];
+          return {
+            ...product,
+            hasVariations:
+              nextVariations.length > 1 || Boolean(product.isDraft && product.hasVariations),
+            variations: nextVariations,
+          };
         };
+        const next = mergeVariation(current);
 
         if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
         draftSaveTimerRef.current = null;
@@ -88,16 +88,16 @@ export function useProductFormVariationSave({
           if (isDraftProduct) {
             const saved = await autoSaveDraft(next);
             if (!saved && getEnteredProductName(next)) return false;
-            latestFormDataRef.current = next;
-            setFormData(next);
           } else {
             const productId = String(current.parentId || current.id || '');
             if (!productId)
               throw new Error('O produto precisa estar salvo antes de cadastrar a variação.');
             await saveVariation(productId, updatedVar);
-            latestFormDataRef.current = next;
-            setFormData(next);
           }
+          // O autosave pode ter confirmado uma nova identidade/versão enquanto
+          // aguardávamos; mesclar a variação preserva essa confirmação e outros campos.
+          latestFormDataRef.current = mergeVariation(latestFormDataRef.current);
+          setFormData(mergeVariation);
           pendingNewVariationIdRef.current = null;
           setEditingVariationId(null);
           setEditingVariationIssue?.(null);

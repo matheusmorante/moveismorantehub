@@ -63,6 +63,7 @@ export function restoreProductDraftSnapshot<T extends UnknownRecord>(product: T)
   if (!isDraft || !snapshot || String(snapshot.id) !== product.id) return product;
 
   const currentVariations = Array.isArray(product.variations) ? product.variations : [];
+  const currentVersion = product.updatedAt ?? product.updated_at;
   const stocks = new Map(currentVariations.map((variation: UnknownRecord) => [variation.id, variation.stock]));
   const variations = Array.isArray(snapshot.variations)
     ? snapshot.variations.map((variation: UnknownRecord) => ({
@@ -78,7 +79,9 @@ export function restoreProductDraftSnapshot<T extends UnknownRecord>(product: T)
     ...snapshot,
     category: product.category || snapshot.category || '',
     id: product.id,
-    updatedAt: product.updatedAt,
+    // O snapshot pode conter a versão anterior, em qualquer um dos formatos.
+    updatedAt: currentVersion,
+    ...('updated_at' in product || 'updated_at' in snapshot ? { updated_at: currentVersion } : {}),
     createdAt: product.createdAt,
     technicalSpecs: product.technicalSpecs,
     stock: product.stock,

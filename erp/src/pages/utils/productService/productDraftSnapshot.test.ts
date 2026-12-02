@@ -59,6 +59,18 @@ describe('persistência completa do rascunho', () => {
     expect(reopened.active).toBe(false);
   });
 
+  it('mantém a versão confirmada ao restaurar um snapshot criado pelo aplicativo', () => {
+    const previousVersion = '2026-12-02T16:00:00.000Z';
+    const currentVersion = '2026-12-02T16:01:00.000Z';
+    const snapshot = createProductDraftSnapshot({ ...product, updatedAt: previousVersion,
+      updated_at: previousVersion });
+    const reopened = restoreProductDraft({ ...product, updatedAt: currentVersion,
+      technicalSpecs: { draftProduct: snapshot } });
+
+    expect(reopened.updatedAt).toBe(currentVersion);
+    expect((reopened as Product & { updated_at?: string }).updated_at).toBe(currentVersion);
+  });
+
   it('remove campos antigos de estoque inicial e não aninha snapshots anteriores', () => {
     const snapshot = createProductDraftSnapshot({
       ...product, launchInitialStock: true, initialStockEntries: [{ quantity: 5, unitCost: 10 }],
