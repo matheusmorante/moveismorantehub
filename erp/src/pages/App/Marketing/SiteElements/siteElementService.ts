@@ -16,7 +16,7 @@ import type { CarouselBannerVariant } from '../../../../../../shared-utils/siteE
 
 export const SITE_ELEMENT_PAGE_SIZE = 15;
 const BUCKET = 'products';
-const CAROUSEL_FIELDS = 'id,name,image_path,file_name,mime_type,size_bytes,width,height,updated_at,active,tablet_image_path,tablet_file_name,mobile_image_path,mobile_file_name,link_url';
+const CAROUSEL_FIELDS = 'id,name,image_path,file_name,mime_type,size_bytes,width,height,updated_at,active,display_order,tablet_image_path,tablet_file_name,mobile_image_path,mobile_file_name,link_url';
 const ANNOUNCEMENT_FIELDS = 'id,message,background_color,text_color,font_weight,font_size_px,starts_at,ends_at,active,updated_at';
 const REQUEST_TIMEOUT = 20_000;
 const EXTRA_CAROUSEL_VARIANTS = ['tablet', 'mobile'] as const;
@@ -31,6 +31,7 @@ export interface CarouselSiteElementModel {
   size_bytes: number;
   width: number;
   height: number;
+  display_order?: number;
   active?: boolean;
   link_url?: string | null;
   mobile_image_path?: string | null;
@@ -74,17 +75,35 @@ export function siteElementImageUrl(path: string) {
 }
 
 export async function fetchSiteElementModels(kind: SiteElementKind, page: number, signal?: AbortSignal) {
-  const selection = kind === 'top_bar'
-    ? supabase.from('site_element_announcement_bars').select(ANNOUNCEMENT_FIELDS, { count: 'exact' })
-    : supabase.from('site_element_models').select(CAROUSEL_FIELDS, { count: 'exact' }).eq('kind', 'carousel');
-  let query = selection.order('created_at', { ascending: false }).order('id')
-    .range((page - 1) * SITE_ELEMENT_PAGE_SIZE, page * SITE_ELEMENT_PAGE_SIZE - 1);
+  let query = kind === 'carousel'
+    ? supabase.from('site_element_models').select(CAROUSEL_FIELDS, { count: 'exact' })
+      .eq('kind', 'carousel').order('display_order', { ascending: true })
+      .order('created_at', { ascending: false }).order('id')
+    : supabase.from('site_element_announcement_bars').select(ANNOUNCEMENT_FIELDS, { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id');
+  query = query.range((page - 1) * SITE_ELEMENT_PAGE_SIZE, page * SITE_ELEMENT_PAGE_SIZE - 1);
   if (signal) query = query.abortSignal(signal);
   const result = await withTimeout<PostgrestResponse<SiteElementModelRow> | null>(query, REQUEST_TIMEOUT, null, 'Consultar elementos do site');
   if (!result) throw new Error('A consulta demorou demais. Tente atualizar a lista.');
   if (result.error) throw result.error;
   const rows = (result.data || []).map((row): SiteElementModel => ({ ...row, kind } as SiteElementModel));
   return { rows, count: result.count || 0 };
+}
+
+export async function moveSiteElementCarousel(input: { id: string; direction: 'up' | 'down' }) {
+  const result = await withTimeout(
+    supabase.rpc('move_site_element_carousel', {
+      p_id: input.id,
+      p_direction: input.direction,
+    }).maybeSingle(),
+    REQUEST_TIMEOUT,
+    null,
+    'Reordenar banner do site',
+  );
+  if (!result) throw new Error('A alteração de ordem demorou demais. Atualize a lista antes de tentar novamente.');
+  if (result.error) throw result.error;
+  if (!result.data) throw new Error('O banner mudou ou foi removido. Atualize a lista antes de reordenar.');
+  return result.data;
 }
 
 export async function setSiteElementActivation(values: SiteElementActivationFormValues) {

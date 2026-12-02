@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
 import { ERPListPagination } from '@/components/shared/ERPListPagination';
@@ -8,7 +9,7 @@ import { CAROUSEL_BANNER_IMAGES, CAROUSEL_BANNER_VARIANTS, LEGACY_CAROUSEL_IMAGE
 import SiteElementFormModal from './SiteElementFormModal';
 import SiteElementDeleteDialog from './SiteElementDeleteDialog';
 import SiteElementModelActions from './SiteElementModelActions';
-import { fetchSiteElementModels, setSiteElementActivation, SITE_ELEMENT_PAGE_SIZE, siteElementErrorMessage, siteElementImageUrl, siteElementModelLabel, type SiteElementModel } from './siteElementService';
+import { fetchSiteElementModels, moveSiteElementCarousel, setSiteElementActivation, SITE_ELEMENT_PAGE_SIZE, siteElementErrorMessage, siteElementImageUrl, siteElementModelLabel, type SiteElementModel } from './siteElementService';
 
 export default function SiteElementsPage() {
   const [kind, setKind] = useState<SiteElementKind | null>(null);
@@ -45,6 +46,11 @@ function ElementModelsSection({ kind }: { kind: SiteElementKind }) {
   const [deleting, setDeleting] = useState<SiteElementModel | null>(null);
   const queryKey = ['site-element-models', user?.id];
   const listKey = [...queryKey, kind, page];
+  const carouselOrderMutation = useMutation({
+    mutationFn: moveSiteElementCarousel,
+    onError: (error) => toast.error(siteElementErrorMessage(error)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKey, 'carousel'] }),
+  });
   const announcementActivation = useMutation({
     mutationFn: setSiteElementActivation,
     onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKey, 'top_bar'] }),
@@ -112,33 +118,57 @@ function ElementModelsSection({ kind }: { kind: SiteElementKind }) {
           : 'Adicione um modelo de carrossel com imagens para desktop, tablet e mobile.'}</p>
         <button type="button" onClick={() => setEditor('new')} className="mt-5 text-sm font-bold text-pink-600 hover:underline">{kind === 'top_bar' ? 'Adicionar primeiro aviso' : 'Adicionar primeiro modelo'}</button>
       </div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {rows.map((model) => <article key={model.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          {model.kind === 'top_bar' ? <div className="border-b border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
-            <div className="flex min-h-12 items-center justify-center rounded-lg px-3 py-2 text-center leading-snug break-words"
-              style={{ backgroundColor: model.background_color, color: model.text_color, fontWeight: model.font_weight, fontSize: `${model.font_size_px}px` }}>
-              {model.message}
+        {rows.map((model, position) => {
+          const pageCount = Math.ceil((query.data?.count || 0) / SITE_ELEMENT_PAGE_SIZE);
+          const canMoveUp = page > 1 || position > 0;
+          const canMoveDown = page < pageCount || position < rows.length - 1;
+          return <article key={model.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex min-w-0">
+              {model.kind === 'carousel' && <div role="group" aria-label={`Ordenar banner ${model.name}`}
+                className="flex w-11 shrink-0 flex-col items-center justify-center gap-1 border-r border-slate-100 bg-slate-50/80 py-4 dark:border-slate-800 dark:bg-slate-800/40">
+                <button type="button" title="Mover para cima" aria-label={`Mover banner ${model.name} para cima`}
+                  disabled={!canMoveUp || query.isFetching || carouselOrderMutation.isPending}
+                  onClick={() => carouselOrderMutation.mutate({ id: model.id, direction: 'up' })}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-pink-100 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-pink-950/40 dark:hover:text-pink-300">
+                  <ArrowUp aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <button type="button" title="Mover para baixo" aria-label={`Mover banner ${model.name} para baixo`}
+                  disabled={!canMoveDown || query.isFetching || carouselOrderMutation.isPending}
+                  onClick={() => carouselOrderMutation.mutate({ id: model.id, direction: 'down' })}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-pink-100 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-pink-950/40 dark:hover:text-pink-300">
+                  <ArrowDown aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>}
+              <div className="min-w-0 flex-1">
+                {model.kind === 'top_bar' ? <div className="border-b border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
+                  <div className="flex min-h-12 items-center justify-center rounded-lg px-3 py-2 text-center leading-snug break-words"
+                    style={{ backgroundColor: model.background_color, color: model.text_color, fontWeight: model.font_weight, fontSize: `${model.font_size_px}px` }}>
+                    {model.message}
+                  </div>
+                </div> : <div className="flex min-h-24 items-center border-b border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
+                  <img src={siteElementImageUrl(model.image_path)} alt={model.name} loading="lazy" decoding="async" width={model.width} height={model.height}
+                    className="w-full object-contain" style={{ aspectRatio: `${model.width} / ${model.height}` }} />
+                </div>}
+                <div className="space-y-3 p-4">
+                  <h3 className="break-words font-bold">{siteElementModelLabel(model)}</h3>
+                  {model.kind === 'top_bar' && <div className="space-y-1 text-xs text-slate-500">
+                    <p>Fonte {model.font_weight} · {model.font_size_px} px</p>
+                    {(model.starts_at || model.ends_at) && <p>Exibição: {formatAnnouncementSchedule(model.starts_at, model.ends_at)}</p>}
+                  </div>}
+                  {model.kind === 'carousel' && <>
+                    <p className="truncate text-xs text-slate-500" title={model.file_name}>{model.file_name}</p>
+                    <p className="text-xs text-slate-400">{model.width} × {model.height} px · {(model.size_bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB</p>
+                    {model.height === LEGACY_CAROUSEL_IMAGE.height && <p className="text-xs text-amber-800 dark:text-amber-300">
+                      Adicione as três versões para exibir este banner no catálogo.
+                    </p>}
+                  </>}
+                  <SiteElementModelActions model={model} onEdit={() => setEditor(model)} onDelete={() => setDeleting(model)}
+                    onActivationChange={changeActivation} disabled={model.kind === 'top_bar' && announcementActivation.isPending} />
+                </div>
+              </div>
             </div>
-          </div> : <div className="flex min-h-24 items-center border-b border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
-            <img src={siteElementImageUrl(model.image_path)} alt={model.name} loading="lazy" decoding="async" width={model.width} height={model.height}
-              className="w-full object-contain" style={{ aspectRatio: `${model.width} / ${model.height}` }} />
-          </div>}
-          <div className="space-y-3 p-4">
-            <h3 className="break-words font-bold">{siteElementModelLabel(model)}</h3>
-            {model.kind === 'top_bar' && <div className="space-y-1 text-xs text-slate-500">
-              <p>Fonte {model.font_weight} · {model.font_size_px} px</p>
-              {(model.starts_at || model.ends_at) && <p>Exibição: {formatAnnouncementSchedule(model.starts_at, model.ends_at)}</p>}
-            </div>}
-            {model.kind === 'carousel' && <>
-              <p className="truncate text-xs text-slate-500" title={model.file_name}>{model.file_name}</p>
-              <p className="text-xs text-slate-400">{model.width} × {model.height} px · {(model.size_bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB</p>
-              {model.height === LEGACY_CAROUSEL_IMAGE.height && <p className="text-xs text-amber-800 dark:text-amber-300">
-                Adicione as três versões para exibir este banner no catálogo.
-              </p>}
-            </>}
-            <SiteElementModelActions model={model} onEdit={() => setEditor(model)} onDelete={() => setDeleting(model)}
-              onActivationChange={changeActivation} disabled={model.kind === 'top_bar' && announcementActivation.isPending} />
-          </div>
-        </article>)}
+          </article>;
+        })}
       </div>}
     <ERPListPagination page={page} pageSize={SITE_ELEMENT_PAGE_SIZE} totalItems={query.data?.count || 0} onPageChange={setPage}
       loading={query.isFetching} itemLabel={kind === 'top_bar' ? 'avisos' : 'modelos'} ariaLabel={`Paginação ${kind === 'top_bar' ? 'dos avisos' : 'dos modelos'} de elementos do site`} />
