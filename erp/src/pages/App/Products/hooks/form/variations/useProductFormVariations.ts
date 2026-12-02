@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import type Product from '../../../../../types/product.type';
 import type { Variation } from '../../../../../types/product.type';
 import { inheritSimpleProductVariationFromParent } from '../../../../../../../../shared-utils/simpleProductVariationInheritance';
+import { limitInheritedVariationGalleries } from '../../../../../../../../shared-utils/productVariationImages';
 import { toast } from 'react-toastify';
 import { isProductDraft } from '@/pages/utils/productService/drafts/productDraftSnapshot';
 import { resolveVariableTechnicalFieldNames } from '@/pages/utils/technicalValuesService';
@@ -140,17 +141,22 @@ export function useProductFormVariations(
       const deduplicatedNewVars = buildBulkVariations(options, formData, existing);
       if (deduplicatedNewVars.length === 0) return;
 
-      setFormData((prev: Partial<Product>) => ({
-        ...prev,
-        variations: [...(prev.variations || []), ...deduplicatedNewVars],
-        hasVariations: true,
-        variableTechnicalFields: Array.from(new Set([
-          ...(!prev.hasVariations && (prev.variations?.length || 0) <= 1
-            ? []
-            : resolveVariableTechnicalFieldNames(prev.variableTechnicalFields, prev.variations || [])),
-          ...options.map((option) => option.name),
-        ])),
-      }));
+      setFormData((prev: Partial<Product>) => {
+        const nextVariations = [...(prev.variations || []), ...deduplicatedNewVars];
+        return {
+          ...prev,
+          variations: isProductDraft(prev)
+            ? limitInheritedVariationGalleries(prev.images, nextVariations)
+            : nextVariations,
+          hasVariations: true,
+          variableTechnicalFields: Array.from(new Set([
+            ...(!prev.hasVariations && (prev.variations?.length || 0) <= 1
+              ? []
+              : resolveVariableTechnicalFieldNames(prev.variableTechnicalFields, prev.variations || [])),
+            ...options.map((option) => option.name),
+          ])),
+        };
+      });
       toast.success(`${deduplicatedNewVars.length} variações geradas com sucesso!`);
     },
     [formData, setFormData]

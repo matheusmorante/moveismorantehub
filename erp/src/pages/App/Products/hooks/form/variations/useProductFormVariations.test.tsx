@@ -122,6 +122,24 @@ describe('status inicial das variações', () => {
     expect(result.current.formData.variations).toHaveLength(2);
     expect(result.current.formData.variations?.every((variation) => variation.status === 'draft' && !variation.active && variation.stock === 0)).toBe(true);
   });
+
+  it('ajusta a galeria herdada ao gerar variações em lote sem remover fotos do produto', () => {
+    const images = Array.from({ length: 28 }, (_, index) => `foto-${index}`);
+    const first = { id: 'first', sku: '001-01', name: 'Armário', stock: 0, unitPrice: 150,
+      active: false, status: 'draft' as const, attributes: [], images: [...images] };
+    const { result } = renderHook(() => {
+      const [formData, setFormData] = useState<Partial<Product>>({
+        id: 'parent', name: 'Armário', status: 'draft', isDraft: true,
+        images, variations: [first], hasVariations: true,
+      });
+      return { ...useProductFormVariations(formData, setFormData), formData };
+    });
+
+    act(() => result.current.generateBulkVariations([{ name: 'Cor', values: ['Branco', 'Duna'], showName: true }]));
+    expect(result.current.formData.images).toEqual(images);
+    expect(result.current.formData.variations).toHaveLength(3);
+    expect(result.current.formData.variations?.[0].images).toEqual(images.slice(0, 15));
+  });
 });
 
 describe('modo simples e modo com variações', () => {

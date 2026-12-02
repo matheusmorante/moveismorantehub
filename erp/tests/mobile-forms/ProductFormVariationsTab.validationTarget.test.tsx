@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => {
@@ -15,7 +15,8 @@ vi.mock('react-native', () => {
     Modal: ({ children, visible }: any) =>
       visible ? React.createElement('div', null, children) : null,
     ScrollView: view,
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1,
+      flatten: (style: any) => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style },
     Text: text,
     TextInput: (props: any) => React.createElement('input', {
       value: props.value,
@@ -80,7 +81,9 @@ vi.mock('../../../mobile/src/features/products/modals/components/ProductVariatio
   ProductVariationPhotosEditor: () => null,
 }));
 vi.mock('../../../mobile/src/features/products/modals/managers/ProductVariationGenerationModal', () => ({
-  ProductVariationGenerationModal: () => null,
+  ProductVariationGenerationModal: ({ visible, onGenerate }: any) => visible
+    ? React.createElement('button', { onClick: () => onGenerate([{ name: 'Cor', values: ['Branco', 'Duna'], showName: true }]) }, 'Confirmar geração')
+    : null,
 }));
 vi.mock('../../../mobile/src/features/products/components/MergedBadge', () => ({
   MergedBadge: () => null,
@@ -90,10 +93,40 @@ vi.mock('../../../mobile/src/features/products/services/products/mobileProductMu
 }));
 
 import { ProductFormVariationsTab } from '../../../mobile/src/features/products/modals/tabs/ProductFormVariationsTab';
+import { createMobileProductFormSchema } from '../../../shared-utils/mobileProductFormSchema';
 
 afterEach(() => cleanup());
 
 describe('Navegação de erro em variações do formulário de Produto', () => {
+  it.each(['individual', 'lote'])('ao adicionar variações em %s, mantém a galeria e limita as fotos herdadas', (mode) => {
+    const images = Array.from({ length: 28 }, (_, index) => `https://images.test/${index}.webp`);
+    let latest: any;
+    const Harness = () => {
+      const [formData, setFormData] = React.useState({
+        name: 'Armário', code: '001', unitPrice: 150, itemType: 'product',
+        status: 'draft', isDraft: true, hasVariations: false, images,
+        variations: [{ id: 'first', sku: '001-01', name: 'Armário', stock: 0,
+          unitPrice: 150, price: 150, active: false, attributes: [], images: [...images] }],
+      });
+      latest = formData;
+      return <ProductFormVariationsTab formData={formData} setFormData={setFormData} dark={false} />;
+    };
+    render(<Harness />);
+
+    if (mode === 'individual') {
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar variação' }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar variações por características' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar geração' }));
+    }
+
+    expect(latest.images).toEqual(images);
+    expect(latest.variations).toHaveLength(mode === 'individual' ? 2 : 3);
+    expect(latest.variations[0].images).toEqual(images.slice(0, 15));
+    expect(createMobileProductFormSchema({ draft: true, isStockistOnly: false, published: false })
+      .safeParse(latest).success).toBe(true);
+  });
+
   it('expande a variação com erro e abre o painel Produtos Componentes', async () => {
     const onValidationTargetHandled = vi.fn();
     const formData = {

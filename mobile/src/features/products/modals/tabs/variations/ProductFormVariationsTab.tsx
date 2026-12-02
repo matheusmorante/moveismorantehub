@@ -8,6 +8,8 @@ import {
   toOptionalProductDiscountNumber,
 } from '../../../../../../../shared-utils/productDiscountFields';
 import { resolveProductVariationPricing } from '../../../../../../../shared-utils/productVariationPricing';
+import { limitInheritedVariationGalleries } from '../../../../../../../shared-utils/productVariationImages';
+import { isProductDraft } from '../../../../../../../shared-utils/productDraftSnapshot';
 import { useMobileProductVariationUsage } from '../../../hooks/useMobileProductVariationUsage';
 import { styles } from './productFormVariationsTab.styles';
 import type { MobileProductFormErrorNavigation } from '../../../domain/mobileProductFormErrorNavigation';
@@ -108,10 +110,13 @@ export const ProductFormVariationsTab: React.FC<Props> = ({
     setFormData((prev) => {
       const isConvertingSimpleProduct =
         !prev.hasVariations && (prev.variations?.length || 0) <= 1;
+      const nextVariations = [...(prev.variations || []), newVariation];
       return {
         ...prev,
         hasVariations: true,
-        variations: [...(prev.variations || []), newVariation],
+        variations: isProductDraft(prev)
+          ? limitInheritedVariationGalleries(prev.images, nextVariations)
+          : nextVariations,
         ...(isConvertingSimpleProduct ? { variableTechnicalFields: [] } : {}),
       };
     });
@@ -126,12 +131,17 @@ export const ProductFormVariationsTab: React.FC<Props> = ({
       Alert.alert('Não foi possível gerar', 'Selecione pelo menos um valor para cada característica.');
       return;
     }
-    setFormData((previous) => ({
-      ...previous,
-      hasVariations: true,
-      variations: [...(previous.variations || []), ...generated.variations],
-      variableTechnicalFields: generated.variableTechnicalFields,
-    }));
+    setFormData((previous) => {
+      const nextVariations = [...(previous.variations || []), ...generated.variations];
+      return {
+        ...previous,
+        hasVariations: true,
+        variations: isProductDraft(previous)
+          ? limitInheritedVariationGalleries(previous.images, nextVariations)
+          : nextVariations,
+        variableTechnicalFields: generated.variableTechnicalFields,
+      };
+    });
     Alert.alert(
       'Variações geradas',
       `${generated.variations.length} ${generated.variations.length === 1 ? 'variação foi adicionada' : 'variações foram adicionadas'} ao produto.`
@@ -231,6 +241,9 @@ export const ProductFormVariationsTab: React.FC<Props> = ({
             <Text style={[styles.toggleDesc, dark && styles.dimText]}>
               Cada variação herda as características do produto pai e pode definir valores próprios
               ao editar a variação.
+            </Text>
+            <Text style={[styles.toggleDesc, dark && styles.dimText]}>
+              Com mais de uma variação, cada uma pode vincular até 15 fotos; todas permanecem na galeria do produto.
             </Text>
           </View>
         </View>

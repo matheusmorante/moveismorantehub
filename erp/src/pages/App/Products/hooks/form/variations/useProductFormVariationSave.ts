@@ -7,6 +7,7 @@ import { saveVariation } from '@/pages/utils/productService/productService';
 import type Product from '@/pages/types/product.type';
 import type { Variation } from '@/pages/types/product.type';
 import type { createProductVariationFormSchema } from '../../../../../../../../shared-utils/productVariationValidation';
+import { limitInheritedVariationGalleries } from '../../../../../../../../shared-utils/productVariationImages';
 import { getEnteredProductName } from '../rules/productDraftRules';
 
 type VariationFormSchema = ReturnType<typeof createProductVariationFormSchema>;
@@ -69,9 +70,12 @@ export function useProductFormVariationSave({
         const mergeVariation = (product: Partial<Product>): Partial<Product> => {
           const variations = product.variations || [];
           const alreadyPresent = variations.some((item) => String(item.id) === String(updatedVar.id));
-          const nextVariations = alreadyPresent
+          const mergedVariations = alreadyPresent
             ? variations.map((item) => String(item.id) === String(updatedVar.id) ? updatedVar : item)
             : [...variations, updatedVar];
+          const nextVariations = isDraftProduct
+            ? limitInheritedVariationGalleries(product.images, mergedVariations)
+            : mergedVariations;
           return {
             ...product,
             hasVariations:
@@ -80,6 +84,11 @@ export function useProductFormVariationSave({
           };
         };
         const next = mergeVariation(current);
+        const adjustedInheritedGallery = isDraftProduct && (current.variations || []).some((variation) => {
+          if (String(variation.id) === String(updatedVar.id)) return false;
+          const saved = next.variations?.find((item) => String(item.id) === String(variation.id));
+          return (variation.images?.length || 0) > (saved?.images?.length || 0);
+        });
 
         if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
         draftSaveTimerRef.current = null;
@@ -101,6 +110,9 @@ export function useProductFormVariationSave({
           pendingNewVariationIdRef.current = null;
           setEditingVariationId(null);
           setEditingVariationIssue?.(null);
+          if (adjustedInheritedGallery) {
+            toast.info('A variação anterior ficou vinculada às 15 primeiras fotos. Todas continuam na galeria do produto.');
+          }
           return true;
         } catch (error) {
           toast.error(

@@ -6,6 +6,8 @@ import { useZodForm } from '@/hooks/useZodForm';
 import type Product from '@/pages/types/product.type';
 import type { Variation } from '@/pages/types/product.type';
 import { ensureProductMetaCatalogSync } from '@/pages/utils/productService/catalog/productMetaCatalogSync';
+import { validateProductImageLimits } from '@/pages/utils/productService/mapping/productImageHelpers';
+import { toast } from 'react-toastify';
 import { createProductVariationFormSchema } from '../../../../../../../../shared-utils/productVariationValidation';
 import { useProductFormDraft } from '../drafts/useProductFormDraft';
 import { useProductFormSubmit } from '../submission/useProductFormSubmit';
@@ -13,7 +15,7 @@ import { useProductFormVariationSave } from './useProductFormVariationSave';
 
 const mocks = vi.hoisted(() => ({ saveProduct: vi.fn(), saveVariation: vi.fn() }));
 vi.mock('@/pages/utils/productService/productService', () => mocks);
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), warn: vi.fn(), success: vi.fn() } }));
+vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), warn: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/pages/utils/productService/catalog/productMetaCatalogSync', () => ({
   ensureProductMetaCatalogSync: vi.fn().mockResolvedValue({ success: true, count: 0 }),
 }));
@@ -69,6 +71,51 @@ function renderDraft(initial: Partial<Product>) {
 }
 
 describe('salvamento de variação no rascunho', () => {
+  it('salva uma nova variação quando a anterior herdava toda a galeria de 28 fotos', async () => {
+    const id = '9b2ec3b1-8629-4514-b38b-3894fb33719f';
+    const images = Array.from({ length: 28 }, (_, index) => `https://images.test/${index}.webp`);
+    let persisted: Product | undefined;
+    mocks.saveProduct.mockImplementation(async (product: Product) => {
+      validateProductImageLimits(product);
+      persisted = structuredClone(product);
+      product.updatedAt = '2026-12-02T17:00:00.000Z';
+      return id;
+    });
+    const { result } = renderDraft({
+      id, updatedAt: '2026-12-02T16:00:00.000Z', name: 'Armário', unitPrice: 150,
+      categoryIds: ['categoria'], isDraft: true, status: 'draft', hasVariations: true,
+      images, variations: [{ ...firstVariation, images: [...images] }],
+    });
+
+    await act(async () => { expect(await result.current.saveVariation(newVariation)).toBe(true); });
+    expect(persisted?.images).toEqual(images);
+    expect(persisted?.variations?.[0].images).toEqual(images.slice(0, 15));
+    expect(persisted?.variations?.[1].id).toBe('second');
+    expect(result.current.formData.images).toEqual(images);
+    expect(result.current.formData.variations?.[0].images).toEqual(images.slice(0, 15));
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Todas continuam na galeria do produto.'));
+  });
+
+  it('não corta uma galeria própria da variação que não corresponde à galeria do produto', async () => {
+    const images = Array.from({ length: 28 }, (_, index) => `https://images.test/${index}.webp`);
+    const ownImages = [...images].reverse();
+    mocks.saveProduct.mockImplementation(async (product: Product) => {
+      validateProductImageLimits(product);
+      return 'draft-id';
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderDraft({
+      id: 'draft-id', name: 'Armário', unitPrice: 150, categoryIds: ['categoria'],
+      isDraft: true, status: 'draft', hasVariations: true, images,
+      variations: [{ ...firstVariation, images: ownImages }],
+    });
+
+    await act(async () => { expect(await result.current.saveVariation(newVariation)).toBe(false); });
+    expect(result.current.formData.images).toEqual(images);
+    expect(result.current.formData.variations?.[0].images).toEqual(ownImages);
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])('mantém a identidade e a versão confirmadas no próximo salvamento; produto novo=%s', async (isNew) => {
     const originalVersion = '2026-12-02T16:00:00.000Z';
     const confirmedVersion = '2026-12-02T16:01:00.000Z';

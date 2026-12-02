@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import type { Variation } from "@/pages/types/product.type";
 import ProductVariationsTab from "./ProductVariationsTab";
@@ -130,7 +131,7 @@ describe("ProductVariationsTab and protected deletion", () => {
 		expect(
 			screen.getByText("O produto se tornará um Produto Simples"),
 		).not.toBeNull();
-		expect(screen.getByText(/Mesa Carvalho/)).not.toBeNull();
+		expect(within(dialog).getByText(/Mesa Carvalho/)).not.toBeNull();
 		expect(screen.getByText(/Informações Básicas/)).not.toBeNull();
 		expect(
 			screen.getByText(/não serão excluídas da aba Galeria/),

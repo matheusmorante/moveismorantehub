@@ -1,3 +1,25 @@
+import { MAX_VARIATION_IMAGES } from './productImageLimits';
+
+/** Limits a gallery inherited from the parent when a draft gains more variations. */
+export const limitInheritedVariationGalleries = <T extends { images?: string[] }>(
+  parentImages: readonly string[] | null | undefined,
+  variations: T[]
+): T[] => {
+  if (!parentImages || parentImages.length <= MAX_VARIATION_IMAGES || variations.length < 2) {
+    return variations;
+  }
+
+  let changed = false;
+  const result = variations.map((variation) => {
+    const images = variation.images;
+    if (!Array.isArray(images) || images.length !== parentImages.length ||
+        !parentImages.every((image, index) => image === images[index])) return variation;
+    changed = true;
+    return { ...variation, images: images.slice(0, MAX_VARIATION_IMAGES) };
+  });
+  return changed ? result : variations;
+};
+
 /** Normalizes current and legacy image fields without losing unique URL order. */
 export const parseVariationImages = (rawImageUrl: unknown, rawImages?: unknown): string[] => {
   const candidates: unknown[] = [];
