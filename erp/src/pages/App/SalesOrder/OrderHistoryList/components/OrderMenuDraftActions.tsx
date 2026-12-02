@@ -4,7 +4,7 @@ import Order from '../../../../types/order.type';
 interface OrderMenuDraftActionsProps {
   order: Order;
   onEdit: (order: Order) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, order?: Order) => void;
   onCloseMenu: () => void;
   hideResumeAction?: boolean;
 }
@@ -37,7 +37,7 @@ export const OrderMenuDraftActions: React.FC<OrderMenuDraftActionsProps> = ({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          onDelete(order.id!);
+          onDelete(order.id!, order);
           onCloseMenu();
         }}
         className="flex items-center gap-3 w-full p-2.5 rounded-xl text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 transition-all text-left cursor-pointer group/item"

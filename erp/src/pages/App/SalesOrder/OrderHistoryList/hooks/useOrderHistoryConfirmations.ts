@@ -5,6 +5,7 @@ export interface OrderHistoryConfirmModalState {
   isOpen: boolean;
   title: string;
   message: string;
+  confirmLabel?: string;
   onConfirm: () => void;
   type: 'danger' | 'warning' | 'info';
 }
@@ -28,6 +29,7 @@ export function useOrderHistoryConfirmations({
     isOpen: false,
     title: '',
     message: '',
+    confirmLabel: 'Confirmar',
     onConfirm: () => {},
     type: 'info',
   });
@@ -52,9 +54,10 @@ export function useOrderHistoryConfirmations({
     }
     setConfirmModal({
       isOpen: true,
-      title: 'Excluir rascunho?',
+      title: 'Descartar rascunho?',
       message: 'Esta ação não pode ser desfeita. O rascunho será removido permanentemente.',
-      onConfirm: () => onDelete(id),
+      confirmLabel: 'Descartar rascunho',
+      onConfirm: () => onDelete(id, order),
       type: 'danger',
     });
   };

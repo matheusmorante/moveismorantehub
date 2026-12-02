@@ -1,4 +1,5 @@
 import React, { forwardRef, useImperativeHandle } from 'react';
+import { createPortal } from 'react-dom';
 import Order, { VisibilitySettings } from '../../../types/order.type';
 import { useOrderHistory } from './hooks/useOrderHistory';
 import OrderHistoryTable from './components/OrderHistoryTable';
@@ -316,16 +317,19 @@ const OrderHistoryList = forwardRef<OrderHistoryListRef, OrderHistoryListProps>(
           />
         )}
 
-        <ConfirmModal
-          isOpen={confirmModal.isOpen}
-          onClose={closeConfirmModal}
-          onConfirm={confirmModal.onConfirm}
-          title={confirmModal.title}
-          message={confirmModal.message}
-          type={confirmModal.type}
-          confirmLabel="Confirmar"
-          cancelLabel="Cancelar"
-        />
+        {typeof document !== 'undefined' && createPortal(
+          <ConfirmModal
+            isOpen={confirmModal.isOpen}
+            onClose={closeConfirmModal}
+            onConfirm={confirmModal.onConfirm}
+            title={confirmModal.title}
+            message={confirmModal.message}
+            type={confirmModal.type}
+            confirmLabel={confirmModal.confirmLabel}
+            cancelLabel="Cancelar"
+          />,
+          document.body
+        )}
       </div>
     );
   }

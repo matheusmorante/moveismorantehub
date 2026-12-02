@@ -35,19 +35,25 @@ export const createOrderHistoryOperations = ({
 }: OrderHistoryOperationsParams) => {
   const handleDelete = async (id: string, orderOverride?: Order) => {
     const order = orders.find((item) => item.id === id) || orderOverride;
-    if (order?.orderType === 'assistance' && order.status !== 'draft') {
-      await moveToTrash(id);
-      toast.success('Assistência movida para a lixeira.');
+    try {
+      if (order?.orderType === 'assistance' && order.status !== 'draft') {
+        await moveToTrash(id);
+        toast.success('Assistência movida para a lixeira.');
+        refresh();
+        return;
+      }
+      if (order && order.status !== 'draft') {
+        toast.warning('Somente pedidos em rascunho podem ser excluídos.');
+        return;
+      }
+      await permanentDeleteDraftOrder(id);
+      toast.success('Rascunho excluído da lista.');
       refresh();
-      return;
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? error.message
+        : 'Não foi possível descartar o rascunho. Tente novamente.');
     }
-    if (order?.status !== 'draft') {
-      toast.warning('Somente pedidos em rascunho podem ser excluídos.');
-      return;
-    }
-    await permanentDeleteDraftOrder(id);
-    toast.success('Rascunho excluído da lista.');
-    refresh();
   };
 
   const handleRestore = async (id: string) => {
