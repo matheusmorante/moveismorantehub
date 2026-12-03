@@ -79,6 +79,11 @@ export const InvoicesScreenContent: React.FC<Props> = ({
     importXml,
   } = useInvoiceScreenActions(reload);
 
+  const handleCloseMappingModal = () => {
+    setMappingInvoice(null);
+    reload();
+  };
+
   const periodLabel = useMemo(
     () => periodOptions.find((option) => option.value === dateFilter.mode)?.label || 'Mês Atual',
     [dateFilter.mode]
@@ -205,8 +210,8 @@ export const InvoicesScreenContent: React.FC<Props> = ({
         visible={!!mappingInvoice}
         invoice={mappingInvoice}
         isDarkMode={isDarkMode}
-        onClose={() => setMappingInvoice(null)}
-        onSaved={reload}
+        onClose={handleCloseMappingModal}
+        onSaved={() => undefined}
         canAccessReceipts={canAccessReceipts}
         onGenerateReceipt={onGenerateReceipt}
       />

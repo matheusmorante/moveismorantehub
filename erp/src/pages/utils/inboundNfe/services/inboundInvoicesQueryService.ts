@@ -37,6 +37,7 @@ import {
   toInboundInvoiceStatus,
 } from './inboundInvoicesMapper';
 import { resolveMissingSupplierOrigins } from './inboundInvoicesSupplierOrigins';
+import { findLocalOnlyInboundInvoices } from './inboundInvoicesLocalCacheReconciliation';
 
 export interface FetchInboundInvoicesOptions {
   page?: number;
@@ -303,24 +304,19 @@ export const fetchInboundInvoicesPage = async (
           };
         });
 
-      const remoteKeysAndIds = new Set(
-        mapped.flatMap((inv) => [inv.nfeKey, inv.id].filter(Boolean))
-      );
-      let localOnly = local.filter((inv) =>
-        inv.nfeKey ? !remoteKeysAndIds.has(inv.nfeKey) : !remoteKeysAndIds.has(inv.id)
-      );
+      let matchingLocal = local;
 
       if (!isAccessKeySearch) {
         if (startDate) {
-          localOnly = localOnly.filter((inv) => !inv.issuedAt || inv.issuedAt >= startDate!);
+          matchingLocal = matchingLocal.filter((inv) => !inv.issuedAt || inv.issuedAt >= startDate!);
         }
         if (endDate) {
-          localOnly = localOnly.filter((inv) => !inv.issuedAt || inv.issuedAt <= endDate!);
+          matchingLocal = matchingLocal.filter((inv) => !inv.issuedAt || inv.issuedAt <= endDate!);
         }
       }
       if (searchTerm) {
         const cleanNumLocal = searchTerm.replace(/\D/g, '');
-        localOnly = localOnly.filter(
+        matchingLocal = matchingLocal.filter(
           (inv) =>
             matchesSearchText(inv.emitterName, searchTerm) ||
             Boolean(cleanNumLocal && (inv.nfeKey || '').includes(cleanNumLocal)) ||
@@ -328,8 +324,15 @@ export const fetchInboundInvoicesPage = async (
         );
       }
 
-      const combined = await resolveMissingSupplierOrigins([...mapped, ...localOnly]);
-      const totalItemsCount = (count ?? mapped.length) + localOnly.length;
+      const localOnly = await findLocalOnlyInboundInvoices(matchingLocal, mapped);
+      const remoteCount = count ?? mapped.length;
+      const localStart = Math.max(0, from - remoteCount);
+      const localEnd = Math.max(0, from + pageSize - remoteCount);
+      const combined = await resolveMissingSupplierOrigins([
+        ...mapped,
+        ...localOnly.slice(localStart, localEnd),
+      ]);
+      const totalItemsCount = remoteCount + localOnly.length;
       const calculatedTotalPages = Math.ceil(totalItemsCount / pageSize) || 1;
 
       return {

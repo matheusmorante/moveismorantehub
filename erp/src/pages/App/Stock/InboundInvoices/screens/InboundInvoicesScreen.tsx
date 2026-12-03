@@ -183,6 +183,11 @@ export default function InboundInvoicesPage() {
     void loadInvoices(newPage);
   };
 
+  const handleCloseMappingModal = () => {
+    setSelectedMappingInvoice(null);
+    void loadInvoices(currentPage);
+  };
+
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -346,12 +351,10 @@ export default function InboundInvoicesPage() {
         isOpen={Boolean(selectedMappingInvoice)}
         invoice={selectedMappingInvoice}
         canAccessReceipts={canAccessReceipts}
-        onClose={() => setSelectedMappingInvoice(null)}
-        onSaveSuccess={() => {
-          void loadInvoices(currentPage);
-        }}
+        onClose={handleCloseMappingModal}
+        onSaveSuccess={() => undefined}
         onGenerateReceipt={(invoice) => {
-          setSelectedMappingInvoice(null);
+          handleCloseMappingModal();
           handleGenerateReceipt(invoice);
         }}
       />
