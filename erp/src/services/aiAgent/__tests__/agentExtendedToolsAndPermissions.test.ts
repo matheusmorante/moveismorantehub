@@ -303,6 +303,7 @@ describe('Extended Agent Tools & Profile Permission Guard (ERP & Mobile Parity)'
 
   it('lista categorias/características, cria e edita produto sem expor IDs internos do banco e respeitando deleted=true na Lixeira', async () => {
     const mockSupabase = {
+      rpc: () => Promise.resolve({ data: '000051', error: null }),
       from: (table: string) => {
         if (table === 'categories') {
           return {

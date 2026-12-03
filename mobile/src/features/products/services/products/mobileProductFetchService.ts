@@ -45,6 +45,7 @@ export interface MobileProductFilterOptions {
   generalType?: 'all' | 'product' | 'service';
   canViewCompositions?: boolean;
   throwOnError?: boolean;
+  manualStockAdjustmentSearch?: boolean;
 }
 
 const MOBILE_PRODUCT_LIST_COLUMNS =
@@ -55,6 +56,8 @@ const MOBILE_PRODUCT_AGENT_SEARCH_COLUMNS =
   'id,name,title,description,code,sku,category_id,category,brand,line,condition,unit_price,price,promo_price,cost_price,stock,unit,active,status,deleted,item_type,is_draft,combo_items,product_categories(category_id),product_variations(id,sku,active,stock,combo_items,merged_to_variation_id)';
 const MOBILE_PRODUCT_COMPOSITION_CANDIDATE_COLUMNS =
   'id,name,title,code,sku,category_id,unit_price,price,promo_price,stock,active,status,is_draft,observations,item_type,is_combo,technical_specs,product_categories(category_id),product_variations(id,name,sku,price,promo_price,stock,active,status,merged_to_variation_id,use_parent_price,use_parent_promo_price,use_parent_name,testArtifact:attributes->testArtifact)';
+const MOBILE_MANUAL_STOCK_ADJUSTMENT_COLUMNS =
+  'id,name,code,sku,stock,active,status,deleted,is_draft,item_type,is_combo,product_kind,is_salvado,technical_specs,observations,supplier_id,main_supplier_id,supplier_ids,product_variations(id,name,sku,stock,active,status,deleted,merged_to_variation_id,attributes)';
 
 const applyMobileTrashEligibility = async (products: any[], showTrash = false) => {
   const productIds = products
@@ -116,7 +119,9 @@ export const fetchMobileProductsPage = async (
     let query = supabase
       .from('products')
       .select(
-        options?.compositionCandidateSearch
+        options?.manualStockAdjustmentSearch
+          ? MOBILE_MANUAL_STOCK_ADJUSTMENT_COLUMNS
+          : options?.compositionCandidateSearch
           ? MOBILE_PRODUCT_COMPOSITION_CANDIDATE_COLUMNS
           : options?.agentSearchMode
             ? MOBILE_PRODUCT_AGENT_SEARCH_COLUMNS
@@ -264,6 +269,41 @@ export const fetchMobileProductsPage = async (
     // Like the ERP, preserve the server's exact count; local row filtering must
     // not make the total depend on which paginated slice happened to contain a test artifact.
     const total = count ?? 0;
+    if (options?.manualStockAdjustmentSearch) {
+      return {
+        data: visibleData.map((product: any) => ({
+          id: product.id,
+          name: product.name,
+          code: product.code,
+          sku: product.sku,
+          stock: Number(product.stock ?? 0),
+          active: product.active,
+          status: product.status,
+          deleted: product.deleted,
+          is_draft: product.is_draft,
+          item_type: product.item_type,
+          is_combo: product.is_combo,
+          product_kind: product.product_kind,
+          is_salvado: product.is_salvado,
+          supplier_id: product.supplier_id,
+          main_supplier_id: product.main_supplier_id,
+          supplier_ids: product.supplier_ids,
+          variations: (product.product_variations || []).map((variation: any) => ({
+            id: String(variation.id || ''),
+            name: variation.name || product.name || '',
+            sku: variation.sku || '',
+            stock: Number(variation.stock ?? 0),
+            active: variation.active,
+            status: variation.status,
+            deleted: variation.deleted,
+            merged_to_variation_id: variation.merged_to_variation_id,
+            attributes: variation.attributes,
+          })),
+        })),
+        total,
+      };
+    }
+
     const categoryIds = Array.from(
       new Set(
         visibleData.flatMap((product: any) => getMobileProductListCategoryIds(product))

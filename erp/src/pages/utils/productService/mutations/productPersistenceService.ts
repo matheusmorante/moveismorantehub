@@ -118,7 +118,8 @@ export const syncProductToSupabase = async (
       : await supabase.from(TABLE_NAME).upsert(dbData);
     if (
       productError &&
-      (productError.code === '23505' || productError.message?.toLowerCase().includes('slug'))
+      productError.code === '23505' &&
+      productError.message?.toLowerCase().includes('slug')
     ) {
       dbData.slug = await resolveUniqueSlug(supabase, TABLE_NAME, dbData.slug, dbData.id);
       const retry = options.insertOnly

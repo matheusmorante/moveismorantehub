@@ -4,13 +4,13 @@ import { saveProduct } from './mutations/productMutationService';
 
 const state = vi.hoisted(() => ({
   products: [] as Product[], saveInventoryMove: vi.fn(), persistDraft: vi.fn(),
-  sync: vi.fn(), saveCache: vi.fn(), notify: vi.fn(),
+  sync: vi.fn(), saveCache: vi.fn(), notify: vi.fn(), reserveCode: vi.fn(), checkSkus: vi.fn(),
 }));
 vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: { from: vi.fn() } }));
 vi.mock('../inventoryService', () => ({ saveInventoryMove: state.saveInventoryMove }));
 vi.mock('./drafts/productDraftPersistence', () => ({ persistProductDraft: state.persistDraft }));
 vi.mock('./mutations/productPersistenceService', () => ({ ensureUuidFormat: (product: Product) => product.id, syncProductToSupabase: state.sync }));
-vi.mock('./mutations/productSkuService', () => ({ TABLE_NAME: 'products', generateUniqueCode: () => '999999', checkSkusUniquenessBatch: vi.fn(async () => ({})) }));
+vi.mock('./mutations/productSkuService', () => ({ TABLE_NAME: 'products', getNextSequentialProductCode: state.reserveCode, checkSkusUniquenessBatch: state.checkSkus }));
 vi.mock('./drafts/productLocalCache', () => ({ getLocalProducts: () => state.products, saveLocalProducts: state.saveCache, notifySubscribers: state.notify }));
 
 const createProduct = (isDraft: boolean): Product => ({
@@ -24,9 +24,12 @@ const createProduct = (isDraft: boolean): Product => ({
 });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   state.products = [];
   state.persistDraft.mockResolvedValue(undefined);
   state.sync.mockResolvedValue(undefined);
+  state.reserveCode.mockReset().mockResolvedValue('004102');
+  state.checkSkus.mockReset().mockResolvedValue({});
 });
 
 describe('cadastro sem lançamento de estoque', () => {
@@ -47,5 +50,22 @@ describe('cadastro sem lançamento de estoque', () => {
     expect(state.products).toEqual([]);
     expect(state.saveCache).not.toHaveBeenCalled();
     expect(state.notify).not.toHaveBeenCalled();
+  });
+
+  it('reserva no servidor o código ausente antes de salvar um rascunho', async () => {
+    const product = createProduct(true);
+    product.code = '';
+    await saveProduct(product);
+    expect(state.reserveCode).toHaveBeenCalledOnce();
+    expect(state.persistDraft).toHaveBeenCalledWith(expect.objectContaining({ code: '004102' }));
+  });
+
+  it('não grava produto nem cache se não conseguir reservar o código', async () => {
+    const product = createProduct(true);
+    product.code = '';
+    state.reserveCode.mockRejectedValueOnce(new Error('reserva indisponível'));
+    await expect(saveProduct(product)).rejects.toThrow('reserva indisponível');
+    expect(state.persistDraft).not.toHaveBeenCalled();
+    expect(state.saveCache).not.toHaveBeenCalled();
   });
 });

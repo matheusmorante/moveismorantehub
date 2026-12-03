@@ -29,7 +29,7 @@ import {
   omitCompositionAvailabilityStock,
   syncProductToSupabase,
 } from './productPersistenceService';
-import { checkSkusUniquenessBatch, generateUniqueCode, TABLE_NAME } from './productSkuService';
+import { checkSkusUniquenessBatch, getNextSequentialProductCode, TABLE_NAME } from './productSkuService';
 import { formatProductTextData } from '../mapping/productValidation';
 import { triggerProductMetaCatalogSync } from '../catalog/productMetaCatalogSync';
 import { isSalvadoProduct } from '../productKindRules';
@@ -81,7 +81,7 @@ export const saveProduct = async (
   const resolvedId = ensureUuidFormat(product);
 
   if (!product.code || product.code === '000000') {
-    product.code = generateUniqueCode(resolvedId, product.itemType);
+    product.code = await getNextSequentialProductCode();
   }
 
   if (isProductDraft(product)) {
@@ -113,18 +113,14 @@ export const saveProduct = async (
     const duplicates = await checkSkusUniquenessBatch(skusToValidate, resolvedId, legacyId);
     const duplicateSkus = Object.keys(duplicates);
     if (duplicateSkus.length > 0) {
-      // Auto-corrige: gera um código único para substituir o SKU duplicado
-      if (product.code && duplicateSkus.includes(product.code)) {
-        product.code = generateUniqueCode(resolvedId, product.itemType);
-        console.warn(
-          `[ProductService] SKU duplicado detectado. Novo código gerado automaticamente: ${product.code}`
-        );
-      }
-      if (product.variations?.length) {
-        product.variations.forEach((v) => {
-          if (v.sku && duplicateSkus.includes(v.sku)) {
-            v.sku = generateUniqueCode(resolvedId, product.itemType);
-            console.warn(`[ProductService] SKU de variação duplicado. Novo SKU gerado: ${v.sku}`);
+      if (product.code && duplicateSkus.includes(product.code) && existingLocalProduct?.code !== product.code) {
+        const previousCode = product.code;
+        const reserved = await getNextSequentialProductCode();
+        product.code = product.itemType === 'composition' ? `${reserved}-COMP` : reserved;
+        // Rebase only SKUs derived from the old family code; custom SKUs remain intact.
+        product.variations?.forEach((variation) => {
+          if (variation.sku?.startsWith(`${previousCode}-`)) {
+            variation.sku = `${product.code}${variation.sku.slice(previousCode.length)}`;
           }
         });
       }
@@ -211,10 +207,13 @@ export const updateProduct = async (
   }
 
   const skusToValidate: string[] = [];
-  if (productToUpdate.code) skusToValidate.push(productToUpdate.code);
+  if (productToUpdate.code && productToUpdate.code !== existingProduct?.code) {
+    skusToValidate.push(productToUpdate.code);
+  }
   if (productToUpdate.variations?.length) {
     productToUpdate.variations.forEach((v) => {
-      if (v.sku) skusToValidate.push(v.sku);
+      const previous = existingProduct?.variations?.find((candidate) => candidate.id === v.id);
+      if (v.sku && v.sku !== previous?.sku) skusToValidate.push(v.sku);
     });
   }
 

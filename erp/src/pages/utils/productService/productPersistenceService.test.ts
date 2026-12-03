@@ -103,6 +103,12 @@ describe('syncProductToSupabase', () => {
     expect(state.rpc).toHaveBeenCalledTimes(1);
   });
 
+  it('não repete a gravação de um código duplicado como se fosse conflito de slug', async () => {
+    state.upsert.mockResolvedValueOnce({ error: { code: '23505', message: 'O código já está em uso.' } });
+    await expect(syncProductToSupabase(productWithGallery())).rejects.toMatchObject({ code: '23505' });
+    expect(state.upsert).toHaveBeenCalledTimes(1);
+  });
+
   it('preserva a coluna products.brand no payload do produto', async () => {
     await syncProductToSupabase({
       id: '123e4567-e89b-42d3-a456-426614174000',

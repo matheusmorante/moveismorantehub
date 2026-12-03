@@ -6,6 +6,19 @@ import {
 } from '../ai-agent/agentProductOperations';
 
 describe('agentProductOperations — explicit projections and modular sync', () => {
+  it('não cria produto quando não consegue reservar código', async () => {
+    const from = vi.fn();
+    const client = {
+      rpc: () => Promise.resolve({ data: null, error: { message: 'indisponível' } }),
+      from,
+    } as unknown as AgentSupabaseClient;
+
+    const result = await createProductForAgent(client, { nome: 'Mesa Cairo' });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Não foi possível reservar');
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it('usa projeções explícitas sem select(*) ao criar e editar produto', async () => {
     const selectedColumns: string[] = [];
     const createdProduct = {
@@ -20,6 +33,7 @@ describe('agentProductOperations — explicit projections and modular sync', () 
     };
 
     const client = {
+      rpc: () => Promise.resolve({ data: '000010', error: null }),
       from: (table: string) => ({
         select: (cols: string) => {
           selectedColumns.push(`${table}:${cols}`);

@@ -1,4 +1,4 @@
-import { getNextSequentialProductCodeFromValues } from '../productSequentialCode';
+import { readReservedProductCode } from '../products/core/productCodeReservation';
 
 export interface AgentSupabaseQueryError {
   message?: string;
@@ -25,6 +25,7 @@ export interface AgentSupabaseQueryBuilder {
 
 export interface AgentSupabaseClient {
   from: (table: string) => unknown;
+  rpc: (name: string) => PromiseLike<AgentSupabaseResponse>;
 }
 
 export const fromAgentTable = (
@@ -152,27 +153,6 @@ export async function listProductCategoriesAndCharacteristicsForAgent(
   }
 }
 
-export async function resolveNextSequentialCode(supabase: AgentSupabaseClient): Promise<string> {
-  try {
-    const codes: unknown[] = [];
-    const { data: prodRows } = await (
-      fromAgentTable(supabase, 'products')
-        .select('code, sku')
-        .order('code', { ascending: false })
-        .limit(50) as unknown as PromiseLike<AgentSupabaseResponse<Array<{ code?: unknown; sku?: unknown }>>>
-    );
-    if (Array.isArray(prodRows)) {
-      for (const r of prodRows) {
-        if (r?.code) codes.push(r.code);
-        if (r?.sku) codes.push(r.sku);
-      }
-    }
-    return getNextSequentialProductCodeFromValues(codes);
-  } catch (err: unknown) {
-    console.warn(
-      '[AgentProductMetadata] Fallback para código sequencial inicial:',
-      getAgentOperationErrorMessage(err, 'erro desconhecido'),
-    );
-    return '000001';
-  }
+export function resolveNextSequentialCode(supabase: AgentSupabaseClient): Promise<string> {
+  return readReservedProductCode(supabase.rpc('reserve_next_product_code'), 'agente:reservar-codigo-produto');
 }

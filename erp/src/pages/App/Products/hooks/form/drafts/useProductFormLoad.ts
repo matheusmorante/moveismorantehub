@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { toast } from 'react-toastify';
 import Product from '@/pages/types/product.type';
 import { getFullProduct, getNextSequentialProductCode } from '@/pages/utils/productService/productService';
 import { ensureDefaultVariation } from '@/pages/utils/productService/productVariationDefaults';
@@ -137,7 +138,14 @@ export const useProductFormLoad = ({
         pricing.initializeDiscounts(product.unitPrice, product.promoPrice);
       } else {
         const generatedId = crypto.randomUUID();
-        const generatedSku = initialData?.code || (await getNextSequentialProductCode());
+        let generatedSku = initialData?.code || '';
+        if (!generatedSku) {
+          try {
+            generatedSku = await getNextSequentialProductCode();
+          } catch (error) {
+            if (isMounted) toast.error(error instanceof Error ? error.message : 'Não foi possível reservar o código do produto.');
+          }
+        }
         if (!isMounted) return;
 
         const nextFormData = ensureProductFormVariation({

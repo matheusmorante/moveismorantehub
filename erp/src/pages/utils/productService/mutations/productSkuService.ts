@@ -1,7 +1,7 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
 import { normalizeVariationSku } from '../productVariationDefaults';
 import { getLocalProducts } from '../drafts/productLocalCache';
-import { getNextSequentialProductCodeFromValues } from '../../../../../../shared-utils/productSequentialCode';
+import { readReservedProductCode } from '../../../../../../shared-utils/products/core/productCodeReservation';
 import { generateVariationSku } from '../../../../../../shared-utils/productVariationSku';
 
 export { generateVariationSku };
@@ -129,54 +129,6 @@ export const calculateNextVariationSku = (parentCode: string, existingSkus: stri
   return `${cleanParent}-${nextSuffix}`;
 };
 
-/**
- * Busca o próximo código sequencial de 6 dígitos no Supabase/localStorage
- * Padrão: 000001, 000002, 000003, ...
- */
-export const getNextSequentialProductCode = async (): Promise<string> => {
-  try {
-    const codes: unknown[] = [];
-
-    // 1. Consulta códigos de produtos do Supabase (ordenados decrescente com limite)
-    const { data: productsData } = await supabase
-      .from(TABLE_NAME)
-      .select('code')
-      .order('code', { ascending: false })
-      .limit(50);
-
-    if (Array.isArray(productsData)) {
-      productsData.forEach((p: any) => {
-        codes.push(p.code || p.sku);
-      });
-    }
-
-    // 2. Consulta SKUs de variações existentes para evitar colisão com prefixos de variações
-    const { data: variationsData } = await supabase
-      .from('product_variations')
-      .select('sku')
-      .order('sku', { ascending: false })
-      .limit(50);
-
-    if (Array.isArray(variationsData)) {
-      variationsData.forEach((v: any) => {
-        codes.push(v.sku);
-      });
-    }
-
-    // 3. Consulta cache local
-    const local = getLocalProducts();
-    if (local && Array.isArray(local)) {
-      local.forEach((p: any) => {
-        codes.push(p.code || p.sku);
-        (p.variations || []).forEach((v: any) => {
-          codes.push(v.sku);
-        });
-      });
-    }
-
-    return getNextSequentialProductCodeFromValues(codes);
-  } catch (err) {
-    console.error('Erro ao calcular próximo SKU sequencial:', err);
-    return '000001';
-  }
-};
+/** Reserves a code shared by the ERP, app and agent. */
+export const getNextSequentialProductCode = (): Promise<string> =>
+  readReservedProductCode(supabase.rpc('reserve_next_product_code'), 'erp:reservar-codigo-produto');
