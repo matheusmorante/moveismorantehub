@@ -24,6 +24,7 @@ interface UseMobileProductSubmitFlowParams {
   prepareSavePayload: (validated: any, saveAsDraft: boolean) => Promise<any>;
   presentValidationErrors: (errors: any, isDraft: boolean, navigateOnError: boolean) => void;
   onSave: (data: any) => Promise<string | void>;
+  onFinalized?: (result: { productId: string; payload: any }) => void | Promise<void>;
   onClose: () => void;
   setNameError: React.Dispatch<React.SetStateAction<boolean>>;
   setCategoryError: React.Dispatch<React.SetStateAction<boolean>>;
@@ -61,6 +62,7 @@ export function useMobileProductSubmitFlow(params: UseMobileProductSubmitFlowPar
     prepareSavePayload,
     presentValidationErrors,
     onSave,
+    onFinalized,
     onClose,
     setNameError,
     setCategoryError,
@@ -166,7 +168,20 @@ export function useMobileProductSubmitFlow(params: UseMobileProductSubmitFlowPar
                 status: 'hidden',
               }));
             }
-            await onSave(payload);
+            const isCompletingNewOrDraft =
+              !isDraft &&
+              (!product?.id ||
+                Boolean(
+                  currentData.isDraft ||
+                    product?.is_draft ||
+                    product?.isDraft ||
+                    product?.status === 'draft'
+                ));
+            const savedResult = await onSave(payload);
+            const savedProductId =
+              typeof savedResult === 'string' && savedResult.trim()
+                ? savedResult.trim()
+                : String(product?.id || serverProductIdRef.current || payload?.id || '').trim();
             saveOperationIdRef.current = null;
             saveRequestedAtRef.current = null;
             dirtyRef.current = false;
@@ -174,6 +189,11 @@ export function useMobileProductSubmitFlow(params: UseMobileProductSubmitFlowPar
             setAutoSaveStatus(isDraft ? 'saved' : 'idle');
             setAutoSaveError('');
             onClose();
+            if (isCompletingNewOrDraft && savedProductId && onFinalized) {
+              void Promise.resolve(onFinalized({ productId: savedProductId, payload })).catch(
+                () => undefined
+              );
+            }
           },
           (errors) => presentValidationErrors(errors, isDraft, true)
         );
@@ -198,6 +218,7 @@ export function useMobileProductSubmitFlow(params: UseMobileProductSubmitFlowPar
       formRevisionRef,
       inboundVariationCostPrice,
       onClose,
+      onFinalized,
       onSave,
       persistedRevisionRef,
       prepareSavePayload,

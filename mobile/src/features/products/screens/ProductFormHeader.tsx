@@ -1,4 +1,4 @@
-import { ChevronLeft, X } from 'lucide-react-native';
+import { ChevronLeft, Grid3X3, X } from 'lucide-react-native';
 import type React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { styles } from './productFormScreen.styles';
@@ -7,26 +7,22 @@ interface ProductFormHeaderProps {
   dark: boolean;
   isExistingProduct: boolean;
   productCode: React.ReactNode;
-  erpReady: boolean;
-  isSalvado: boolean;
-  catalogPublished: boolean;
-  hideCatalogPublicationStatus: boolean;
-  openReadiness: 'erp' | 'catalog' | null;
+  showChannelsButton: boolean;
+  allChannelsReady: boolean;
+  channelsModalOpen: boolean;
   onRequestClose: () => void;
-  onToggleReadiness: (readiness: 'erp' | 'catalog') => void;
+  onOpenChannelsModal: () => void;
 }
 
 export const ProductFormHeader: React.FC<ProductFormHeaderProps> = ({
   dark,
   isExistingProduct,
   productCode,
-  erpReady,
-  isSalvado,
-  catalogPublished,
-  hideCatalogPublicationStatus,
-  openReadiness,
+  showChannelsButton,
+  allChannelsReady,
+  channelsModalOpen,
   onRequestClose,
-  onToggleReadiness,
+  onOpenChannelsModal,
 }) => (
   <View style={[styles.header, dark && styles.darkHeader]}>
     <TouchableOpacity
@@ -43,44 +39,26 @@ export const ProductFormHeader: React.FC<ProductFormHeaderProps> = ({
       </Text>
       <View style={styles.headerMeta}>
         {productCode ? <Text style={styles.headerCode}>{productCode}</Text> : null}
-        {!isSalvado && (
+        {showChannelsButton && (
           <TouchableOpacity
-            onPress={() => onToggleReadiness('erp')}
-            style={[styles.statusBadge, erpReady ? styles.erpStatusReady : styles.erpStatusPending]}
-            accessibilityRole="button"
-            accessibilityLabel={`ERP: ${erpReady ? 'Ativo' : 'Pendente'}, abrir requisitos`}
-            accessibilityState={{ expanded: openReadiness === 'erp' }}
-          >
-            <Text
-              style={[
-                styles.statusBadgeText,
-                erpReady ? styles.erpStatusTextReady : styles.erpStatusTextPending,
-              ]}
-            >
-              ERP: {erpReady ? 'Ativo' : 'Pendente'}
-            </Text>
-          </TouchableOpacity>
-        )}
-        {!hideCatalogPublicationStatus && (
-          <TouchableOpacity
-            onPress={() => onToggleReadiness('catalog')}
+            onPress={onOpenChannelsModal}
             style={[
               styles.statusBadge,
-              catalogPublished ? styles.catalogStatusPublished : styles.catalogStatusHidden,
+              allChannelsReady ? styles.catalogStatusPublished : styles.erpStatusPending,
+              { flexDirection: 'row', alignItems: 'center', gap: 4 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={`Catálogo: ${catalogPublished ? 'Publicado' : 'Ocultado'}, abrir requisitos`}
-            accessibilityState={{ expanded: openReadiness === 'catalog' }}
+            accessibilityLabel="Canais: abrir requisitos de ERP e Catálogo Digital"
+            accessibilityState={{ expanded: channelsModalOpen }}
           >
+            <Grid3X3 size={11} color={allChannelsReady ? '#047857' : '#b45309'} />
             <Text
               style={[
                 styles.statusBadgeText,
-                catalogPublished
-                  ? styles.catalogStatusTextPublished
-                  : styles.catalogStatusTextHidden,
+                allChannelsReady ? styles.catalogStatusTextPublished : styles.erpStatusTextPending,
               ]}
             >
-              CATÁLOGO: {catalogPublished ? 'Publicado' : 'Ocultado'}
+              Canais
             </Text>
           </TouchableOpacity>
         )}

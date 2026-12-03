@@ -177,7 +177,53 @@ export const NativeProductsScreen: React.FC<Props> = ({
     variation: any;
     parentProduct: any;
   } | null>(null);
+  const [saveResultState, setSaveResultState] = useState<{
+    productId: string;
+    product: any | null;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
   const autoSavedProductFormRef = useRef(false);
+
+  const openSaveResultForProduct = useCallback(
+    async (productId: string) => {
+      setSaveResultState({ productId, product: null, loading: true, error: null });
+      try {
+        const fullProduct = await loadFullProductForForm(
+          productId,
+          productsHook.showTestProducts,
+          'edicao'
+        );
+        setSaveResultState((current) =>
+          current?.productId === productId
+            ? { productId, product: fullProduct, loading: false, error: null }
+            : current
+        );
+      } catch (err: any) {
+        setSaveResultState((current) =>
+          current?.productId === productId
+            ? {
+                productId,
+                product: null,
+                loading: false,
+                error: err?.message || 'Não foi possível carregar o resumo do cadastro salvo.',
+              }
+            : current
+        );
+      }
+    },
+    [productsHook.showTestProducts]
+  );
+
+  const handleProductFormFinalized = useCallback(
+    ({ productId }: { productId: string }) => openSaveResultForProduct(productId),
+    [openSaveResultForProduct]
+  );
+
+  const handleSaveResultClose = useCallback(() => {
+    setSaveResultState(null);
+    void productsHook.refresh();
+  }, [productsHook.refresh]);
 
   const handleProductFormSave = useCallback(
     (productData: any) => {
@@ -413,7 +459,28 @@ export const NativeProductsScreen: React.FC<Props> = ({
           dark: isDarkMode,
           onClose: handleProductFormClose,
           onSave: handleProductFormSave,
+          onFinalized: handleProductFormFinalized,
           onAutoSave: handleProductFormAutoSave,
+        }}
+        saveResultModal={{
+          visible: Boolean(saveResultState),
+          product: saveResultState?.product || null,
+          loading: Boolean(saveResultState?.loading),
+          loadError: saveResultState?.error || null,
+          onRetryLoad: saveResultState?.productId
+            ? () => {
+                void openSaveResultForProduct(saveResultState.productId);
+              }
+            : undefined,
+          dark: isDarkMode,
+          canPublishToCatalog:
+            canEditProducts && !isStockistOnly && !hideCatalogPublicationStatus,
+          onProductChanged: (updatedProduct) => {
+            setSaveResultState((current) =>
+              current ? { ...current, product: updatedProduct } : current
+            );
+          },
+          onClose: handleSaveResultClose,
         }}
         loadingProductForEdit={loadingProductForEdit}
         attributesManager={{

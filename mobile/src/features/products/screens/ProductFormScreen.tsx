@@ -22,9 +22,8 @@ import {
 } from '../domain/mobileProductFormHydration';
 import { isMobileProductDescriptionTabDisabled } from '../domain/mobileProductFormErrorNavigation';
 import {
-  getMobileProductReadiness,
-  isMobileSalvadoProduct,
-} from '../domain/productRegistrationRules';
+  buildProductChannelsReadinessSummary,
+} from '../../../../../shared-utils/productChannelsReadinessRules';
 import {
   createMobileProductDraftSaveQueue,
   type MobileProductDraftSaveEntry,
@@ -33,7 +32,6 @@ import { syncMobileVariationsWithParent } from '../domain/productVariationParent
 import { resolveMobileProductFinalPurchasePrice } from '../domain/productPurchasePrice';
 import { ProductFormReadinessChecklist } from './ProductFormReadinessChecklist';
 import { ProductFormHeader } from './ProductFormHeader';
-import { buildMobileProductFormReadinessItems } from './productFormReadinessItems';
 import { ProductFormTabNavigation } from './ProductFormTabNavigation';
 import { ProductFormStepFooter } from './ProductFormStepFooter';
 import { ProductFormTabContent } from './ProductFormTabContent';
@@ -60,6 +58,7 @@ interface Props {
   dark: boolean;
   onClose: () => void;
   onSave: (data: any) => Promise<string | void>;
+  onFinalized?: (result: { productId: string; payload: any }) => void | Promise<void>;
   onAutoSave?: (data: any) => Promise<MobileProductSaveAcknowledgement>;
 }
 
@@ -74,6 +73,7 @@ export const ProductFormScreen: React.FC<Props> = ({
   dark,
   onClose,
   onSave,
+  onFinalized,
   onAutoSave,
 }) => {
   const {
@@ -83,7 +83,7 @@ export const ProductFormScreen: React.FC<Props> = ({
     hideCatalogPublicationStatus,
   } = useProductFormPermissions();
   const [activeTab, setActiveTab] = useState<TabId>('geral');
-  const [openReadiness, setOpenReadiness] = useState<'erp' | 'catalog' | null>(null);
+  const [channelsModalOpen, setChannelsModalOpen] = useState(false);
   const [formData, setFormDataRaw] = useState<any>(INITIAL_FORM);
   const [saving, setSaving] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -132,7 +132,7 @@ export const ProductFormScreen: React.FC<Props> = ({
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    setOpenReadiness(null);
+    setChannelsModalOpen(false);
     resetFieldValidationErrors();
   }, [visible, product?.id, resetFieldValidationErrors]);
 
@@ -341,6 +341,7 @@ export const ProductFormScreen: React.FC<Props> = ({
     prepareSavePayload,
     presentValidationErrors,
     onSave,
+    onFinalized,
     onClose,
     setNameError,
     setCategoryError,
@@ -390,25 +391,14 @@ export const ProductFormScreen: React.FC<Props> = ({
 
   const varCount = Array.isArray(formData.variations) ? formData.variations.length : 0;
   const photoCount = Array.isArray(formData.images) ? formData.images.length : 0;
-  const readiness = getMobileProductReadiness(formData);
-  const erpReady = readiness.erp.isLegible;
-  const isSalvado = isMobileSalvadoProduct(formData);
-  const catalogPublished = formData.status === 'published';
   const isService = formData.itemType === 'service' || formData.item_type === 'service';
-  const isOwnProduction =
-    formData.merchandiseOrigin === 'own_production' ||
-    formData.isOwnProduction === true ||
-    formData.fiscal?.merchandiseOrigin === 'own_production';
-  const { erpReadinessItems, catalogReadinessItems } =
-    buildMobileProductFormReadinessItems({ readiness, isOwnProduction, isService });
-  const activeReadiness =
-    openReadiness === 'erp' && !isSalvado
-      ? 'erp'
-      : openReadiness === 'catalog' && !hideCatalogPublicationStatus
-        ? 'catalog'
-        : null;
-  const activeReadinessItems =
-    activeReadiness === 'erp' ? erpReadinessItems : catalogReadinessItems;
+  const channelsSummary = buildProductChannelsReadinessSummary(formData, {
+    isService,
+    isStockistOnly,
+    hideCatalogPublicationStatus,
+  });
+  const showChannelsButton =
+    channelsSummary.showErpChannel || channelsSummary.showCatalogChannel;
 
   return (
     <Modal
@@ -434,26 +424,25 @@ export const ProductFormScreen: React.FC<Props> = ({
             dark={dark}
             isExistingProduct={Boolean(product?.id)}
             productCode={formData.code}
-            erpReady={erpReady}
-            isSalvado={isSalvado}
-            catalogPublished={catalogPublished}
-            hideCatalogPublicationStatus={hideCatalogPublicationStatus}
-            openReadiness={openReadiness}
+            showChannelsButton={showChannelsButton}
+            allChannelsReady={channelsSummary.allChannelsReady}
+            channelsModalOpen={channelsModalOpen}
             onRequestClose={handleRequestClose}
-            onToggleReadiness={(readiness) =>
-              setOpenReadiness(openReadiness === readiness ? null : readiness)
-            }
+            onOpenChannelsModal={() => setChannelsModalOpen(true)}
           />
 
-          {activeReadiness ? (
+          {channelsModalOpen ? (
             <ProductFormReadinessChecklist
-              activeReadiness={activeReadiness}
-              items={activeReadinessItems}
+              visible={channelsModalOpen}
+              formData={formData}
+              isService={isService}
+              isStockistOnly={isStockistOnly}
+              hideCatalogPublicationStatus={hideCatalogPublicationStatus}
               dark={dark}
               enabledTabs={enabledTabs}
-              onClose={() => setOpenReadiness(null)}
+              onClose={() => setChannelsModalOpen(false)}
               onSelectTab={(targetTab) => {
-                setOpenReadiness(null);
+                setChannelsModalOpen(false);
                 handleTabChange(targetTab);
               }}
             />
