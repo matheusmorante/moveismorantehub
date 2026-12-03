@@ -2,6 +2,7 @@ import type { AgentCreateProductInput, AgentUpdateProductInput, AgentVariationIn
 import {
   type AgentSupabaseClient,
   type AgentSupabaseResponse,
+  fromAgentTable,
   getAgentOperationErrorMessage,
 } from './agentProductMetadataOperations';
 
@@ -93,10 +94,9 @@ export async function insertVariationsForCreatedProduct(
 ): Promise<Array<Record<string, unknown>>> {
   try {
     const { data: varRows } = await (
-      supabase
-        .from('product_variations')
+      fromAgentTable(supabase, 'product_variations')
         .insert(variationsToInsert)
-        .select(AGENT_PRODUCT_VARIATION_COLUMNS) as unknown as Promise<
+        .select(AGENT_PRODUCT_VARIATION_COLUMNS) as unknown as PromiseLike<
           AgentSupabaseResponse<Array<Record<string, unknown>>>
         >
     );
@@ -135,8 +135,7 @@ const patchVariationRecord = async (
   patch: Record<string, unknown>,
 ): Promise<RawProductVariationRow | null> => {
   try {
-    const { data } = await supabase
-      .from('product_variations')
+    const { data } = await fromAgentTable(supabase, 'product_variations')
       .update(patch)
       .eq('id', variationId)
       .select(AGENT_PRODUCT_VARIATION_COLUMNS)
@@ -198,8 +197,7 @@ export async function syncVariationsForUpdatedProduct(
           attributes: toVariationAttributeEntries(vInput.atributos),
         };
         try {
-          const { data: insertedVar } = await supabase
-            .from('product_variations')
+          const { data: insertedVar } = await fromAgentTable(supabase, 'product_variations')
             .insert([newVarPayload])
             .select(AGENT_PRODUCT_VARIATION_COLUMNS)
             .maybeSingle();

@@ -18,14 +18,19 @@ export interface AgentSupabaseQueryBuilder {
   or: (filters: string) => AgentSupabaseQueryBuilder;
   order: (column: string, options: { ascending: boolean }) => AgentSupabaseQueryBuilder;
   limit: (count: number) => AgentSupabaseQueryBuilder;
-  range: (from: number, to: number) => Promise<AgentSupabaseResponse<unknown[]>>;
-  single: () => Promise<AgentSupabaseResponse<Record<string, unknown>>>;
-  maybeSingle: () => Promise<AgentSupabaseResponse<Record<string, unknown>>>;
+  range: (from: number, to: number) => PromiseLike<AgentSupabaseResponse<unknown[]>>;
+  single: () => PromiseLike<AgentSupabaseResponse<Record<string, unknown>>>;
+  maybeSingle: () => PromiseLike<AgentSupabaseResponse<Record<string, unknown>>>;
 }
 
 export interface AgentSupabaseClient {
-  from: (table: string) => AgentSupabaseQueryBuilder;
+  from: (table: string) => unknown;
 }
+
+export const fromAgentTable = (
+  supabase: AgentSupabaseClient,
+  table: string,
+): AgentSupabaseQueryBuilder => supabase.from(table) as AgentSupabaseQueryBuilder;
 
 interface AgentCategoryRow {
   name?: string | null;
@@ -92,15 +97,13 @@ export async function listProductCategoriesAndCharacteristicsForAgent(
   try {
     const [categoryRows, characteristicRows] = await Promise.all([
       fetchAllAgentProductMetadata<AgentCategoryRow>((from, to) =>
-        supabase
-          .from('categories')
+        fromAgentTable(supabase, 'categories')
           .select('name, is_environment, active')
           .order('name', { ascending: true })
           .range(from, to),
       ),
       fetchAllAgentProductMetadata<AgentCharacteristicRow>((from, to) =>
-        supabase
-          .from('product_characteristics')
+        fromAgentTable(supabase, 'product_characteristics')
           .select('name, group_name, field_type, options')
           .order('name', { ascending: true })
           .range(from, to),
@@ -153,11 +156,10 @@ export async function resolveNextSequentialCode(supabase: AgentSupabaseClient): 
   try {
     const codes: unknown[] = [];
     const { data: prodRows } = await (
-      supabase
-        .from('products')
+      fromAgentTable(supabase, 'products')
         .select('code, sku')
         .order('code', { ascending: false })
-        .limit(50) as unknown as Promise<AgentSupabaseResponse<Array<{ code?: unknown; sku?: unknown }>>>
+        .limit(50) as unknown as PromiseLike<AgentSupabaseResponse<Array<{ code?: unknown; sku?: unknown }>>>
     );
     if (Array.isArray(prodRows)) {
       for (const r of prodRows) {

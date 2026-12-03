@@ -11,6 +11,7 @@ import {
 import {
   type AgentSupabaseClient,
   type AgentSupabaseQueryError,
+  fromAgentTable,
   getAgentOperationErrorMessage,
   listProductCategoriesAndCharacteristicsForAgent,
   resolveNextSequentialCode,
@@ -183,22 +184,19 @@ async function findExistingProductForUpdate(
   supabase: AgentSupabaseClient,
   target: string,
 ): Promise<{ existing: RawProductRow | null; error: AgentSupabaseQueryError | null }> {
-  let { data: existing, error: fetchErr } = await supabase
-    .from('products')
+  let { data: existing, error: fetchErr } = await fromAgentTable(supabase, 'products')
     .select(AGENT_PRODUCT_WITH_VARIATIONS_COLUMNS)
     .or(`code.eq.${target},sku.eq.${target}`)
     .maybeSingle();
 
   if (!existing && !fetchErr) {
-    const { data: varMatch } = await supabase
-      .from('product_variations')
+    const { data: varMatch } = await fromAgentTable(supabase, 'product_variations')
       .select('product_id')
       .eq('sku', target)
       .maybeSingle();
 
     if (varMatch?.product_id) {
-      const parentRes = await supabase
-        .from('products')
+      const parentRes = await fromAgentTable(supabase, 'products')
         .select(AGENT_PRODUCT_WITH_VARIATIONS_COLUMNS)
         .eq('id', varMatch.product_id)
         .maybeSingle();
@@ -209,8 +207,7 @@ async function findExistingProductForUpdate(
 
   if (!existing && !fetchErr && target.length >= 3) {
     const padded = target.padStart(6, '0');
-    const fallbackRes = await supabase
-      .from('products')
+    const fallbackRes = await fromAgentTable(supabase, 'products')
       .select(AGENT_PRODUCT_WITH_VARIATIONS_COLUMNS)
       .or(`code.eq.${padded},sku.imatch.${buildPostgrestAccentInsensitivePattern(target)}`)
       .limit(1)
@@ -247,8 +244,7 @@ export async function createProductForAgent(
       : await resolveNextSequentialCode(supabase);
     const { payload, defaults } = buildCreateProductPayload(args, code, nome);
 
-    const { data: createdProduct, error: insertError } = await supabase
-      .from('products')
+    const { data: createdProduct, error: insertError } = await fromAgentTable(supabase, 'products')
       .insert([payload])
       .select(AGENT_PRODUCT_COLUMNS)
       .single();
@@ -326,8 +322,7 @@ export async function updateProductForAgent(
     }
 
     const updatePayload = buildUpdateProductPayload(existing, args);
-    const { data: updatedRow, error: updateErr } = await supabase
-      .from('products')
+    const { data: updatedRow, error: updateErr } = await fromAgentTable(supabase, 'products')
       .update(updatePayload)
       .eq('id', existing.id)
       .select(AGENT_PRODUCT_WITH_VARIATIONS_COLUMNS)
