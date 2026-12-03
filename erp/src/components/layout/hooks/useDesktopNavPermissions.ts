@@ -24,7 +24,6 @@ export interface DesktopNavPermissions {
   // Estoque
   canViewStockMovements: boolean;
   canViewStockInventory: boolean;
-  canViewStockUnavailabilities: boolean;
   canViewStockPurchases: boolean;
   canViewStockReceipts: boolean;
   canViewStockLabels: boolean;
@@ -94,7 +93,6 @@ export function useDesktopNavPermissions(profile: UserProfile | null): DesktopNa
     // Estoque
     const canViewStockMovements = canPerform('viewStockMovements', roles);
     const canViewStockInventory = canPerform('viewStockInventory', roles);
-    const canViewStockUnavailabilities = canPerform('viewStockUnavailabilities', roles);
     const canViewStockPurchases = canPerform('viewStockPurchases', roles);
     const canViewStockReceipts = canPerform('viewStockReceipts', roles);
     const canViewStockLabels = canPerform('viewStockLabels', roles);
@@ -102,7 +100,6 @@ export function useDesktopNavPermissions(profile: UserProfile | null): DesktopNa
     const canViewStock =
       canViewStockMovements ||
       canViewStockInventory ||
-      canViewStockUnavailabilities ||
       canViewStockPurchases ||
       canViewStockReceipts ||
       canViewStockLabels;
@@ -171,7 +168,6 @@ export function useDesktopNavPermissions(profile: UserProfile | null): DesktopNa
       canViewProductMenu,
       canViewStockMovements,
       canViewStockInventory,
-      canViewStockUnavailabilities,
       canViewStockPurchases,
       canViewStockReceipts,
       canViewStockLabels,

@@ -13,7 +13,7 @@ const blockerLabels: ReadonlyArray<[keyof SupplierDeletionCounts, string, string
   ['receiptCount', 'recebimento', 'recebimentos'],
   ['inventoryCount', 'inventário registrado', 'inventários registrados'],
   ['invoiceCount', 'nota fiscal', 'notas fiscais'],
-  ['unavailabilityCount', 'indisponibilidade de estoque', 'indisponibilidades de estoque'],
+  ['unavailabilityCount', 'registro de estoque', 'registros de estoque'],
 ];
 
 export const canDeleteSupplier = (

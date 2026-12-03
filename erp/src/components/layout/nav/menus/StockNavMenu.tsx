@@ -16,7 +16,6 @@ export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
   const hasOperations =
     permissions.canViewStockMovements ||
     permissions.canViewStockInventory ||
-    permissions.canViewStockUnavailabilities ||
     permissions.canViewStockReceipts;
   const hasFiscal = permissions.canViewInboundFiscal;
   const hasPurchases = permissions.canViewStockPurchases || permissions.canViewSuppliers;
@@ -47,15 +46,6 @@ export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
               icon="bi-journal-check"
               title="Inventário"
               description="Contagem e ajustes"
-              onClick={close}
-            />
-          )}
-          {permissions.canViewStockUnavailabilities && (
-            <DropdownItem
-              to="/estoque/indisponibilidades"
-              icon="bi-dash-circle-dotted"
-              title="Indisponibilidades"
-              description="Registro de perdas e avarias"
               onClick={close}
             />
           )}

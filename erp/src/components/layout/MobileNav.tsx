@@ -27,7 +27,6 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
   const canViewStock = [
     'viewStockMovements',
     'viewStockInventory',
-    'viewStockUnavailabilities',
     'viewStockPurchases',
     'viewStockReceipts',
     'viewStockLabels',
@@ -37,7 +36,6 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
   const canViewStockOperations = [
     'viewStockMovements',
     'viewStockInventory',
-    'viewStockUnavailabilities',
     'viewStockReceipts',
   ].some((action) => canPerform(action, roles));
   const canViewStockPurchases = canPerform('viewStockPurchases', roles);
@@ -112,7 +110,6 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
       '/customers/desires': 'viewCustomerDesires',
       '/estoque/movimentacoes': 'viewStockMovements',
       '/estoque/inventarios': 'viewStockInventory',
-      '/estoque/indisponibilidades': 'viewStockUnavailabilities',
       '/estoque/recebimentos': 'viewStockReceipts',
       '/estoque/pedidos-compra': 'viewStockPurchases',
       '/estoque/fornecedores': 'viewSuppliers',

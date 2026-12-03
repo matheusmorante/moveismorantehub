@@ -304,8 +304,7 @@ para('As telas mostram exemplos. Os menus disponíveis dependem das permissões 
 
 # 02 - Navegação e mapa
 y = base('Mapa do guia', 'Onde encontrar cada operação', 'No app, toque novamente em Estoque para voltar à lista. No ERP, abra Estoque pelo menu lateral.')
-shot('00-menu-estoque', y, width=172, max_height=447, x=M, crop=(0, 0, 280, 560), caption='No app, use Etiquetas de identificação. Etiquetas de preço ficam no ERP.')
-xx, ww = M + 195, TW - 195
+xx, ww = M, TW
 yy = y
 for title, body in [
     ('Nota Fiscal de Entrada', 'Localizar a nota, importar o arquivo XML e associar os produtos.'),
@@ -313,19 +312,18 @@ for title, body in [
     ('Pedidos de compra', 'Registrar o que foi comprado; isso ainda não coloca os produtos no estoque.'),
     ('Inventário', 'Contar o estoque físico e revisar diferenças.'),
     ('Movimentações', 'Ver o que aumentou ou diminuiu o estoque e por quê.'),
-    ('Indisponibilidades', 'Registrar produtos separados e retirados do estoque.'),
     ('Etiquetas de identificação', 'No app, prepare etiquetas de identificação. Etiquetas de preço ficam disponíveis no ERP.'),
-    ('Fornecedores', 'Consulte ou mantenha os cadastros. Em três pontinhos, Excluir fornecedor só é liberado quando não há produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou indisponibilidades vinculados.'),
+    ('Fornecedores', 'Consulte ou mantenha os cadastros. Em três pontinhos, Excluir fornecedor só é liberado quando não há produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou registros de estoque vinculados.'),
 ]:
     yy = para(title, yy, xx, ww, size=10.8, bold=True, gap=2)
     yy = para(body, yy, xx, ww, size=9.7, leading=13.4, gap=9)
-y = min(yy, y - 480)
+y = min(yy, y - 330)
 y = table(['Procure por assunto', 'Páginas'], [
     ['Conferência da carga, notas e vínculos', '4 a 12'],
     ['Recebimento, custos e confirmação', '13 a 16'],
     ['Etiquetas e caixas de um mesmo produto', '17 a 19'],
     ['Compras e inventário', '20 a 23'],
-    ['Movimentações, indisponibilidades, checklist e roteiros', '24 a 44'],
+    ['Movimentações, produtos avariados, checklist e roteiros', '24 a 44'],
 ], y, widths=[TW - 90, 90], size=9.3)
 
 # 03 - Fluxo de recebimento
@@ -380,7 +378,7 @@ for n, title, body in [
     (5, 'Registre toda NF recebida', 'Se faltar na lista, importe o XML. Não confirme o recebimento enquanto houver divergência.'),
 ]:
     y = step(n, title, body, y)
-y = note('Se algo não estiver conforme', 'Avise a equipe responsável e não confirme quantidades incorretas. Só registre indisponibilidade quando separar a unidade e tirá-la do estoque disponível; veja as páginas 25 e 26.', y, fill=AMBER)
+y = note('Se algo não estiver conforme', 'Avise a equipe responsável e não confirme quantidades incorretas. Se encontrar uma avaria, separe o produto e consulte o responsável antes de alterar o saldo; veja a página 25.', y, fill=AMBER)
 
 # 04 - Lista de NF
 y = base('02 / NF de entrada', 'Localize a nota antes de importar', 'No app: Estoque > Nota Fiscal de Entrada (NF Recebidas). No ERP: Estoque > NF de entrada. A lista mostra até 15 notas por página. Use os controles abaixo para ver as próximas; pesquise e confira o período para evitar duplicidade.')
@@ -624,74 +622,30 @@ y = table(['Status ou ação', 'O que significa na rotina'], [
 # 21 - Histórico
 y = base('08 / Consulta do saldo', 'Descubra o que mudou no estoque', 'Estoque > Movimentações. Consulte quais operações aumentaram ou diminuíram o estoque.')
 y = shot('13-movimentacoes', y, max_height=200, caption='1 Buscar produto  •  2 Período. As descrições das operações foram ocultadas na imagem.')
-y = step(1, 'Pesquise o produto', 'Use Buscar produto e escolha o item. Produto e período pesquisam o histórico disponível, não só os lançamentos recentes. Escolha Todos para qualquer data; avance pelos números, 15 registros por página.', y)
-y = step(2, 'Confira a quantidade e o resultado', 'Efetivada altera o saldo; Estornada não. A observação mostra a origem e o motivo do estorno. Para corrigir, use o documento de origem. Em pedidos, o preço não muda o saldo; aumento gera ajuste, e redução, troca ou remoção estornam a saída anterior e podem gerar outra.', y)
+y = step(1, 'Pesquise o produto', 'Use Buscar produto e escolha o item. Produto e período pesquisam o histórico disponível. Escolha Todos para qualquer data; avance pelos números, 15 registros por página.', y)
+y = step(2, 'Confira a quantidade e o resultado', 'Efetivada altera o saldo; Estornada não. A observação mostra a origem e o motivo. Para corrigir, use o documento de origem. Em pedidos, o preço não muda o saldo.', y)
 y = table(['Tipo', 'Como interpretar'], [
     ['Entrada', 'Acrescenta unidades ao saldo conforme a operação de origem.'],
     ['Saída', 'Retira unidades do saldo conforme a operação de origem.'],
-    ['Ajuste', 'Corrige a quantidade do estoque, por exemplo, após uma contagem.'],
+    ['Ajuste', 'Corrige a quantidade do estoque, por exemplo, após uma contagem ou ajuste manual autorizado.'],
 ], y, widths=[110, TW - 110], size=10.6)
-y = note('Confira onde a mudança começou', 'Abra o recebimento, inventário ou registro de indisponibilidade que originou a mudança. A lista de Produtos não corrige o estoque; em produtos compostos, confira também as peças.', y, fill=MINT)
+y = note('Novo ajuste manual', 'No ERP e no app, abra os três pontinhos e escolha Novo ajuste manual. Selecione o fornecedor e um produto dele, confira o saldo atual, informe o novo saldo inteiro e salve. O histórico registra a diferença como Ajuste e identifica o fornecedor. Para investigar mudanças, abra o recebimento, inventário ou ajuste de origem.', y, fill=MINT)
 y = para('<b>Saldo atual:</b> vem do cadastro do produto ou variação e não muda com período ou página. No ERP e no app, cada página mostra até 15 registros; use as setas ou números. Ao mudar filtros, volte à primeira página.', y, size=9.7, leading=13.5, gap=0)
 
-# 24 - Avarias e indisponibilidades
-y = base('09 / Indisponibilidades', 'Registre só o que sai do estoque', 'Avaria, por si só, não é indisponibilidade. Use o registro quando separar a unidade e ela deixar de estar disponível para venda ou uso.')
-y = shot('12-indisponibilidade', y, max_height=270, caption='1 Produto  •  2 Quantidade  •  3 Motivo e tratativa  •  4 Registrar.')
-y = step(1, 'Veja se a unidade ficará fora do estoque', 'Se ela continuar disponível para venda ou uso, não registre indisponibilidade. Avise o responsável e siga a orientação da equipe.', y)
-y = step(2, 'Separe o produto e informe a quantidade', 'No app, toque em Produto para abrir Buscar Produto. No ERP, pesquise no campo e escolha a sugestão logo abaixo. Em ambos, selecione a variação correta e informe quantas unidades serão retiradas do estoque.', y)
-y = step(3, 'Explique o problema e o destino', 'Em Motivo, escolha o que aconteceu: Avaria, Defeito, Separação para devolução ao fornecedor ou Outro. Em Tratativa, escolha Devolução ao fornecedor, Descarte/perda ou Outro. Para devolver, selecione o fornecedor.', y)
-y = step(4, 'Registre e confira a saída', 'Adicione local, foto ou observação se ajudar. Ao registrar, essa quantidade sai do estoque. Mantenha o produto separado.', y)
-y = note('Motivo e tratativa são diferentes', 'Motivo explica o problema. Tratativa diz o que será feito com o produto.', y, fill=AMBER)
+y = base('09 / Produtos avariados', 'Separe o item e avise o responsável', 'Uma avaria, por si só, não altera o estoque. A pessoa responsável avalia o produto e orienta qualquer ajuste necessário.')
+y = step(1, 'Separe a unidade com problema', 'Retire o produto da área de venda ou uso quando for necessário e identifique-o fisicamente para evitar que seja tratado como unidade disponível.', y)
+y = step(2, 'Informe o que aconteceu', 'Avise a pessoa responsável pelo estoque. Informe produto, variação, quantidade, local e condição observada.', y)
+y = step(3, 'Aguarde a orientação sobre o saldo', 'Não faça ajuste manual só por causa da avaria. A pessoa responsável deve conferir a situação e indicar se é necessário registrar uma movimentação ou inventário.', y)
+y = note('Peças reaproveitadas', 'Peças retiradas de um produto não entram automaticamente no estoque. Peça à pessoa responsável para orientar se e como registrá-las.', y, fill=MINT)
 
-# 25 - Retorno ou saída definitiva
-y = base('09 / Indisponibilidades', 'A unidade vai voltar ao estoque?', 'Depois de separar o produto, escolha o caminho conforme o que será feito com ele.')
-question_top = y - 2
-flow_card('O PRODUTO PRECISA FICAR FORA DO ESTOQUE?',
-          'Se continuar disponível para venda ou uso, não registre indisponibilidade. Se precisar separar, siga o caminho à direita.',
-          M, question_top, TW, 55, fill=PALE)
-branch_y = question_top - 83
-half_gap = 14
-half_w = (TW - half_gap) / 2
-decision_split_y = branch_y + 12
-c.setStrokeColor(BLUE)
-c.setLineWidth(1.2)
-c.line(W / 2, question_top - 56, W / 2, decision_split_y)
-c.line(M + half_w / 2, decision_split_y, M + half_w + half_gap + half_w / 2, decision_split_y)
-arrow(M + half_w / 2, decision_split_y, M + half_w / 2, branch_y + 1)
-arrow(M + half_w + half_gap + half_w / 2, decision_split_y,
-      M + half_w + half_gap + half_w / 2, branch_y + 1)
-flow_card('NÃO. Pode continuar disponível.',
-          'Avise o responsável e siga a orientação da equipe. Não registre indisponibilidade.',
-          M, branch_y, half_w, 74, fill=MINT, accent=TEAL)
-flow_card('SIM. Separe o produto.',
-          'Abra Estoque > Indisponibilidades > Nova indisponibilidade. O sistema retira essa quantidade do estoque.',
-          M + half_w + half_gap, branch_y, half_w, 74, fill=AMBER, accent=colors.HexColor('#B7791F'))
-arrow(M + half_w + half_gap + half_w / 2, branch_y - 75,
-      W / 2, branch_y - 94)
-next_top = branch_y - 105
-flow_card('DEPOIS, O MÓVEL INTEIRO VOLTA AO ESTOQUE?',
-          'Para conserto, responda depois que o produto estiver reparado e conferido.',
-          M + 25, next_top, TW - 50, 56, fill=PALE)
-route_top = next_top - 76
-route_w = (TW - 14) / 2
-split_y = route_top + 9
-c.setStrokeColor(BLUE)
-c.setLineWidth(1.2)
-c.line(W / 2, next_top - 57, W / 2, split_y)
-c.line(M + route_w / 2, split_y, M + route_w + 14 + route_w / 2, split_y)
-arrow(M + route_w / 2, split_y, M + route_w / 2, route_top + 1)
-arrow(M + route_w + 14 + route_w / 2, split_y, M + route_w + 14 + route_w / 2, route_top + 1)
-flow_card('TEMPORÁRIA. Volta após o conserto',
-          'Mantenha o móvel separado durante o conserto. Depois de reparar e conferir, uma pessoa autorizada usa <b>Desfazer</b> no registro. A quantidade volta ao estoque e o registro aparece como <b>Desfeita</b>.',
-          M, route_top, route_w, 116, fill=MINT, accent=TEAL)
-flow_card('DEFINITIVA. O móvel inteiro não volta',
-          'Devolução ao fornecedor, descarte/perda ou desmontagem para reaproveitar peças. Anote o destino e mantenha a indisponibilidade ativa. Não use <b>Desfazer</b>: o móvel inteiro não volta ao estoque.',
-          M + route_w + 14, route_top, route_w, 116, fill=AMBER, accent=colors.HexColor('#B7791F'))
-y = note('Atenção ao reaproveitar peças',
-         'O registro retira do estoque o móvel inteiro, mas não coloca as peças reaproveitadas no estoque. Peça à pessoa responsável para orientar como registrar essas peças.',
-         route_top - 126, fill=PALE)
+# 26 - Encaminhamento após a avaliação
+y = base('09 / Produtos avariados', 'Depois da avaliação do responsável', 'A pessoa responsável confere o produto e orienta o tratamento do saldo conforme o destino real da unidade.')
+y = step(1, 'Produto consertado', 'Depois do conserto, a pessoa responsável confere o produto completo e orienta quando ele pode voltar à venda ou ao uso.', y)
+y = step(2, 'Produto devolvido ou descartado', 'Informe o destino e a quantidade à pessoa responsável. Ela decide se é necessário registrar uma saída ou outro ajuste autorizado.', y)
+y = step(3, 'Peças separadas para reaproveitamento', 'Identifique as peças e aguarde a orientação para registrá-las. A separação não cria entradas automaticamente.', y)
+y = note('Consulte o histórico', 'Se o saldo não corresponder ao que foi conferido, revise Movimentações e Inventário com a pessoa responsável pelo estoque.', y, fill=AMBER)
 
-# 26 - Rotina final
+# 27 - Rotina final
 y = base('Consulta rápida', 'Conferência final do estoque', 'Antes de encerrar, confira estes pontos. Se algo não bater, abra o registro da operação.')
 for text in [
     'A carga foi conferida com a nota ou, sem nota, com o pedido, a etiqueta da caixa ou a tabela/portfólio do fornecedor.',
@@ -701,7 +655,7 @@ for text in [
     'Custos, descontos, frete e outras despesas foram revisados sem duplicidade.',
     'O recebimento está como Recebido e a entrada aparece no estoque.',
     'As etiquetas foram impressas uma vez por unidade e coladas no volume principal.',
-    'Avarias foram comunicadas; só produtos separados foram retirados do estoque.',
+    'Avarias foram comunicadas ao responsável; qualquer ajuste foi feito após conferência e orientação.',
 ]:
     y = check(text, y)
 y = para('Se algo der errado', y - 6, size=15, bold=True)
@@ -711,7 +665,7 @@ y = table(['O que aconteceu?', 'Onde ir'], [
     ['Removi um vínculo e a NF voltou a ficar pendente', 'Confira a lista atualizada e vincule novamente os itens aplicáveis. Pág. 8.'],
     ['Gerar recebimento está bloqueado', 'Leia o motivo e resolva o que falta. Pág. 12.'],
     ['Não sei se o recebimento foi salvo', 'Confira a lista antes de tentar de novo. Pág. 16.'],
-    ['Estoque ou produto avariado não confere', 'Revise as movimentações e o fluxo de indisponibilidade. Págs. 24 a 26.'],
+    ['Estoque ou produto avariado não confere', 'Revise as movimentações e consulte a pessoa responsável. Págs. 24 a 26.'],
 ], y, widths=[190, TW - 190], size=10)
 para('Os números e setas azuis indicam onde clicar. Alguns dados comerciais foram ocultados e os exemplos são fictícios. No aplicativo, a tela pode estar organizada de outro jeito; procure os mesmos nomes de menus e botões.', y, size=9.4, color=MUTED)
 

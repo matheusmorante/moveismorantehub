@@ -321,15 +321,13 @@ def render_roteiros_visuais(c, base, shot, scan_image):
     _back_to_map(c)
 
     y = base('Roteiro 5 / Produto com problema', 'O produto pode continuar disponível?',
-             'Só registre indisponibilidade quando separar a unidade.')
+             'Uma avaria, por si só, não altera o saldo do estoque.')
     y = _card(c, y, 'SIM. Pode vender ou usar',
-              'Avise o responsável. Não registre indisponibilidade.', fill=MINT)
-    y = _card(c, y, 'NÃO. Sai do estoque disponível',
-              'Separe a unidade e registre produto, quantidade, motivo e destino.', fill=AMBER)
-    y = _card(c, y, 'SE O MÓVEL VOLTAR após o conserto',
-              'Uma pessoa autorizada pode usar <b>Desfazer</b> depois de conferir o móvel inteiro.')
-    _card(c, y, 'Devolvido ou descartado',
-          'Mantenha a indisponibilidade. Detalhes e peças reaproveitadas: páginas 25, 26 e 44.')
+              'Avise o responsável e siga a orientação da equipe.', fill=MINT)
+    y = _card(c, y, 'NÃO. Precisa ser separado',
+              'Separe fisicamente o produto, identifique-o e avise a pessoa responsável pelo estoque.', fill=AMBER)
+    _card(c, y, 'Antes de alterar o saldo',
+          'A pessoa responsável confere a situação e orienta se é necessário registrar uma movimentação ou inventário. Não faça ajuste manual sem essa orientação.')
     _back_to_map(c)
 
     y = base('Ajuda rápida', 'Algo não saiu como esperado?',
@@ -475,15 +473,11 @@ def render_roteiros_visuais(c, base, shot, scan_image):
     _back_to_map(c)
 
     y = base('Exemplo prático 6 / Avaria', 'Produto com problema: decida antes',
-             'Só registre indisponibilidade quando a unidade sair do estoque disponível.')
-    y = shot('12-indisponibilidade', y, max_height=210, annotate=False,
-             caption='Campos do registro de indisponibilidade.')
+             'A avaria, por si só, não altera o saldo do estoque.')
     y = _detail_step(c, y, 1, 'O produto ainda pode ser vendido ou usado?',
-                     'Se sim, avise o responsável e não registre indisponibilidade. Se não, separe a unidade antes de continuar.')
+                     'Se sim, avise o responsável e siga a orientação da equipe. Se não, separe a unidade antes de continuar.')
     y = _detail_step(c, y, 2, 'Registre o que aconteceu',
-                     'Em Estoque > Indisponibilidades, escolha produto, quantidade, Motivo e Tratativa. Para devolução, selecione o fornecedor.')
-    y = _detail_step(c, y, 3, 'Confirme o destino',
-                     'Conserto: mantenha separado; após reparar e conferir o móvel inteiro, pessoa autorizada usa Desfazer. Devolução, descarte ou perda: mantenha o registro ativo.', fill=MINT)
-    y = _detail_note(c, y, 'Peças reaproveitadas',
-                     'Peças não entram automaticamente no estoque. Peça orientação antes de registrá-las separadamente.')
+                     'Separe e identifique fisicamente o produto. Avise a pessoa responsável pelo estoque com o produto, a variação, a quantidade e a condição observada.')
+    y = _detail_step(c, y, 3, 'Aguarde a orientação sobre o saldo',
+                     'A pessoa responsável confere a situação e decide se é necessário um ajuste ou inventário. Não altere o saldo sem orientação.', fill=MINT)
     _back_to_map(c)

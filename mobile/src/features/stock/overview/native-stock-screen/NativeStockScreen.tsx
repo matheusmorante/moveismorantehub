@@ -8,7 +8,6 @@ import { PurchasesScreen } from '../../purchases/PurchasesScreen';
 import { InvoicesScreen } from '../../invoices';
 import { ReceiptsScreen } from '../../receipts';
 import { SuppliersScreen } from '../../suppliers/SuppliersScreen';
-import { UnavailabilitiesScreen } from '../../unavailabilities';
 import { STOCK_MODULES } from './nativeStockScreen.types';
 import { styles } from './nativeStockScreen.styles';
 import { WEB_URL } from '../../../../services/supabaseClient';
@@ -118,14 +117,6 @@ export const NativeStockScreen: React.FC<Props> = ({
             isDarkMode={isDarkMode}
             renderHeader={renderModuleHeader}
             onBack={returnToMenu}
-          />
-        );
-      case 'unavailabilities':
-        return (
-          <UnavailabilitiesScreen
-            isDarkMode={isDarkMode}
-            userProfile={userProfile}
-            renderHeader={renderModuleHeader}
           />
         );
       default:

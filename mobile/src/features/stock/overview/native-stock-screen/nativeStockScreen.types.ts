@@ -5,7 +5,6 @@ import {
   ClipboardList,
   FileText,
   PackageCheck,
-  PackageX,
   ShoppingBag,
   QrCode,
   Users,
@@ -55,12 +54,6 @@ export const STOCK_MODULES: StockModuleItem[] = [
     title: 'Fornecedores',
     description: 'Cadastros e histórico de compras',
     Icon: Users,
-  },
-  {
-    key: 'unavailabilities',
-    title: 'Indisponíveis',
-    description: 'Produtos temporariamente indisponíveis',
-    Icon: PackageX,
   },
   {
     key: 'labels-identification',

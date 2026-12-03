@@ -86,7 +86,7 @@ export const SuppliersScreen: React.FC<Props> = ({ isDarkMode, renderHeader }) =
       ? 'Verificando os vínculos do fornecedor…'
       : selectedSupplierBlockers.length
         ? `Exclusão bloqueada: ${selectedSupplierBlockers.join(', ')}.`
-      : 'Sem produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou indisponibilidades de estoque vinculados.';
+      : 'Sem produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou registros de estoque vinculados.';
 
   const confirmSupplierMoveToTrash = () => {
     const supplier = actionsSupplier;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, PackageMinus, PackagePlus, RotateCcw, Scale } from 'lucide-react';
+import { PackageMinus, PackagePlus, Scale } from 'lucide-react';
 import type InventoryMove from '@/pages/types/inventoryMove.type';
 import { formatDateTime } from '@/pages/utils/shared/formatters';
 
@@ -89,50 +89,17 @@ export const InventoryMoveCard: React.FC<InventoryMoveCardProps> = ({
           >
             {isEntry ? (
               <>
-                <span className="relative inline-flex items-center">
-                  <PackagePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  {isReversed ? (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-rose-500 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <RotateCcw className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  ) : (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-emerald-700 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <Check className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  )}
-                </span>
+                <PackagePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Entrada
               </>
             ) : isExit ? (
               <>
-                <span className="relative inline-flex items-center">
-                  <PackageMinus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  {isReversed ? (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-rose-500 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <RotateCcw className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  ) : (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-emerald-700 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <Check className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  )}
-                </span>
+                <PackageMinus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Saída
               </>
             ) : (
               <>
-                <span className="relative inline-flex items-center">
-                  <Scale className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  {isReversed ? (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-rose-500 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <RotateCcw className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  ) : (
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-emerald-700 text-white ring-1 ring-white dark:ring-slate-900 pointer-events-none">
-                      <Check className="h-1.5 w-1.5 stroke-[3]" />
-                    </span>
-                  )}
-                </span>{' '}
+                <Scale className="h-3 w-3 shrink-0" aria-hidden="true" />{' '}
                 Ajuste
               </>
             )}

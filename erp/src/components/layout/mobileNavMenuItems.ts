@@ -70,13 +70,6 @@ export const mobileNavMenuItems: any[] = [
       },
       {
         type: 'link',
-        to: '/estoque/indisponibilidades',
-        icon: 'bi-dash-circle-dotted',
-        iconColor: 'text-red-500',
-        label: 'Indisponibilidades',
-      },
-      {
-        type: 'link',
         to: '/estoque/recebimentos',
         icon: 'bi-clipboard-check',
         iconColor: 'text-emerald-500',

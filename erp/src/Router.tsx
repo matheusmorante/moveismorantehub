@@ -26,7 +26,6 @@ import Employees from './pages/App/Employees/Index';
 import Variations from './pages/App/Variations/Index';
 import Stock from './pages/App/Stock';
 import NcmCatalogPage from './pages/App/Stock/NcmCatalogPage';
-import UnavailabilitiesPage from './pages/App/Stock/Unavailabilities';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ProfilePage from './pages/App/Profile/Index';
@@ -370,10 +369,6 @@ function Router() {
             </Route>
             <Route element={<PermissionRoute action="viewStockInventory" />}>
               <Route path="/estoque/inventarios" element={<Stock />} />
-            </Route>
-            <Route element={<PermissionRoute action="viewStockUnavailabilities" />}>
-              <Route path="/estoque/indisponibilidades" element={<UnavailabilitiesPage />} />
-              <Route path="/estoque/indisponibilidades/:id" element={<UnavailabilitiesPage />} />
             </Route>
             <Route element={<PermissionRoute action="viewStockPurchases" />}>
               <Route path="/estoque/pedidos-compra" element={<PurchasesPage />} />

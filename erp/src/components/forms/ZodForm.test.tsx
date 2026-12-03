@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZodForm } from './ZodForm';
 import { bulkAttributeFormSchema, bulkNcmFormSchema, catalogNameFormSchema, cartesianVariationFormSchema } from '../../../../shared-utils/catalogFormSchemas';
 import { inboundAccessKeyFormSchema, manualScanFormSchema, submittedSearchFormSchema } from '../../../../shared-utils/lookupFormSchemas';
-import { stockUnavailabilityFormSchema } from '../../../../shared-utils/operationsFormSchemas';
 
 const { error } = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('react-toastify', () => ({ toast: { error } }));
@@ -59,11 +58,5 @@ describe('shared small form contracts', () => {
     expect(bulkAttributeFormSchema.safeParse({ name: 'Cor', value: ' ' }).success).toBe(false);
     expect(cartesianVariationFormSchema.safeParse({ attributes: [] }).success).toBe(false);
     expect(manualScanFormSchema.safeParse({ code: ' ' }).success).toBe(false);
-  });
-  it('blocks invalid quantities and a missing supplier for supplier returns', () => {
-    const base = { productId: 'product', variationId: 'variation', quantity: 1, availableStock: 2, supplierId: 'supplier', reason: 'Avaria', treatment: 'Devolução ao fornecedor' };
-    expect(stockUnavailabilityFormSchema.safeParse(base).success).toBe(true);
-    for (const quantity of [0, -1, Infinity, NaN, 3]) expect(stockUnavailabilityFormSchema.safeParse({ ...base, quantity }).success).toBe(false);
-    expect(stockUnavailabilityFormSchema.safeParse({ ...base, supplierId: '' }).success).toBe(false);
   });
 });

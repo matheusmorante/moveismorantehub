@@ -25,8 +25,8 @@
     "Registre o que contou",
     "Revise antes de concluir",
     "Descubra o que mudou no estoque",
-    "Registre só o que sai do estoque",
-    "A unidade vai voltar ao estoque?",
+    "Separe o item e avise o responsável",
+    "Depois da avaliação do responsável",
     "Conferência final do estoque",
     "O que você quer fazer?",
     "Chegaram produtos?",
@@ -47,7 +47,6 @@
     "Produto com problema: decida antes"
   ],
   "imagens": [
-    "00-menu-estoque.png",
     "01-nf-entrada-header.png",
     "01-nf-entrada.png",
     "02-importar-xml.png",
@@ -60,7 +59,6 @@
     "06-opcoes-recebimento.png",
     "07-formulario-recebimento.png",
     "09-pedido-compra.png",
-    "12-indisponibilidade.png",
     "13-movimentacoes.png",
     "14-contagem-manual.png",
     "15-selecionar-etiquetas.png",

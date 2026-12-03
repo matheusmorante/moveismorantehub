@@ -158,7 +158,6 @@ export const migrateSettings = (settings: any): AppSettings => {
       viewStockMovements: 'viewStock',
       manualStockMovement: 'viewStock',
       viewStockInventory: 'viewStock',
-      viewStockUnavailabilities: 'viewStock',
       viewStockPurchases: 'viewStock',
       viewStockReceipts: 'viewStock',
       viewStockLabels: 'viewStock',

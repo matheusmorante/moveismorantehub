@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { Calendar, ChevronDown } from 'lucide-react-native';
+import { Calendar, ChevronDown, MoreVertical } from 'lucide-react-native';
 import { useStockMoves } from '../hooks/useStockMoves';
 import { styles } from './stockMovesStyles';
 import type { StockProductSelection } from '../domain/stockMoveTypes';
@@ -8,11 +8,13 @@ import { StockMove } from '../../types/stock.types';
 import { StockMoveCard, StockProductSearchFilter, StockBalanceBadge } from '../components';
 import { StockPeriodModal } from '../modals';
 import { FixedPageSlots } from '../../../../components/shared/FixedPageSlots';
+import { ManualStockAdjustmentModal } from '../modals/ManualStockAdjustmentModal';
+import { useAuth } from '../../../../contexts/AuthContext';
 
 interface Props {
   isDarkMode: boolean;
   onBack: () => void;
-  renderHeader: () => React.ReactElement;
+  renderHeader: (rightAction?: React.ReactNode) => React.ReactElement;
 }
 
 type StockMoveListItem =
@@ -25,6 +27,8 @@ export const StockMovesScreen: React.FC<Props> = ({
   onBack,
   renderHeader,
 }) => {
+  const { canUsePermission } = useAuth();
+  const canManageStock = canUsePermission('manualStockMovement', ['manager', 'stockist']);
   const {
     moves,
     loading,
@@ -38,6 +42,7 @@ export const StockMovesScreen: React.FC<Props> = ({
     currentStock,
     setCurrentStock,
     changePeriod,
+    reload,
   } = useStockMoves();
 
   const listRef = useRef<FlatList<StockMoveListItem>>(null);
@@ -50,6 +55,8 @@ export const StockMovesScreen: React.FC<Props> = ({
 
   // Estado do Produto Selecionado
   const [selectedProductName, setSelectedProductName] = useState('');
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [showManualAdjustment, setShowManualAdjustment] = useState(false);
   const handleSelectProduct = (product: StockProductSelection) => {
     setProductId(product.id);
     setVariationId(product.variation_id);
@@ -116,6 +123,41 @@ export const StockMovesScreen: React.FC<Props> = ({
     </View>
   );
 
+  const actionsMenu = canManageStock ? (
+    <View style={{ position: 'relative', zIndex: 20 }}>
+      <TouchableOpacity
+        onPress={() => setShowActionsMenu((open) => !open)}
+        accessibilityRole="button"
+        accessibilityLabel="Mais opções de movimentações"
+        accessibilityHint="Abre as ações disponíveis para movimentações"
+        accessibilityState={{ expanded: showActionsMenu }}
+        style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9' }}
+      >
+        <MoreVertical size={19} color={isDarkMode ? '#cbd5e1' : '#475569'} />
+      </TouchableOpacity>
+      {showActionsMenu ? (
+        <View style={{ position: 'absolute', right: 0, top: 42, width: 210, zIndex: 30, borderRadius: 12, borderWidth: 1, borderColor: isDarkMode ? '#334155' : '#e2e8f0', backgroundColor: isDarkMode ? '#0f172a' : '#ffffff', padding: 5, elevation: 8 }}>
+          <TouchableOpacity
+            onPress={() => {
+              if (!isOnline) return;
+              setShowActionsMenu(false);
+              setShowManualAdjustment(true);
+            }}
+            disabled={!isOnline}
+            accessibilityRole="button"
+            accessibilityLabel="Novo ajuste manual"
+            accessibilityState={{ disabled: !isOnline }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 11, opacity: isOnline ? 1 : 0.5 }}
+          >
+            <Text style={{ color: isDarkMode ? '#93c5fd' : '#2563eb', fontSize: 16, fontWeight: '900' }}>±</Text>
+            <Text style={{ color: isDarkMode ? '#e2e8f0' : '#334155', fontSize: 13, fontWeight: '700' }}>Novo ajuste manual</Text>
+          </TouchableOpacity>
+          {!isOnline ? <Text style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 10, paddingHorizontal: 10, paddingBottom: 8 }}>Disponível quando houver conexão.</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+
   const data: StockMoveListItem[] = [
     { type: 'MODULE_HEADER', id: 'MODULE_HEADER' },
     { type: 'PAGE_HEADER', id: 'PAGE_HEADER' },
@@ -132,7 +174,7 @@ export const StockMovesScreen: React.FC<Props> = ({
         keyExtractor={(item) => item.id}
         stickyHeaderIndices={[0]}
         renderItem={({ item }) => {
-          if (item.type === 'MODULE_HEADER') return renderHeader();
+          if (item.type === 'MODULE_HEADER') return renderHeader(actionsMenu);
           if (item.type === 'PAGE_HEADER') return <PageHeader />;
           if (item.type === 'ERROR')
             return (
@@ -201,6 +243,13 @@ export const StockMovesScreen: React.FC<Props> = ({
           changePeriod('Personalizado', range);
         }}
         onClose={() => setShowPeriodModal(false)}
+      />
+
+      <ManualStockAdjustmentModal
+        visible={showManualAdjustment}
+        isDarkMode={isDarkMode}
+        onClose={() => setShowManualAdjustment(false)}
+        onSaved={() => reload()}
       />
 
     </View>

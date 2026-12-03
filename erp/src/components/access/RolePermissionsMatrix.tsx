@@ -67,7 +67,6 @@ const moduleViewChildren: Record<string, string[]> = {
     'viewStockMovements',
     'manualStockMovement',
     'viewStockInventory',
-    'viewStockUnavailabilities',
     'viewStockPurchases',
     'viewStockReceipts',
     'viewStockLabels',

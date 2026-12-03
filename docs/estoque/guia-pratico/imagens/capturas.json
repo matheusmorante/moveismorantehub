@@ -96,38 +96,6 @@
     ]
   },
   {
-    "name": "00-menu-estoque",
-    "file": "00-menu-estoque.png",
-    "width": 280,
-    "height": 727,
-    "boxes": [
-      {
-        "n": 1,
-        "label": "NF de entrada",
-        "x": 9.84375,
-        "y": 280.5,
-        "w": 262,
-        "h": 46.375
-      },
-      {
-        "n": 2,
-        "label": "Recebimentos",
-        "x": 9.84375,
-        "y": 187.625,
-        "w": 262,
-        "h": 46.375
-      },
-      {
-        "n": 3,
-        "label": "Guia prático",
-        "x": 9.84375,
-        "y": 655.875,
-        "w": 262,
-        "h": 62
-      }
-    ]
-  },
-  {
     "name": "06-opcoes-recebimento",
     "file": "06-opcoes-recebimento.png",
     "width": 304,
@@ -267,46 +235,6 @@
         "y": 86.31820678710938,
         "w": 197,
         "h": 28
-      }
-    ]
-  },
-  {
-    "name": "12-indisponibilidade",
-    "file": "12-indisponibilidade.png",
-    "width": 672,
-    "height": 603,
-    "boxes": [
-      {
-        "n": 1,
-        "label": "Produto e variação",
-        "x": 24.5,
-        "y": 85,
-        "w": 624,
-        "h": 20
-      },
-      {
-        "n": 2,
-        "label": "Quantidade",
-        "x": 24.5,
-        "y": 167,
-        "w": 304,
-        "h": 20
-      },
-      {
-        "n": 3,
-        "label": "Motivo e tratativa",
-        "x": 24.5,
-        "y": 229,
-        "w": 624,
-        "h": 20
-      },
-      {
-        "n": 4,
-        "label": "Registrar",
-        "x": 538.5,
-        "y": 539,
-        "w": 110,
-        "h": 40
       }
     ]
   },

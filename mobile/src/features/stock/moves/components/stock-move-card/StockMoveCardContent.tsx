@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import {
   CheckCircle2,
   RotateCcw,
-  Check,
   MessageSquare,
   Calendar,
   Tag,
@@ -56,24 +55,7 @@ export const StockMoveCardContent: React.FC<Props> = ({
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={[styles.typeBadge, { backgroundColor: typeBg, borderColor: typeBorder }]}>
-            <View style={{ position: 'relative' }}>
-              <TypeIcon size={13} color={typeColor} />
-              <View
-                style={[
-                  styles.microBadge,
-                  {
-                    backgroundColor: isReversed ? '#f43f5e' : '#047857',
-                    borderColor: isDarkMode ? '#1e293b' : '#fff',
-                  },
-                ]}
-              >
-                {isReversed ? (
-                  <RotateCcw size={5} color="#fff" strokeWidth={3} />
-                ) : (
-                  <Check size={5} color="#fff" strokeWidth={3} />
-                )}
-              </View>
-            </View>
+            <TypeIcon size={13} color={typeColor} />
             <Text style={[styles.typeBadgeText, { color: typeColor }]}>{typeText}</Text>
           </View>
           {isReversed ? (

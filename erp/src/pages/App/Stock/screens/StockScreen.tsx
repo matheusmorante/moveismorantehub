@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import StockLaunchModal from '../modals/StockLaunchModal';
 import InventoryAuditModal from '../Inventory/modals/InventoryAuditModal';
 import InventoryMovesHistory from '../Movements/components/InventoryMovesHistory';
+import ManualStockAdjustmentModal from '../Movements/modals/ManualStockAdjustmentModal';
 import { InventoryAudit } from '../Inventory/InventoryAudit';
 import type { InventoryAuditSession } from '../Inventory/types/inventoryAudit.types';
 import InventoryAuditDetailsModal from '../Inventory/modals/InventoryAuditDetailsModal';
@@ -25,7 +26,10 @@ const StockPage = () => {
   const [isLaunchModalOpen, setIsLaunchModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [isAuditMenuOpen, setIsAuditMenuOpen] = useState(false);
+  const [isMovesMenuOpen, setIsMovesMenuOpen] = useState(false);
+  const [isManualAdjustmentOpen, setIsManualAdjustmentOpen] = useState(false);
   const auditMenuRef = useRef<HTMLDivElement>(null);
+  const movesMenuRef = useRef<HTMLDivElement>(null);
   const [selectedAudit, setSelectedAudit] = useState<InventoryAuditSession | null>(null);
   const [editingAuditSession, setEditingAuditSession] = useState<InventoryAuditSession | null>(
     null
@@ -87,6 +91,24 @@ const StockPage = () => {
     };
   }, [isAuditMenuOpen]);
 
+  useEffect(() => {
+    if (!isMovesMenuOpen) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !movesMenuRef.current?.contains(event.target)) {
+        setIsMovesMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMovesMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [isMovesMenuOpen]);
+
   const handleSelectProduct = (prod: Product | null, v?: Variation) => {
     setSelectedProduct(prod);
     setSelectedVariation(v);
@@ -103,6 +125,7 @@ const StockPage = () => {
 
   useEffect(() => {
     setIsAuditMenuOpen(false);
+    setIsMovesMenuOpen(false);
     if (location.pathname.includes('/estoque/inventarios')) {
       setActiveTab('audit');
     } else if (location.pathname.includes('/estoque/movimentacoes')) {
@@ -194,6 +217,44 @@ const StockPage = () => {
                 )}
               </div>
             )}
+
+            {activeTab === 'history' && canManageStock && (
+              <div className="relative shrink-0" ref={movesMenuRef}>
+                <button
+                  type="button"
+                  aria-label="Mais opções de movimentações"
+                  aria-haspopup="menu"
+                  aria-expanded={isMovesMenuOpen}
+                  aria-controls="stock-moves-header-menu"
+                  title="Mais opções"
+                  onClick={() => setIsMovesMenuOpen((open) => !open)}
+                  className="flex h-9 w-9 items-center justify-center text-slate-600 transition hover:text-slate-900 focus:outline-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-slate-300 dark:hover:text-white"
+                >
+                  <i aria-hidden="true" className="bi bi-three-dots-vertical text-lg" />
+                </button>
+                {isMovesMenuOpen && (
+                  <div
+                    id="stock-moves-header-menu"
+                    role="menu"
+                    aria-label="Ações de movimentações"
+                    className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMovesMenuOpen(false);
+                        setIsManualAdjustmentOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <i aria-hidden="true" className="bi bi-sliders text-blue-600 dark:text-blue-400" />
+                      <span>Novo ajuste manual</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -221,6 +282,11 @@ const StockPage = () => {
       />
 
       <InventoryAuditDetailsModal session={selectedAudit} onClose={() => setSelectedAudit(null)} />
+
+      <ManualStockAdjustmentModal
+        isOpen={isManualAdjustmentOpen}
+        onClose={() => setIsManualAdjustmentOpen(false)}
+      />
 
       {/* Launch Modal de Movimentação Individual */}
       <StockLaunchModal

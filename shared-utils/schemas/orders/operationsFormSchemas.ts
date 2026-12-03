@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { imageFilesFormSchema } from '../system/fileFormSchemas';
 import { normalizeCompleteVariationName } from '../../productVariationNameValidation';
 
 export * from './deliveryRouteFormSchemas';
@@ -171,86 +170,6 @@ export const quickRegisterSelectionFormSchema = z
     }
   });
 
-// ─── Indisponibilidade de Estoque (Single Source of Truth) ───────────────────
-export const UNAVAILABILITY_REASONS = [
-  'Avaria',
-  'Defeito',
-  'Separação para devolução ao fornecedor',
-  'Outro',
-] as const;
-
-export const UNAVAILABILITY_TREATMENTS = [
-  'Devolução ao fornecedor',
-  'Descarte/perda',
-  'Outro',
-] as const;
-
-export type UnavailabilityReason = (typeof UNAVAILABILITY_REASONS)[number];
-export type UnavailabilityTreatment = (typeof UNAVAILABILITY_TREATMENTS)[number];
-
-const baseStockUnavailabilityShape = {
-  productId: z.string().trim().min(1, 'Selecione uma variação do produto.'),
-  variationId: z.string().trim().min(1, 'Selecione uma variação do produto.'),
-  quantity: z.number().positive('Informe uma quantidade válida maior que zero.'),
-  availableStock: z.number().nonnegative(),
-  supplierId: z.string(),
-  reason: z
-    .string()
-    .refine(
-      (value) => (UNAVAILABILITY_REASONS as readonly string[]).includes(value),
-      'Selecione um motivo válido.'
-    ),
-  treatment: z
-    .string()
-    .refine(
-      (value) => (UNAVAILABILITY_TREATMENTS as readonly string[]).includes(value),
-      'Selecione um tratamento válido.'
-    ),
-};
-
-export const stockUnavailabilityFormSchema = z
-  .object(baseStockUnavailabilityShape)
-  .superRefine((value, ctx) => {
-    if (value.quantity > value.availableStock) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['quantity'],
-        message: `Quantidade informada (${value.quantity}) é maior que o estoque atual (${value.availableStock}).`,
-      });
-    }
-    if (value.treatment === 'Devolução ao fornecedor' && !value.supplierId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['supplierId'],
-        message: 'Fornecedor é obrigatório para devolução.',
-      });
-    }
-  });
-
-export const erpStockUnavailabilityFormSchema = z
-  .object({
-    ...baseStockUnavailabilityShape,
-    observation: z.string(),
-    physicalLocation: z.string(),
-    photos: z.array(imageFilesFormSchema.shape.files.element),
-  })
-  .superRefine((value, ctx) => {
-    if (value.quantity > value.availableStock) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['quantity'],
-        message: `Quantidade informada (${value.quantity}) é maior que o estoque atual (${value.availableStock}).`,
-      });
-    }
-    if (value.treatment === 'Devolução ao fornecedor' && !value.supplierId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['supplierId'],
-        message: 'Fornecedor é obrigatório para devolução.',
-      });
-    }
-  });
-
 // ─── Tipos Inferidos Exportados ──────────────────────────────────────────────
 export type AssemblyScheduleFormValues = z.infer<typeof assemblyScheduleFormSchema>;
 export type AssemblyListFormValues = z.infer<typeof assemblyListFormSchema>;
@@ -260,5 +179,3 @@ export type InventoryMoveFormValues = z.infer<typeof inventoryMoveFormSchema>;
 export type PurchaseStockEntryFormValues = z.infer<typeof purchaseStockEntryFormSchema>;
 export type InventoryScopeFormValues = z.infer<typeof inventoryScopeFormSchema>;
 export type QuickRegisterSelectionFormValues = z.infer<typeof quickRegisterSelectionFormSchema>;
-export type StockUnavailabilityFormValues = z.infer<typeof stockUnavailabilityFormSchema>;
-export type ErpStockUnavailabilityFormValues = z.infer<typeof erpStockUnavailabilityFormSchema>;

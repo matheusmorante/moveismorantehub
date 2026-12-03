@@ -219,7 +219,7 @@ const PersonList = forwardRef<PersonListRef, PersonListProps>(
         isOpen: true,
         title: collectionName === 'suppliers' ? 'Excluir fornecedor?' : 'Excluir Permanentemente?',
         message: collectionName === 'suppliers'
-          ? 'A exclusão permanente só é permitida sem produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou indisponibilidades de estoque vinculados. Esta ação não pode ser desfeita.'
+          ? 'A exclusão permanente só é permitida sem produtos, pedidos de compra, recebimentos, inventários registrados, notas fiscais ou registros de estoque vinculados. Esta ação não pode ser desfeita.'
           : 'Esta ação não pode ser desfeita. Todos os dados deste registro serão removidos do banco de dados.',
         onConfirm: () => onPermanentDelete(id),
         type: 'danger',
