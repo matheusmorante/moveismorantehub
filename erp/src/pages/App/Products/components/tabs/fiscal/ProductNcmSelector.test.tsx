@@ -121,6 +121,26 @@ it('exibe a descrição oficial do NCM ativo selecionado como feedback visual', 
   expect(screen.getByTestId('product-ncm-official-description').textContent).toContain('Outros móveis de madeira');
 });
 
+it('permite abrir os exemplos completos do NCM selecionado', async () => {
+  vi.mocked(ncmService.getCatalogEntry).mockResolvedValue({
+    code: '94036000',
+    official_description: 'Outros móveis de madeira',
+    internal_description: 'Conjunto de mesa e cadeiras de madeira; Mesa de jantar de madeira',
+    active: true,
+    is_active: true,
+    start_date: null,
+    end_date: null,
+  });
+  render(<ProductNcmSelector formData={{ fiscal: { ncm: '94036000' } }} setFormData={vi.fn()} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+
+  const summary = screen.getByText('Ver exemplos de produtos');
+  const details = summary.closest('details');
+  expect(details?.textContent).toContain('Conjunto de mesa e cadeiras de madeira');
+  fireEvent.click(summary);
+  expect(details?.open).toBe(true);
+});
+
 it('exibe o código no campo e a descrição oficial como subtítulo ao carregar', () => {
   render(
     <ProductNcmSelector

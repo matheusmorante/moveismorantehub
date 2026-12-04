@@ -35,6 +35,7 @@ import {
 import { resolveConfiguredProductTechnicalDependencyReferenceIds } from './productTechnicalTabDependencyReferences';
 import { useProductTechnicalTabValues } from './useProductTechnicalTabValues';
 import { styles } from './productFormTechnicalTab.styles';
+import { splitDiningSetMeasurementGroup } from '../../../../../../../shared-utils/products/technical/diningSetMeasurementGroups';
 
 interface Props {
   formData: any;
@@ -343,9 +344,15 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
   const selectedOptionalUngroupedFields = selectedOptionalFields.filter(
     (field) => !field.groupName?.trim(),
   );
+  const displayMeasurementGroups = <TField extends { name: string },>(
+    groups: readonly { title: string; fields: TField[] }[],
+  ) =>
+    groups.flatMap((group) => splitDiningSetMeasurementGroup(group, selectedCategoryName));
   const fieldGroups = [
-    ...requiredFieldGroups,
-    ...(!requiredFieldsOnly ? groupProductTechnicalFields(selectedOptionalGroupedFields) : []),
+    ...displayMeasurementGroups(requiredFieldGroups),
+    ...(!requiredFieldsOnly
+      ? displayMeasurementGroups(groupProductTechnicalFields(selectedOptionalGroupedFields))
+      : []),
     ...(!requiredFieldsOnly && selectedOptionalUngroupedFields.length > 0
       ? [{ title: 'Características secundárias adicionadas', fields: selectedOptionalUngroupedFields }]
       : []),

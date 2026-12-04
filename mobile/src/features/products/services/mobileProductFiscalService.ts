@@ -1,4 +1,5 @@
 import { supabase } from '../../../services/supabaseClient';
+import { summarizeNcmInternalExamples } from '../../../../../shared-utils/ncmInternalExamples';
 
 export interface MobileProductFiscalDefaults {
   readonly ncm?: string;
@@ -20,54 +21,6 @@ export interface MobileNcmCatalogEntry {
   readonly start_date: string | null;
   readonly end_date: string | null;
 }
-
-const GENERIC_EXAMPLE_WORDS = new Set([
-  'a', 'aco', 'as', 'com', 'da', 'das', 'de', 'dos', 'do', 'e', 'em', 'estofada', 'estofado',
-  'inox', 'madeira', 'madeiras', 'mdf', 'mdp', 'metal', 'metalica', 'metalico', 'metalicos',
-  'moveis', 'movel', 'na', 'nas', 'no', 'nos', 'o', 'os', 'outras', 'outros', 'para', 'plastico',
-  'plasticos',
-]);
-
-const getExampleCategory = (term: string) => {
-  const words = term
-    .toLocaleLowerCase('pt-BR')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-  const firstSpecificWord = words.find((word) => !GENERIC_EXAMPLE_WORDS.has(word));
-  return firstSpecificWord || words[0] || term.toLocaleLowerCase('pt-BR');
-};
-
-const summarizeInternalDescriptions = (aliases: any[], priorityTerm?: string | null) => {
-  const ordered = [...aliases].sort(
-    (left, right) => Number(right.weight || 0) - Number(left.weight || 0) ||
-      String(right.term || '').length - String(left.term || '').length ||
-      String(left.term || '').localeCompare(String(right.term || ''), 'pt-BR')
-  );
-  if (priorityTerm) {
-    const matchingIndex = ordered.findIndex(({ term }) => term === priorityTerm);
-    if (matchingIndex > 0) ordered.unshift(...ordered.splice(matchingIndex, 1));
-  }
-
-  const examples: string[] = [];
-  const seenTerms = new Set<string>();
-  const seenCategories = new Set<string>();
-  for (const alias of ordered) {
-    const term = String(alias.term || '').trim();
-    const normalizedTerm = term.toLocaleLowerCase('pt-BR');
-    const category = getExampleCategory(term);
-    if (!normalizedTerm || seenTerms.has(normalizedTerm) || seenCategories.has(category)) continue;
-    seenTerms.add(normalizedTerm);
-    seenCategories.add(category);
-    examples.push(term);
-    if (examples.length === 8) break;
-  }
-
-  if (!examples.length) return null;
-  const categoryCount = new Set(ordered.map(({ term }) => getExampleCategory(String(term || ''))).filter(Boolean)).size;
-  return `${examples.join('; ')}${seenCategories.size < categoryCount ? '; entre outros' : ''}`;
-};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -143,7 +96,7 @@ export const searchMobileNcms = async (query: string) => {
     ...entry,
     internal_description:
       entry.internal_description ||
-      summarizeInternalDescriptions(aliasesByCode.get(String(entry.code)) || [], entry.alias_match),
+      summarizeNcmInternalExamples(aliasesByCode.get(String(entry.code)) || [], entry.alias_match),
   }));
 };
 
@@ -165,6 +118,6 @@ export const fetchMobileNcmCatalogEntry = async (
     .eq('active', true);
   return {
     ...data,
-    internal_description: summarizeInternalDescriptions(aliases || []),
+    internal_description: summarizeNcmInternalExamples(aliases || []),
   };
 };

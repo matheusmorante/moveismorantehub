@@ -244,6 +244,12 @@ export const ProductNcmSelector: React.FC<ProductNcmSelectorProps> = ({
           className={`bi ${hasSubtitle && !hasError ? 'bi-check-lg text-emerald-600 dark:text-emerald-400' : `bi-chevron-down text-slate-400 ${isDropdownOpen ? 'rotate-180' : ''}`} absolute right-4 top-3 transition-transform pointer-events-none`}
         />
       </div>
+      {hasSubtitle && currentInternalDescription && (
+        <details key={currentCode} className="text-[10px] text-slate-500 dark:text-slate-400">
+          <summary className="cursor-pointer font-semibold">Ver exemplos de produtos</summary>
+          <p className="mt-1 whitespace-normal leading-relaxed">{currentInternalDescription}</p>
+        </details>
+      )}
       {hasError && (
         <p id="product-ncm-error" role="alert" className="text-[10px] font-bold text-red-500">
           Informe um NCM válido com 8 dígitos.

@@ -11,6 +11,10 @@ import {
   mergeCharacteristicGroups,
 } from '@/pages/utils/technicalValuesService';
 import { areTechnicalCharacteristicNamesEquivalent } from '../../../../../../../../../shared-utils/productTechnicalFieldScope';
+import {
+  getDiningSetMeasurementTopicTitle,
+  splitDiningSetMeasurementGroup,
+} from '../../../../../../../../../shared-utils/products/technical/diningSetMeasurementGroups';
 
 export interface ProductTechnicalTabProps {
   readonly formData: Partial<Product>;
@@ -152,20 +156,57 @@ export const ProductTechnicalTab: React.FC<ProductTechnicalTabProps> = ({
   const legacyOptionalGroups = !requiredFieldsOnly
     ? groupTechnicalFields(displayedOptionalFields)
     : [];
+  const displayedRequiredFieldGroups = requiredFieldGroups.flatMap((group) =>
+    splitDiningSetMeasurementGroup(group, categoryName)
+  );
+  const displayedLegacyOptionalGroups = legacyOptionalGroups.flatMap((group) =>
+    splitDiningSetMeasurementGroup(group, categoryName)
+  );
   const legacyFieldGroups = mergeCharacteristicGroups([
-    ...requiredFieldGroups,
-    ...legacyOptionalGroups,
+    ...displayedRequiredFieldGroups,
+    ...displayedLegacyOptionalGroups,
   ]);
-  const requiredProductGroups = productGroupSections.filter(
+  const productGroupsForDisplay = productGroupSections.flatMap((group) => {
+    const displayGroups = splitDiningSetMeasurementGroup(
+      { title: group.name, fields: group.fields },
+      categoryName
+    );
+    if (
+      displayGroups.length === 1 &&
+      displayGroups[0].title === group.name &&
+      displayGroups[0].fields.length === group.fields.length
+    ) return [group];
+
+    return displayGroups.map((displayGroup) => {
+      const topicTitle = displayGroup.title === group.name
+        ? null
+        : displayGroup.title;
+      const suffix = topicTitle === 'Medidas da mesa'
+        ? 'table-measures'
+        : topicTitle === 'Medidas da cadeira'
+          ? 'chair-measures'
+          : 'other-dimensions';
+      return {
+        ...group,
+        id: `${group.id}:${suffix}`,
+        name: displayGroup.title,
+        fields: displayGroup.fields,
+        availableFields: group.availableFields.filter((field) =>
+          getDiningSetMeasurementTopicTitle(field.name) === topicTitle
+        ),
+      };
+    });
+  });
+  const requiredProductGroups = productGroupsForDisplay.filter(
     (group) => group.fields.some((field) =>
       field.isRequired || field.isRequiredForCatalog ||
       (requiredFieldsOnly && field.isRequiredForProductEntry)
     )
   );
-  const optionalProductGroups = productGroupSections.filter(
+  const optionalProductGroups = productGroupsForDisplay.filter(
     (group) => !requiredProductGroups.includes(group)
   );
-  const allProductGroups = productGroupSections.map((group) => ({
+  const allProductGroups = productGroupsForDisplay.map((group) => ({
     title: group.name,
     fields: group.fields,
   }));

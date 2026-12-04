@@ -99,4 +99,20 @@ describe('NCM exibido e submetido pelo modal', () => {
       'Móveis de madeira, do tipo utilizado em quartos de dormir'
     );
   });
+
+  it('oferece os exemplos completos do NCM selecionado', async () => {
+    getCatalogEntry.mockResolvedValue({
+      code: '94036000',
+      official_description: 'Outros móveis de madeira',
+      internal_description: 'Conjunto de mesa e cadeiras de madeira; Mesa de jantar de madeira',
+      active: true,
+      is_active: true,
+    });
+    render(<NcmSelect value="94036000" onChange={vi.fn()} />);
+    const summary = await screen.findByText('Ver exemplos de produtos');
+    const details = summary.closest('details');
+    expect(details?.textContent).toContain('Conjunto de mesa e cadeiras de madeira');
+    fireEvent.click(summary);
+    expect(details?.open).toBe(true);
+  });
 });

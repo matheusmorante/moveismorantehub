@@ -11,6 +11,7 @@ import {
 } from '@/pages/utils/technicalValuesService';
 import { TechnicalFieldRow } from '../inputs/TechnicalFieldRow';
 import { isTechnicalFieldVariable } from '@/pages/utils/technicalValuesService';
+import { isDiningSetMeasurementTopicTitle } from '../../../../../../../../../shared-utils/products/technical/diningSetMeasurementGroups';
 
 export interface TechnicalFieldGroupSectionProps {
   readonly group: CharacteristicGroup<TechnicalFieldDefinition>;
@@ -71,6 +72,7 @@ export const TechnicalFieldGroupSection: React.FC<TechnicalFieldGroupSectionProp
   const isPesGroup = group.title === 'Pés';
   const isDimensionsGroup =
     group.title === 'Dimensões' || group.title === 'Dimensões e Peso';
+  const isDiningSetMeasurementGroup = isDiningSetMeasurementTopicTitle(group.title);
   const isVariableField = (field: TechnicalFieldDefinition) =>
     field.dependency
       ? isTechnicalFieldVariable(field.name, variableTechnicalFieldNames)
@@ -86,7 +88,9 @@ export const TechnicalFieldGroupSection: React.FC<TechnicalFieldGroupSectionProp
   const displayedFields = effectiveFields;
 
   const fieldGrid = (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,280px))] gap-x-5 gap-y-4">
+    <div className={isDiningSetMeasurementGroup
+      ? 'grid grid-cols-1 gap-y-4'
+      : 'grid grid-cols-[repeat(auto-fit,minmax(280px,280px))] gap-x-5 gap-y-4'}>
       {displayedFields.map((field) => (
         <TechnicalFieldRow
           key={field.id}

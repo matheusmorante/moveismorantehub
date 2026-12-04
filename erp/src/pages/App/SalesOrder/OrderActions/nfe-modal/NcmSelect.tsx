@@ -217,6 +217,13 @@ export const NcmSelect: React.FC<NcmSelectProps> = ({
         </button>
       </div>
 
+      {hasDescription && currentInternalDescription && (
+        <details key={cleanVal} className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+          <summary className="cursor-pointer font-semibold">Ver exemplos de produtos</summary>
+          <p className="mt-1 whitespace-normal leading-relaxed">{currentInternalDescription}</p>
+        </details>
+      )}
+
       {isDropdownOpen &&
         dropdownPosition &&
         (searchQuery.length >= 2 || results.length > 0) &&

@@ -1,4 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
+import { summarizeNcmInternalExamples } from '../../../../shared-utils/ncmInternalExamples';
 import {
   inferNcmFromProductFacts,
   type NcmInferenceFacts,
@@ -17,58 +18,6 @@ interface NcmAlias {
   ncm_code: string;
   term: string;
   weight: number | null;
-}
-
-const GENERIC_EXAMPLE_WORDS = new Set([
-  'a', 'aco', 'as', 'com', 'da', 'das', 'de', 'dos', 'do', 'e', 'em', 'estofada', 'estofado',
-  'inox', 'madeira', 'madeiras', 'mdf', 'mdp', 'metal', 'metalica', 'metalico', 'metalicos',
-  'moveis', 'movel', 'na', 'nas', 'no', 'nos', 'o', 'os', 'outras', 'outros', 'para', 'plastico',
-  'plasticos',
-]);
-
-function getExampleCategory(term: string): string {
-  const words = term
-    .toLocaleLowerCase('pt-BR')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-  const firstSpecificWord = words.find((word) => !GENERIC_EXAMPLE_WORDS.has(word));
-  if (!firstSpecificWord) return words[0] || term.toLocaleLowerCase('pt-BR');
-  return firstSpecificWord;
-}
-
-function summarizeInternalDescription(
-  aliases: NcmAlias[],
-  priorityTerm?: string | null
-): string | null {
-  const ordered = [...aliases].sort(
-    (left, right) =>
-      (right.weight ?? 0) - (left.weight ?? 0) ||
-      right.term.length - left.term.length ||
-      left.term.localeCompare(right.term, 'pt-BR')
-  );
-  if (priorityTerm) {
-    const matchingIndex = ordered.findIndex(({ term }) => term === priorityTerm);
-    if (matchingIndex > 0) ordered.unshift(...ordered.splice(matchingIndex, 1));
-  }
-
-  const seenTerms = new Set<string>();
-  const seenCategories = new Set<string>();
-  const examples: string[] = [];
-  for (const { term } of ordered) {
-    const normalizedTerm = term.trim().toLocaleLowerCase('pt-BR');
-    const category = getExampleCategory(term);
-    if (!normalizedTerm || seenTerms.has(normalizedTerm) || seenCategories.has(category)) continue;
-    seenTerms.add(normalizedTerm);
-    seenCategories.add(category);
-    examples.push(term.trim());
-    if (examples.length === 8) break;
-  }
-
-  if (examples.length === 0) return null;
-  const categoryCount = new Set(ordered.map(({ term }) => getExampleCategory(term))).size;
-  return `${examples.join('; ')}${seenCategories.size < categoryCount ? '; entre outros' : ''}`;
 }
 
 export type { NcmInferenceFacts, NcmInferenceResult };
@@ -168,7 +117,7 @@ class NcmService {
         : new Map<string, NcmAlias[]>();
       return topCandidates.map((candidate) => ({
         ...candidate,
-        internal_description: summarizeInternalDescription(
+        internal_description: summarizeNcmInternalExamples(
           aliasesByCode.get(candidate.code) || [],
           candidate.alias_match
         ),
@@ -210,7 +159,7 @@ class NcmService {
     if (!includeInternalAliases) return data;
     return {
       ...data,
-      internal_description: summarizeInternalDescription(aliasesByCode.get(normalizedCode) || []),
+      internal_description: summarizeNcmInternalExamples(aliasesByCode.get(normalizedCode) || []),
     };
   }
 
