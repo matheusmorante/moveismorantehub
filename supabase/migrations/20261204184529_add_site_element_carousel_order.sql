@@ -14,7 +14,8 @@ WITH ordered_carousels AS (
 UPDATE public.site_element_models AS model
 SET display_order = ordered_carousels.display_order
 FROM ordered_carousels
-WHERE model.id = ordered_carousels.id;
+WHERE model.id = ordered_carousels.id
+  AND model.display_order IS DISTINCT FROM ordered_carousels.display_order;
 
 CREATE INDEX site_element_models_carousel_display_order_idx
   ON public.site_element_models (display_order, created_at DESC, id)

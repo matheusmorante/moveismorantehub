@@ -156,3 +156,13 @@ O interruptor delega a troca à função `set_site_element_announcement_activati
 | Consulta ao catálogo publicado | Sim | `www.moveismorante.com.br` | Acesso público | O domínio consultado ainda não apresentava a faixa. |
 
 A suíte geral dos formulários do catálogo apresentou 18 falhas fora da barra de avisos. As mesmas falhas reapareceram com a configuração anterior do Vitest e sem o teste novo. O TypeScript do catálogo passou. O TypeScript do ERP ainda aponta erros fora do módulo de Elementos do site.
+
+### Correção de 04/12/2026 — coluna de ordenação ausente
+
+A listagem do carrossel consultava `site_element_models.display_order`, mas a migration de ordenação ainda não havia sido aplicada ao projeto operacional. A mesma ausência também impedia a consulta pública dos banners pelo catálogo. O histórico remoto e o catálogo do banco foram conferidos antes da aplicação.
+
+A migration [20261204184529_add_site_element_carousel_order.sql](../../supabase/migrations/20261204184529_add_site_element_carousel_order.sql) foi aplicada ao projeto `hkoxhourxwlddgsfdgws` e registrada com essa versão; seu arquivo local foi alinhado ao histórico remoto. Ela acrescenta a coluna, o índice e a função autorizada de reordenação já usados pela interface. A atualização inicial ignora posições que já têm o valor correto, preservando `updated_at` dos registros não alterados. O único banner existente manteve o mesmo conteúdo e a mesma versão, conforme comparação antes e depois.
+
+A consulta pública com a projeção e a ordenação usadas pelo catálogo retornou HTTP 200 e um banner com ordem válida. A coluna, o índice e a função foram conferidos no banco; `anon` pode ler a ordem, enquanto a execução da função de reordenação é restrita a usuários autenticados e depende da permissão de Marketing. Os 20 testes existentes do serviço e da tela passaram após atualizar o mock da função de ordenação.
+
+O Playwright com Chromium headless acessou o ERP na porta 5173, autenticou o operador configurado pela Vercel e abriu **Elementos do site → Carrossel de imagens**. A consulta dos modelos retornou sucesso e o cartão do banner existente ficou visível. A verificação bloqueou gravações de negócio; o movimento entre banners não foi executado, pois não havia fixture autorizada.

@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SiteElementsPage from './index';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), activate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), activate: vi.fn(), move: vi.fn() }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator' } }) }));
 vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 vi.mock('./siteElementService', () => ({
   fetchSiteElementModels: mocks.list, SITE_ELEMENT_PAGE_SIZE: 15,
   setSiteElementActivation: mocks.activate,
+  moveSiteElementCarousel: mocks.move,
   siteElementImageUrl: (path: string) => `https://example.com/${path}`,
   siteElementModelLabel: (model: { kind: string; name?: string; message?: string }) => model.kind === 'top_bar' ? model.message : model.name,
   siteElementErrorMessage: (error: Error) => error.message,
