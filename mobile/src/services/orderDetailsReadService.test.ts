@@ -60,4 +60,17 @@ describe('detalhes de pedidos e cache offline', () => {
     expect(selected._sourceOrderData.__sharedPaymentSnapshot.orderData[0].status).toBe('Pendente');
     expect(selected._sourceOrderData.__sharedPaymentSnapshot.normalized[0].status).toBe('PAGO');
   });
+  it('preserva o endereço da operação selecionada mesmo sem estado operacional independente', async () => {
+    const full = { id: 'order', status: 'scheduled', order_data: {
+      customerData: { fullAddress: { street: 'Rua do Cliente' } },
+      items: [{ orderItemId: 'a', quantity: 1 }],
+      shipping: { scheduling: { appointments: [{ id: 'custom', itemIds: ['a'],
+        useCustomerAddress: false, deliveryAddress: { street: 'Rua da Operação', number: '20' }, scheduling: {} }] } },
+    } };
+    const query: any = { select: () => query, eq: () => query, maybeSingle: vi.fn().mockResolvedValue({ data: full, error: null }) };
+    mocks.from.mockReturnValue(query);
+    const selected = await loadMobileOrderDetails({ id: 'order', scheduleAppointment: { appointmentId: 'custom' } });
+    expect(selected.scheduleAppointment.appointmentId).toBe('custom');
+    expect(selected.order_data.shipping.deliveryAddress).toEqual({ street: 'Rua da Operação', number: '20' });
+  });
 });

@@ -84,6 +84,19 @@ describe('ScheduleCard - cartões compactos do cronograma', () => {
     expect(html).not.toContain('Iniciar fluxo operacional');
   });
 
+  it('mostra o endereço completo da operação no cartão', () => {
+    const html = renderToStaticMarkup(
+      <ScheduleCard item={{ ...deliveryItem, fullAddress: 'Rua da Operação, 20, Curitiba', order: {
+        ...deliveryItem.order,
+        order_data: { customerData: { fullAddress: { street: 'Rua do Cliente' } }, shipping: {
+          useCustomerAddress: false, deliveryAddress: { street: 'Rua da Operação', number: '20', city: 'Curitiba' },
+        } },
+      } }} onViewOrder={vi.fn()} />
+    );
+    expect(html).toContain('Rua da Operação, 20, Curitiba');
+    expect(html).not.toContain('Rua do Cliente');
+  });
+
   it('mantém o tipo de assistência sem botão de ação', () => {
     const html = renderToStaticMarkup(
       <ScheduleCard

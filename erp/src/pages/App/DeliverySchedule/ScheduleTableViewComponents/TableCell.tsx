@@ -8,6 +8,7 @@ import { getSettings } from '@/pages/utils/settingsService';
 import { Drill } from '@/components/shared/DrillIcon';
 import { getOrderTypeClasses, resolveOrderColor } from '../../../utils/orderTypeColorUtils';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
+import { resolveOperationAddress } from '../../../../../../shared-utils/orders/operationAddress';
 import { LinkedAssemblyOverlay } from './tableCell/LinkedAssemblyOverlay';
 import { LinkedOrderOverlay } from './tableCell/LinkedOrderOverlay';
 import { TableCellBadges } from './tableCell/TableCellBadges';
@@ -21,6 +22,7 @@ interface Props {
 
 const TableCell = ({ order, duration, onOrderClick }: Props) => {
   const settings = getSettings();
+  const address = stringifyFullAddressWithObservation(resolveOperationAddress(order.shipping, order.customerData)) || 'Endereço não informado';
   const scheduleRes = resolveEffectiveSchedule(order);
   const orderCode = getOrderIndex(order) ? formatOrderCode(order) : null;
 
@@ -194,10 +196,10 @@ const TableCell = ({ order, duration, onOrderClick }: Props) => {
           <div className="flex flex-col gap-1.5">
             <div
               className="text-[12px] text-slate-500 dark:text-slate-400 font-black leading-snug truncate"
-              title={stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+              title={address}
             >
               <i className="bi bi-geo-alt-fill text-red-500 mr-1" />
-              {stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+              {address}
             </div>
 
             {(order.shipping?.distance || order.shipping?.durationMinutes) && (
@@ -251,7 +253,7 @@ const TableCell = ({ order, duration, onOrderClick }: Props) => {
           <div className="flex flex-col gap-1.5">
             <div className="text-[12px] text-slate-500 dark:text-slate-400 font-black truncate">
               <i className="bi bi-geo-alt-fill text-red-500 mr-1" />
-              {stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+              {address}
             </div>
           </div>
         )}

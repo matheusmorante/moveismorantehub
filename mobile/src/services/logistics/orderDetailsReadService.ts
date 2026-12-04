@@ -75,7 +75,10 @@ export async function loadMobileOrderDetails(order: any, signal?: AbortSignal): 
   if (signal?.aborted) throw new Error('Consulta cancelada.');
   const [overlaid] = await OrderRepository.overlayPendingLocalOrders([result]);
   const full = { ...(overlaid || result), __orderSummary: false };
-  if (order.scheduleAppointment?.appointmentId && (full.order_data?.__independentOperationRead || full.order_data?.deliveryOperations)) {
+  const appointmentId = order.scheduleAppointment?.appointmentId;
+  const alreadyProjected = full.scheduleAppointment?.appointmentId === appointmentId &&
+    !Array.isArray(full.order_data?.shipping?.scheduling?.appointments);
+  if (appointmentId && !alreadyProjected) {
     const projected = projectOperationOrder({ ...full, scheduleAppointment: order.scheduleAppointment }, full.order_data);
     if (loadedFromServer) serverConfirmedOrderDetails.add(projected);
     return projected;

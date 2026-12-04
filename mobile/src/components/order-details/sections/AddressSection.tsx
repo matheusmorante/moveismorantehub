@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AlertCircle, Calendar, Clock, MapPin, Navigation, Store } from 'lucide-react-native';
 import { SectionCard, SectionHeader } from './SectionCard';
 import { formatFullAddress, formatOrderDate } from '../../../utils/orderUtils';
+import { resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
 
 interface AddressSectionProps {
   shipping: any;
@@ -24,12 +25,7 @@ export function AddressSection({
   const distance = shipping?.distance != null ? Number(shipping.distance).toFixed(1) : null;
   const duration =
     shipping?.durationMinutes != null ? Math.round(Number(shipping.durationMinutes)) : null;
-  const address =
-    shipping?.deliveryAddress ||
-    shipping?.address ||
-    customer?.fullAddress ||
-    customer?.address ||
-    {};
+  const address = resolveOperationAddress(shipping, customer);
   const addressObservation = String(
     address?.observation || address?.observations || address?.notes || ''
   ).trim();
@@ -84,7 +80,7 @@ export function AddressSection({
         title="ENDEREÇO E AGENDAMENTO"
       />
       <Text style={[styles.addressText, dark && styles.light]}>
-        {formatFullAddress(shipping, customer)}
+        {formatFullAddress(shipping, customer) || 'Endereço não informado'}
       </Text>
       {addressNotices.length > 0 && (
         <View style={styles.observationLabels}>

@@ -2,6 +2,7 @@ import React from 'react';
 import PickupIcon from '@/components/shared/PickupIcon';
 import Order from '../../../../types/order.type';
 import { stringifyFullAddressWithObservation } from '../../../../utils/shared/formatters';
+import { resolveOperationAddress } from '../../../../../../../shared-utils/orders/operationAddress';
 
 interface LinkedOrderOverlayProps {
   order: Order;
@@ -65,7 +66,7 @@ export const LinkedOrderOverlay: React.FC<LinkedOrderOverlayProps> = ({
                 Endereço
               </span>
               <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-tight">
-                {stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+                {stringifyFullAddressWithObservation(resolveOperationAddress(order.shipping, order.customerData)) || 'Endereço não informado'}
               </p>
             </div>
           </div>

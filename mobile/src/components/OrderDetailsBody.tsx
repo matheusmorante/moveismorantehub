@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { supabase } from '../services/supabaseClient';
 import { getOrderTotalValue } from '../utils/orderUtils';
 import { isAssemblyInternalType, isAssemblyOutsideType } from '../utils/aiSummaryHelper';
@@ -16,6 +16,7 @@ import {
   OrderTypeBadges,
 } from './order-details/OrderDetailsSections';
 import { getPendingPaymentTotal, OrderPaymentSection } from './order-details/OrderPaymentSection';
+import { getDetailOperationShippings } from '../../../shared-utils/orders/operationAddress';
 
 interface Props {
   order: any;
@@ -68,7 +69,7 @@ export function OrderDetailsBody({
   const customer = data.customerData || data.customer || {};
   const shipping = data.shipping || {};
   const items = data.items || order.items || data.assistanceItems || order.assistance_items || [];
-  const schedule = shipping.scheduling || data.schedule || {};
+  const operationShippings = getDetailOperationShippings(order);
   const payments = Array.isArray(data.payments) ? data.payments : [];
   const deliveryMethod = String(shipping.deliveryMethod || data.deliveryMethod || '').toLowerCase();
   const pickup = /pickup|retirada/.test(deliveryMethod);
@@ -124,14 +125,19 @@ export function OrderDetailsBody({
         outside={outside}
       />
       <CustomerSection customer={customer} seller={seller} dark={isDarkMode} />
-      <AddressSection
-        shipping={shipping}
-        customer={customer}
-        schedule={schedule}
-        order={order}
-        isPickup={pickup}
-        dark={isDarkMode}
-      />
+      {operationShippings.map((operation) => (
+        <View key={operation.id} style={{ gap: 8 }}>
+          {operation.label && <Text style={{ color: isDarkMode ? '#cbd5e1' : '#475569', fontSize: 12, fontWeight: '800' }}>{operation.label}</Text>}
+          <AddressSection
+            shipping={operation.shipping}
+            customer={customer}
+            schedule={operation.shipping.scheduling || data.schedule || {}}
+            order={order}
+            isPickup={/pickup|retirada/.test(String(operation.shipping.deliveryMethod || operation.shipping.deliveryType || '').toLowerCase())}
+            dark={isDarkMode}
+          />
+        </View>
+      ))}
       <ItemsSection
         items={items}
         itemsSummary={itemsSummary}

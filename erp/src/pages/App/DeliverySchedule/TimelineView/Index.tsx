@@ -4,6 +4,7 @@ import PickupIcon from '@/components/shared/PickupIcon';
 import Order from '../../../types/order.type';
 import { getSettings } from '@/pages/utils/settingsService';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
+import { resolveOperationAddress } from '../../../../../../shared-utils/orders/operationAddress';
 import { formatCurrency, formatDate, getLocalISODate, stringifyFullAddressWithObservation } from '../../../utils/shared/formatters';
 import {
   getOrderTypeClasses,
@@ -196,7 +197,7 @@ const TimelineNode = ({
           </h4>
           <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-2">
             <i className="bi bi-geo-alt-fill text-red-500" />
-            {stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+            {stringifyFullAddressWithObservation(resolveOperationAddress(order.shipping, order.customerData)) || 'Endereço não informado'}
           </p>
         </div>
 

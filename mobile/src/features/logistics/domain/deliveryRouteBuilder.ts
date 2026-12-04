@@ -13,6 +13,7 @@ import {
   type OperationActivityType,
 } from '../../schedule/utils/operationActivity';
 import { classifyDeliveryService } from './deliveryServiceClassification';
+import { resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
 
 export interface DeliveryRouteItem {
   id: string;
@@ -163,6 +164,7 @@ export const buildDeliveryRouteItems = (
     const oData = o.order_data || {};
     const customer = oData.customerData || o.customer || {};
     const shipping = oData.shipping || {};
+    const address = resolveOperationAddress(shipping, customer);
     const dCoords = shipping.destinationCoords;
     const mapsUrl = getLocationMapsUrl(o);
 
@@ -210,7 +212,7 @@ export const buildDeliveryRouteItems = (
     const itemCount = Array.isArray(items) ? items.length : 0;
     const observation =
       oData.observation ?? oData.observations ?? o.observation ?? o.observations;
-    const deliveryAddressObservation = shipping.deliveryAddress?.observation;
+    const deliveryAddressObservation = address?.observation || address?.observations || address?.notes;
     const isCurrent =
       status === 'in_progress' || status === 'arrived' || status === 'in_service';
     const occurrenceId = getRouteOccurrenceId(o);
@@ -232,14 +234,12 @@ export const buildDeliveryRouteItems = (
       order: o,
       orderIndex: formatOrderCode(o),
       customerName: (customer.fullName || o.customer_name || 'Consumidor').toUpperCase(),
-      fullAddress: [
-        shipping.deliveryAddress?.street || customer.fullAddress?.street,
-        shipping.deliveryAddress?.number || customer.fullAddress?.number,
-        shipping.deliveryAddress?.neighborhood || customer.fullAddress?.neighborhood,
-        shipping.deliveryAddress?.city || customer.fullAddress?.city || 'Colombo',
-      ]
-        .filter(Boolean)
-        .join(', '),
+      fullAddress: typeof address === 'string' ? address : [
+        address?.street || address?.logradouro || address?.rua,
+        address?.number || address?.numero,
+        address?.neighborhood || address?.bairro,
+        address?.city || address?.cidade,
+      ].filter(Boolean).join(', ') || address?.formattedAddress || '',
       mapsUrl,
       itemsCount: itemCount,
       sequence: idx + 1,

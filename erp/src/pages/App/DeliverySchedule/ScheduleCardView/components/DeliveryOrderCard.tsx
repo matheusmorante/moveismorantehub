@@ -10,6 +10,7 @@ import {
 import { splitNoticeTags } from '../../../../utils/shared/noticeTags';
 import { resolveEffectiveSchedule } from '../../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../../shared-utils/orders/operationCardItems';
+import { resolveOperationAddress } from '../../../../../../../shared-utils/orders/operationAddress';
 import { CardHeaderBadges } from './CardHeaderBadges';
 import { CardLinkedOrderOverlay } from './CardLinkedOrderOverlay';
 import { CardTimeStatusBar } from './CardTimeStatusBar';
@@ -156,7 +157,7 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
               <div className="flex items-start gap-4 p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl group/addr hover:bg-white dark:hover:bg-slate-950 transition-all duration-300">
                 <i className="bi bi-geo-alt-fill text-red-500 mt-0.5 group-hover/addr:scale-110 transition-transform" />
                 <span className="leading-snug text-xs font-bold text-slate-500 dark:text-slate-400">
-                  {stringifyFullAddressWithObservation(order.customerData?.fullAddress)}
+                  {stringifyFullAddressWithObservation(resolveOperationAddress(order.shipping, order.customerData)) || 'Endereço não informado'}
                 </span>
               </div>
 

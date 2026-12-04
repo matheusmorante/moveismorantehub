@@ -7,6 +7,7 @@ import type { AssemblyHandlingOption } from '../../../../utils/aiSummaryHelper';
 import { OperationItemsList } from '../../../../components/orders/OperationItemsList';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../shared-utils/orders/operationCardItems';
+import { formatFullAddress } from '../../../../utils/orderUtils';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import { ScheduleCardBadges } from './ScheduleCardBadges';
 import { ScheduleAlternativesInfo } from './ScheduleAlternativesInfo';
@@ -43,11 +44,7 @@ export const ScheduleCard: React.FC<Props> = ({
 
   // Endereço e localização
   const shipping = oData.shipping || item.order?.shipping || {};
-  const deliveryAddr = shipping.deliveryAddress || item.order?.customer?.fullAddress || {};
-  const neighborhood = deliveryAddr.neighborhood || '';
-  const city = deliveryAddr.city || '';
-  const locationText =
-    [neighborhood, city].filter(Boolean).join(' · ') || item.fullAddress || '';
+  const locationText = item.fullAddress || formatFullAddress(shipping, oData.customerData || item.order?.customer);
   const distance = Number(item.distanceKm ?? shipping.distance);
   const distanceText =
     Number.isFinite(distance) && distance > 0

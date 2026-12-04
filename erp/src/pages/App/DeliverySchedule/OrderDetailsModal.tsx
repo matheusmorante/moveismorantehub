@@ -27,11 +27,13 @@ import { splitNoticeTags } from '../../utils/shared/noticeTags';
 import { useState, useEffect } from 'react';
 import { loadCompleteOrder } from '../../utils/orderDetailsLoader';
 import { isOrderSummary } from '../../../../../shared-utils/orderSummaryQuery';
+import { expandOrderAppointments } from '../../../../../shared-utils/orderAppointmentOccurrences';
+import { getDetailOperationShippings, resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
 
 const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isReadOnly }: Props) => {
   const [order, setOrder] = useState(initialOrder);
   const [isRecalculating, setIsRecalculating] = useState(false);
-  const isPickup = order.shipping?.deliveryMethod === 'pickup';
+  const operationShippings = getDetailOperationShippings(order);
   const isReturn = order.orderType === 'return' ||
     (order as any).type === 'return' ||
     (order as any).is_return === true;
@@ -124,33 +126,39 @@ const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isRea
               />
 
               <div className="space-y-6">
-                {!isPickup && (
-                  <div className="relative group/shipping">
-                    <ShippingSection
-                      fullAddress={
-                        order.shipping?.deliveryAddress || order.customerData?.fullAddress
-                      }
-                      distance={order.shipping?.distance}
-                      durationMinutes={order.shipping?.durationMinutes}
-                      deliveryResponsibleName={
-                        order.deliveryResponsibleName ||
-                        (order as any).shipping?.deliveryResponsibleName
-                      }
-                      deliveryResponsibles={
-                        order.deliveryResponsibles ||
-                        (order as any).shipping?.deliveryResponsibles
-                      }
-                      isReadOnly={isReadOnly}
-                    />
-                    {isRecalculating && (
-                      <div className="absolute top-0 right-0 p-2 text-[10px] font-black uppercase tracking-widest text-blue-500 transition-colors flex items-center gap-2">
-                        <div className="w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                        Calculando Dados Logísticos...
-                      </div>
-                    )}
-                  </div>
-                )}
-                <SchedulingSection scheduling={order.shipping?.scheduling} isPickup={isPickup} />
+                {operationShippings.map(({ id, label, shipping }) => {
+                  const isPickup = shipping.deliveryMethod === 'pickup';
+                  return (
+                    <div key={id} className="space-y-6">
+                      {label && <h3 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">{label}</h3>}
+                      {!isPickup && (
+                        <div className="relative group/shipping">
+                          <ShippingSection
+                            fullAddress={resolveOperationAddress(shipping, order.customerData)}
+                            distance={shipping.distance}
+                            durationMinutes={shipping.durationMinutes}
+                            deliveryResponsibleName={
+                              order.deliveryResponsibleName ||
+                              (order as any).shipping?.deliveryResponsibleName
+                            }
+                            deliveryResponsibles={
+                              order.deliveryResponsibles ||
+                              (order as any).shipping?.deliveryResponsibles
+                            }
+                            isReadOnly={isReadOnly}
+                          />
+                          {isRecalculating && (
+                            <div className="absolute top-0 right-0 p-2 text-[10px] font-black uppercase tracking-widest text-blue-500 transition-colors flex items-center gap-2">
+                              <div className="w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                              Calculando Dados Logísticos...
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <SchedulingSection scheduling={shipping.scheduling} isPickup={isPickup} />
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -222,12 +230,21 @@ export default function OrderDetailsModal(props: Props) {
   useEffect(() => {
     let active = true;
     setError(''); setFull(isOrderSummary(props.order) ? null : props.order);
-    void loadCompleteOrder(props.order).then((order) => { if (active) setFull(order); }).catch((cause) => {
+    void loadCompleteOrder(props.order).then((order) => {
+      const appointmentId = (props.order as any).scheduleAppointment?.appointmentId;
+      if (appointmentId && isOrderSummary(props.order)) {
+        const occurrence = expandOrderAppointments(order).find(
+          (candidate: any) => candidate.scheduleAppointment?.appointmentId === appointmentId,
+        );
+        if (!occurrence) throw new Error('Esta operação mudou ou não possui mais itens. Atualize a agenda.');
+        if (active) setFull(occurrence);
+      } else if (active) setFull(order);
+    }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar o pedido.');
     });
     return () => { active = false; };
   }, [props.order, attempt]);
-  if (full && full.id === props.order.id) return <CompleteOrderDetailsModal key={`${full.id}-${full.updatedAt}`} {...props} order={full} />;
+  if (full && full.id === props.order.id) return <CompleteOrderDetailsModal key={`${full.id}-${full.updatedAt}-${(full as any).scheduleAppointment?.appointmentId || 'order'}`} {...props} order={full} />;
   return <div className="fixed inset-0 z-[350] bg-slate-900/40 flex items-center justify-center p-4">
     <div role="dialog" aria-modal="true" aria-label="Detalhes do pedido" className="rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4">
       <p role="status">{error || 'Carregando pedido…'}</p>

@@ -1,6 +1,7 @@
 // Helpers de formatação e utilitários de pedidos
 import { getOperationalScheduleDate } from './operationalSchedule';
 import { resolveEffectiveSchedule } from '../../../shared-utils/commercialOrderRules';
+import { resolveOperationAddress } from '../../../shared-utils/orders/operationAddress';
 
 export {
   formatItemNameExact, formatItemDisplayName,
@@ -97,26 +98,13 @@ export const formatOrderTotal = (item: any): string => {
 
 // Monta o endereço completo de entrega (Rua, Número, Bairro, Complemento, Cidade)
 export const formatFullAddress = (shipping: any, customerData: any): string => {
-  const deliveryAddr = shipping?.deliveryAddress || shipping?.address || {};
-  const custAddr = customerData?.address || customerData?.fullAddress || {};
-
-  const street = (
-    deliveryAddr.street ||
-    deliveryAddr.address ||
-    custAddr.street ||
-    custAddr.address ||
-    ''
-  ).trim();
-  const number = (deliveryAddr.number || custAddr.number || '').trim();
-  const neighborhood = (deliveryAddr.neighborhood || custAddr.neighborhood || '').trim();
-  const complement = (deliveryAddr.complement || custAddr.complement || '').trim();
-  const city = (
-    deliveryAddr.city ||
-    shipping?.city ||
-    custAddr.city ||
-    customerData?.city ||
-    'Colombo'
-  ).trim();
+  const address = resolveOperationAddress(shipping, customerData);
+  if (typeof address === 'string') return address.trim();
+  const street = String(address?.street || address?.logradouro || address?.rua || address?.address || '').trim();
+  const number = String(address?.number || address?.numero || '').trim();
+  const neighborhood = String(address?.neighborhood || address?.bairro || '').trim();
+  const complement = String(address?.complement || address?.complemento || '').trim();
+  const city = String(address?.city || address?.cidade || '').trim();
 
   const parts: string[] = [];
 
@@ -130,7 +118,7 @@ export const formatFullAddress = (shipping: any, customerData: any): string => {
   if (complement) parts.push(complement);
   if (city) parts.push(city);
 
-  if (parts.length === 0) return city || 'Colombo';
+  if (parts.length === 0) return String(address?.formattedAddress || '').trim();
   return parts.join(' - ');
 };
 
