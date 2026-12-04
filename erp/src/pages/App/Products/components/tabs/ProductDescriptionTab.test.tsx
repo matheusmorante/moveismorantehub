@@ -62,18 +62,18 @@ describe('ProductDescriptionTab', () => {
   });
 
   it('valida os pré-requisitos para geração da descrição por características (Modo 1)', () => {
-    // Vazio: faltam nome, marca e modelo (cor NÃO é exigida para descrição pois pertence a variações)
+    // Marca e Modelo/Linha são opcionais; apenas o nome é necessário para gerar a descrição.
     const emptyResult = validateProductDescriptionPrerequisites({});
     expect(emptyResult).toContain('Nome do produto');
-    expect(emptyResult).toContain('Marca');
-    expect(emptyResult).toContain('Modelo');
+    expect(emptyResult).not.toContain('Marca');
+    expect(emptyResult).not.toContain('Modelo');
     expect(emptyResult).not.toContain('Cor');
 
-    // Apenas com nome: faltam marca e modelo
+    // Apenas com nome: os campos opcionais não bloqueiam a geração.
     const withNameOnly = validateProductDescriptionPrerequisites({ name: 'Sofá Retrátil' });
     expect(withNameOnly).not.toContain('Nome do produto');
-    expect(withNameOnly).toContain('Marca');
-    expect(withNameOnly).toContain('Modelo');
+    expect(withNameOnly).not.toContain('Marca');
+    expect(withNameOnly).not.toContain('Modelo');
     expect(withNameOnly).not.toContain('Cor');
 
     // Completo mesmo sem cor informada

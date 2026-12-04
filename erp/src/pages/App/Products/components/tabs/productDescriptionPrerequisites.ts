@@ -4,7 +4,7 @@ import { getMissingRequiredCharacteristics } from '../../../../utils/technicalVa
 /**
  * Validação dos pré-requisitos para geração da descrição por características:
  * - Nome do produto preenchido (mínimo 2 caracteres)
- * - Características obrigatórias mínimas preenchidas (Marca, Modelo/Linha e obrigatórias de catálogo)
+ * - Características obrigatórias mínimas preenchidas (exceto Marca e Modelo/Linha, que são opcionais)
  * - Nota: Cor NÃO é exigida aqui porque cor pertence às variações do produto e não deve constar na descrição.
  */
 export const validateProductDescriptionPrerequisites = (formData: Partial<Product>): string[] => {
@@ -16,26 +16,6 @@ export const validateProductDescriptionPrerequisites = (formData: Partial<Produc
   }
 
   const techValues = formData.technicalValues || {};
-  const hasBrand = Boolean(formData.brand?.trim() || techValues['Marca'] || techValues['marca']);
-  if (!hasBrand) {
-    missing.push('Marca');
-  }
-
-  const hasModel = Boolean(
-    formData.model?.trim() ||
-    formData.line?.trim() ||
-    techValues['Modelo/Linha'] ||
-    techValues['Modelo / Linha'] ||
-    techValues['modelo/linha'] ||
-    techValues['Modelo'] ||
-    techValues['modelo'] ||
-    techValues['Linha'] ||
-    techValues['linha']
-  );
-  if (!hasModel) {
-    missing.push('Modelo');
-  }
-
   const missingFromUtils = getMissingRequiredCharacteristics({
     ...techValues,
     ...(formData.brand ? { Marca: formData.brand } : {}),

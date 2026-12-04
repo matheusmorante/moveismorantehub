@@ -162,7 +162,7 @@ describe('technicalFieldService no fluxo de publicação', () => {
     const applicationLinksQuery = createApplicationLinksQuery([
       {
           data: [
-            { attribute_id: 'attr-explicit', category_id: 'cat-1', application: 'optional' },
+            { attribute_id: 'attr-explicit', category_id: 'cat-1', application: 'optional', show_by_default: true },
             { attribute_id: 'attr-explicit', category_id: 'cat-2', application: 'required' },
             { attribute_id: 'attr-pending', category_id: 'cat-1', application: 'optional' },
           ],
@@ -185,7 +185,7 @@ describe('technicalFieldService no fluxo de publicação', () => {
       requiredProductCategoryIds: ['cat-2'],
       unavailableCategoryIds: [],
       categoryApplications: [
-        { categoryId: 'cat-1', application: 'optional' },
+        { categoryId: 'cat-1', application: 'optional', showByDefault: true },
         { categoryId: 'cat-2', application: 'required' },
       ],
     });

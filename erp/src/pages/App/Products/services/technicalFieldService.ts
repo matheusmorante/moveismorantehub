@@ -42,7 +42,7 @@ const fetchCategoryApplications = (categoryIds: string[]) =>
   readProductTechnicalCategoryRows(categoryIds, (ids, from, to) =>
     supabase
       .from('attribute_category_applications')
-      .select('attribute_id, category_id, application')
+      .select('attribute_id, category_id, application, show_by_default')
       .in('category_id', ids)
       .order('attribute_id', { ascending: true })
       .order('category_id', { ascending: true })
@@ -254,6 +254,7 @@ export const fetchTechnicalFieldDefinitions = async (
           const mappedCategoryApplications = categoryApplications.map((link) => ({
             categoryId: String(link.category_id),
             application: link.application as 'unavailable' | 'optional' | 'required',
+            ...(link.show_by_default === true ? { showByDefault: true } : {}),
           }));
           const categoryIds = categoryApplications
             .filter((link) => link.application === 'optional' || link.application === 'required')

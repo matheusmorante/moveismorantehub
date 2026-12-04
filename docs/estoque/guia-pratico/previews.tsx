@@ -11,6 +11,7 @@ import { LabelPrintSelectionModal } from '@/pages/App/Products/components/modals
 import { InboundInvoiceActionsMenu } from '@/pages/App/Stock/InboundInvoices/components/InboundInvoiceActionsMenu';
 import { ReceiptsActionsMenu } from '@/pages/App/Stock/Receipts/components/ReceiptsActionsMenu';
 import { PurchaseOrderItemsView } from '@/pages/App/Stock/components/purchase-items/PurchaseOrderItemsView';
+import { InboundInvoiceDetailsModal } from '@/pages/App/Stock/InboundInvoices/modals/InboundInvoiceDetailsModal';
 import type { InboundInvoice, InboundInvoiceItem } from '@/pages/utils/inboundNfe/inboundNfeTypes';
 import type { GoodsReceipt } from '@/pages/utils/goodsReceiptService';
 import type { AuditItem } from '@/pages/App/Stock/Inventory/types/inventoryAudit.types';
@@ -33,6 +34,27 @@ const purchaseItems: PurchaseItem[] = [{
   unitCost: 130,
   totalCost: 130,
 }];
+const invoiceSearchExample: InboundInvoice = {
+  id: 'exemplo-nf-entrada',
+  nfeKey: '',
+  nfeNumber: 'EXEMPLO',
+  series: '1',
+  issuedAt: '2026-12-01',
+  emitterCnpj: '',
+  emitterName: 'Fornecedor de demonstração',
+  recipientCnpj: '',
+  recipientName: 'Loja de demonstração',
+  totalProducts: 460,
+  totalFreight: 0,
+  totalIpi: 0,
+  totalInvoice: 460,
+  status: 'pending',
+  itemsCount: 2,
+  items: [
+    { itemNumber: 1, productCode: 'EX-001', productDescription: 'Poltrona Aurora - demonstração', additionalDescription: 'Tecido cinza, acabamento ilustrativo', ncm: '', cfop: '', unit: 'UN', quantity: 1, unitCost: 390, totalCost: 390, linkMode: 'unlinked' },
+    { itemNumber: 2, productCode: 'EX-002', productDescription: 'Mesa lateral - demonstração', additionalDescription: 'Madeira clara, exemplo didático', ncm: '', cfop: '', unit: 'UN', quantity: 1, unitCost: 70, totalCost: 70, linkMode: 'unlinked' },
+  ],
+};
 const screen = new URLSearchParams(location.search).get('screen');
 const noop = () => {};
 const mappingItems: InboundInvoiceItem[] = [
@@ -143,5 +165,5 @@ const purchase = <main className="mx-auto w-[950px] rounded-3xl border border-sl
   />
 </main>;
 createRoot(document.getElementById('root')!).render(<MemoryRouter><div className="min-h-screen bg-slate-100 px-3 py-4 sm:p-8"><p className="mb-6 text-xs text-slate-500">Exemplo didático - dados fictícios. Nenhuma operação é gravada nesta prévia.</p>
-  {screen === 'mappings' ? mappings : screen === 'supplier-search' ? supplierSearch : screen === 'menus' ? menus : screen === 'inventory' ? <div className="mx-auto max-w-3xl"><h1 className="mb-5 text-xl font-bold">Contagem manual do inventário</h1><InventoryManualMode filteredItems={items} filter="all" setFilter={()=>{}} search="" setSearch={()=>{}} onUpdateCount={()=>{}} isCustom={false} /></div> : screen === 'labels' ? <LabelPrintSelectionModal isOpen onClose={()=>{}} labelType="identification" initialProducts={products} /> : screen === 'purchase' ? purchase : <QuickRegisterVariationModal isOpen item={{productDescription:'Mesa de jantar - exemplo',productCode:'EXEMPLO-01',unit:'UN',quantity:2,unitCost:100}} supplierId="00000000-0000-4000-8000-000000000001" onClose={()=>{}} onConfirmSelection={async()=>false} />}
+  {screen === 'mappings' ? mappings : screen === 'supplier-search' ? supplierSearch : screen === 'menus' ? menus : screen === 'inventory' ? <div className="mx-auto max-w-3xl"><h1 className="mb-5 text-xl font-bold">Contagem manual do inventário</h1><InventoryManualMode items={items} onUpdateCount={()=>{}} isCustom={false} /></div> : screen === 'invoice-details-search' ? <InboundInvoiceDetailsModal invoice={invoiceSearchExample} onClose={noop} /> : screen === 'labels' ? <LabelPrintSelectionModal isOpen onClose={()=>{}} labelType="identification" initialProducts={products} /> : screen === 'purchase' ? purchase : <QuickRegisterVariationModal isOpen item={{productDescription:'Mesa de jantar - exemplo',productCode:'EXEMPLO-01',unit:'UN',quantity:2,unitCost:100}} supplierId="00000000-0000-4000-8000-000000000001" onClose={()=>{}} onConfirmSelection={async()=>false} />}
 </div></MemoryRouter>);

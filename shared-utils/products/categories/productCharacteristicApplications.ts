@@ -1,4 +1,7 @@
-import { isCatalogNeverRequiredCharacteristicName } from '../../catalogPublication/requiredCharacteristicPolicy';
+import {
+  isAlwaysAddedOptionalIdentityCharacteristicName,
+  isCatalogNeverRequiredCharacteristicName,
+} from '../../catalogPublication/requiredCharacteristicPolicy';
 
 export type ProductCharacteristicApplication = 'unavailable' | 'optional' | 'required';
 
@@ -7,11 +10,28 @@ export interface ProductCategoryApplicationField {
   readonly categoryApplications?: readonly {
     readonly categoryId: string;
     readonly application: ProductCharacteristicApplication;
+    readonly showByDefault?: boolean;
   }[];
   readonly categoryIds?: readonly string[];
   readonly requiredProductCategoryIds?: readonly string[];
   readonly isRequired?: boolean;
 }
+
+/** Optional characteristics configured to appear when any selected category applies. */
+export const isOptionalCharacteristicAddedByDefault = (
+  field: ProductCategoryApplicationField,
+  categoryIds: readonly string[],
+): boolean => {
+  const selected = new Set(categoryIds.map(String));
+  if (selected.size > 0 && field.name && isAlwaysAddedOptionalIdentityCharacteristicName(field.name)) {
+    return true;
+  }
+  return field.categoryApplications?.some((item) =>
+    selected.has(String(item.categoryId)) &&
+    item.application === 'optional' &&
+    item.showByDefault === true
+  ) ?? false;
+};
 
 /** Resolve one characteristic's applicability for the product's selected categories. */
 export const resolveProductCharacteristicApplication = (
@@ -25,6 +45,8 @@ export const resolveProductCharacteristicApplication = (
   const neverRequired = Boolean(
     field.name && isCatalogNeverRequiredCharacteristicName(field.name)
   );
+
+  if (field.name && isAlwaysAddedOptionalIdentityCharacteristicName(field.name)) return 'optional';
 
   if (configuredApplications.length > 0) {
     if (configuredApplications.some((item) => item.application === 'required')) {

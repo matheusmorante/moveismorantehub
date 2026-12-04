@@ -41,6 +41,7 @@ export interface ProductTechnicalField {
   categoryApplications?: readonly {
     categoryId: string;
     application: 'unavailable' | 'optional' | 'required';
+    showByDefault?: boolean;
   }[];
   decimal_places?: 1 | 2 | 3 | null;
   data_type?: string | null;

@@ -9,8 +9,7 @@ const normalizeTechnicalSearchText = (value: unknown) =>
     .toLocaleLowerCase('pt-BR');
 
 /**
- * Keeps the legacy three-result limit for ungrouped fields, while matching a
- * persisted group name returns every addable field from that group, as in ERP.
+ * Matches both characteristic and group names and limits visible suggestions.
  */
 export function getMobileProductTechnicalSearchMatches<T extends ProductTechnicalField>(
   fields: readonly T[],
@@ -38,5 +37,5 @@ export function getMobileProductTechnicalSearchMatches<T extends ProductTechnica
     .filter((field) => matchesSearchText(normalizeTechnicalSearchText(field.name), normalizedTerm))
     .slice(0, legacyResultLimit);
 
-  return [...matchingPersistedFields, ...matchingLegacyFields];
+  return [...matchingPersistedFields, ...matchingLegacyFields].slice(0, 5);
 }

@@ -137,9 +137,13 @@ describe('Validação de Publicação no Catálogo Digital', () => {
       width: 160,
       height: 80,
       depth: 90,
-      technicalValues: { Marca: 'Morante', 'Modelo/Linha': 'Dora' },
+      selectedCharacteristicIds: ['legacy-brand', 'legacy-model-line', 'legacy-weight'],
+      activeCharacteristicIds: ['legacy-brand', 'legacy-model-line', 'legacy-weight'],
+      technicalValues: {},
     };
-    const requirements = ['Peso', 'Quantidade de portas', 'Tipo de portas', 'Material das portas'].map((name) => ({
+    const requirements = [
+      'Marca', 'Modelo/Linha', 'Peso', 'Quantidade de portas', 'Tipo de portas', 'Material das portas',
+    ].map((name) => ({
       id: `legacy-${name}`,
       name,
       active: true,

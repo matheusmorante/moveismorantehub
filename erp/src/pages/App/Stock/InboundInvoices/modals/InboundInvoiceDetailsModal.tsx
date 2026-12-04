@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import type { InboundInvoice } from '@/pages/utils/inboundNfe/inboundNfeTypes';
 import { formatCurrency, formatToBRDate } from '@/pages/utils/shared/formatters';
@@ -8,6 +10,12 @@ import {
   INBOUND_INVOICE_DETAIL_TABS,
   type InboundInvoiceDetailTab,
 } from '../../../../../../../shared-utils/inboundInvoiceDetailTabs';
+import {
+  hasEnoughInboundInvoiceItemSearchCharacters,
+  INBOUND_INVOICE_ITEM_SEARCH_DEBOUNCE_MS,
+  inboundInvoiceItemSearchFormSchema,
+  matchesInboundInvoiceItemSearch,
+} from '../../../../../../../shared-utils/inboundInvoiceItemSearch';
 
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Pendente',
@@ -56,6 +64,40 @@ const InboundInvoiceDetailsContent: React.FC<{
   onClose: () => void;
 }> = ({ invoice, onClose }) => {
   const [activeTab, setActiveTab] = useState<InboundInvoiceDetailTab>('summary');
+  const [activeItemSearch, setActiveItemSearch] = useState('');
+  const {
+    control: itemSearchControl,
+    register: registerItemSearch,
+    handleSubmit: handleItemSearchSubmit,
+    setValue: setItemSearchValue,
+    formState: { errors: itemSearchErrors, isValid: isItemSearchValid },
+  } = useForm({
+    resolver: zodResolver(inboundInvoiceItemSearchFormSchema),
+    defaultValues: { query: '' },
+    mode: 'onChange',
+  });
+  const itemSearchQuery = useWatch({ control: itemSearchControl, name: 'query' }) ?? '';
+  const invoiceItems = invoice.items ?? [];
+  const hasCommercialItemData = hasInboundItemCommercialData(invoiceItems);
+  const visibleInvoiceItems = useMemo(
+    () => invoiceItems.filter((item) => matchesInboundInvoiceItemSearch(item, activeItemSearch)),
+    [activeItemSearch, invoiceItems]
+  );
+
+  useEffect(() => {
+    const query = itemSearchQuery.trim();
+    if (!hasEnoughInboundInvoiceItemSearchCharacters(query)) {
+      setActiveItemSearch('');
+      return;
+    }
+    if (!isItemSearchValid) return;
+
+    const timer = setTimeout(
+      () => setActiveItemSearch(query),
+      INBOUND_INVOICE_ITEM_SEARCH_DEBOUNCE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [isItemSearchValid, itemSearchQuery]);
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number;
@@ -178,16 +220,60 @@ const InboundInvoiceDetailsContent: React.FC<{
           {activeTab === 'fiscal' && <InboundInvoiceFiscalReview invoice={invoice} />}
 
           {activeTab === 'items' && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            {hasCommercialItemData && (
+              <form
+                role="search"
+                noValidate
+                onSubmit={handleItemSearchSubmit(({ query }) => setActiveItemSearch(query.trim()))}
+                className="border-b border-slate-100 p-3 dark:border-slate-800"
+              >
+                <label htmlFor="inbound-invoice-item-search" className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Buscar itens por nome ou observação
+                </label>
+                <div className="relative">
+                  <i className="bi bi-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <input
+                    {...registerItemSearch('query')}
+                    id="inbound-invoice-item-search"
+                    type="search"
+                    autoComplete="off"
+                    placeholder="Digite pelo menos 3 caracteres"
+                    aria-invalid={Boolean(itemSearchErrors.query)}
+                    aria-describedby={itemSearchErrors.query ? 'inbound-invoice-item-search-error' : undefined}
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                  {itemSearchQuery.length > 0 && (
+                    <button
+                      type="button"
+                      aria-label="Limpar busca de itens"
+                      onClick={() => setItemSearchValue('query', '', { shouldDirty: true, shouldValidate: true })}
+                      className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <i className="bi bi-x-lg" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {itemSearchErrors.query?.message && (
+                  <p id="inbound-invoice-item-search-error" role="alert" className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">
+                    {itemSearchErrors.query.message}
+                  </p>
+                )}
+              </form>
+            )}
             <div className="bg-slate-100/60 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              Itens da Nota Fiscal ({(invoice.items ?? []).length})
+              Itens da Nota Fiscal ({activeItemSearch ? `${visibleInvoiceItems.length} de ${invoiceItems.length}` : invoiceItems.length})
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {!hasInboundItemCommercialData(invoice.items) ? (
+              {!hasCommercialItemData ? (
                 <p className="p-4 text-center text-xs text-slate-400">
                   A sincronização automática não carrega itens e também pode chegar com valores zerados. Para conferir esta nota, baixe o XML atualizado no Portal da NF-e e importe-o pelo botão Obter XML.
                 </p>
+              ) : visibleInvoiceItems.length === 0 ? (
+                <p role="status" className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Nenhum item encontrado por esse nome ou observação.
+                </p>
               ) : (
-                (invoice.items ?? []).map((item, idx) => (
+                visibleInvoiceItems.map((item, idx) => (
                   <div
                     key={idx}
                     className="flex flex-col gap-2 p-3.5 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 sm:flex-row sm:items-center sm:justify-between"
@@ -196,6 +282,11 @@ const InboundInvoiceDetailsContent: React.FC<{
                       <p className="break-words text-xs font-bold text-slate-800 dark:text-slate-100">
                         {item.productDescription}
                       </p>
+                      {item.additionalDescription?.trim() && (
+                        <p className="mt-1 break-words text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold">Observação:</span> {item.additionalDescription}
+                        </p>
+                      )}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
                         <span>Cód: {item.productCode || 'S/C'}</span>
                         <span>EAN: {item.ean || '—'}</span>

@@ -45,6 +45,7 @@ export interface MobileProductTechnicalField {
   readonly categoryApplications?: Array<{
     categoryId: string;
     application: 'unavailable' | 'optional' | 'required';
+    showByDefault?: boolean;
   }>;
   readonly requiredCategoryIds?: string[];
   readonly isRequired: boolean;
@@ -150,7 +151,7 @@ export const fetchMobileProductTechnicalFields = async (
     .select('attribute_id, category_id, is_required');
   const selectCategoryApplications = () => supabase
     .from('attribute_category_applications')
-    .select('attribute_id, category_id, application');
+    .select('attribute_id, category_id, application, show_by_default');
 
   const relatedQueries = await withTimeout(
     Promise.all([
@@ -360,6 +361,7 @@ export const fetchMobileProductTechnicalFields = async (
               categoryApplications: applications.map((application) => ({
                 categoryId: String(application.category_id),
                 application: application.application as 'unavailable' | 'optional' | 'required',
+                ...(application.show_by_default === true ? { showByDefault: true } : {}),
               })),
             }
           : {}),

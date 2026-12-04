@@ -1,9 +1,18 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Search, X } from 'lucide-react-native';
+import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { InvoiceDetail } from '../../../types/stock.types';
 import { money } from './invoiceDetailsFormatters';
 import { styles } from './invoiceDetailsModal.styles';
 import { hasInboundItemCommercialData } from '../../../../../../../shared-utils/inboundInvoiceCompleteness';
+import {
+  hasEnoughInboundInvoiceItemSearchCharacters,
+  INBOUND_INVOICE_ITEM_SEARCH_DEBOUNCE_MS,
+  inboundInvoiceItemSearchFormSchema,
+  matchesInboundInvoiceItemSearch,
+} from '../../../../../../../shared-utils/inboundInvoiceItemSearch';
 
 interface InvoiceDetailsItemsSectionProps {
   invoice: InvoiceDetail;
@@ -16,19 +25,104 @@ export const InvoiceDetailsItemsSection: React.FC<InvoiceDetailsItemsSectionProp
   isDarkMode,
   compactLayout,
 }) => {
+  const [activeItemSearch, setActiveItemSearch] = useState('');
+  const {
+    control: itemSearchControl,
+    handleSubmit: handleItemSearchSubmit,
+    setValue: setItemSearchValue,
+    formState: { errors: itemSearchErrors, isValid: isItemSearchValid },
+  } = useForm({
+    resolver: zodResolver(inboundInvoiceItemSearchFormSchema),
+    defaultValues: { query: '' },
+    mode: 'onChange',
+  });
+  const itemSearchQuery = useWatch({ control: itemSearchControl, name: 'query' }) ?? '';
+  const hasCommercialItemData = hasInboundItemCommercialData(invoice.items);
+  const visibleItems = useMemo(
+    () => invoice.items.filter((item) => matchesInboundInvoiceItemSearch(item, activeItemSearch)),
+    [activeItemSearch, invoice.items]
+  );
+
+  useEffect(() => {
+    const query = itemSearchQuery.trim();
+    if (!hasEnoughInboundInvoiceItemSearchCharacters(query)) {
+      setActiveItemSearch('');
+      return;
+    }
+    if (!isItemSearchValid) return;
+
+    const timer = setTimeout(
+      () => setActiveItemSearch(query),
+      INBOUND_INVOICE_ITEM_SEARCH_DEBOUNCE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [isItemSearchValid, itemSearchQuery]);
+
+  const submitSearch = handleItemSearchSubmit(({ query }) => setActiveItemSearch(query.trim()));
+
   return (
     <View style={[styles.itemSection, isDarkMode && styles.itemSectionDark]}>
+      {hasCommercialItemData && (
+        <View style={styles.itemSearch}>
+          <Text style={[styles.itemSearchLabel, isDarkMode && styles.textMutedDark]}>
+            Buscar itens por nome ou observação
+          </Text>
+          <View style={[styles.itemSearchInputRow, isDarkMode && styles.itemSearchInputRowDark]}>
+            <Search size={16} color={isDarkMode ? '#94a3b8' : '#64748b'} />
+            <Controller
+              control={itemSearchControl}
+              name="query"
+              render={({ field: { onBlur, onChange, value } }) => (
+                <TextInput
+                  accessibilityLabel="Buscar itens da NF por nome ou observação"
+                  accessibilityHint="A busca começa após três caracteres e uma pausa breve."
+                  placeholder="Digite pelo menos 3 caracteres"
+                  placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  onSubmitEditing={() => { void submitSearch(); }}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  style={[styles.itemSearchInput, isDarkMode && styles.itemSearchInputDark]}
+                />
+              )}
+            />
+            {itemSearchQuery.length > 0 && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Limpar busca de itens"
+                onPress={() => setItemSearchValue('query', '', { shouldDirty: true, shouldValidate: true })}
+                style={styles.itemSearchClear}
+              >
+                <X size={15} color={isDarkMode ? '#94a3b8' : '#64748b'} />
+              </TouchableOpacity>
+            )}
+          </View>
+          {itemSearchErrors.query?.message && (
+            <Text accessibilityLiveRegion="polite" style={styles.itemSearchError}>
+              {itemSearchErrors.query.message}
+            </Text>
+          )}
+        </View>
+      )}
       <Text style={[styles.itemsHeader, isDarkMode && styles.textDark]}>
-        Itens da Nota Fiscal ({invoice.items.length})
+        Itens da Nota Fiscal ({activeItemSearch ? `${visibleItems.length} de ${invoice.items.length}` : invoice.items.length})
       </Text>
-      {!hasInboundItemCommercialData(invoice.items) ? (
+      {!hasCommercialItemData ? (
         <View style={styles.emptyItemsBox}>
           <Text style={[styles.emptyText, isDarkMode && styles.textMutedDark]}>
             A sincronização automática não carrega itens e também pode chegar com valores zerados. Para conferir esta nota, baixe o XML completo atualizado no Portal da NF-e e importe-o pelo botão Obter XML.
           </Text>
         </View>
+      ) : visibleItems.length === 0 ? (
+        <View style={styles.emptyItemsBox}>
+          <Text accessibilityLiveRegion="polite" style={[styles.emptyText, isDarkMode && styles.textMutedDark]}>
+            Nenhum item encontrado por esse nome ou observação.
+          </Text>
+        </View>
       ) : (
-        invoice.items.map((item, index) => (
+        visibleItems.map((item, index) => (
           <View
             key={`${item.productCode}-${index}`}
             style={[styles.item, compactLayout && styles.itemCompact, isDarkMode && styles.itemDark]}
@@ -37,6 +131,11 @@ export const InvoiceDetailsItemsSection: React.FC<InvoiceDetailsItemsSectionProp
               <Text style={[styles.itemTitle, isDarkMode && styles.textDark]}>
                 {item.description}
               </Text>
+              {item.additionalDescription?.trim() ? (
+                <Text style={[styles.itemObservation, isDarkMode && styles.textMutedDark]}>
+                  Observação: {item.additionalDescription}
+                </Text>
+              ) : null}
               <Text style={styles.itemMeta}>
                 Cód: {item.productCode || 'S/C'} · EAN: {item.ean || '—'}
               </Text>

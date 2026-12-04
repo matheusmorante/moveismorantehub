@@ -140,7 +140,7 @@ export function buildMatchingProductGroupFields(params: {
     );
   };
 
-  const matchingProductGroups = canSearchProductGroups
+  const candidateProductGroups = canSearchProductGroups
     ? groupViews.filter(
         (group) =>
           group.availableFields.length > 0 &&
@@ -152,10 +152,11 @@ export function buildMatchingProductGroupFields(params: {
     : [];
 
   const matchingProductGroupFields = canSearchProductGroups
-    ? matchingProductGroups.flatMap((group) => {
+    ? candidateProductGroups.flatMap((group) => {
         const groupNameMatches = matchesSearch(group.name);
         return group.availableFields
           .filter((field) => field.active !== false || hasStoredField(field))
+          .filter((field) => !isFieldRequired(field) && !(isFieldSelected(field) && isFieldActive(field)))
           .filter((field) => groupNameMatches || matchesSearch(field.name))
           .map((field) => {
             const required = isFieldRequired(field);
@@ -180,8 +181,11 @@ export function buildMatchingProductGroupFields(params: {
               active,
             };
           });
-      })
+      }).slice(0, 5)
     : [];
 
+  const matchingProductGroups = candidateProductGroups.filter((group) =>
+    matchingProductGroupFields.some(({ field }) => field.groupId === group.id)
+  );
   return { matchingProductGroups, matchingProductGroupFields };
 }

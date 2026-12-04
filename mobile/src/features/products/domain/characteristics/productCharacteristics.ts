@@ -23,6 +23,7 @@ import {
   isDependentCharacteristicVisible,
   isCharacteristicDependent,
 } from '../../../../../../shared-utils/productCharacteristicDependencies';
+import { isOptionalCharacteristicAddedByDefault } from '../../../../../../shared-utils/productCharacteristicApplications';
 import {
   deduplicateProductTechnicalValueAliasFields,
   getProductTechnicalValueCandidateKeys,
@@ -276,7 +277,8 @@ export const getDisplayedOptionalProductTechnicalFields = (
   technicalValues: Record<string, unknown>,
   dependencyValues: Record<string, unknown> = technicalValues,
   variableFieldNames: readonly string[] = [],
-  manualFieldNames: readonly string[] = []
+  manualFieldNames: readonly string[] = [],
+  categoryIds: readonly string[] = []
 ): ProductTechnicalField[] =>
   optionalFields.filter((field) => {
     if (manualFieldNames.some((name) => normalizeName(name) === normalizeName(field.name))) {
@@ -290,6 +292,8 @@ export const getDisplayedOptionalProductTechnicalFields = (
         variableFieldNames
       );
     }
+
+    if (isOptionalCharacteristicAddedByDefault(field, categoryIds)) return true;
 
     if (!hasTechnicalValue(technicalValues, field.name)) return false;
     const value = String(getTechnicalValue(technicalValues, field.name) ?? '')
@@ -367,6 +371,9 @@ export const getApplicableProductTechnicalFields = <T extends ProductTechnicalFi
     if (hasCatalogCategoryRequirement) return true;
     if (isExcludedProductTechnicalField(field.name)) return false;
     if (isProductTechnicalFieldRequiredForCatalog(field, categoryIds, categoryName)) return true;
+    // Keep the catalog identity fields available in every category while their
+    // optional requirement state is enforced by the shared never-required policy.
+    if (isCatalogCoreRequiredCharacteristicName(field.name)) return true;
     if (!isProductTechnicalFieldApplicableByCategory(field, categoryIds, categoryName)) return false;
     if (
       Array.isArray(field.categoryApplications) &&

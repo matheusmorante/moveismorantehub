@@ -4,6 +4,7 @@ export const characteristicCategoryApplicationSchema = z.object({
   attributeId: z.string().min(1, 'Selecione uma característica válida.'),
   name: z.string().trim().min(1, 'A característica precisa ter nome.'),
   application: z.enum(['unavailable', 'optional', 'required']),
+  showByDefault: z.boolean().optional(),
 });
 
 export const characteristicCategoryApplicationsSchema = z

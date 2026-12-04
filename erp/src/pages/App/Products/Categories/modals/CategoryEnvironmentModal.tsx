@@ -10,7 +10,10 @@ import {
 } from '../types/categoryEnvironment.types';
 import { SecureDeleteButton } from '../components/SecureDeleteButton';
 import type { CharacteristicCategoryApplication } from '@/pages/utils/categoryService';
-import { isCatalogNeverRequiredCharacteristicName } from '../../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
+import {
+  isAlwaysAddedOptionalIdentityCharacteristicName,
+  isCatalogNeverRequiredCharacteristicName,
+} from '../../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
 import { isDiningSetCategoryName } from '../../../../../../../shared-utils/productCategoryResolution';
 import { isDedicatedChairCountCharacteristic } from '../../../../../../../shared-utils/productTechnicalFieldRules';
 import { matchesSearchText } from '@/pages/utils/textUtils';
@@ -184,7 +187,7 @@ export const CategoryEnvironmentModal: React.FC<CategoryEnvironmentModalProps> =
                 Aplicação das características
               </label>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Defina quais características se aplicam a esta categoria. As características sem configuração começam como opcionais.
+                Defina quais características se aplicam e quais já aparecem no cadastro de produto. As sem configuração começam como opcionais não adicionadas.
               </p>
               {isLoadingCharacteristicApplications && (
                 <p className="flex items-center gap-2 text-xs text-slate-500" role="status">
@@ -216,11 +219,16 @@ export const CategoryEnvironmentModal: React.FC<CategoryEnvironmentModalProps> =
                       ) : visibleCharacteristicApplications.map((item) => {
                         const isChairCount = isDedicatedChairCountCharacteristic(item.name);
                         const chairCountNotApplicable = isChairCount && !isDiningSetCategory;
-                        const application = chairCountNotApplicable
+                        const alwaysAddedIdentity = isAlwaysAddedOptionalIdentityCharacteristicName(item.name);
+                        const application = alwaysAddedIdentity
+                          ? 'optional_added'
+                          : chairCountNotApplicable
                           ? 'unavailable'
                           : isChairCount && item.application === 'unavailable'
                             ? 'optional'
-                            : item.application;
+                            : item.application === 'optional' && item.showByDefault
+                              ? 'optional_added'
+                              : item.application;
                         return (
                           <label key={item.attributeId} className="flex items-center justify-between gap-3 py-2">
                             <span className="min-w-0 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
@@ -228,17 +236,27 @@ export const CategoryEnvironmentModal: React.FC<CategoryEnvironmentModalProps> =
                             </span>
                             <select
                               value={application}
-                              onChange={(event) => setSelectedCharacteristicApplications((previous) =>
-                                previous.map((application) => application.attributeId === item.attributeId
-                                  ? { ...application, application: event.target.value as typeof item.application }
-                                  : application)
-                              )}
-                              disabled={isSubmitting || chairCountNotApplicable}
+                              onChange={(event) => {
+                                const value = event.currentTarget.value;
+                                setSelectedCharacteristicApplications((previous) =>
+                                  previous.map((application) => application.attributeId === item.attributeId
+                                    ? {
+                                        ...application,
+                                        application: value === 'optional_added'
+                                          ? 'optional'
+                                          : value as typeof item.application,
+                                        showByDefault: value === 'optional_added',
+                                      }
+                                    : application)
+                                );
+                              }}
+                              disabled={isSubmitting || chairCountNotApplicable || alwaysAddedIdentity}
                               aria-label={`Aplicação de ${item.name} nesta categoria`}
-                              className="w-36 shrink-0 bg-transparent border-0 border-b border-slate-300 px-1 py-1.5 text-xs outline-none focus:border-blue-600 focus:ring-0 dark:border-slate-700 dark:text-slate-100"
+                              className="w-52 max-w-[58%] shrink-0 bg-transparent border-0 border-b border-slate-300 px-1 py-1.5 text-xs outline-none focus:border-blue-600 focus:ring-0 dark:border-slate-700 dark:text-slate-100"
                             >
-                              <option value="unavailable">N/A</option>
-                              <option value="optional">Opcional</option>
+                              <option value="unavailable" disabled={isCatalogNeverRequiredCharacteristicName(item.name) && !chairCountNotApplicable}>N/A</option>
+                              <option value="optional_added">Opcional — já adicionada</option>
+                              <option value="optional">Opcional — não adicionada</option>
                               <option
                                 value="required"
                                 disabled={isCatalogNeverRequiredCharacteristicName(item.name)}

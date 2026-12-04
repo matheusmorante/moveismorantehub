@@ -5,7 +5,10 @@ import { z } from 'zod';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { catalogNameFormSchema } from '../../../../../../../shared-utils/catalogFormSchemas';
 import { categoryAttributeSelectionsSchema } from '../../../../../../../shared-utils/categoryAttributeSelection';
-import { isCatalogNeverRequiredCharacteristicName } from '../../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
+import {
+  isAlwaysAddedOptionalIdentityCharacteristicName,
+  isCatalogNeverRequiredCharacteristicName,
+} from '../../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
 import { isDiningSetCategoryName } from '../../../../../../../shared-utils/productCategoryResolution';
 import { isDedicatedChairCountCharacteristic } from '../../../../../../../shared-utils/productTechnicalFieldRules';
 import {
@@ -107,21 +110,25 @@ export function useCategoriesAndEnvironments() {
         categoryId ? fetchCharacteristicCategoryApplications(categoryId) : Promise.resolve([]),
       ]);
       const applicationsByAttributeId = new Map(
-        savedApplications.map((application) => [application.attributeId, application.application])
+        savedApplications.map((application) => [application.attributeId, application])
       );
       setActiveCharacteristics(characteristics);
       setSelectedCharacteristicApplications(characteristics.map((attribute) => ({
         attributeId: attribute.id,
         name: attribute.name,
-        application: isDedicatedChairCountCharacteristic(attribute.name)
+        application: isAlwaysAddedOptionalIdentityCharacteristicName(attribute.name)
+          ? 'optional'
+          : isDedicatedChairCountCharacteristic(attribute.name)
           ? isDiningSetCategoryName(categoryName)
-            ? applicationsByAttributeId.get(attribute.id) === 'unavailable'
+            ? applicationsByAttributeId.get(attribute.id)?.application === 'unavailable'
               ? 'optional'
-              : applicationsByAttributeId.get(attribute.id) ?? 'optional'
+              : applicationsByAttributeId.get(attribute.id)?.application ?? 'optional'
             : 'unavailable'
           : isCatalogNeverRequiredCharacteristicName(attribute.name)
             ? 'optional'
-            : applicationsByAttributeId.get(attribute.id) ?? 'optional',
+            : applicationsByAttributeId.get(attribute.id)?.application ?? 'optional',
+        showByDefault: isAlwaysAddedOptionalIdentityCharacteristicName(attribute.name) ||
+          applicationsByAttributeId.get(attribute.id)?.showByDefault === true,
       })));
     } catch (error) {
       console.error('[useCategoriesAndEnvironments] Erro ao carregar aplicações das características:', error);
@@ -203,6 +210,8 @@ export function useCategoriesAndEnvironments() {
           : isCatalogNeverRequiredCharacteristicName(application.name)
             ? 'optional' as const
             : application.application,
+        showByDefault: isAlwaysAddedOptionalIdentityCharacteristicName(application.name) ||
+          application.showByDefault === true,
       }));
       if (!name) {
         toast.error('O nome não pode estar vazio.');

@@ -20,7 +20,9 @@ export const getMissingRequiredCharacteristics = (values: TechnicalValuesMap = {
     valuesByName.set(normalizeCharacteristicName(name), value);
   });
 
-  return REQUIRED_CHARACTERISTIC_NAMES.filter((name) => {
+  return REQUIRED_CHARACTERISTIC_NAMES.filter(
+    (name) => !isCatalogNeverRequiredCharacteristicName(name)
+  ).filter((name) => {
     let rawValue = valuesByName.get(normalizeCharacteristicName(name));
     if (name === 'Modelo' && (rawValue === undefined || rawValue === null || rawValue === '')) {
       rawValue =

@@ -69,6 +69,14 @@ export const mapInboundInvoiceDetailItem = (item: any) => ({
     item.descricao ||
     item.xProd ||
     'Item sem descrição',
+  additionalDescription: String(
+    item.additionalDescription ||
+      item.additional_description ||
+      item.infAdProd ||
+      item.observation ||
+      item.observacao ||
+      ''
+  ),
   productCode: String(
     item.product_code || item.productCode || item.codigo_produto || item.cProd || ''
   ),

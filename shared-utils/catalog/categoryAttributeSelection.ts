@@ -17,8 +17,6 @@ const normalizeAttributeName = (name: string): string => name.trim().toLocaleLow
 
 const ALWAYS_REQUIRED_CATEGORY_ATTRIBUTE_NAMES = new Set([
   'cor',
-  'modelo',
-  'marca',
   'altura total',
   'largura total',
   'profundidade total',
@@ -27,13 +25,6 @@ const ALWAYS_REQUIRED_CATEGORY_ATTRIBUTE_NAMES = new Set([
   'profundidade',
   'comprimento',
   'comprimento total',
-  'modelo/linha',
-  'modelo / linha',
-  'linha/modelo',
-  'linha / modelo',
-  'modelo e linha',
-  'modelo ou linha',
-  'linha',
 ]);
 
 export const isCategoryAttributeAlwaysRequired = (name: string): boolean =>

@@ -1,4 +1,5 @@
 import { findProductTechnicalValueEntry } from '../../../../../../shared-utils/productTechnicalValueAliases';
+import { isCatalogNeverRequiredCharacteristicName } from '../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
 import { REQUIRED_CHARACTERISTIC_NAMES } from '../productCharacteristicDefinitions';
 
 export const getTechnicalValue = (values: Record<string, unknown> = {}, name: string) => {
@@ -6,7 +7,9 @@ export const getTechnicalValue = (values: Record<string, unknown> = {}, name: st
 };
 
 export const getMissingRequiredCharacteristics = (values: Record<string, unknown> = {}) => {
-  return REQUIRED_CHARACTERISTIC_NAMES.filter((name) => {
+  return REQUIRED_CHARACTERISTIC_NAMES.filter(
+    (name) => !isCatalogNeverRequiredCharacteristicName(name)
+  ).filter((name) => {
     let raw = getTechnicalValue(values, name);
     if (name === 'Modelo' && (raw === undefined || raw === null || String(raw).trim() === '')) {
       raw =

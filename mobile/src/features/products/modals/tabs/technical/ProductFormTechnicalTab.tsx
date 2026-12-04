@@ -1,4 +1,5 @@
 import { matchesSearchText } from '../../../../../../../shared-utils/core/searchText';
+import { isOptionalCharacteristicAddedByDefault } from '../../../../../../../shared-utils/products/categories/productCharacteristicApplications';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -219,11 +220,9 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
         ownTechnicalValues,
         dependencyValues,
         variableTechnicalFieldNames,
-        manualFieldNames
+        manualFieldNames,
+        categoryIds
       ) as MobileProductTechnicalField[];
-      if (!isSimpleProduct) {
-        return displayed.filter(isConfiguredFieldDependencySatisfied);
-      }
       const displayedIds = new Set(
         displayed
           .filter(isConfiguredFieldDependencySatisfied)
@@ -232,7 +231,7 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
       return optionalTechnicalFields.filter(
         (field) =>
           isConfiguredFieldDependencySatisfied(field) &&
-          (displayedIds.has(field.id) || configuredDependencyReferenceIds.has(field.id))
+          (displayedIds.has(field.id) || (isSimpleProduct && configuredDependencyReferenceIds.has(field.id)))
       );
     }
 
@@ -250,6 +249,7 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
         !['nao se aplica', 'n/a', 'nao informar'].includes(normalizedOwnValue);
       return (
         manualFieldNames.some((name) => normalizeName(name) === normalizeName(field.name)) ||
+        (isVariableField(field.name) && isOptionalCharacteristicAddedByDefault(field, categoryIds)) ||
         hasSelectedOwnValue ||
         hasSelectedParentValue ||
         isCharacteristicDependent(field.name)
@@ -267,10 +267,12 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
     isSimpleProduct,
     isConfiguredFieldDependencySatisfied,
     configuredDependencyReferenceIds,
+    categoryIds,
+    isVariableField,
   ]);
   const searchableOptionalFields = useMemo(() => {
     const selectedNames = new Set(selectedOptionalFields.map((field) => normalizeName(field.name)));
-    return technicalFields.filter(
+    return visibleTechnicalFields.filter(
       (field) =>
         field.active !== false &&
         (!parentData || isVariableField(field.name)) &&
@@ -285,7 +287,7 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
     );
   }, [
     parentData,
-    technicalFields,
+    visibleTechnicalFields,
     selectedOptionalFields,
     categoryIds,
     selectedCategoryName,

@@ -28,7 +28,10 @@ import {
   isTechnicalFieldAllowedForCategories,
 } from '../../../../../shared-utils/productTechnicalFieldScope';
 import { isDiningSetCategoryName } from '../../../../../shared-utils/productCategoryResolution';
-import { resolveProductCharacteristicApplication } from '../../../../../shared-utils/productCharacteristicApplications';
+import {
+  isOptionalCharacteristicAddedByDefault,
+  resolveProductCharacteristicApplication,
+} from '../../../../../shared-utils/productCharacteristicApplications';
 import { isCatalogCoreRequiredCharacteristicName } from '../../../../../shared-utils/catalogPublication/characteristicValues';
 import { isCatalogNeverRequiredCharacteristicName } from '../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
 
@@ -165,6 +168,8 @@ export const getApplicableTechnicalFields = (
     if (manualSet.has(field.name)) {
       return true;
     }
+
+    if (isOptionalCharacteristicAddedByDefault(field, productCategoryIds)) return true;
 
     if (isCharacteristicDependent(field.name)) {
       return true;

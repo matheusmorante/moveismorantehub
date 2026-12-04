@@ -1,5 +1,11 @@
 # Fonte do guia prático do estoque
 
+## Atualização de 04/12/2026 — busca nos itens da NF-e
+
+Na página 5, a aba Itens dos detalhes da nota fiscal de entrada agora tem o campo **Buscar itens por nome ou observação** no ERP e no app. Digite pelo menos três caracteres e aguarde um instante para filtrar; limpe o campo para voltar à lista completa. A edição mantém as 44 páginas operacionais e acrescenta 96 slides visuais, um para cada etapa numerada nos roteiros resumidos e detalhados, nas páginas 45 a 140. O link na capa abre a sequência; cada slide mostra uma tela e aponta de volta para a explicação completa.
+
+A captura antiga de contagem manual foi substituída por uma imagem da interface atual, sem os filtros que não existem mais. A nova captura da busca na NF usa exclusivamente nomes e observações fictícios, sem dados de fornecedor, CNPJ ou chave fiscal.
+
 ## Atualização de 03/12/2026 — Ajuste manual em Movimentações
 
 Na página 24, ERP e app orientam abrir os três pontinhos em **Movimentações** e escolher **Novo ajuste manual**. Selecione o fornecedor para limitar a busca de produtos, confira o saldo atual e digite o novo saldo inteiro. Ao salvar, o histórico registra um movimento do tipo Ajuste com a diferença entre os saldos e a observação do fornecedor.

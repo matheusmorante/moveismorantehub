@@ -26,7 +26,7 @@ describe('mobileProductTechnicalService', () => {
       { attribute_id: 'finish', category_id: 'cat-1', is_required: true },
     ]);
     const applications = scopedCategoryQueryWith([
-      { attribute_id: 'finish', category_id: 'cat-1', application: 'optional' },
+      { attribute_id: 'finish', category_id: 'cat-1', application: 'optional', show_by_default: true },
     ]);
     supabaseMock.from.mockImplementation((table: string) => {
       if (table === 'attributes') return {
@@ -49,7 +49,7 @@ describe('mobileProductTechnicalService', () => {
     expect(applications.builder.in).toHaveBeenCalledWith('category_id', ['cat-1']);
     expect(field).toMatchObject({
       requiredCategoryIds: ['cat-1'],
-      categoryApplications: [{ categoryId: 'cat-1', application: 'optional' }],
+      categoryApplications: [{ categoryId: 'cat-1', application: 'optional', showByDefault: true }],
       options: [],
     });
   });

@@ -27,6 +27,8 @@ import {
 } from '../domain/categoryEnvironmentRules';
 import { CategoryAttributesPicker, CategoryLinksPicker } from '../components';
 import type { CategoryAttributeSelection } from '../../../../../../shared-utils/categoryAttributeSelection';
+import type { CharacteristicCategoryApplication } from '../../../../../../shared-utils/categoryCharacteristicApplication';
+import { CategoryCharacteristicApplications } from '../components/CategoryCharacteristicApplications';
 
 interface Props {
   visible: boolean;
@@ -39,6 +41,10 @@ interface Props {
   onToggleLink: (id: string) => void;
   selectedAttributes: CategoryAttributeSelection[];
   setSelectedAttributes: React.Dispatch<React.SetStateAction<CategoryAttributeSelection[]>>;
+  characteristicApplications: CharacteristicCategoryApplication[];
+  setCharacteristicApplications: React.Dispatch<React.SetStateAction<CharacteristicCategoryApplication[]>>;
+  loadingApplications: boolean;
+  applicationsLoadFailed: boolean;
   isLoadingAttributes: boolean;
   attributeLoadFailed: boolean;
   categories: CategoryNode[];
@@ -60,6 +66,10 @@ export const MobileCategoryEnvironmentModal: React.FC<Props> = ({
   onToggleLink,
   selectedAttributes,
   setSelectedAttributes,
+  characteristicApplications,
+  setCharacteristicApplications,
+  loadingApplications,
+  applicationsLoadFailed,
   isLoadingAttributes,
   attributeLoadFailed,
   categories,
@@ -77,7 +87,7 @@ export const MobileCategoryEnvironmentModal: React.FC<Props> = ({
     !isEnv,
     isLoadingAttributes,
     attributeLoadFailed
-  );
+  ) && (isEnv || (!loadingApplications && !applicationsLoadFailed));
   const isEditing = Boolean(editingNode?.id);
   const title = isEditing
     ? `Editar ${isEnv ? 'Ambiente' : 'Categoria'}`
@@ -196,6 +206,21 @@ export const MobileCategoryEnvironmentModal: React.FC<Props> = ({
                   attributeLoadFailed={attributeLoadFailed}
                   isSubmitting={isSubmitting}
                 />
+                {loadingApplications ? (
+                  <Text style={styles.attributeLoadError}>Carregando aplicações das características...</Text>
+                ) : applicationsLoadFailed ? (
+                  <Text style={styles.attributeLoadError} accessibilityRole="alert">
+                    Não foi possível carregar as aplicações. Feche e reabra a categoria.
+                  </Text>
+                ) : (
+                  <CategoryCharacteristicApplications
+                    dark={dark}
+                    disabled={isSubmitting}
+                    categoryName={nameInput}
+                    items={characteristicApplications}
+                    onChange={setCharacteristicApplications}
+                  />
+                )}
               </>
             )}
           </ScrollView>

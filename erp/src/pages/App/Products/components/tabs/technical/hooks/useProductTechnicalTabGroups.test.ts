@@ -27,7 +27,7 @@ describe('useProductTechnicalTab', () => {
     });
   });
 
-  it('pesquisa "portas" e adiciona o grupo completo via handleAddTopicGroup', async () => {
+  it('pesquisa "portas" e adiciona somente a característica opcional escolhida', async () => {
     let currentProduct: Partial<Product> = {
       categoryIds: ['cat-1'],
       technicalValues: {},
@@ -55,18 +55,17 @@ describe('useProductTechnicalTab', () => {
       await new Promise((resolve) => setTimeout(resolve, 350));
     });
 
-    expect(result.current.matchingGroups.length).toBeGreaterThanOrEqual(1);
-    const portaGroup = result.current.matchingGroups.find((g) => g.id === 'portas')!;
-    expect(portaGroup).toBeDefined();
+    expect(result.current.matchingGroups).toEqual([]);
+    const porta = result.current.matchingOptionalFields.find((field) => field.name === 'Quantidade de portas');
+    expect(porta).toBeDefined();
 
     act(() => {
-      result.current.handleAddGroup(portaGroup);
+      result.current.handleAddManualField(porta!);
     });
 
-    // Todos os campos do grupo de portas foram adicionados
     expect(result.current.manualFieldNames).toContain('Quantidade de portas');
-    expect(result.current.manualFieldNames).toContain('Tipo de portas');
-    expect(result.current.manualFieldNames).toContain('Material das portas');
+    expect(result.current.manualFieldNames).not.toContain('Tipo de portas');
+    expect(result.current.manualFieldNames).not.toContain('Material das portas');
 
     // A busca é limpa após adicionar o grupo
     expect(result.current.characteristicSearchTerm).toBe('');
@@ -275,7 +274,7 @@ describe('useProductTechnicalTab', () => {
     const setFormData = vi.fn();
     const { result, rerender } = renderHook(
       ({ formData }: { formData: Partial<Product> }) =>
-        useProductTechnicalTab({ formData, setFormData }),
+        useProductTechnicalTab({ formData, setFormData, categoryName: 'Guarda-roupas' }),
       {
         initialProps: {
           formData: {
@@ -300,9 +299,9 @@ describe('useProductTechnicalTab', () => {
         technicalValues: { 'Quantidade de portas': 2, 'Tipo de abertura': 'Correr' },
       },
     });
-    expect(result.current.productGroupSections[0].fields.map((field) => field.name)).toEqual([
+    expect(result.current.productGroupSections[0].fields.map((field) => field.name)).toEqual(expect.arrayContaining([
       'Quantidade de portas',
       'Tipo de abertura',
-    ]);
+    ]));
   });
 });

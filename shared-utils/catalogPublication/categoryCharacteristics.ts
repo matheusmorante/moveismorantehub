@@ -46,8 +46,8 @@ export const getMissingCategoryRequiredCharacteristics = (
     return undefined;
   };
   // Explicitly marking a characteristic unavailable for the selected category
-  // overrides stale legacy required-category links. Core catalog requirements
-  // (such as brand and model) are handled separately below and remain required.
+  // overrides stale legacy required-category links. Characteristics excluded
+  // by the shared policy remain optional even when legacy metadata says required.
   const hasCatalogRequiredCategory = (requirement: CatalogCharacteristicRequirement) =>
     !isCatalogNeverRequiredCharacteristicName(requirement.name) &&
     getCharacteristicApplication(requirement) !== 'unavailable' &&
@@ -61,8 +61,6 @@ export const getMissingCategoryRequiredCharacteristics = (
   };
   const isService = data.itemType === 'service' || data.item_type === 'service';
   const globalRequiredNames = isService ? [] : [
-    'Marca',
-    'Modelo/Linha',
     ...['Profundidade total'].filter((name) => {
       const requirement = requirements.find((candidate) =>
         getCharacteristicNameAliases(candidate.name).some((alias) =>
@@ -311,6 +309,7 @@ export const getMissingCategoryRequiredCharacteristics = (
     return isCharacteristicActive(field);
   });
   const missingEnabledGroupFields = activeGroupFields.filter((field) => {
+    if (isCatalogNeverRequiredCharacteristicName(field.name)) return false;
     const productValue = readCharacteristicValue(data, field.name);
     if (isVariableField(field)) {
       return activeVariations.some((variation: any) =>

@@ -157,7 +157,7 @@ describe('productCharacteristics', () => {
     expect(
       getMissingRequiredCharacteristics({ Cor: 'Azul', Modelo: 'Capri', Marca: 'Morante' })
     ).toEqual([]);
-    expect(getMissingRequiredCharacteristics({ Cor: 'Azul' })).toEqual(['Modelo', 'Marca']);
+    expect(getMissingRequiredCharacteristics({ Cor: 'Azul' })).toEqual([]);
     expect(
       getMissingRequiredDimensions({ Altura: '180', Largura: '80', Profundidade: '50', Peso: '20' })
     ).toEqual([]);
@@ -268,7 +268,7 @@ describe('productCharacteristics', () => {
     ]);
   });
 
-  it.each(['Marca', 'Modelo/Linha'])('%s é acrescentada para publicação em qualquer categoria sem virar requisito do ERP', (name) => {
+  it.each(['Marca', 'Modelo/Linha'])('%s permanece disponível em todas as categorias sem ser obrigatório', (name) => {
     const field = {
       id: `catalog-${name}`,
       name,
@@ -277,11 +277,11 @@ describe('productCharacteristics', () => {
     };
 
     expect(getApplicableProductTechnicalFields([field], ['cat-unavailable'])).toMatchObject([
-      { name, isRequired: false, isRequiredForProduct: false, isRequiredForCatalog: true },
+      { name, isRequired: false, isRequiredForProduct: false, isRequiredForCatalog: false },
     ]);
   });
 
-  it.each(['Marca', 'Modelo/Linha'])('%s continua opcional para cadastro no fallback sem aplicações por categoria', (name) => {
+  it.each(['Marca', 'Modelo/Linha'])('%s continua disponível e opcional no fallback sem aplicações por categoria', (name) => {
     const [field] = getApplicableProductTechnicalFields([{
       id: `legacy-${name}`,
       name,
@@ -292,7 +292,7 @@ describe('productCharacteristics', () => {
       name,
       isRequired: false,
       isRequiredForProduct: false,
-      isRequiredForCatalog: true,
+      isRequiredForCatalog: false,
     });
   });
 

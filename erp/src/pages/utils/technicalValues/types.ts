@@ -40,6 +40,7 @@ export interface TechnicalFieldDefinition {
   categoryApplications?: Array<{
     categoryId: string;
     application: 'unavailable' | 'optional' | 'required';
+    showByDefault?: boolean;
   }>;
   requiredCategoryIds?: string[];
   requiredProductCategoryIds?: string[];

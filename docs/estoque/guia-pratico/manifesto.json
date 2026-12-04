@@ -1,5 +1,5 @@
 {
-  "paginas": 44,
+  "paginas": 140,
   "titulos": [
     "Guia prático do estoque",
     "Onde encontrar cada operação",
@@ -44,7 +44,103 @@
     "Inventário: revise cada diferença",
     "Imprima uma etiqueta por móvel",
     "Pedido de compra: registre o combinado",
-    "Produto com problema: decida antes"
+    "Produto com problema: decida antes",
+    "Etapa 01: Confira a empresa e o documento",
+    "Etapa 02: Confira produto e versão",
+    "Etapa 03: Conte móveis completos",
+    "Etapa 04: Anote divergências",
+    "Etapa 05: Registre toda NF recebida",
+    "Etapa 06: Filtre itens por nome ou observação",
+    "Etapa 07: Abra a opção de importar",
+    "Etapa 08: Escolha ou arraste o arquivo XML",
+    "Etapa 09: Confira a mensagem do sistema",
+    "Etapa 10: Obtenha o XML completo",
+    "Etapa 11: Importe o arquivo na mesma nota",
+    "Etapa 12: Confira e associe os produtos",
+    "Etapa 13: Confira o fornecedor",
+    "Etapa 14: Confira o produto e a variação",
+    "Etapa 15: Aguarde a confirmação do salvamento",
+    "Etapa 16: Cadastre uma composição",
+    "Etapa 17: Preencha as características",
+    "Etapa 18: Confira o produto pai e o fornecedor",
+    "Etapa 19: Complete o nome da variação",
+    "Etapa 20: Preencha só as características obrigatórias",
+    "Etapa 21: Resolva a pendência indicada",
+    "Etapa 22: Abra Gerar recebimento",
+    "Etapa 23: Sem nota fiscal",
+    "Etapa 24: Com nota fiscal de entrada",
+    "Etapa 25: Confira fornecedor e data",
+    "Etapa 26: Confira os itens",
+    "Etapa 27: Anexe comprovantes",
+    "Etapa 28: Faça a última conferência",
+    "Etapa 29: Use Confirmar recebimento e aguarde",
+    "Etapa 30: Confira o status Recebido",
+    "Etapa 31: Confira a movimentação gerada",
+    "Etapa 32: Pela nota fiscal no ERP",
+    "Etapa 33: Pelo recebimento no ERP",
+    "Etapa 34: Pelo recebimento no aplicativo",
+    "Etapa 35: Conecte a estação para impressão avançada",
+    "Etapa 36: Confira o produto e a quantidade",
+    "Etapa 37: Confira o modelo e a prévia",
+    "Etapa 38: Escolha como imprimir",
+    "Etapa 39: Mantenha a estação pronta",
+    "Etapa 40: Cole no volume 1 e confira a correspondência",
+    "Etapa 41: Se não puder colar no volume 1, mantenha um padrão",
+    "Etapa 42: Escolha fornecedor e itens",
+    "Etapa 43: Revise e confirme",
+    "Etapa 44: Retome ou atualize conforme o status",
+    "Etapa 45: Escolha o escopo e o responsável",
+    "Etapa 46: Inicie somente o que vai contar",
+    "Etapa 47: Reconte o que divergir",
+    "Etapa 48: Confirme e confira o status",
+    "Etapa 49: Pesquise o produto",
+    "Etapa 50: Confira a quantidade e o resultado",
+    "Etapa 51: Separe a unidade com problema",
+    "Etapa 52: Informe o que aconteceu",
+    "Etapa 53: Aguarde a orientação sobre o saldo",
+    "Etapa 54: Produto consertado",
+    "Etapa 55: Produto devolvido ou descartado",
+    "Etapa 56: Peças separadas para reaproveitamento",
+    "Etapa 57: Confira a carga",
+    "Etapa 58: Abra Recebimentos",
+    "Etapa 59: Confira e confirme",
+    "Etapa 60: Escolha os produtos",
+    "Etapa 61: Confira e imprima",
+    "Etapa 62: Cole na caixa principal",
+    "Etapa 63: Escolha o que vai contar",
+    "Etapa 64: Conte móveis completos",
+    "Etapa 65: Revise e conclua",
+    "Etapa 66: Abra um novo pedido",
+    "Etapa 67: Escolha fornecedor e produto",
+    "Etapa 68: Confira e confirme",
+    "Etapa 69: Identifique o produto e a versão",
+    "Etapa 70: Confira com o pedido impresso",
+    "Etapa 71: Abra o recebimento sem NF",
+    "Etapa 72: Selecione fornecedor e data de chegada",
+    "Etapa 73: Adicione a variação e a quantidade",
+    "Etapa 74: Anexe a foto do pedido",
+    "Etapa 75: Revise e confirme uma vez",
+    "Etapa 76: Confira se a nota já aparece",
+    "Etapa 77: Leia a chave no DANFE",
+    "Etapa 78: Baixe o XML no Portal da NF-e",
+    "Etapa 79: Importe o XML completo",
+    "Etapa 80: Associe fornecedor e produtos",
+    "Etapa 81: Gere o recebimento da mesma NF",
+    "Etapa 82: Confira a entrega e confirme",
+    "Etapa 83: Defina quem e o que será contado",
+    "Etapa 84: Conte unidades completas",
+    "Etapa 85: Use o leitor ou informe a contagem",
+    "Etapa 86: Reconte antes de finalizar",
+    "Etapa 87: Conclua e confira o status",
+    "Etapa 88: Escolha o produto correto",
+    "Etapa 89: Use uma etiqueta por unidade completa",
+    "Etapa 90: Revise a prévia e imprima",
+    "Etapa 91: Abra um pedido novo",
+    "Etapa 92: Escolha fornecedor e itens",
+    "Etapa 93: Confirme o pedido",
+    "Etapa 94: O produto ainda pode ser vendido ou usado?",
+    "Etapa 95: Registre o que aconteceu",
+    "Etapa 96: Aguarde a orientação sobre o saldo"
   ],
   "imagens": [
     "01-nf-entrada-header.png",
@@ -55,10 +151,12 @@
     "04b-fornecedor.png",
     "04c-gerar-recebimento.png",
     "05-cadastro-rapido.png",
+    "05-inbound-invoice-item-search.png",
     "05b-variacao-existente.png",
     "06-opcoes-recebimento.png",
     "07-formulario-recebimento.png",
     "09-pedido-compra.png",
+    "10-inventario-escopo.png",
     "13-movimentacoes.png",
     "14-contagem-manual.png",
     "15-selecionar-etiquetas.png",
@@ -67,6 +165,778 @@
     "18-custos-recebimento.png",
     "19-app-inventory-list.png",
     "20-inventory-scan-demo.png"
+  ],
+  "etapas_visuais": 96,
+  "primeira_pagina_visual": 45,
+  "etapas": [
+    {
+      "pagina_visual": 45,
+      "etapa": 1,
+      "titulo": "Confira a empresa e o documento",
+      "pagina_origem": 4,
+      "contexto": "A carga chegou. Por onde começar?",
+      "imagem": "01-nf-entrada.png"
+    },
+    {
+      "pagina_visual": 46,
+      "etapa": 2,
+      "titulo": "Confira produto e versão",
+      "pagina_origem": 4,
+      "contexto": "A carga chegou. Por onde começar?",
+      "imagem": "17-recebimento-campos.png"
+    },
+    {
+      "pagina_visual": 47,
+      "etapa": 3,
+      "titulo": "Conte móveis completos",
+      "pagina_origem": 4,
+      "contexto": "A carga chegou. Por onde começar?",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 48,
+      "etapa": 4,
+      "titulo": "Anote divergências",
+      "pagina_origem": 4,
+      "contexto": "A carga chegou. Por onde começar?",
+      "imagem": "17-recebimento-campos.png"
+    },
+    {
+      "pagina_visual": 49,
+      "etapa": 5,
+      "titulo": "Registre toda NF recebida",
+      "pagina_origem": 4,
+      "contexto": "A carga chegou. Por onde começar?",
+      "imagem": "01-nf-entrada.png"
+    },
+    {
+      "pagina_visual": 50,
+      "etapa": 1,
+      "titulo": "Filtre itens por nome ou observação",
+      "pagina_origem": 5,
+      "contexto": "Localize a nota antes de importar",
+      "imagem": "05-inbound-invoice-item-search.png"
+    },
+    {
+      "pagina_visual": 51,
+      "etapa": 1,
+      "titulo": "Abra a opção de importar",
+      "pagina_origem": 6,
+      "contexto": "Importe o arquivo XML da nota",
+      "imagem": "02-importar-xml.png"
+    },
+    {
+      "pagina_visual": 52,
+      "etapa": 2,
+      "titulo": "Escolha ou arraste o arquivo XML",
+      "pagina_origem": 6,
+      "contexto": "Importe o arquivo XML da nota",
+      "imagem": "02-importar-xml.png"
+    },
+    {
+      "pagina_visual": 53,
+      "etapa": 3,
+      "titulo": "Confira a mensagem do sistema",
+      "pagina_origem": 6,
+      "contexto": "Importe o arquivo XML da nota",
+      "imagem": "02-importar-xml.png"
+    },
+    {
+      "pagina_visual": 54,
+      "etapa": 1,
+      "titulo": "Obtenha o XML completo",
+      "pagina_origem": 7,
+      "contexto": "Complete a nota com o XML",
+      "imagem": "03-xml-incompleto.png"
+    },
+    {
+      "pagina_visual": 55,
+      "etapa": 2,
+      "titulo": "Importe o arquivo na mesma nota",
+      "pagina_origem": 7,
+      "contexto": "Complete a nota com o XML",
+      "imagem": "03-xml-incompleto.png"
+    },
+    {
+      "pagina_visual": 56,
+      "etapa": 3,
+      "titulo": "Confira e associe os produtos",
+      "pagina_origem": 7,
+      "contexto": "Complete a nota com o XML",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 57,
+      "etapa": 1,
+      "titulo": "Confira o fornecedor",
+      "pagina_origem": 8,
+      "contexto": "Associe a nota aos cadastros corretos",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 58,
+      "etapa": 2,
+      "titulo": "Confira o produto e a variação",
+      "pagina_origem": 8,
+      "contexto": "Associe a nota aos cadastros corretos",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 59,
+      "etapa": 3,
+      "titulo": "Aguarde a confirmação do salvamento",
+      "pagina_origem": 8,
+      "contexto": "Associe a nota aos cadastros corretos",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 60,
+      "etapa": 1,
+      "titulo": "Cadastre uma composição",
+      "pagina_origem": 10,
+      "contexto": "Composição e características",
+      "imagem": "05-cadastro-rapido.png"
+    },
+    {
+      "pagina_visual": 61,
+      "etapa": 2,
+      "titulo": "Preencha as características",
+      "pagina_origem": 10,
+      "contexto": "Composição e características",
+      "imagem": "05-cadastro-rapido.png"
+    },
+    {
+      "pagina_visual": 62,
+      "etapa": 1,
+      "titulo": "Confira o produto pai e o fornecedor",
+      "pagina_origem": 11,
+      "contexto": "Nova variação: escolha o pai e complete a versão",
+      "imagem": "05b-variacao-existente.png"
+    },
+    {
+      "pagina_visual": 63,
+      "etapa": 2,
+      "titulo": "Complete o nome da variação",
+      "pagina_origem": 11,
+      "contexto": "Nova variação: escolha o pai e complete a versão",
+      "imagem": "05b-variacao-existente.png"
+    },
+    {
+      "pagina_visual": 64,
+      "etapa": 3,
+      "titulo": "Preencha só as características obrigatórias",
+      "pagina_origem": 11,
+      "contexto": "Nova variação: escolha o pai e complete a versão",
+      "imagem": "05b-variacao-existente.png"
+    },
+    {
+      "pagina_visual": 65,
+      "etapa": 1,
+      "titulo": "Resolva a pendência indicada",
+      "pagina_origem": 12,
+      "contexto": "Quando Gerar recebimento fica disponível?",
+      "imagem": "04c-gerar-recebimento.png"
+    },
+    {
+      "pagina_visual": 66,
+      "etapa": 2,
+      "titulo": "Abra Gerar recebimento",
+      "pagina_origem": 12,
+      "contexto": "Quando Gerar recebimento fica disponível?",
+      "imagem": "04c-gerar-recebimento.png"
+    },
+    {
+      "pagina_visual": 67,
+      "etapa": "A",
+      "titulo": "Sem nota fiscal",
+      "pagina_origem": 13,
+      "contexto": "Escolha o caminho de recebimento",
+      "imagem": "06-opcoes-recebimento.png"
+    },
+    {
+      "pagina_visual": 68,
+      "etapa": "B",
+      "titulo": "Com nota fiscal de entrada",
+      "pagina_origem": 13,
+      "contexto": "Escolha o caminho de recebimento",
+      "imagem": "06-opcoes-recebimento.png"
+    },
+    {
+      "pagina_visual": 69,
+      "etapa": 1,
+      "titulo": "Confira fornecedor e data",
+      "pagina_origem": 14,
+      "contexto": "Revise o formulário antes de confirmar",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 70,
+      "etapa": 2,
+      "titulo": "Confira os itens",
+      "pagina_origem": 14,
+      "contexto": "Revise o formulário antes de confirmar",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 71,
+      "etapa": 3,
+      "titulo": "Anexe comprovantes",
+      "pagina_origem": 14,
+      "contexto": "Revise o formulário antes de confirmar",
+      "imagem": "17-recebimento-campos.png"
+    },
+    {
+      "pagina_visual": 72,
+      "etapa": 1,
+      "titulo": "Faça a última conferência",
+      "pagina_origem": 16,
+      "contexto": "Confirme uma vez e confira o resultado",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 73,
+      "etapa": 2,
+      "titulo": "Use Confirmar recebimento e aguarde",
+      "pagina_origem": 16,
+      "contexto": "Confirme uma vez e confira o resultado",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 74,
+      "etapa": 3,
+      "titulo": "Confira o status Recebido",
+      "pagina_origem": 16,
+      "contexto": "Confirme uma vez e confira o resultado",
+      "imagem": "01-nf-entrada.png"
+    },
+    {
+      "pagina_visual": 75,
+      "etapa": 4,
+      "titulo": "Confira a movimentação gerada",
+      "pagina_origem": 16,
+      "contexto": "Confirme uma vez e confira o resultado",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 76,
+      "etapa": 1,
+      "titulo": "Pela nota fiscal no ERP",
+      "pagina_origem": 17,
+      "contexto": "Escolha por onde imprimir as etiquetas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 77,
+      "etapa": 2,
+      "titulo": "Pelo recebimento no ERP",
+      "pagina_origem": 17,
+      "contexto": "Escolha por onde imprimir as etiquetas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 78,
+      "etapa": 3,
+      "titulo": "Pelo recebimento no aplicativo",
+      "pagina_origem": 17,
+      "contexto": "Escolha por onde imprimir as etiquetas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 79,
+      "etapa": 4,
+      "titulo": "Conecte a estação para impressão avançada",
+      "pagina_origem": 17,
+      "contexto": "Escolha por onde imprimir as etiquetas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 80,
+      "etapa": 1,
+      "titulo": "Confira o produto e a quantidade",
+      "pagina_origem": 18,
+      "contexto": "Escolha a forma de imprimir",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 81,
+      "etapa": 2,
+      "titulo": "Confira o modelo e a prévia",
+      "pagina_origem": 18,
+      "contexto": "Escolha a forma de imprimir",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 82,
+      "etapa": 3,
+      "titulo": "Escolha como imprimir",
+      "pagina_origem": 18,
+      "contexto": "Escolha a forma de imprimir",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 83,
+      "etapa": 4,
+      "titulo": "Mantenha a estação pronta",
+      "pagina_origem": 18,
+      "contexto": "Escolha a forma de imprimir",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 84,
+      "etapa": 1,
+      "titulo": "Cole no volume 1 e confira a correspondência",
+      "pagina_origem": 19,
+      "contexto": "Um móvel pode ter várias caixas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 85,
+      "etapa": 2,
+      "titulo": "Se não puder colar no volume 1, mantenha um padrão",
+      "pagina_origem": 19,
+      "contexto": "Um móvel pode ter várias caixas",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 86,
+      "etapa": 1,
+      "titulo": "Escolha fornecedor e itens",
+      "pagina_origem": 20,
+      "contexto": "Pedido de compra registra o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 87,
+      "etapa": 2,
+      "titulo": "Revise e confirme",
+      "pagina_origem": 20,
+      "contexto": "Pedido de compra registra o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 88,
+      "etapa": 3,
+      "titulo": "Retome ou atualize conforme o status",
+      "pagina_origem": 20,
+      "contexto": "Pedido de compra registra o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 89,
+      "etapa": 1,
+      "titulo": "Escolha o escopo e o responsável",
+      "pagina_origem": 21,
+      "contexto": "Defina o que será contado",
+      "imagem": "10-inventario-escopo.png"
+    },
+    {
+      "pagina_visual": 90,
+      "etapa": 2,
+      "titulo": "Inicie somente o que vai contar",
+      "pagina_origem": 21,
+      "contexto": "Defina o que será contado",
+      "imagem": "10-inventario-escopo.png"
+    },
+    {
+      "pagina_visual": 91,
+      "etapa": 1,
+      "titulo": "Reconte o que divergir",
+      "pagina_origem": 23,
+      "contexto": "Revise antes de concluir",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 92,
+      "etapa": 2,
+      "titulo": "Confirme e confira o status",
+      "pagina_origem": 23,
+      "contexto": "Revise antes de concluir",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 93,
+      "etapa": 1,
+      "titulo": "Pesquise o produto",
+      "pagina_origem": 24,
+      "contexto": "Descubra o que mudou no estoque",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 94,
+      "etapa": 2,
+      "titulo": "Confira a quantidade e o resultado",
+      "pagina_origem": 24,
+      "contexto": "Descubra o que mudou no estoque",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 95,
+      "etapa": 1,
+      "titulo": "Separe a unidade com problema",
+      "pagina_origem": 25,
+      "contexto": "Separe o item e avise o responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 96,
+      "etapa": 2,
+      "titulo": "Informe o que aconteceu",
+      "pagina_origem": 25,
+      "contexto": "Separe o item e avise o responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 97,
+      "etapa": 3,
+      "titulo": "Aguarde a orientação sobre o saldo",
+      "pagina_origem": 25,
+      "contexto": "Separe o item e avise o responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 98,
+      "etapa": 1,
+      "titulo": "Produto consertado",
+      "pagina_origem": 26,
+      "contexto": "Depois da avaliação do responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 99,
+      "etapa": 2,
+      "titulo": "Produto devolvido ou descartado",
+      "pagina_origem": 26,
+      "contexto": "Depois da avaliação do responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 100,
+      "etapa": 3,
+      "titulo": "Peças separadas para reaproveitamento",
+      "pagina_origem": 26,
+      "contexto": "Depois da avaliação do responsável",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 101,
+      "etapa": 1,
+      "titulo": "Confira a carga",
+      "pagina_origem": 29,
+      "contexto": "Chegaram produtos?",
+      "imagem": "17-recebimento-campos.png"
+    },
+    {
+      "pagina_visual": 102,
+      "etapa": 2,
+      "titulo": "Abra Recebimentos",
+      "pagina_origem": 29,
+      "contexto": "Chegaram produtos?",
+      "imagem": "06-opcoes-recebimento.png"
+    },
+    {
+      "pagina_visual": 103,
+      "etapa": 3,
+      "titulo": "Confira e confirme",
+      "pagina_origem": 29,
+      "contexto": "Chegaram produtos?",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 104,
+      "etapa": 1,
+      "titulo": "Escolha os produtos",
+      "pagina_origem": 30,
+      "contexto": "Uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 105,
+      "etapa": 2,
+      "titulo": "Confira e imprima",
+      "pagina_origem": 30,
+      "contexto": "Uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 106,
+      "etapa": 3,
+      "titulo": "Cole na caixa principal",
+      "pagina_origem": 30,
+      "contexto": "Uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 107,
+      "etapa": 1,
+      "titulo": "Escolha o que vai contar",
+      "pagina_origem": 31,
+      "contexto": "Conte antes de concluir",
+      "imagem": "10-inventario-escopo.png"
+    },
+    {
+      "pagina_visual": 108,
+      "etapa": 2,
+      "titulo": "Conte móveis completos",
+      "pagina_origem": 31,
+      "contexto": "Conte antes de concluir",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 109,
+      "etapa": 3,
+      "titulo": "Revise e conclua",
+      "pagina_origem": 31,
+      "contexto": "Conte antes de concluir",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 110,
+      "etapa": 1,
+      "titulo": "Abra um novo pedido",
+      "pagina_origem": 32,
+      "contexto": "Registre o pedido de compra",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 111,
+      "etapa": 2,
+      "titulo": "Escolha fornecedor e produto",
+      "pagina_origem": 32,
+      "contexto": "Registre o pedido de compra",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 112,
+      "etapa": 3,
+      "titulo": "Confira e confirme",
+      "pagina_origem": 32,
+      "contexto": "Registre o pedido de compra",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 113,
+      "etapa": 1,
+      "titulo": "Identifique o produto e a versão",
+      "pagina_origem": 36,
+      "contexto": "Sem NF: confira antes de lançar",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 114,
+      "etapa": 2,
+      "titulo": "Confira com o pedido impresso",
+      "pagina_origem": 36,
+      "contexto": "Sem NF: confira antes de lançar",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 115,
+      "etapa": 3,
+      "titulo": "Abra o recebimento sem NF",
+      "pagina_origem": 36,
+      "contexto": "Sem NF: confira antes de lançar",
+      "imagem": "06-opcoes-recebimento.png"
+    },
+    {
+      "pagina_visual": 116,
+      "etapa": 1,
+      "titulo": "Selecione fornecedor e data de chegada",
+      "pagina_origem": 37,
+      "contexto": "Sem NF: preencha, anexe e confirme",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 117,
+      "etapa": 2,
+      "titulo": "Adicione a variação e a quantidade",
+      "pagina_origem": 37,
+      "contexto": "Sem NF: preencha, anexe e confirme",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 118,
+      "etapa": 3,
+      "titulo": "Anexe a foto do pedido",
+      "pagina_origem": 37,
+      "contexto": "Sem NF: preencha, anexe e confirme",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 119,
+      "etapa": 4,
+      "titulo": "Revise e confirme uma vez",
+      "pagina_origem": 37,
+      "contexto": "Sem NF: preencha, anexe e confirme",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 120,
+      "etapa": 1,
+      "titulo": "Confira se a nota já aparece",
+      "pagina_origem": 38,
+      "contexto": "Com NF: da chave ao XML completo",
+      "imagem": "01-nf-entrada.png"
+    },
+    {
+      "pagina_visual": 121,
+      "etapa": 2,
+      "titulo": "Leia a chave no DANFE",
+      "pagina_origem": 38,
+      "contexto": "Com NF: da chave ao XML completo",
+      "imagem": "02-importar-xml.png"
+    },
+    {
+      "pagina_visual": 122,
+      "etapa": 3,
+      "titulo": "Baixe o XML no Portal da NF-e",
+      "pagina_origem": 38,
+      "contexto": "Com NF: da chave ao XML completo",
+      "imagem": "02-importar-xml.png"
+    },
+    {
+      "pagina_visual": 123,
+      "etapa": 1,
+      "titulo": "Importe o XML completo",
+      "pagina_origem": 39,
+      "contexto": "Com NF: importe, vincule e receba",
+      "imagem": "03-xml-incompleto.png"
+    },
+    {
+      "pagina_visual": 124,
+      "etapa": 2,
+      "titulo": "Associe fornecedor e produtos",
+      "pagina_origem": 39,
+      "contexto": "Com NF: importe, vincule e receba",
+      "imagem": "04-gerenciar-vinculos.png"
+    },
+    {
+      "pagina_visual": 125,
+      "etapa": 3,
+      "titulo": "Gere o recebimento da mesma NF",
+      "pagina_origem": 39,
+      "contexto": "Com NF: importe, vincule e receba",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 126,
+      "etapa": 4,
+      "titulo": "Confira a entrega e confirme",
+      "pagina_origem": 39,
+      "contexto": "Com NF: importe, vincule e receba",
+      "imagem": "07-formulario-recebimento.png"
+    },
+    {
+      "pagina_visual": 127,
+      "etapa": 1,
+      "titulo": "Defina quem e o que será contado",
+      "pagina_origem": 40,
+      "contexto": "Inventário: escolha o escopo e conte",
+      "imagem": "10-inventario-escopo.png"
+    },
+    {
+      "pagina_visual": 128,
+      "etapa": 2,
+      "titulo": "Conte unidades completas",
+      "pagina_origem": 40,
+      "contexto": "Inventário: escolha o escopo e conte",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 129,
+      "etapa": 3,
+      "titulo": "Use o leitor ou informe a contagem",
+      "pagina_origem": 40,
+      "contexto": "Inventário: escolha o escopo e conte",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 130,
+      "etapa": 1,
+      "titulo": "Reconte antes de finalizar",
+      "pagina_origem": 41,
+      "contexto": "Inventário: revise cada diferença",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 131,
+      "etapa": 2,
+      "titulo": "Conclua e confira o status",
+      "pagina_origem": 41,
+      "contexto": "Inventário: revise cada diferença",
+      "imagem": "14-contagem-manual.png"
+    },
+    {
+      "pagina_visual": 132,
+      "etapa": 1,
+      "titulo": "Escolha o produto correto",
+      "pagina_origem": 42,
+      "contexto": "Imprima uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 133,
+      "etapa": 2,
+      "titulo": "Use uma etiqueta por unidade completa",
+      "pagina_origem": 42,
+      "contexto": "Imprima uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 134,
+      "etapa": 3,
+      "titulo": "Revise a prévia e imprima",
+      "pagina_origem": 42,
+      "contexto": "Imprima uma etiqueta por móvel",
+      "imagem": "15-selecionar-etiquetas.png"
+    },
+    {
+      "pagina_visual": 135,
+      "etapa": 1,
+      "titulo": "Abra um pedido novo",
+      "pagina_origem": 43,
+      "contexto": "Pedido de compra: registre o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 136,
+      "etapa": 2,
+      "titulo": "Escolha fornecedor e itens",
+      "pagina_origem": 43,
+      "contexto": "Pedido de compra: registre o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 137,
+      "etapa": 3,
+      "titulo": "Confirme o pedido",
+      "pagina_origem": 43,
+      "contexto": "Pedido de compra: registre o combinado",
+      "imagem": "09-pedido-compra.png"
+    },
+    {
+      "pagina_visual": 138,
+      "etapa": 1,
+      "titulo": "O produto ainda pode ser vendido ou usado?",
+      "pagina_origem": 44,
+      "contexto": "Produto com problema: decida antes",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 139,
+      "etapa": 2,
+      "titulo": "Registre o que aconteceu",
+      "pagina_origem": 44,
+      "contexto": "Produto com problema: decida antes",
+      "imagem": "13-movimentacoes.png"
+    },
+    {
+      "pagina_visual": 140,
+      "etapa": 3,
+      "titulo": "Aguarde a orientação sobre o saldo",
+      "pagina_origem": 44,
+      "contexto": "Produto com problema: decida antes",
+      "imagem": "13-movimentacoes.png"
+    }
   ],
   "validacao": "Paginação, texto, limites de layout e cópias idênticas; revisar renderização final."
 }

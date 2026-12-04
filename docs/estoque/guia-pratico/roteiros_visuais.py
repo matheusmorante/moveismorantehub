@@ -18,6 +18,7 @@ PALE = colors.HexColor('#EFF5FF')
 MINT = colors.HexColor('#EAF7F1')
 AMBER = colors.HexColor('#FFF4D8')
 LINE = colors.HexColor('#C7D5E5')
+_visual_step_recorder = None
 
 
 def _paragraph(text, width, size, bold=False):
@@ -30,6 +31,8 @@ def _paragraph(text, width, size, bold=False):
 
 
 def _card(c, top, title, body, number=None, fill=PALE):
+    if number is not None and _visual_step_recorder:
+        _visual_step_recorder(number, title, body)
     inset = 52 if number is not None else 16
     title_p, title_h = _paragraph(title, TW - inset - 16, 14, bold=True)
     body_p, body_h = _paragraph(body, TW - inset - 16, 12.2)
@@ -185,6 +188,8 @@ def _count_example(c, top):
 
 
 def _detail_step(c, top, number, title, body, fill=PALE, x=M, width=TW):
+    if _visual_step_recorder:
+        _visual_step_recorder(number, title, body)
     inset = 43
     title_p, title_h = _paragraph(title, width - inset - 18, 11.2, bold=True)
     body_p, body_h = _paragraph(body, width - inset - 18, 10.1)
@@ -245,8 +250,11 @@ def _scan_demo(c, top, image_path):
     return bottom - 10
 
 
-def render_roteiros_visuais(c, base, shot, scan_image):
+def render_roteiros_visuais(c, base, shot, scan_image, record_visual_step):
     """Acrescenta roteiros resumidos e exemplos práticos ilustrados."""
+    global _visual_step_recorder
+    _visual_step_recorder = record_visual_step
+
     y = base('Roteiros com figuras', 'O que você quer fazer?',
              'Toque ou clique no quadro. Se estiver impresso, abra a página indicada.')
     gap = 14

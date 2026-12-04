@@ -219,12 +219,17 @@ export const useTechnicalFieldApplicability = ({
   };
   const isFieldRequired = (field: TechnicalFieldDefinition) =>
     isFieldRequiredForProductEntry(field) || isFieldRequiredForCatalog(field);
-  const isFieldRequiredForProductEntryLabel = (field: TechnicalFieldDefinition) =>
-    Boolean(
+  const isFieldRequiredForProductEntryLabel = (field: TechnicalFieldDefinition) => {
+    if (
+      isCatalogNeverRequiredCharacteristicName(field.name) &&
+      !(isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
+    ) return false;
+    return Boolean(
       field.isRequiredForProductEntry ||
       applicableFieldsByName.get(normalizeSearchTerm(field.name))?.isRequiredForProductEntry ||
       (isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
     );
+  };
 
   const isDependencyReferenceGroupActive = (field: TechnicalFieldDefinition): boolean => {
     const categoryField = applicableFieldsByName.get(normalizeSearchTerm(field.name));
@@ -395,24 +400,21 @@ export const useTechnicalFieldApplicability = ({
     normalizedSearchTerm,
   });
 
-  const matchingOptionalFields = getMatchingOptionalFields(
+  const matchingLegacyOptionalFields = getMatchingOptionalFields(
     sofaTechnicalFields.filter((field) => !field.groupId),
     [...dependencyVisibleRequiredFields, ...dependencyVisibleCatalogRequiredFields].filter((field) => !field.groupId),
     displayedOptionalFields,
     requiredFieldsOnly,
     normalizedSearchTerm,
     normalizedDebouncedSearchTerm,
-    3,
+    5,
     technicalValues,
     [categoryName],
     formData.categoryIds || []
   );
 
-  const matchingGroups = getMatchingTopicGroups(
-    requiredFieldsOnly,
-    normalizedSearchTerm,
-    normalizedDebouncedSearchTerm
-  );
+  // Busca oferece características individuais que ainda podem ser adicionadas.
+  const matchingGroups: ReturnType<typeof getMatchingTopicGroups> = [];
 
   const canSearchProductGroups =
     !requiredFieldsOnly &&
@@ -432,6 +434,9 @@ export const useTechnicalFieldApplicability = ({
     isFieldSelected,
     isFieldActive,
   });
+  const matchingOptionalFields = matchingLegacyOptionalFields.slice(
+    0, Math.max(0, 5 - matchingProductGroupFields.length)
+  );
 
   const legacyVisibleFields = [
     ...dependencyAwareFields,

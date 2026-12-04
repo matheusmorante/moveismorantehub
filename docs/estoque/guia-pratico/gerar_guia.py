@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 import math
 import shutil
+import unicodedata
 from xml.sax.saxutils import escape
 
 from reportlab.pdfgen import canvas
@@ -49,6 +50,9 @@ c.setAuthor('MoranteHub')
 c.setSubject('Tutorial ilustrado para a operação do estoque no ERP')
 pages = []
 used_images = set()
+visual_steps = []
+current_page_title = ''
+current_image_name = None
 
 
 def para(text, y, x=M, width=TW, size=11, leading=None, color=INK, gap=9, bold=False):
@@ -73,9 +77,12 @@ def badge(text, x, y, fill=PALE, color=BLUE):
 
 
 def base(section, title, subtitle=''):
+    global current_page_title, current_image_name
     if pages:
         c.showPage()
     n = c.getPageNumber()
+    current_page_title = title
+    current_image_name = None
     c.bookmarkPage(f'p{n}')
     c.addOutlineEntry(title, f'p{n}', level=0, closed=False)
     pages.append(title)
@@ -102,6 +109,7 @@ def base(section, title, subtitle=''):
 
 
 def step(number, title, text, y, x=M, width=TW):
+    record_visual_step(number, title, text)
     c.setFillColor(BLUE)
     c.circle(x + 10, y - 11, 10, fill=1, stroke=0)
     c.setFillColor(colors.white)
@@ -141,6 +149,8 @@ def arrow(x1, y1, x2, y2):
 
 
 def shot(name, y, width=TW, max_height=360, x=M, crop=None, annotate=True, caption=''):
+    global current_image_name
+    current_image_name = name
     meta = SHOTS[name]
     used_images.add(meta['file'])
     ow, oh = meta['width'], meta['height']
@@ -181,6 +191,130 @@ def shot(name, y, width=TW, max_height=360, x=M, crop=None, annotate=True, capti
     if caption:
         return para(caption, bottom - 8, x, width, size=8.2, color=MUTED, gap=14)
     return bottom - 17
+
+
+def visual_image_for_step(title, body, page_title, current_image):
+    """Escolhe uma captura real do mesmo fluxo para ilustrar cada etapa."""
+    def normalize(value):
+        value = unicodedata.normalize('NFD', value.lower())
+        return ''.join(char for char in value if unicodedata.category(char) != 'Mn')
+
+    context, action, details = normalize(page_title), normalize(title), normalize(body)
+    all_text = f' {context} {action} {details} '
+    if 'associe a nota aos cadastros corretos' in context:
+        return '04-gerenciar-vinculos'
+    if 'quando gerar recebimento fica disponivel' in context:
+        return '04c-gerar-recebimento'
+    if 'escolha o caminho de recebimento' in context:
+        return '06-opcoes-recebimento'
+    if 'defina o que sera contado' in context:
+        return '10-inventario-escopo'
+    if 'revise antes de concluir' in context:
+        return '14-contagem-manual'
+    if 'descubra o que mudou no estoque' in context:
+        return '13-movimentacoes'
+    if 'separe o item e avise o responsavel' in context or 'depois da avaliacao do responsavel' in context:
+        return '13-movimentacoes'
+    if 'sem nf: confira antes de lancar' in context:
+        if 'abra' in action or 'abrir' in action:
+            return '06-opcoes-recebimento'
+        return '09-pedido-compra' if 'pedido' in action else '15-selecionar-etiquetas'
+    if 'sem nf: preencha, anexe e confirme' in context:
+        return '07-formulario-recebimento'
+    if 'com nf: da chave ao xml completo' in context:
+        if 'chave' in action or 'baixe o xml' in action:
+            return '02-importar-xml'
+        return '01-nf-entrada'
+    if 'com nf: importe, vincule e receba' in context:
+        if 'associe' in action:
+            return '04-gerenciar-vinculos'
+        if 'gere o recebimento' in action or 'confira a entrega' in action:
+            return '07-formulario-recebimento'
+        return '03-xml-incompleto'
+    if 'importe o arquivo xml da nota' in context:
+        return '02-importar-xml'
+    if 'revise o formulario antes de confirmar' in context:
+        return '17-recebimento-campos' if 'anexe' in action else '07-formulario-recebimento'
+    if 'confirme uma vez e confira o resultado' in context:
+        if 'movimentacao' in action:
+            return '13-movimentacoes'
+        if 'status' in action or 'recebido' in action:
+            return '01-nf-entrada'
+        return '07-formulario-recebimento'
+    if 'a carga chegou' in context:
+        if 'documento' in action:
+            return '01-nf-entrada'
+        if 'produto e versao' in action:
+            return '17-recebimento-campos'
+        if 'conte' in action:
+            return '14-contagem-manual'
+        if 'diverg' in action or 'anote' in action:
+            return '17-recebimento-campos'
+    if 'chegaram produtos' in context:
+        if 'sem nf' in action or 'sem nota fiscal' in action:
+            return '06-opcoes-recebimento'
+        if 'pedido' in action:
+            return '09-pedido-compra'
+        if 'confira e confirme' in action and 'com nf' in details:
+            return '04-gerenciar-vinculos'
+        if 'confira a carga' in action:
+            return '17-recebimento-campos'
+        if 'abra recebimentos' in action:
+            return '06-opcoes-recebimento'
+        if 'confira e confirme' in action:
+            return '07-formulario-recebimento'
+        return '15-selecionar-etiquetas'
+    if 'conte antes de concluir' in context:
+        return '10-inventario-escopo' if 'escolha o que vai contar' in action else '14-contagem-manual'
+    if 'sem nf' in all_text or 'sem nota fiscal' in all_text:
+        if any(word in action for word in ('abra', 'abrir', 'escolha', 'escolher', 'caminho')):
+            return '06-opcoes-recebimento'
+        return '07-formulario-recebimento'
+    if 'inventario' in context or 'contagem' in context:
+        if any(word in action for word in ('escopo', 'responsavel', 'inicie', 'iniciar', 'defina')):
+            return '10-inventario-escopo'
+        return '14-contagem-manual'
+    if ('avari' in context or 'produto com problema' in context or 'avise o responsavel' in action
+            or any(word in action for word in ('consertado', 'devolvido', 'descartado', 'pecas separadas'))):
+        return '13-movimentacoes'
+    if 'movimentacao' in context or 'pesquise o produto' in action or 'saldo' in action:
+        return '13-movimentacoes'
+    if 'pedido de compra' in context or 'compras' in context or 'pedido de compra' in action:
+        return '09-pedido-compra'
+    if 'composicao' in context or 'composicao' in action or 'produto composto' in action:
+        return '05-cadastro-rapido'
+    if 'variacao' in context or 'produto pai' in action:
+        return '05b-variacao-existente'
+    if 'etiqueta' in context or 'etiqueta' in action or 'volume' in action:
+        return '15-selecionar-etiquetas'
+    if 'xml' in all_text or 'nota fiscal' in all_text or ' nf ' in all_text or 'nf-e' in all_text:
+        if 'vincul' in context or 'associ' in action:
+            return '04-gerenciar-vinculos'
+        if 'incompleta' in all_text or 'incompleto' in all_text or 'mesma nota' in action:
+            return '03-xml-incompleto'
+        if any(word in action for word in ('import', 'chave', 'danfe', 'xml')):
+            return '02-importar-xml'
+        if 'recebimento' in action or 'entrega' in action or 'confirme' in action:
+            return '07-formulario-recebimento'
+        return '01-nf-entrada'
+    if 'vincul' in context or 'vincul' in action or 'fornecedor e produto' in action:
+        return '04-gerenciar-vinculos'
+    if 'custo' in all_text or 'despesa' in all_text or 'frete' in all_text:
+        return '18-custos-recebimento'
+    if 'recebimento' in context or 'recebimento' in action or 'receber' in action or 'carga' in context:
+        return '07-formulario-recebimento'
+    return current_image if current_image in SHOTS else '07-formulario-recebimento'
+
+
+def record_visual_step(number, title, body, image_name=None):
+    visual_steps.append({
+        'number': number,
+        'title': title,
+        'body': body,
+        'source_title': current_page_title,
+        'source_page': c.getPageNumber(),
+        'image_name': image_name or visual_image_for_step(title, body, current_page_title, current_image_name),
+    })
 
 
 def table(headers, rows, y, widths=None, x=M, width=TW, size=10.3):
@@ -299,8 +433,9 @@ flow_card('COMECE PELOS ROTEIROS COM FIGURAS',
           'Toque ou clique aqui para escolher sua tarefa. No papel, abra a página 28.',
           M, quick_top, TW, 72, fill=PALE, title_size=13.5, body_size=12)
 c.linkRect('', 'p28', Rect=(M, quick_top - 72, W - M, quick_top), relative=0, thickness=0)
-para('As telas mostram exemplos. Os menus disponíveis dependem das permissões do seu usuário.',
-     quick_top - 84, size=10.5, color=MUTED)
+para('Etapas em imagens: páginas 45 em diante. As telas mostram exemplos; os menus dependem das permissões do usuário.',
+     quick_top - 84, size=9.5, leading=12, color=MUTED)
+c.linkRect('', 'p45', Rect=(M, quick_top - 113, W - M, quick_top - 82), relative=0, thickness=0)
 
 # 02 - Navegação e mapa
 y = base('Mapa do guia', 'Onde encontrar cada operação', 'No app, toque novamente em Estoque para voltar à lista. No ERP, abra Estoque pelo menu lateral.')
@@ -389,7 +524,10 @@ y = table(['O que aparece', 'O que fazer'], [
     ['<b>Vinculações Pendentes</b>', 'Fornecedores convencionais: abra para vincular. Salvados: status normal da NF e selo azul “Vinculação não se aplica”; toque no i para ver o motivo.'],
     ['<b>Disponível</b>', 'Confira os itens e os vínculos antes de gerar o recebimento. Esse status, sozinho, não significa entrada no saldo.'],
 ], y, widths=[145, TW - 145], size=10)
-y = para('Abra a nota e consulte as abas Resumo, Participantes, Itens e Fiscal. Se não aparecer, confira busca e período. NFs automáticas sem itens ou valores precisam do XML completo do Portal: use Obter XML.', y, size=10.8)
+y = para('Abra a nota e consulte as abas Resumo, Participantes, Itens e Fiscal. Se não aparecer, confira busca e período. NFs automáticas sem itens ou valores precisam do XML completo do Portal: use Obter XML. Na aba Itens, use Buscar itens por nome ou observação. Digite pelo menos três caracteres e aguarde um instante para filtrar; limpe o campo para voltar à lista completa.', y, size=10.8)
+record_visual_step(1, 'Filtre itens por nome ou observação',
+                   'Abra a aba Itens, digite pelo menos três caracteres e aguarde a filtragem. O sistema pesquisa o nome e a observação do item. Limpe o campo para voltar à lista completa.',
+                   image_name='05-inbound-invoice-item-search')
 y = note('Confira o destinatário e evite duplicidade', 'Toda NF recebida em que sua empresa é destinatária deve constar aqui. Confira antes de importar. Se incompleta, use Obter XML. Notas cadastradas não podem ser excluídas.', y, fill=MINT)
 
 # 05 - Importar
@@ -670,12 +808,31 @@ y = table(['O que aconteceu?', 'Onde ir'], [
 para('Os números e setas azuis indicam onde clicar. Alguns dados comerciais foram ocultados e os exemplos são fictícios. No aplicativo, a tela pode estar organizada de outro jeito; procure os mesmos nomes de menus e botões.', y, size=9.4, color=MUTED)
 
 scan_image = IMAGES / '20-inventory-scan-demo.png'
-render_roteiros_visuais(c, base, shot, scan_image)
+render_roteiros_visuais(c, base, shot, scan_image, record_visual_step)
 used_images.add(scan_image.name)
+
+visual_slide_start = c.getPageNumber() + 1
+for slide_index, visual_step in enumerate(visual_steps, 1):
+    source_title = escape(visual_step['source_title'])
+    y = base(
+        f'Etapas em imagens / {slide_index:02d} de {len(visual_steps):02d}',
+        f"Etapa {slide_index:02d}: {escape(visual_step['title'])}",
+        f"{source_title} · página {visual_step['source_page']} do guia principal",
+    )
+    badge(f"ETAPA {visual_step['number']}  ·  SLIDE {slide_index}/{len(visual_steps)}", M, y)
+    y -= 34
+    y = para(escape(visual_step['body']), y, size=11.3, leading=15.8, gap=12)
+    y = shot(visual_step['image_name'], y, max_height=330, annotate=True,
+             caption='Tela ilustrativa da etapa. Os exemplos usam dados fictícios.')
+    c.setFont('SegoeBold', 8.5)
+    c.setFillColor(BLUE)
+    c.drawString(M, 52, f"Voltar ao contexto completo: página {visual_step['source_page']} — {source_title}")
+    c.linkRect('', f"p{visual_step['source_page']}",
+               Rect=(M, 45, W - M, 66), relative=0, thickness=0)
 
 c.save()
 reader = PdfReader(str(OUTPUT))
-if len(reader.pages) != 44:
+if len(reader.pages) != len(pages):
     raise ValueError(f'Paginação inesperada: {len(reader.pages)}')
 for index, page in enumerate(reader.pages, 1):
     if not (page.extract_text() or '').strip():
@@ -685,6 +842,18 @@ if OUTPUT.read_bytes() != PUBLIC.read_bytes():
     raise ValueError('As cópias do guia não são idênticas.')
 (HERE / 'manifesto.json').write_text(json.dumps({
     'paginas': len(reader.pages), 'titulos': pages, 'imagens': sorted(used_images),
+    'etapas_visuais': len(visual_steps), 'primeira_pagina_visual': visual_slide_start,
+    'etapas': [
+        {
+            'pagina_visual': visual_slide_start + index,
+            'etapa': item['number'],
+            'titulo': item['title'],
+            'pagina_origem': item['source_page'],
+            'contexto': item['source_title'],
+            'imagem': SHOTS[item['image_name']]['file'],
+        }
+        for index, item in enumerate(visual_steps)
+    ],
     'validacao': 'Paginação, texto, limites de layout e cópias idênticas; revisar renderização final.',
 }, ensure_ascii=False, indent=2), encoding='utf-8')
-print(json.dumps({'paginas': len(reader.pages), 'imagens': len(used_images), 'copias_identicas': True}, ensure_ascii=False))
+print(json.dumps({'paginas': len(reader.pages), 'etapas_visuais': len(visual_steps), 'imagens': len(used_images), 'copias_identicas': True}, ensure_ascii=False))

@@ -90,13 +90,18 @@ export const getMatchingOptionalFields = (
     return true;
   });
   const searchTokens = normalizedDebouncedSearchTerm.split(/\s+/).filter(Boolean);
+  const matchingTopicFieldNames = new Set(
+    CHARACTERISTIC_TOPIC_GROUPS
+      .filter((group) => matchesSearchText(group.title, normalizedDebouncedSearchTerm))
+      .flatMap((group) => group.fieldNames.map(normalizeTechnicalName))
+  );
 
   return searchableOptionalFields
     .filter((field) => {
       const fieldTokens = normalizeSearchTerm(getTechnicalFieldDisplayName(field.name))
         .split(/\s+/)
         .filter(Boolean);
-      return searchTokens.every((searchToken) =>
+      return matchingTopicFieldNames.has(normalizeTechnicalName(field.name)) || searchTokens.every((searchToken) =>
         fieldTokens.some((fieldToken) => fieldToken.startsWith(searchToken))
       );
     })

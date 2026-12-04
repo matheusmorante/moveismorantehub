@@ -276,11 +276,11 @@ export const fetchActiveCharacteristics = async (): Promise<ActiveCharacteristic
 
 export const fetchCharacteristicCategoryApplications = async (
   categoryId: string
-): Promise<Array<{ attributeId: string; application: 'unavailable' | 'optional' | 'required' }>> => {
+): Promise<Array<Pick<CharacteristicCategoryApplication, 'attributeId' | 'application' | 'showByDefault'>>> => {
   const result = await withTimeout(
     supabase
       .from('attribute_category_applications')
-      .select('attribute_id, application')
+      .select('attribute_id, application, show_by_default')
       .eq('category_id', categoryId)
       .limit(10000),
     CHARACTERISTIC_APPLICATION_TIMEOUT_MS,
@@ -292,6 +292,7 @@ export const fetchCharacteristicCategoryApplications = async (
   return (result.data ?? []).map((row) => ({
     attributeId: String(row.attribute_id),
     application: row.application as 'unavailable' | 'optional' | 'required',
+    showByDefault: row.show_by_default === true,
   }));
 };
 
@@ -302,7 +303,11 @@ const saveCharacteristicCategoryApplications = async (
   const result = await withTimeout(
     supabase.rpc('save_product_category_characteristic_applications', {
       p_category_id: categoryId,
-      p_applications: applications.map(({ attributeId, application }) => ({ attributeId, application })),
+      p_applications: applications.map(({ attributeId, application, showByDefault }) => ({
+        attributeId,
+        application,
+        showByDefault: application === 'optional' && showByDefault === true,
+      })),
     }),
     CHARACTERISTIC_APPLICATION_TIMEOUT_MS,
     null,

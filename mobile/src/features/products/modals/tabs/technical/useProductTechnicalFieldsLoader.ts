@@ -25,6 +25,7 @@ export function useProductTechnicalFieldsLoader({
   const requestRef = useRef<{
     isVariationEditing: boolean;
     refreshKey: number;
+    categoryKey: string;
     promise: Promise<MobileProductTechnicalField[] | null>;
     confirmed: boolean;
   } | null>(null);
@@ -32,13 +33,15 @@ export function useProductTechnicalFieldsLoader({
 
   useEffect(() => {
     let request = requestRef.current;
-    if (!request || request.isVariationEditing !== isVariationEditing || request.refreshKey !== refreshKey) {
+    if (!request || request.isVariationEditing !== isVariationEditing ||
+      request.refreshKey !== refreshKey || request.categoryKey !== categoryKey) {
       request = {
         isVariationEditing,
         refreshKey,
+        categoryKey,
         promise: isVariationEditing
-          ? withTimeout(fetchMobileProductTechnicalFields(), 15_000, null, 'variacao:caracteristicas')
-          : fetchMobileProductTechnicalFields(),
+          ? withTimeout(fetchMobileProductTechnicalFields({ categoryIds }), 15_000, null, 'variacao:caracteristicas')
+          : fetchMobileProductTechnicalFields({ categoryIds }),
         confirmed: false,
       };
       requestRef.current = request;

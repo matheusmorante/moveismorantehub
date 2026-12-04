@@ -32,6 +32,10 @@ export const NativeCategoriesScreen: React.FC<Props> = ({ dark, onCategoriesUpda
     selectedLinks,
     selectedAttributes,
     setSelectedAttributes,
+    characteristicApplications,
+    setCharacteristicApplications,
+    loadingApplications,
+    applicationsLoadFailed,
     isLoadingAttributes,
     attributeLoadFailed,
     closeForm,
@@ -121,6 +125,10 @@ export const NativeCategoriesScreen: React.FC<Props> = ({ dark, onCategoriesUpda
         onToggleLink={toggleLink}
         selectedAttributes={selectedAttributes}
         setSelectedAttributes={setSelectedAttributes}
+        characteristicApplications={characteristicApplications}
+        setCharacteristicApplications={setCharacteristicApplications}
+        loadingApplications={loadingApplications}
+        applicationsLoadFailed={applicationsLoadFailed}
         isLoadingAttributes={isLoadingAttributes}
         attributeLoadFailed={attributeLoadFailed}
         categories={categories}

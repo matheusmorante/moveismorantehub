@@ -3,6 +3,12 @@ import { Alert } from 'react-native';
 import { z } from 'zod';
 import { useZodForm, flattenFormErrors } from '../../../../hooks/useZodForm';
 import { catalogNameFormSchema } from '../../../../../../shared-utils/catalogFormSchemas';
+import { characteristicCategoryApplicationsSchema } from '../../../../../../shared-utils/categoryCharacteristicApplication';
+import { useCategoryCharacteristicApplications } from './useCategoryCharacteristicApplications';
+import {
+  normalizeMobileCharacteristicApplication,
+  saveMobileCharacteristicApplications,
+} from '../../services/categories/mobileCharacteristicCategoryApplications';
 import {
   categoryAttributeSelectionsSchema,
   resolveCategoryAttributeIsRequired,
@@ -70,12 +76,21 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
   const [isLoadingAttributes, setIsLoadingAttributes] = useState(false);
   const [attributeLoadFailed, setAttributeLoadFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const {
+    applications: characteristicApplications,
+    setApplications: setCharacteristicApplications,
+    loadingApplications,
+    applicationsLoadFailed,
+    loadApplications,
+    resetApplications,
+  } = useCategoryCharacteristicApplications();
   const formSchema = catalogNameFormSchema
     .extend({
       name: catalogNameFormSchema.shape.name.transform((value) => value.trim().toUpperCase()),
       type: z.enum(['ambiente', 'categoria']),
       linkedIds: z.array(z.string().min(1, 'Selecione um vínculo válido.')),
       attributes: categoryAttributeSelectionsSchema,
+      characteristicApplications: characteristicCategoryApplicationsSchema,
     })
     .superRefine((values, ctx) => {
       const isEnv = values.type === 'ambiente';
@@ -84,6 +99,13 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
           code: 'custom',
           path: ['attributes'],
           message: 'Aguarde o carregamento das características ou feche e reabra a categoria para tentar novamente.',
+        });
+      }
+      if (!isEnv && (loadingApplications || applicationsLoadFailed)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['characteristicApplications'],
+          message: 'Aguarde o carregamento das aplicações ou reabra a categoria.',
         });
       }
       const validation = validateNodeName(
@@ -105,6 +127,7 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     type: showModal || 'categoria',
     linkedIds: selectedLinks,
     attributes: selectedAttributes,
+    characteristicApplications,
   };
   const { validateAndRun } = useZodForm(formSchema, formValues);
 
@@ -118,7 +141,8 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     initialAttributesRef.current = [];
     setIsLoadingAttributes(false);
     setAttributeLoadFailed(false);
-  }, []);
+    resetApplications();
+  }, [resetApplications]);
 
   const openNewEnvironment = useCallback(() => {
     setEditingNode(null);
@@ -129,8 +153,9 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     initialAttributesRef.current = [];
     setIsLoadingAttributes(false);
     setAttributeLoadFailed(false);
+    resetApplications();
     setShowModal('ambiente');
-  }, []);
+  }, [resetApplications]);
 
   const openNewCategory = useCallback((preSelectedEnvId?: string) => {
     setEditingNode(null);
@@ -142,7 +167,8 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     setIsLoadingAttributes(false);
     setAttributeLoadFailed(false);
     setShowModal('categoria');
-  }, []);
+    void loadApplications();
+  }, [loadApplications]);
 
   const openEditEnvironment = useCallback((env: EnvironmentNode) => {
     setEditingNode({ id: env.id, type: 'ambiente' });
@@ -151,8 +177,9 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     initialSelectedLinksRef.current = [...(env.categories || [])];
     setIsLoadingAttributes(false);
     setAttributeLoadFailed(false);
+    resetApplications();
     setShowModal('ambiente');
-  }, []);
+  }, [resetApplications]);
 
   const openEditCategory = useCallback(async (cat: CategoryNode) => {
     setEditingNode({ id: cat.id, type: 'categoria' });
@@ -164,6 +191,7 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     setAttributeLoadFailed(false);
     setIsLoadingAttributes(true);
     setShowModal('categoria');
+    void loadApplications(cat.id, cat.name);
 
     try {
       const attrs = await fetchMobileCategoryAttributes(cat.id);
@@ -179,7 +207,7 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     } finally {
       setIsLoadingAttributes(false);
     }
-  }, []);
+  }, [loadApplications]);
 
   const toggleLink = useCallback((id: string) => {
     setSelectedLinks((prev) => toggleNodeLink(prev, id));
@@ -193,6 +221,7 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
         type: showModal,
         linkedIds: selectedLinks,
         attributes: selectedAttributes,
+        characteristicApplications,
       },
       async (values) => {
         setIsSubmitting(true);
@@ -216,11 +245,21 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
               values.attributes,
               initialAttributesRef.current,
             );
-            await saveMobileCategory(
+            const savedCategory = await saveMobileCategory(
               values.name,
               linksUnchanged ? undefined : values.linkedIds,
               attributesUnchanged ? undefined : values.attributes,
               editingNode?.id,
+            );
+            if (!savedCategory?.id) throw new Error('Não foi possível identificar a categoria salva.');
+            if (!editingNode?.id) {
+              setEditingNode({ id: savedCategory.id, type: 'categoria' });
+              initialSelectedLinksRef.current = [...values.linkedIds];
+              initialAttributesRef.current = values.attributes.map((item) => ({ ...item }));
+            }
+            await saveMobileCharacteristicApplications(
+              savedCategory.id,
+              values.characteristicApplications.map((item) => normalizeMobileCharacteristicApplication(item, values.name)),
             );
           }
           closeForm();
@@ -244,6 +283,7 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     editingNode,
     selectedLinks,
     selectedAttributes,
+    characteristicApplications,
     isSubmitting,
     validateAndRun,
     closeForm,
@@ -258,6 +298,10 @@ export function useCategoryFormModal({ environments, categories, onSuccess }: Pr
     selectedLinks,
     selectedAttributes,
     setSelectedAttributes,
+    characteristicApplications,
+    setCharacteristicApplications,
+    loadingApplications,
+    applicationsLoadFailed,
     isLoadingAttributes,
     attributeLoadFailed,
     isSubmitting,

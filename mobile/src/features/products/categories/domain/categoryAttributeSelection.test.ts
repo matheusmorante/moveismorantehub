@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared-utils/categoryAttributeSelection';
 
 describe('contrato de atributos de categoria ERP/mobile', () => {
-  it.each(['Cor', 'Linha', 'Modelo e Linha', 'Comprimento total', 'Altura']) (
+  it.each(['Cor', 'Comprimento total', 'Altura']) (
     'mantém %s obrigatório em todas as categorias',
     (name) => {
       expect(isCategoryAttributeAlwaysRequired(name)).toBe(true);
@@ -20,7 +20,10 @@ describe('contrato de atributos de categoria ERP/mobile', () => {
     },
   );
 
-  it.each(['Peso', 'Quantidade de portas', 'Tipo de portas', 'Material das portas'])(
+  it.each([
+    'Marca', 'Modelo', 'Modelo/Linha', 'Linha', 'Modelo e Linha',
+    'Peso', 'Quantidade de portas', 'Tipo de portas', 'Material das portas',
+  ])(
     'mantém %s sempre opcional, mesmo com uma configuração antiga obrigatória',
     (name) => {
       expect(isCategoryAttributeAlwaysRequired(name)).toBe(false);

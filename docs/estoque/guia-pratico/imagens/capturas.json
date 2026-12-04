@@ -265,42 +265,9 @@
   {
     "name": "14-contagem-manual",
     "file": "14-contagem-manual.png",
-    "width": 768,
-    "height": 480,
-    "boxes": [
-      {
-        "n": 1,
-        "label": "Filtros de contagem",
-        "x": 85,
-        "y": 61,
-        "w": 125,
-        "h": 36
-      },
-      {
-        "n": 2,
-        "label": "Quantidade contada",
-        "x": 432,
-        "y": 159.25,
-        "w": 267,
-        "h": 28
-      },
-      {
-        "n": 3,
-        "label": "Zero é contagem",
-        "x": 432,
-        "y": 281.25,
-        "w": 267,
-        "h": 28
-      },
-      {
-        "n": 4,
-        "label": "Vazio não é zero",
-        "x": 432,
-        "y": 403.25,
-        "w": 267,
-        "h": 28
-      }
-    ]
+    "width": 1280,
+    "height": 800,
+    "boxes": []
   },
   {
     "name": "04-gerenciar-vinculos",
@@ -563,6 +530,30 @@
         "y": 103,
         "w": 173,
         "h": 43
+      }
+    ]
+  },
+  {
+    "name": "05-inbound-invoice-item-search",
+    "file": "05-inbound-invoice-item-search.png",
+    "width": 1280,
+    "height": 800,
+    "boxes": [
+      {
+        "n": 1,
+        "label": "Buscar por nome ou observação",
+        "x": 54,
+        "y": 215,
+        "w": 1171,
+        "h": 45
+      },
+      {
+        "n": 2,
+        "label": "Item encontrado pela observação",
+        "x": 55,
+        "y": 325,
+        "w": 515,
+        "h": 46
       }
     ]
   }

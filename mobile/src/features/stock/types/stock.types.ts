@@ -58,6 +58,7 @@ export interface InvoiceDetail extends Invoice {
 
 export interface InvoiceDetailItem {
   description: string;
+  additionalDescription?: string;
   productCode: string;
   ean: string;
   ncm: string;

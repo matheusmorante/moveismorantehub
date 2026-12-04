@@ -19,6 +19,7 @@ import {
 } from '@/pages/utils/technicalValuesService';
 import { applyTechnicalValueChangeToProduct } from '../sync/technicalSyncUtils';
 import { getCharacteristicDependencies } from '../../../../../../../../../shared-utils/characteristicDependencyRules';
+import { isOptionalCharacteristicAddedByDefault } from '../../../../../../../../../shared-utils/products/categories/productCharacteristicApplications';
 import {
   hasCharacteristicValue,
   normalizeTechnicalName,
@@ -79,12 +80,19 @@ export const useProductTechnicalTab = ({
         setFormData((prev) => {
           const populated = populateInitialTechnicalValues(prev, fieldsWithGroupNames);
           const inferredCharacteristicIds = getSavedCharacteristicIds(fieldsWithGroupNames, populated);
+          const defaultIds = fieldsWithGroupNames
+            .filter((field) => field.active !== false &&
+              isOptionalCharacteristicAddedByDefault(field, populated.categoryIds || []))
+            .map((field) => field.id);
           return {
             ...populated,
-            selectedCharacteristicIds:
-              populated.selectedCharacteristicIds ?? inferredCharacteristicIds,
-            activeCharacteristicIds:
-              populated.activeCharacteristicIds ?? populated.selectedCharacteristicIds ?? inferredCharacteristicIds,
+            selectedCharacteristicIds: Array.from(new Set([
+              ...(populated.selectedCharacteristicIds ?? inferredCharacteristicIds), ...defaultIds,
+            ])),
+            activeCharacteristicIds: Array.from(new Set([
+              ...(populated.activeCharacteristicIds ?? populated.selectedCharacteristicIds ?? inferredCharacteristicIds),
+              ...defaultIds,
+            ])),
           };
         });
       } catch (err) {
