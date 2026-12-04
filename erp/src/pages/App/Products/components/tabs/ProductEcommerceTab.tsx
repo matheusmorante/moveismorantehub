@@ -191,12 +191,18 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
               <div
                 // biome-ignore lint/suspicious/noArrayIndexKey: placeholder list during upload
                 key={`uploading-${index}`}
-                className="aspect-square w-full rounded-none border-2 border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 flex flex-col items-center justify-center gap-2 animate-pulse"
+                role="status"
+                aria-label={`Enviando foto ${index + 1}`}
+                className="aspect-square w-full rounded-none border-2 border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 flex flex-col items-center justify-center"
               >
-                <i className="bi bi-arrow-repeat animate-spin text-2xl text-purple-600" />
-                <span className="text-[9px] font-black uppercase tracking-wider text-purple-600">
-                  Enviando...
-                </span>
+                <div className="flex w-full flex-col gap-2 px-4" aria-hidden="true">
+                  <div className="product-photo-upload-track">
+                    <span className="product-photo-upload-band" />
+                  </div>
+                  <span className="text-center text-[9px] font-black uppercase tracking-wider text-purple-600">
+                    Enviando...
+                  </span>
+                </div>
               </div>
             ))}
             {currentCount < maxPhotos && (

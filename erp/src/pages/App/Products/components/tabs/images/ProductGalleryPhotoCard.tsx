@@ -115,9 +115,15 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
       )}
 
       {processingMessage && (
-        <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-1 z-30 text-white">
-          <i className="bi bi-hourglass-split animate-spin text-xl" />
-          <span className="text-[9px] font-black uppercase tracking-wider">
+        <div
+          role="status"
+          aria-label={processingMessage}
+          className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-2 z-30 px-4 text-white"
+        >
+          <div className="product-photo-upload-track">
+            <span className="product-photo-upload-band product-photo-upload-band--light" />
+          </div>
+          <span className="text-center text-[9px] font-black uppercase tracking-wider">
             {processingMessage}
           </span>
         </div>

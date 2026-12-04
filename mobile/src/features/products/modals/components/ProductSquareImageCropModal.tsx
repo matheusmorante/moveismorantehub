@@ -37,6 +37,7 @@ import {
   type PreparedProductCropImageSource,
 } from '../domain/productCropImageSource';
 import { ProductSquareCropControls } from './ProductSquareCropControls';
+import { ProductPhotoUploadProgressBand } from './ProductPhotoUploadProgressBand';
 import { styles } from './productSquareImageCropModal.styles';
 
 interface Props {
@@ -458,6 +459,16 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
                     <Text style={styles.helper}>Preparando prévia…</Text>
                   </View>
                 ) : null}
+                {applying ? (
+                  <View
+                    pointerEvents="none"
+                    style={styles.uploadProgressOverlay}
+                    accessibilityLabel="Preparando e enviando foto recortada"
+                  >
+                    <ProductPhotoUploadProgressBand onImage />
+                    <Text style={styles.uploadProgressText}>Preparando e enviando…</Text>
+                  </View>
+                ) : null}
               </View>
               <ProductSquareCropControls
                 dark={dark}
@@ -486,8 +497,7 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
               accessibilityLabel="Aplicar recorte da foto"
               style={[styles.footerButton, styles.applyButton, (loading || !rendererReady || Boolean(loadError) || !selection || applying) && styles.disabledButton]}
             >
-              {applying ? <ActivityIndicator size="small" color="#ffffff" /> : null}
-              <Text style={styles.applyText}>{applying ? 'Salvando…' : 'Aplicar recorte'}</Text>
+              <Text style={styles.applyText}>{applying ? 'Processando…' : 'Aplicar recorte'}</Text>
             </TouchableOpacity>
           </View>
         </View>

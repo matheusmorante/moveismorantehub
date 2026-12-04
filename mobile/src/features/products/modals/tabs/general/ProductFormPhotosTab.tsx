@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type React from 'react';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -24,6 +23,7 @@ import {
 } from '../../../domain/mobileProductImageOrdering';
 import { uploadMobileProductPhoto } from '../../../services/products/mobileProductPhotoService';
 import { ProductSquareImageCropModal } from '../../components/ProductSquareImageCropModal';
+import { ProductPhotoUploadProgressBand } from '../../components/ProductPhotoUploadProgressBand';
 import {
   mobileProductPhotoUploadFormSchema,
   mobileProductPhotoUrlsFormSchema,
@@ -32,6 +32,9 @@ import { removeProductImageGlobally } from '../../../../../../../shared-utils/pr
 import { limitProductImageSelection } from '../../../../../../../shared-utils/productImageSelection';
 import { withTimeout } from '../../../../../../../shared-utils/core/withTimeout';
 import { styles } from './productFormPhotosTab.styles';
+
+type PhotoUploadTarget = { kind: 'add' } | { kind: 'replace'; index: number };
+type PhotoUploadState = { kind: 'add'; count: number } | { kind: 'replace'; index: number };
 
 interface Props {
   formData: any;
@@ -45,7 +48,8 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
   const maxPhotos = MAX_PARENT_PRODUCT_IMAGES;
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState<number | null>(null);
   const [croppingPhotoUrl, setCroppingPhotoUrl] = useState('');
-  const [uploading, setUploading] = useState(false);
+  const [uploadState, setUploadState] = useState<PhotoUploadState | null>(null);
+  const uploading = uploadState !== null;
   const photoUploadForm = useZodForm(mobileProductPhotoUploadFormSchema, { photos: [] });
   const photoUrlsForm = useZodForm(mobileProductPhotoUrlsFormSchema, { urls: [] });
 
@@ -82,12 +86,19 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
   const pickImages = ({
     multiple = true,
     imageLimit,
+    uploadTarget,
     onImagesPicked,
   }: {
     multiple?: boolean;
     imageLimit?: { currentCount: number; maxCount: number };
+    uploadTarget: PhotoUploadTarget;
     onImagesPicked: (urls: string[]) => void;
   }) => {
+    const beginUpload = (count: number) => {
+      if (uploadTarget.kind === 'replace') setSelectedPhotoIdx(null);
+      setUploadState(uploadTarget.kind === 'add' ? { kind: 'add', count } : uploadTarget);
+    };
+
     const limitSelectedFiles = <T,>(files: readonly T[]): T[] => {
       const candidates = multiple ? [...files] : files.slice(0, 1);
       if (!imageLimit) return candidates;
@@ -116,7 +127,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
       input.onchange = async () => {
         const files = limitSelectedFiles(Array.from(input.files || []));
         if (files.length === 0) return;
-        setUploading(true);
+        beginUpload(files.length);
         const photos: Array<{ file: Blob; name: string; contentType: string; sourceUri: string }> = [];
         try {
           for (const file of files) {
@@ -135,7 +146,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
           Alert.alert('Erro ao enviar foto(s)', error?.message || 'Tente novamente.');
         } finally {
           photos.forEach(({ sourceUri }) => URL.revokeObjectURL(sourceUri));
-          setUploading(false);
+          setUploadState(null);
         }
       };
       input.click();
@@ -149,7 +160,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
           if (result.canceled || !result.assets || result.assets.length === 0) return;
           const assets = limitSelectedFiles(result.assets);
           if (assets.length === 0) return;
-          setUploading(true);
+          beginUpload(assets.length);
           try {
             const uploadedUrls: string[] = [];
             const photos: Array<{
@@ -177,7 +188,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
           } catch (error: any) {
             Alert.alert('Erro ao enviar foto(s)', error?.message || 'Tente novamente.');
           } finally {
-            setUploading(false);
+            setUploadState(null);
           }
         })
         .catch((error: any) =>
@@ -197,6 +208,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
     }
     pickImages({
       multiple: true,
+      uploadTarget: { kind: 'add' },
       imageLimit: { currentCount, maxCount: maxPhotos },
       onImagesPicked: (newUrls) => {
         setFormData((prev) => ({
@@ -211,6 +223,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
     const oldUrl = images[idx];
     pickImages({
       multiple: false,
+      uploadTarget: { kind: 'replace', index: idx },
       onImagesPicked: ([newUrl]) => {
         if (!newUrl || !oldUrl) return;
         setFormData((prev) => {
@@ -247,9 +260,12 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
       <View style={[styles.infoBar, dark && styles.darkInfoBar]}>
         <Camera size={16} color="#2563eb" />
         <Text style={[styles.infoText, dark && styles.lightText]}>
-          Fotos do Produto ({images.length}/{maxPhotos}) · Armazenamento do catálogo
+          {uploadState
+            ? uploadState.kind === 'add'
+              ? `Enviando ${uploadState.count} foto(s)…`
+              : 'Enviando substituição…'
+            : `Fotos do Produto (${images.length}/${maxPhotos}) · Armazenamento do catálogo`}
         </Text>
-        {uploading && <ActivityIndicator size="small" color="#2563eb" />}
       </View>
       <View style={[styles.photoNote, dark && styles.darkPhotoNote]}>
         <Info size={16} color={dark ? '#60a5fa' : '#2563eb'} />
@@ -304,6 +320,7 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
             key={url}
             activeOpacity={0.88}
             onPress={() => setSelectedPhotoIdx(idx)}
+            disabled={uploading}
             style={[styles.photoCard, dark && styles.darkCard]}
           >
             {/* Selo CAPA na primeira foto */}
@@ -320,8 +337,32 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
             )}
 
             <Image source={{ uri: url }} style={styles.photoImg} resizeMode="cover" />
+            {uploadState?.kind === 'replace' && uploadState.index === idx && (
+              <View
+                pointerEvents="none"
+                style={styles.photoUploadOverlay}
+                accessibilityLabel="Enviando substituição da foto"
+              >
+                <PhotoUploadProgressBand onImage />
+                <Text style={styles.photoUploadOverlayText}>Enviando…</Text>
+              </View>
+            )}
           </TouchableOpacity>
         ))}
+        {uploadState?.kind === 'add' &&
+          Array.from({ length: uploadState.count }, (_, index) => (
+            <View
+              key={`uploading-photo-${index}`}
+              style={[styles.photoUploadCard, dark && styles.darkPhotoUploadCard]}
+              accessibilityRole="progressbar"
+              accessibilityLabel={`Enviando foto ${index + 1}`}
+            >
+              <PhotoUploadProgressBand />
+              <Text style={[styles.photoUploadCardText, dark && styles.photoUploadCardTextDark]}>
+                Enviando…
+              </Text>
+            </View>
+          ))}
       </View>
 
       {/* Modal de Ações Centralizadas com Fundo Escurecido */}

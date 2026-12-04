@@ -15,6 +15,8 @@ export const styles = StyleSheet.create({
   errorText: { color: '#b91c1c', fontSize: 12, lineHeight: 18, textAlign: 'center' },
   errorTextDark: { color: '#fca5a5' },
   preview: { width: '100%', maxWidth: 360, aspectRatio: 1, alignSelf: 'center', overflow: 'hidden', backgroundColor: '#ffffff' },
+  uploadProgressOverlay: { ...StyleSheet.absoluteFill, zIndex: 5, alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10, backgroundColor: 'rgba(15,23,42,0.58)' },
+  uploadProgressText: { color: '#ffffff', fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
   stage: { position: 'absolute', left: 0, top: 0 },
   rendererLoading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)' },
   selection: { position: 'absolute', borderWidth: 2, borderColor: '#ffffff', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
