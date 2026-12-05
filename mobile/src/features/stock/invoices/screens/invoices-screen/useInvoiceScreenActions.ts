@@ -149,7 +149,7 @@ export const useInvoiceScreenActions = (reload: () => void) => {
         return;
       }
       const title = result.outcome === 'updated' ? 'Nota fiscal atualizada' : 'Nota Fiscal Adicionada!';
-      const message = `${result.outcome === 'updated' ? `A NF-e já estava cadastrada; o XML trouxe dados novos e ela foi atualizada.${result.hasConflicts ? ' Campos com valores divergentes foram preservados.' : ''}\n\n` : ''}NF-e #${result.number} · Série ${result.series}\nFornecedor: ${result.supplierName}\nTotal: R$ ${result.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\nItens: ${result.itemsCount}`;
+      const message = `${result.outcome === 'updated' ? `A NF-e já estava cadastrada; ela foi atualizada conforme o XML enviado.${result.hasConflicts ? ' Os valores fiscais divergentes foram substituídos.' : ''}\n\n` : ''}NF-e #${result.number} · Série ${result.series}\nFornecedor: ${result.supplierName}\nTotal: R$ ${result.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\nItens: ${result.itemsCount}`;
       if (Platform.OS === 'web') {
         if (result.hasPendingBindings) {
           if (window.confirm(`${title}\n\n${message}\n\nDeseja gerenciar os vínculos dos produtos desta nota agora?`)) {

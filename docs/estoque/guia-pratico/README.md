@@ -1,5 +1,9 @@
 # Fonte do guia prático do estoque
 
+## Atualização de 04/12/2026 — XML atualizado na mesma chave da NF-e
+
+As páginas 6, 7 e 39 explicam que importar um XML completo com a chave já cadastrada atualiza os dados fiscais divergentes conforme o arquivo recebido. O fornecedor, os vínculos existentes e a situação do recebimento permanecem; depois da confirmação, confira os valores e os itens antes de continuar para Gerenciar vínculos ou gerar um recebimento.
+
 ## Atualização de 04/12/2026 — busca nos itens da NF-e
 
 Na página 5, a aba Itens dos detalhes da nota fiscal de entrada agora tem o campo **Buscar itens por nome ou observação** no ERP e no app. Digite pelo menos três caracteres e aguarde um instante para filtrar; limpe o campo para voltar à lista completa. A edição mantém as 44 páginas operacionais e acrescenta 96 slides visuais, um para cada etapa numerada nos roteiros resumidos e detalhados, nas páginas 45 a 140. O link na capa abre a sequência; cada slide mostra uma tela e aponta de volta para a explicação completa.

@@ -294,7 +294,7 @@ export const importInboundInvoiceXml = async (xmlString: string): Promise<Inboun
   if (existing) {
     const merge = mergeInboundInvoiceXml(existing, parsed);
     if (merge.outcome === 'conflict') {
-      throw new Error('Esta NF-e tem dados fiscais divergentes do XML enviado.');
+      throw new Error('O número, a série, o modelo, o emitente ou o destinatário do XML não corresponde à NF-e já cadastrada com essa chave.');
     }
     if (merge.outcome === 'unchanged') return reuseSavedInboundInvoiceLinks(existing);
     invoice = merge.invoice;

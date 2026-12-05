@@ -532,18 +532,18 @@ y = note('Confira o destinatário e evite duplicidade', 'Toda NF recebida em que
 
 # 05 - Importar
 y = base('02 / NF de entrada', 'Importe o arquivo XML da nota', 'O XML é o arquivo digital da nota com os dados dos produtos. O DANFE é a versão impressa; foto ou PDF dele não substitui o XML para importar os itens.')
-y = shot('02-importar-xml', y, width=TW, max_height=325, caption='1 Escolha ou arraste o arquivo  •  2 Consulta pelo portal, se você ainda precisa obter o XML.')
+y = shot('02-importar-xml', y, width=TW, max_height=270, caption='1 Escolha ou arraste o arquivo  •  2 Consulta pelo portal, se você ainda precisa obter o XML.')
 y = step(1, 'Abra a opção de importar', 'No app e no ERP, toque nos três pontinhos do cabeçalho e em Importar. Para consultar no Portal, use Chave de Acesso; escanear não importa os produtos.', y)
 y = step(2, 'Escolha ou arraste o arquivo XML', 'No ERP, arraste o XML sobre a lista. Solte quando aparecer o painel azul para importar; clique no fundo azul para cancelar. No app, escolha o XML pelo seletor do aparelho. Aguarde a mensagem do sistema antes de continuar.', y)
-y = step(3, 'Confira a mensagem do sistema', 'Nota nova: ela será adicionada. Nota já cadastrada com dados faltando: será completada. XML igual ao já salvo: o sistema avisará que não houve mudança.', y)
+y = step(3, 'Confira a mensagem do sistema', 'Nota nova: adicionada. Nota incompleta: completada. XML completo da mesma chave com valores diferentes: dados fiscais atualizados, mantendo fornecedor, vínculos e situação do recebimento. Sem mudanças: o sistema avisa.', y)
 y = note('Importar não é receber', 'Depois de importar, abra <b>Gerenciar vínculos</b>. A nota pode estar completa e ainda precisar de fornecedor e produtos vinculados.', y, fill=MINT)
 
 # 06 - XML incompleto
 y = base('02 / NF de entrada', 'Complete a nota com o XML', 'Use o arquivo XML completo para incluir os produtos que faltam na nota.')
 y = shot('03-xml-incompleto', y, width=TW, max_height=250, crop=(0, 275, 576, 225), caption='2 Selecione o XML completo da mesma nota.')
-y = step(1, 'Obtenha o XML completo', 'Na nota incompleta, clique em Obter XML. No Portal da NF-e, consulte a chave e baixe o XML completo mais recente; depois importe o arquivo nesta mesma nota.', y)
+y = step(1, 'Obtenha o XML completo', 'Na nota incompleta ou desatualizada, clique em Obter XML. Baixe no Portal da NF-e o XML completo mais recente da mesma chave.', y)
 y = step(2, 'Importe o arquivo na mesma nota', 'Selecione ou arraste o XML no campo Arquivo XML da NF-e.', y)
-y = step(3, 'Confira e associe os produtos', 'Verifique se os itens aparecem e, em seguida, vincule o fornecedor e os produtos que entrarão no estoque. Marque “Não se aplica” nas demais linhas.', y)
+y = step(3, 'Confira e associe os produtos', 'Confira os valores e os itens. A nota mantém fornecedor, vínculos e situação do recebimento; resolva vínculos pendentes antes de receber.', y)
 y = note('Ciência sem confirmação', 'Se aparecer “Comunicação sem confirmação”, consulte o Histórico Fiscal antes de tentar registrar a Ciência novamente. O envio pode ter sido processado mesmo sem uma resposta na tela. A SEFAZ também pode exigir uma Ciência aceita para liberar o XML no Portal.', y, fill=AMBER)
 
 # 07 - Vínculos

@@ -80,7 +80,7 @@ export function useInboundDocumentImport({
       setStatusMessage('Verificando notas existentes...');
       const existing = await checkInboundInvoiceKeyExists(cleanKey);
       let isUpdatingExisting = false;
-      let hasPreservedConflictingData = false;
+      let hasReplacedDivergentData = false;
       if (existing) {
         setStatusMessage('NF-e já cadastrada. Conferindo se o XML traz dados novos...');
         const merge = mergeInboundInvoiceXml(existing, validated);
@@ -99,7 +99,7 @@ export function useInboundDocumentImport({
         }
         validated = merge.invoice;
         isUpdatingExisting = true;
-        hasPreservedConflictingData = merge.hasConflicts;
+        hasReplacedDivergentData = merge.hasConflicts;
         setStatusMessage('NF-e já cadastrada e desatualizada. Atualizando com os dados novos do XML...');
       }
 
@@ -137,8 +137,8 @@ export function useInboundDocumentImport({
       });
       toast.success(
         isUpdatingExisting
-          ? hasPreservedConflictingData
-            ? `NF-e #${saved.nfeNumber || ''} atualizada. Campos com valores divergentes foram preservados.`
+          ? hasReplacedDivergentData
+            ? `NF-e #${saved.nfeNumber || ''} atualizada conforme o XML recebido. Os valores fiscais divergentes foram substituídos.`
             : `NF-e #${saved.nfeNumber || ''} atualizada com os dados novos do XML.`
           : source === 'sefaz'
             ? `NF-e #${saved.nfeNumber || ''} sincronizada com os itens da SEFAZ.`

@@ -58,7 +58,7 @@ export function InboundDuplicateKeyAlertModal({
               Não foi possível atualizar esta NF-e
             </h3>
             <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              A nota já está cadastrada, mas há valores fiscais divergentes que não podem ser mesclados com segurança. Nenhuma informação foi alterada.
+              A chave já está cadastrada, mas o número, a série, o modelo, o emitente ou o destinatário do XML não correspondem à nota salva. Confira se o arquivo pertence a essa NF-e. Nenhuma informação foi alterada.
             </p>
           </div>
           <button

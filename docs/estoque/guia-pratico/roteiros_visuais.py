@@ -418,7 +418,7 @@ def render_roteiros_visuais(c, base, shot, scan_image, record_visual_step):
     y = shot('04c-gerar-recebimento', y, max_height=120, annotate=False,
              caption='Resolva o vínculo do fornecedor antes de gerar o recebimento.')
     y = _detail_step(c, y, 1, 'Importe o XML completo',
-                     'Na lista de NF, use Importar; se estiver incompleta, abra Obtenha o XML. Envie o arquivo da mesma chave e aguarde a confirmação.')
+                     'Na lista de NF, use Importar; se estiver incompleta ou desatualizada, abra Obtenha o XML. Envie o XML completo da mesma chave e aguarde: valores fiscais divergentes serão atualizados, preservando vínculos e situação do recebimento.')
     y = _detail_step(c, y, 2, 'Associe fornecedor e produtos',
                      'Em Gerenciar vínculos, confira o emitente, selecione o fornecedor e associe cada item à variação certa. Marque Não se aplica nas demais linhas e aguarde salvar.')
     y = _detail_step(c, y, 3, 'Gere o recebimento da mesma NF',

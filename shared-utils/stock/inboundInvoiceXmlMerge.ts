@@ -8,6 +8,7 @@ type InvoiceSnapshot = Record<string, unknown> & {
 export type InboundInvoiceXmlMergeResult<T extends object> = {
   outcome: 'updated' | 'unchanged' | 'conflict';
   invoice: T;
+  /** True when fiscal values differed from the stored invoice; a complete XML replaces them. */
   hasConflicts: boolean;
 };
 
@@ -55,7 +56,6 @@ const IDENTITY_FIELDS = [
   'model',
   'emitterCnpj',
   'recipientCnpj',
-  'totalInvoice',
 ] as const;
 
 const SUMMARY_ZERO_FIELDS = new Set([
@@ -138,10 +138,6 @@ const mergeMissing = (
 
 const normalizeIdentityValue = (field: string, value: unknown): unknown => {
   if (value === undefined || value === null) return value;
-  if (field === 'totalInvoice') {
-    const amount = Number(value);
-    return !Number.isFinite(amount) || amount === 0 ? undefined : Math.round(amount * 100);
-  }
   if (field === 'emitterCnpj' || field === 'recipientCnpj' || field === 'nfeKey') {
     return String(value).toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
@@ -151,10 +147,34 @@ const normalizeIdentityValue = (field: string, value: unknown): unknown => {
   return normalizeString(String(value)).toLocaleLowerCase('pt-BR');
 };
 
-const hasIdentityValue = (field: string, value: unknown): boolean => {
-  if (isBlank(value)) return false;
-  if (field === 'totalInvoice') return Number(value) !== 0;
-  return true;
+const hasIdentityValue = (value: unknown): boolean => !isBlank(value);
+
+/** Replaces XML-provided values while retaining local keys that the XML does not contain. */
+const replaceFromXml = (
+  current: unknown,
+  incoming: unknown
+): { value: unknown; changed: boolean; conflict: boolean } => {
+  if (isRecord(current) && isRecord(incoming)) {
+    const merged: Record<string, unknown> = { ...current };
+    let changed = false;
+    let conflict = false;
+    for (const [key, value] of Object.entries(incoming)) {
+      const result = replaceFromXml(current[key], value);
+      conflict ||= result.conflict;
+      if (result.changed) {
+        merged[key] = result.value;
+        changed = true;
+      }
+    }
+    return { value: changed ? merged : current, changed, conflict };
+  }
+
+  const changed = !valuesMatch(current, incoming);
+  return {
+    value: changed ? incoming : current,
+    changed,
+    conflict: changed && !isBlank(current),
+  };
 };
 
 const getItemNumber = (item: InvoiceItem, index: number): number =>
@@ -174,8 +194,8 @@ export function mergeInboundInvoiceXml<T extends object>(
     const currentValue = existing[field];
     const incomingValue = incoming[field];
     if (
-      hasIdentityValue(field, currentValue) &&
-      hasIdentityValue(field, incomingValue) &&
+      hasIdentityValue(currentValue) &&
+      hasIdentityValue(incomingValue) &&
       normalizeIdentityValue(field, currentValue) !== normalizeIdentityValue(field, incomingValue)
     ) {
       return { outcome: 'conflict', invoice: existingInvoice, hasConflicts: true };
@@ -184,18 +204,25 @@ export function mergeInboundInvoiceXml<T extends object>(
 
   const currentItems = Array.isArray(existing.items) ? (existing.items as InvoiceItem[]) : [];
   const incomingItems = Array.isArray(incoming.items) ? (incoming.items as InvoiceItem[]) : [];
+  const incomingIsFullXml = incomingItems.length > 0 && !isSummaryXml(incoming.rawXml);
   const existingIsPartial = isSummaryXml(existing.rawXml) || currentItems.length === 0;
   const merged: InvoiceSnapshot = { ...existing };
   let changed = false;
   let hasConflicts = false;
 
   for (const field of HEADER_FIELDS) {
-    const result = mergeMissing(
-      existing[field],
-      incoming[field],
-      existingIsPartial && SUMMARY_ZERO_FIELDS.has(field),
-      field
-    );
+    const isIdentityField = (IDENTITY_FIELDS as readonly string[]).includes(field);
+    const shouldReplaceFromXml = incomingIsFullXml &&
+      (!isIdentityField || !isBlank(incoming[field])) &&
+      Object.prototype.hasOwnProperty.call(incoming, field);
+    const result = shouldReplaceFromXml
+      ? replaceFromXml(existing[field], incoming[field])
+      : mergeMissing(
+          existing[field],
+          incoming[field],
+          existingIsPartial && SUMMARY_ZERO_FIELDS.has(field),
+          field
+        );
     hasConflicts ||= result.conflict;
     if (result.changed) {
       merged[field] = result.value;
@@ -221,12 +248,14 @@ export function mergeInboundInvoiceXml<T extends object>(
     const mergedItem: InvoiceItem = { ...currentItem };
     let itemChanged = false;
     for (const [field, value] of Object.entries(incomingItem)) {
-      const result = mergeMissing(
-        currentItem[field],
-        value,
-        existingIsPartial && SUMMARY_ZERO_FIELDS.has(field),
-        field
-      );
+      const result = incomingIsFullXml
+        ? replaceFromXml(currentItem[field], value)
+        : mergeMissing(
+            currentItem[field],
+            value,
+            existingIsPartial && SUMMARY_ZERO_FIELDS.has(field),
+            field
+          );
       hasConflicts ||= result.conflict;
       if (result.changed) {
         mergedItem[field] = result.value;
@@ -239,17 +268,20 @@ export function mergeInboundInvoiceXml<T extends object>(
     }
   }
 
-  const hasNewRawXml = !existing.rawXml && Boolean(incoming.rawXml);
-  const replacesSummaryXml =
-    isSummaryXml(existing.rawXml) && incomingItems.length > 0 && Boolean(incoming.rawXml);
-  if (hasNewRawXml || replacesSummaryXml) {
+  const hasIncomingRawXml = typeof incoming.rawXml === 'string' && Boolean(incoming.rawXml);
+  const canReplaceRawXml = hasIncomingRawXml && (
+    incomingIsFullXml ||
+    !existing.rawXml ||
+    (isSummaryXml(existing.rawXml) && isSummaryXml(incoming.rawXml))
+  );
+  if (canReplaceRawXml && existing.rawXml !== incoming.rawXml) {
     merged.rawXml = incoming.rawXml;
     changed = true;
   }
 
   if (!changed) {
     return {
-      outcome: hasConflicts ? 'conflict' : 'unchanged',
+      outcome: 'unchanged',
       invoice: existingInvoice,
       hasConflicts,
     };

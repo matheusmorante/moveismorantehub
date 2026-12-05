@@ -21,6 +21,26 @@
 
 **Validação.** A conferência remota posterior encontrou os 33 termos ativos nos 19 códigos e 306 aliases ativos nos mesmos 21 NCMs habilitados. `search_ncms` retornou `94036000` para “conjunto mesa jantar madeira” e “conjunto mesa cadeiras madeira”, `94016100`/`94016900` para cadeira de jantar com armação de madeira e `94017100`/`94017900` para armação de metal. Passaram 20 testes focados no ERP e um teste do serviço mobile, com mocks apenas nos testes locais; a consulta remota foi somente leitura após a gravação de conteúdo autorizada. O TypeScript isolado do helper passou, e os três módulos ERP alterados responderam HTTP 200 pelo Vite. O TypeScript completo do app retornou erros em outros caminhos (214 linhas de saída); não houve diagnóstico nos caminhos de NCM alterados. O TypeScript completo do ERP foi interrompido após mais de quatro minutos, sem resultado conclusivo. Não houve validação no aplicativo Android físico, transmissão fiscal, publicação OTA ou deployment dos arquivos alterados. A atualização de exemplos e a abertura do texto não mudam passos do guia de estoque.
 
+## Importação de XML da NF-e atualiza divergências quando a chave é a mesma
+
+**Problema e sintomas.** Ao importar uma NF-e já cadastrada, o ERP mostrava “Não foi possível atualizar esta NF-e” quando o total ou outro valor fiscal do XML diferia do cadastro. O app e a importação interna do ERP também bloqueavam a mesma chave quando havia divergência sem campos novos.
+
+**Causa raiz técnica.** O helper compartilhado classificava `totalInvoice` como identidade da nota e, nas demais divergências, mantinha os valores já gravados. Com isso, um XML completo com a mesma chave não substituía os dados fiscais divergentes e podia resultar em `conflict` antes da persistência.
+
+**Arquivos e linhas modificados.**
+
+- `shared-utils/stock/inboundInvoiceXmlMerge.ts:52-59,153-178,193-293` — remove o total do conjunto de identidade; em XML completo com itens, aplica os campos fiscais do arquivo aos dados existentes e troca o XML armazenado. A chave e os identificadores centrais da NF-e continuam validados; diferenças sem atualização não bloqueiam por si só.
+- `erp/src/pages/App/Stock/InboundInvoices/hooks/useInboundDocumentImport.ts:83,102,140-141` — confirma que os valores divergentes foram substituídos pelo XML recebido.
+- `erp/src/pages/App/Stock/InboundInvoices/modals/InboundDuplicateKeyAlertModal.tsx:61` e `erp/src/pages/utils/inboundNfe/services/inboundInvoicesMutationService.ts:297` — limitam a mensagem de conflito a divergências de identificação.
+- `mobile/src/services/stock/invoices/inboundInvoiceImportService.ts:220` e `mobile/src/features/stock/invoices/screens/invoices-screen/useInvoiceScreenActions.ts:152` — aplicam e comunicam a mesma atualização no app.
+- `docs/estoque/guia-pratico/gerar_guia.py:535,538,544,546`, `docs/estoque/guia-pratico/roteiros_visuais.py:420-421` e `docs/estoque/guia-pratico/README.md:3-5` — explicam a atualização de uma NF-e já cadastrada com o XML completo da mesma chave.
+- `erp/public/guias/guia-pratico-estoque.pdf` e `output/pdf/guia-pratico-do-estoque.pdf` — cópias do guia regeneradas e sincronizadas.
+- `docs/fiscal/README.md:8` — inclui esta correção nas referências atuais; `docs/fiscal/historico-correcoes-2026-12-04.md:24-44` registra causa, arquivos, solução e validação.
+
+**Solução e preservação.** Em uma atualização com XML completo e a mesma chave, os valores fiscais divergentes passam a ser os do arquivo recebido e o XML persistido é atualizado. Vínculos de fornecedor e produtos, status de recebimento e vínculo do recebimento são conservados. A validação de destinatário da empresa e as conferências de chave e identificação permanecem ativas. A regra compartilhada cobre os caminhos de importação do ERP, do app e do serviço interno do ERP.
+
+**Validação.** A documentação do guia foi regenerada e o PDF atualizado foi conferido visualmente nas páginas 6, 7 e 39; as duas cópias foram comparadas pelo próprio gerador. Foi feita revisão estática dos três caminhos de importação e da persistência existente. Testes automatizados e importação real não foram executados nesta tarefa; nenhuma gravação de dados operacionais, migration, chamada à SEFAZ, publicação OTA ou deployment foi realizada.
+
 ## Busca por nome e observação nos itens da NF de entrada
 
 - **Problema:** a aba Itens do modal de detalhes da NF de entrada mostrava todas as linhas sem permitir localizar uma pelo nome ou observação. A captura de contagem manual do guia também mostrava filtros que já não existem na tela vigente.

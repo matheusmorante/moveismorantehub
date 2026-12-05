@@ -217,7 +217,7 @@ export const importInboundInvoiceXml = async (
     const merge = mergeInboundInvoiceXml(existingInvoice, invoice);
     if (merge.outcome === 'conflict') {
       throw new Error(
-        'Nota Fiscal Já Cadastrada: há valores fiscais divergentes que não podem ser mesclados com segurança. Nenhuma alteração foi feita.'
+        'A chave já está cadastrada, mas o número, a série, o modelo, o emitente ou o destinatário do XML não correspondem à nota salva. Confira se o arquivo pertence a essa NF-e. Nenhuma informação foi alterada.'
       );
     }
     if (merge.outcome === 'unchanged') {
