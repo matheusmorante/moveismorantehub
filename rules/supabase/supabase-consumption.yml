@@ -2,7 +2,7 @@ id: supabase-explicit-projection
 language: TypeScript
 severity: warning
 message: "Revise `.select('*')`: consultas Supabase devem trazer apenas os campos necessários ao consumidor."
-note: "Prefira projeções explícitas e carregue detalhes sob demanda. Um snapshot completo pode justificar a leitura ampla quando todos os campos são realmente necessários (por exemplo, para operação offline); documente essa necessidade."
+note: "Prefira projeções explícitas e carregue detalhes sob demanda. Um snapshot completo pode justificar a leitura ampla quando todos os campos são realmente necessários (por exemplo, para operação offline); documente essa necessidade. Este alerta estático não mede bytes, I/O ou custo: use skills/supabase-usage-optimizer/SKILL.md e o roadmap para confirmar a causa e a economia antes de alterar consultas."
 rule:
   any:
     - pattern: $CLIENT.from($TABLE).select('*')
