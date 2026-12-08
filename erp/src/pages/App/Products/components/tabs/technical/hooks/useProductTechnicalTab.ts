@@ -80,9 +80,11 @@ export const useProductTechnicalTab = ({
         setFormData((prev) => {
           const populated = populateInitialTechnicalValues(prev, fieldsWithGroupNames);
           const inferredCharacteristicIds = getSavedCharacteristicIds(fieldsWithGroupNames, populated);
+          const excludedDefaultIds = new Set(populated.excludedDefaultCharacteristicIds || []);
           const defaultIds = fieldsWithGroupNames
             .filter((field) => field.active !== false &&
-              isOptionalCharacteristicAddedByDefault(field, populated.categoryIds || []))
+              isOptionalCharacteristicAddedByDefault(field, populated.categoryIds || []) &&
+              !excludedDefaultIds.has(field.id))
             .map((field) => field.id);
           return {
             ...populated,
@@ -172,10 +174,13 @@ export const useProductTechnicalTab = ({
             technicalValues[field.name] = field.dataType === 'boolean' ? null : '';
           }
         }
+        const excludedDefaultCharacteristicIds = (prev.excludedDefaultCharacteristicIds || [])
+          .filter((id) => !selectedFields.has(id));
         return {
           ...prev,
           selectedCharacteristicIds: Array.from(selectedCharacteristicIds),
           activeCharacteristicIds: Array.from(activeCharacteristicIds),
+          excludedDefaultCharacteristicIds,
           technicalValues,
         };
       });
@@ -192,12 +197,15 @@ export const useProductTechnicalTab = ({
         const activeIds = new Set(prev.activeCharacteristicIds ?? prev.selectedCharacteristicIds ?? []);
         const technicalValues = { ...(prev.technicalValues || {}) };
         const isActive = activeIds.has(field.id);
+        const excludedDefaultIds = new Set(prev.excludedDefaultCharacteristicIds || []);
         if (isActive) {
           selectedIds.delete(field.id);
           activeIds.delete(field.id);
+          excludedDefaultIds.add(field.id);
         } else {
           selectedIds.add(field.id);
           activeIds.add(field.id);
+          excludedDefaultIds.delete(field.id);
           if (
             field.dataType === 'boolean' &&
             (technicalValues[field.name] === undefined || technicalValues[field.name] === null || technicalValues[field.name] === '')
@@ -209,6 +217,7 @@ export const useProductTechnicalTab = ({
           ...prev,
           selectedCharacteristicIds: Array.from(selectedIds),
           activeCharacteristicIds: Array.from(activeIds),
+          excludedDefaultCharacteristicIds: Array.from(excludedDefaultIds),
           technicalValues,
         };
       });
@@ -247,10 +256,13 @@ export const useProductTechnicalTab = ({
             technicalValues[selected.name] = selected.dataType === 'boolean' ? null : '';
           }
         }
+        const excludedDefaultCharacteristicIds = (prev.excludedDefaultCharacteristicIds || [])
+          .filter((id) => !selectedFields.has(id));
         return {
           ...prev,
           selectedCharacteristicIds: Array.from(selectedCharacteristicIds),
           activeCharacteristicIds: Array.from(activeCharacteristicIds),
+          excludedDefaultCharacteristicIds,
           technicalValues,
         };
       });
@@ -311,6 +323,7 @@ export const useProductTechnicalTab = ({
         const activeCharacteristicIds = new Set(
           prev.activeCharacteristicIds ?? prev.selectedCharacteristicIds ?? []
         );
+        const excludedDefaultCharacteristicIds = new Set(prev.excludedDefaultCharacteristicIds || []);
         const characteristic = allTechnicalFields.find((field) =>
           field.name.trim().toLocaleLowerCase('pt-BR') ===
           fieldName.trim().toLocaleLowerCase('pt-BR')
@@ -319,9 +332,11 @@ export const useProductTechnicalTab = ({
           if (nextScope === 'not_inform') {
             selectedCharacteristicIds.delete(characteristic.id);
             activeCharacteristicIds.delete(characteristic.id);
+            excludedDefaultCharacteristicIds.add(characteristic.id);
           } else {
             selectedCharacteristicIds.add(characteristic.id);
             activeCharacteristicIds.add(characteristic.id);
+            excludedDefaultCharacteristicIds.delete(characteristic.id);
           }
         }
         const nextWithCharacteristicState = characteristic
@@ -329,6 +344,7 @@ export const useProductTechnicalTab = ({
               ...next,
               selectedCharacteristicIds: Array.from(selectedCharacteristicIds),
               activeCharacteristicIds: Array.from(activeCharacteristicIds),
+              excludedDefaultCharacteristicIds: Array.from(excludedDefaultCharacteristicIds),
             }
           : next;
 

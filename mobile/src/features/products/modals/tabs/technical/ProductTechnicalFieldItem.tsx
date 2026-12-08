@@ -142,9 +142,8 @@ export const ProductTechnicalFieldItem: React.FC<ProductTechnicalFieldItemProps>
     (dependencyState.isDependent
       ? isDependencySatisfied && !isExplicitlyNotApplicable
       : isPhysicalDimension
-        ? (hasOwnValue || hasConfiguredParentValue) &&
-          currentValue.trim().toLocaleLowerCase('pt-BR') !== 'não se aplica'
-        : currentValue.trim().toLocaleLowerCase('pt-BR') !== 'não se aplica');
+        ? (hasOwnValue || hasConfiguredParentValue) && !isExplicitlyNotApplicable
+        : !isExplicitlyNotApplicable);
   const isManual = manualFieldNames.includes(field.name);
   const isQuantityField = isQuantityCharacteristic(field.name);
   const isOptionalField = !currentFieldIsRequired && !requiredForCatalog;

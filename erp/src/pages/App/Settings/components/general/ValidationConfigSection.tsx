@@ -74,11 +74,6 @@ const ValidationConfigSection = ({ settings, onChange }: ValidationConfigSection
               onChange={(checked) => handleToggle('product', 'code', checked)}
             />
             <ToggleRow
-              label="Marca do Produto"
-              checked={settings.requiredFields?.product?.brand ?? false}
-              onChange={(checked) => handleToggle('product', 'brand', checked)}
-            />
-            <ToggleRow
               label="Preço de Custo"
               checked={settings.requiredFields?.product?.costPrice ?? false}
               onChange={(checked) => handleToggle('product', 'costPrice', checked)}

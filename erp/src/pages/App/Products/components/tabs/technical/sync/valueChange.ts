@@ -29,6 +29,9 @@ export const applyTechnicalValueChangeToProduct = (
   if (value !== undefined) currentTech[fieldName] = value;
 
   const cleanedTech = cleanupDependentCharacteristicsOnZero(currentTech, fieldName, value);
+  const normalizedValue = String(value ?? '').trim().toLocaleLowerCase('pt-BR');
+  const isNotApplicable = ['não se aplica', 'nao se aplica', 'n/a', 'não informar', 'nao informar']
+    .includes(normalizedValue);
 
   const next: Partial<Product> = {
     ...prev,
@@ -45,7 +48,7 @@ export const applyTechnicalValueChangeToProduct = (
     ];
   }
 
-  Object.assign(next, getProductTechnicalRootPatch(fieldName, value));
+  Object.assign(next, getProductTechnicalRootPatch(fieldName, isNotApplicable ? undefined : value));
 
   const dimensionField = getProductTechnicalDimensionField(fieldName);
   if (dimensionField) {
@@ -58,7 +61,7 @@ export const applyTechnicalValueChangeToProduct = (
 
   const norm = normalizeTechnicalName(fieldName);
   if (norm === 'modelo/linha' || norm === 'linha/modelo') {
-    next.line = typeof value === 'string' ? value : String(value ?? '');
+    next.line = isNotApplicable ? '' : typeof value === 'string' ? value : String(value ?? '');
   }
 
   return next;

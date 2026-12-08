@@ -209,6 +209,9 @@ export const mapFromDB = (data: any, index?: number): Product => {
     activeCharacteristicIds: Array.isArray(data.technical_specs?.activeCharacteristicIds)
       ? data.technical_specs.activeCharacteristicIds
       : undefined,
+    excludedDefaultCharacteristicIds: Array.isArray(data.technical_specs?.excludedDefaultCharacteristicIds)
+      ? data.technical_specs.excludedDefaultCharacteristicIds
+      : undefined,
     technicalSpecs: data.technical_specs || {},
     variableTechnicalFields,
   };

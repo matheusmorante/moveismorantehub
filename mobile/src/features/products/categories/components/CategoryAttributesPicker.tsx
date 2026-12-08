@@ -5,6 +5,7 @@ import { Sliders, Check, X, Search } from 'lucide-react-native';
 import { searchMobileCategoryAttributes } from '../../services/categories/mobileAttributeService';
 import { toggleCategoryAttribute } from '../domain/categoryEnvironmentRules';
 import { normalizeSearchTerm } from '../../../../../../shared-utils/productText';
+import { isAlwaysAddedOptionalIdentityCharacteristicName } from '../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
 import {
   getDefaultCategoryAttributeIsRequired,
   isCategoryAttributeRequirementLocked,
@@ -159,6 +160,8 @@ export const CategoryAttributesPicker: React.FC<Props> = ({
         <View style={styles.selectedAttributes}>
           {selectedAttributes.map((attribute) => {
             const requirementLocked = isCategoryAttributeRequirementLocked(attribute.name);
+            const identityAlwaysOptional = isAlwaysAddedOptionalIdentityCharacteristicName(attribute.name);
+            const isRequired = !identityAlwaysOptional && attribute.isRequired;
             return (
               <View
                 key={attribute.id}
@@ -167,28 +170,30 @@ export const CategoryAttributesPicker: React.FC<Props> = ({
                 <View style={styles.selectedAttributeName}>
                   <Text style={[styles.selectedAttributeText, dark && styles.textLight]}>{attribute.name}</Text>
                   <Text style={styles.requirementLabel}>
-                    {attribute.isRequired
+                    {isRequired
                       ? 'Obrigatória para o Catálogo Digital'
                       : 'Opcional para o Catálogo Digital'}
                   </Text>
                 </View>
-                <Switch
-                  value={attribute.isRequired}
-                  onValueChange={(isRequired) =>
-                    setSelectedAttributes((prev) =>
-                      setCategoryAttributeRequirement(prev, attribute.id, isRequired),
-                    )
-                  }
-                  disabled={isSubmitting || requirementLocked}
-                  accessibilityRole="switch"
-                  accessibilityState={{
-                    checked: attribute.isRequired,
-                    disabled: isSubmitting || requirementLocked,
-                  }}
-                  accessibilityLabel={`Característica ${attribute.name} ${attribute.isRequired ? 'obrigatória' : 'opcional'} para o Catálogo Digital`}
-                  trackColor={{ false: dark ? '#475569' : '#cbd5e1', true: '#2563eb' }}
-                  thumbColor={attribute.isRequired ? '#ffffff' : dark ? '#e2e8f0' : '#f8fafc'}
-                />
+                {!identityAlwaysOptional && (
+                  <Switch
+                    value={isRequired}
+                    onValueChange={(nextIsRequired) =>
+                      setSelectedAttributes((prev) =>
+                        setCategoryAttributeRequirement(prev, attribute.id, nextIsRequired),
+                      )
+                    }
+                    disabled={isSubmitting || requirementLocked}
+                    accessibilityRole="switch"
+                    accessibilityState={{
+                      checked: isRequired,
+                      disabled: isSubmitting || requirementLocked,
+                    }}
+                    accessibilityLabel={`Característica ${attribute.name} ${isRequired ? 'obrigatória' : 'opcional'} para o Catálogo Digital`}
+                    trackColor={{ false: dark ? '#475569' : '#cbd5e1', true: '#2563eb' }}
+                    thumbColor={isRequired ? '#ffffff' : dark ? '#e2e8f0' : '#f8fafc'}
+                  />
+                )}
                 <TouchableOpacity
                   onPress={() => toggleAttribute(attribute)}
                   disabled={isSubmitting}

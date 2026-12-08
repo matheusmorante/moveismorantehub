@@ -207,6 +207,8 @@ export type Product = {
   activeCharacteristicGroupIds?: string[];
   selectedCharacteristicIds?: string[];
   activeCharacteristicIds?: string[];
+  /** Características opcionais removidas pelo usuário dos padrões da categoria. */
+  excludedDefaultCharacteristicIds?: string[];
 
   technicalSpecs?: Record<string, unknown>;
 

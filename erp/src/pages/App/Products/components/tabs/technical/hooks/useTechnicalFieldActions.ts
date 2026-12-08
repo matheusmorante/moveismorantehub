@@ -74,6 +74,18 @@ export const useTechnicalFieldActions = ({
     if (names.length === 0) return;
     setManualFieldNames((prev) => Array.from(new Set([...prev, ...names])));
     const normalizedNames = new Set(names.map(normalizeTechnicalName));
+    const fieldIdsToEnable = new Set(
+      allTechnicalFields
+        .filter((field) => normalizedNames.has(normalizeTechnicalName(field.name)))
+        .map((field) => field.id)
+    );
+    if (fieldIdsToEnable.size > 0) {
+      setFormData((current) => ({
+        ...current,
+        excludedDefaultCharacteristicIds: (current.excludedDefaultCharacteristicIds || [])
+          .filter((id) => !fieldIdsToEnable.has(id)),
+      }));
+    }
     const booleanFields = allTechnicalFields.filter(
       (field) => field.dataType === 'boolean' && normalizedNames.has(normalizeTechnicalName(field.name))
     );

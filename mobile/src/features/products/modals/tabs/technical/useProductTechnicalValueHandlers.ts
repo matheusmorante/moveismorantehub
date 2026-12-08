@@ -69,9 +69,12 @@ export function useProductTechnicalValueHandlers({
           name,
           value
         );
+        const normalizedValue = String(value ?? '').trim().toLocaleLowerCase('pt-BR');
+        const isNotApplicable = ['não se aplica', 'nao se aplica', 'n/a', 'não informar', 'nao informar']
+          .includes(normalizedValue);
         const next: any = {
           ...prev,
-          ...(!parentData ? getProductTechnicalRootPatch(name, value) : {}),
+          ...(!parentData ? getProductTechnicalRootPatch(name, isNotApplicable ? undefined : value) : {}),
           technicalValues,
         };
         if (parentData) {

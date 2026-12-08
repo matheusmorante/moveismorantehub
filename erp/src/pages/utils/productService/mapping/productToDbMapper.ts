@@ -227,6 +227,7 @@ export const mapToDB = (product: Partial<Product>) => {
     product.activeCharacteristicGroupIds !== undefined ||
     product.selectedCharacteristicIds !== undefined ||
     product.activeCharacteristicIds !== undefined ||
+    product.excludedDefaultCharacteristicIds !== undefined ||
     product.variableTechnicalFields !== undefined ||
     product.technicalSpecs ||
     product.variations ||
@@ -247,6 +248,9 @@ export const mapToDB = (product: Partial<Product>) => {
         : {}),
       ...(product.activeCharacteristicIds !== undefined
         ? { activeCharacteristicIds: product.activeCharacteristicIds }
+        : {}),
+      ...(product.excludedDefaultCharacteristicIds !== undefined
+        ? { excludedDefaultCharacteristicIds: product.excludedDefaultCharacteristicIds }
         : {}),
       ...(product.variableTechnicalFields !== undefined
         ? { variableTechnicalFields: product.variableTechnicalFields }

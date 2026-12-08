@@ -1,5 +1,4 @@
 import {
-  getCharacteristicDependencyState,
   getEffectiveProductTechnicalValues,
   getProductCharacteristicAttributes,
   getTechnicalValue,
@@ -12,6 +11,7 @@ import {
 } from '../../../domain/productCharacteristics';
 import { getProductTechnicalDimensionField } from '../../../../../../../shared-utils/productTechnicalDimensions';
 import { getProductTechnicalRootPatch } from '../../../../../../../shared-utils/productTechnicalRootPatch';
+import { removeProductTechnicalValueAliases } from '../../../../../../../shared-utils/productTechnicalValueAliases';
 import type { MobileProductTechnicalField } from '../../../services/categories/mobileProductTechnicalService';
 import { normalizeSearchTerm } from './productTechnicalTabFieldVisibility';
 
@@ -63,37 +63,10 @@ export const createProductTechnicalFieldScopeAction = ({
           );
     const next = { ...previous, variableTechnicalFields };
     if (scope === 'not_inform') {
-      const dependency = getCharacteristicDependencyState(
-        fieldName,
-        getEffectiveProductTechnicalValues(previous)
-      );
-      if (
-        dependency.isDependent &&
-        !dependency.isDisabled &&
-        !isProductTechnicalFieldRequired(
-          requiredCatalogField || { name: fieldName },
-          categoryIds,
-          selectedCategoryName
-        ) &&
-        !isProductTechnicalFieldRequiredForCatalog(
-          requiredCatalogField || { name: fieldName },
-          categoryIds,
-          selectedCategoryName
-        )
-      ) {
-        return {
-          ...next,
-          technicalValues: {
-            ...(previous.technicalValues || {}),
-            [fieldName]: 'Não se aplica',
-          },
-        };
-      }
-      const technicalValues = Object.fromEntries(
-        Object.entries(previous.technicalValues || {}).filter(
-          ([name]) => normalizeSearchTerm(name) !== normalizeSearchTerm(fieldName)
-        )
-      );
+      const technicalValues = {
+        ...removeProductTechnicalValueAliases(previous.technicalValues || {}, fieldName),
+        [fieldName]: 'Não se aplica',
+      };
       const attributes = getProductCharacteristicAttributes(previous.attributes).filter(
         (attribute) => normalizeSearchTerm(attribute.name) !== normalizeSearchTerm(fieldName)
       );
