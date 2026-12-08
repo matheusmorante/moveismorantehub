@@ -61,6 +61,14 @@ export function resolveDeliveryStep(data: any): DeliveryStepState {
  * Inicializa a lista de pagamentos a partir do pedido ou com fallback seguro.
  */
 export function resolveInitialDeliveryPayments(order: any): any[] {
+  const operationId = order?.scheduleAppointment?.appointmentId;
+  const source = order?._sourceOrderData || order?.order_data || order || {};
+  const appointments = source?.shipping?.scheduling?.appointments;
+  if (operationId && Array.isArray(appointments)) {
+    const appointment = appointments.find((entry: any) => String(entry?.id) === String(operationId));
+    if (Array.isArray(appointment?.payments)) return appointment.payments;
+  }
+
   const data = order?.order_data || order || {};
   if (Array.isArray(data.payments) && data.payments.length > 0) {
     return data.payments;

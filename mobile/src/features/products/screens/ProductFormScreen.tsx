@@ -227,11 +227,15 @@ export const ProductFormScreen: React.FC<Props> = ({
     if (product) {
       setFormDataRaw(hydrateExistingMobileProductFormData(product));
     } else {
-      const initialFormData = {
+      const initialProductFormData = {
         ...INITIAL_FORM,
         ...(product && !product.id ? product : {}),
         ...(initialData || {}),
       };
+      const initialFormData = applyInitialMobileProductCode(
+        initialProductFormData,
+        String(initialProductFormData.code || '')
+      );
       initialFormData.finalPurchasePrice = resolveMobileProductFinalPurchasePrice(initialFormData);
       initialFormData.variations = syncMobileVariationsWithParent(
         initialFormData.variations,

@@ -25,6 +25,7 @@ interface Props {
   isMobile?: boolean;
   errors: ValidationErrors;
   deliveryMethod?: 'delivery' | 'pickup';
+  excludedPayments?: Payment[];
 }
 
 const BodyRow = ({
@@ -38,6 +39,7 @@ const BodyRow = ({
   isMobile,
   errors,
   deliveryMethod = 'delivery',
+  excludedPayments = [],
 }: Props) => {
   const statusError = errors[`payment_${idx}_status`];
   const methodError = errors[`payment_${idx}_method`];
@@ -51,9 +53,13 @@ const BodyRow = ({
       paymentIdx === idx ? total : total + (Number(otherPayment.amount) || 0),
     0
   );
+  const excludedPaymentAmounts = excludedPayments.reduce(
+    (total, otherPayment) => total + (Number(otherPayment.amount) || 0),
+    0,
+  );
   const targetPaymentAmount = Math.max(
     0,
-    Number((summary.totalOrderValue - summary.totalPaymentsFee - otherPaymentAmounts).toFixed(2))
+    Number((summary.totalOrderValue - summary.totalPaymentsFee - otherPaymentAmounts - excludedPaymentAmounts).toFixed(2))
   );
   const paymentAmountDifference = Number((targetPaymentAmount - payment.amount).toFixed(2));
   const shouldAdjustPaymentAmount = Math.abs(paymentAmountDifference) > 0.01;

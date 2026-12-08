@@ -39,7 +39,7 @@ export const useSalesOrderForm = (
   const autoSaveExistingDrafts = options.autoSaveExistingDrafts ?? true;
   const { items, setItems } = useItems();
   const { shipping, setShipping } = useShipping(initialDeliveryMethod);
-  const { payments, setPayments } = usePaymentsData();
+  const { payments: unassignedPayments, setPayments } = usePaymentsData();
   const { customerData, setCustomerData } = useCustomerData();
   const canAccessLogistics = canCustomerAccessLogistics(customerData);
 
@@ -55,6 +55,15 @@ export const useSalesOrderForm = (
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [orderType, setOrderType] = useState<Order['orderType']>(initialOrderType);
+  const operationAppointments = shipping.scheduling.appointments || [];
+  const hasOperationPaymentAssignments = operationAppointments.some((appointment) =>
+    Array.isArray(appointment.payments),
+  );
+  const payments = orderType === 'sale'
+    ? hasOperationPaymentAssignments
+      ? operationAppointments.flatMap((appointment) => appointment.payments || [])
+      : unassignedPayments
+    : unassignedPayments;
   const [assistanceItems, setAssistanceItems] = useState<AssistanceItem[]>([]);
   const [assistanceServiceValue, setAssistanceServiceValue] = useState(0);
   const [assistanceCost, setAssistanceCost] = useState(0);
@@ -79,6 +88,27 @@ export const useSalesOrderForm = (
 
   // Stable state ref for callbacks and async operations
   const latestState = useRef<any>({});
+
+  useEffect(() => {
+    if (orderType !== 'sale' || unassignedPayments.length === 0 || operationAppointments.length === 0) return;
+    if (operationAppointments.some((appointment) => Array.isArray(appointment.payments))) return;
+    setShipping((previous) => {
+      const appointments = previous.scheduling.appointments || [];
+      if (appointments.length === 0 || appointments.some((appointment) => Array.isArray(appointment.payments))) {
+        return previous;
+      }
+      return {
+        ...previous,
+        scheduling: {
+          ...previous.scheduling,
+          appointments: appointments.map((appointment, index) => ({
+            ...appointment,
+            payments: index === 0 ? unassignedPayments : [],
+          })),
+        },
+      };
+    });
+  }, [operationAppointments, orderType, setShipping, unassignedPayments]);
 
   // Sub-hooks modularizados
   const { orderIndex, setOrderIndex, isGeneratingCode, generateCodeForCopyOrNew, ensureOrderCode } =

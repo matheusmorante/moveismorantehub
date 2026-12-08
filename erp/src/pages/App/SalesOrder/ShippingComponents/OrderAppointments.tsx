@@ -5,6 +5,7 @@ import type Item from '@/pages/types/items.type';
 import type CustomerData from '@/pages/types/customerData.type';
 import type FullAddress from '@/pages/types/fullAddress.type';
 import type { ValidationErrors } from '@/pages/utils/sales/validations';
+import { calcItemsSummary } from '@/pages/utils/sales/calculations';
 import type { DistanceCalculationOptions } from '../hooks/customer-shipping/useOrderDistanceCalculator';
 import type { SchedulingSessionMemory } from './Agendamento';
 import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperationFreight } from './operationFreight';
@@ -50,6 +51,7 @@ export const OrderAppointments: React.FC<Props> = ({
   const memoryRefs = useRef<Record<string, React.MutableRefObject<SchedulingSessionMemory | null>>>({});
   const selectableItems = items.filter((item) => item.orderItemId && item.description.trim());
   const appointments = getAppointments(shipping, selectableItems, isNewSaleFlow);
+  const itemsSummary = calcItemsSummary(items);
   const schedulingValidationErrors = validateShippingScheduling(
     { ...shipping.scheduling, appointments },
     shipping.deliveryMethod,
@@ -228,6 +230,21 @@ export const OrderAppointments: React.FC<Props> = ({
   const editingView = activeAppointmentModal
     ? appointmentViews.find((view) => view.appointment.id === activeAppointmentModal.id)
     : undefined;
+  const paymentErrorsForAppointment = (appointmentIndex: number): ValidationErrors => {
+    const firstPaymentIndex = appointments
+      .slice(0, appointmentIndex)
+      .reduce((total, entry) => total + (entry.payments?.length || 0), 0);
+    const paymentCount = appointments[appointmentIndex]?.payments?.length || 0;
+    const mapped: ValidationErrors = {};
+    for (const [key, message] of Object.entries(errors)) {
+      const match = key.match(/^payment_(\d+)_(.+)$/);
+      if (!match) continue;
+      const globalIndex = Number(match[1]);
+      if (globalIndex < firstPaymentIndex || globalIndex >= firstPaymentIndex + paymentCount) continue;
+      mapped[`payment_${globalIndex - firstPaymentIndex}_${match[2]}`] = message;
+    }
+    return mapped;
+  };
   if (editingView && !memoryRefs.current[editingView.appointment.id]) {
     memoryRefs.current[editingView.appointment.id] = { current: null };
   }
@@ -238,7 +255,7 @@ export const OrderAppointments: React.FC<Props> = ({
         <h4 className="text-sm font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Operações</h4>
         <button type="button" onClick={() => {
           const id = crypto.randomUUID();
-          updateAppointments((current) => [...current, { id, itemIds: [], itemQuantities: {}, useCustomerAddress: true, freightValue: 0, scheduling: blankSchedule() }]);
+          updateAppointments((current) => [...current, { id, itemIds: [], itemQuantities: {}, payments: [], useCustomerAddress: true, freightValue: 0, scheduling: blankSchedule() }]);
           openAppointmentModal(id, 'add');
         }} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 hover:text-blue-700 dark:text-slate-300">
           <Plus className="h-4 w-4" /> Adicionar operação
@@ -375,6 +392,7 @@ export const OrderAppointments: React.FC<Props> = ({
       ))}
       {editingView && activeAppointmentModal && (
         <OrderAppointmentModal
+          key={editingView.appointment.id}
           appointment={editingView.appointment}
           index={editingView.index}
           mode={activeAppointmentModal.mode}
@@ -388,6 +406,11 @@ export const OrderAppointments: React.FC<Props> = ({
           isNewSaleFlow={isNewSaleFlow}
           isSale={isSale}
           cardMachineRequired={cardMachineRequired}
+          otherOperationPayments={appointments
+            .filter((entry) => entry.id !== editingView.appointment.id)
+            .flatMap((entry) => entry.payments || [])}
+          itemsSummary={itemsSummary}
+          paymentErrors={paymentErrorsForAppointment(editingView.index)}
           requestedStep={activeOperationSteps[editingView.appointment.id] ?? 'method'}
           schedulingMemory={
             editingView.index === 0 && sessionMemoryRef

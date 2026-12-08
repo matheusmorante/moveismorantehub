@@ -89,11 +89,19 @@ const getPendingCardInfo = (
   order: any
 ): { hasPending: boolean; methods: string[]; pendingAmount: number } => {
   const data = order?.order_data || order || {};
-  const payments = Array.isArray(data.payments)
-    ? data.payments
-    : Array.isArray(order?.payments)
-      ? order.payments
-      : [];
+  const operationId = order?.scheduleAppointment?.appointmentId;
+  const sourceData = order?._sourceOrderData || data;
+  const appointments = sourceData?.shipping?.scheduling?.appointments;
+  const operation = operationId && Array.isArray(appointments)
+    ? appointments.find((entry: any) => String(entry?.id) === String(operationId))
+    : undefined;
+  const payments = Array.isArray(operation?.payments)
+    ? operation.payments
+    : Array.isArray(data.payments)
+      ? data.payments
+      : Array.isArray(order?.payments)
+        ? order.payments
+        : [];
   let pendingAmount = 0;
   const methodsFound: string[] = [];
 
@@ -152,7 +160,7 @@ const hasCardMachineRequired = (
   const shipping = data?.shipping || order?.shipping || {};
   const operationNotices = shipping?.operationNotices || shipping?.notices;
 
-  // Payment is shared by the order, so a pending card payment applies to each delivery operation.
+  // New sales use each appointment's payments; legacy orders keep their shared order-level list.
   if (cardInfo?.hasPending) return true;
   if (typeof operationNotices?.bringCardMachine === 'boolean') {
     return operationNotices.bringCardMachine;

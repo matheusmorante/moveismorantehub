@@ -3,9 +3,12 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type Shipping from '@/pages/types/Shipping.type';
 import type Item from '@/pages/types/items.type';
+import type { ItemsSummary } from '@/pages/types/items.type';
+import type { Payment } from '@/pages/types/payments.type';
 import type CustomerData from '@/pages/types/customerData.type';
 import type FullAddress from '@/pages/types/fullAddress.type';
 import type { ValidationErrors } from '@/pages/utils/sales/validations';
+import { OperationPaymentsStepSection } from './OperationPaymentsStepSection';
 import Agendamento, { type SchedulingSessionMemory } from './Agendamento';
 import { AppointmentItemsTable } from './AppointmentItemsTable';
 import FreteDistancia from './FreteDistancia';
@@ -40,6 +43,9 @@ export interface OrderAppointmentModalProps {
   isNewSaleFlow: boolean;
   isSale: boolean;
   cardMachineRequired: boolean;
+  otherOperationPayments: Payment[];
+  itemsSummary: ItemsSummary;
+  paymentErrors: ValidationErrors;
   requestedStep: OperationStep;
   schedulingMemory: React.MutableRefObject<SchedulingSessionMemory | null>;
   onStepChange: (appointmentId: string, step: OperationStep) => void;
@@ -70,6 +76,9 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
   isNewSaleFlow,
   isSale,
   cardMachineRequired,
+  otherOperationPayments,
+  itemsSummary,
+  paymentErrors,
   requestedStep,
   schedulingMemory,
   onStepChange,
@@ -95,6 +104,12 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
     updateAppointments,
     autoCalculateAppointmentDistance,
   });
+
+  const updateOperationPayments = (payments: Payment[]) => {
+    updateAppointments((current) => current.map((entry) =>
+      entry.id === appointment.id ? { ...entry, payments } : entry,
+    ));
+  };
 
   return createPortal(
     <div
@@ -241,6 +256,18 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
                 errors={errors}
                 cardMachineRequired={cardMachineRequired && modal.isDelivery}
                 onChange={modal.handleChangeNotices}
+              />
+            )}
+            {modal.activeStep === 'payments' && isSale && (
+              <OperationPaymentsStepSection
+                operationNumber={index + 1}
+                payments={appointment.payments || []}
+                otherOperationPayments={otherOperationPayments}
+                itemsSummary={itemsSummary}
+                shippingValue={shipping.value}
+                errors={paymentErrors}
+                deliveryMethod={modal.isPickup ? 'pickup' : 'delivery'}
+                onChangePayments={updateOperationPayments}
               />
             )}
             {modal.isDelivery &&

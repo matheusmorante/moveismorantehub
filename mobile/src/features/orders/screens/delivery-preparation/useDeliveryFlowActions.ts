@@ -13,7 +13,11 @@ import {
 } from '../../../../../../shared-utils/operationsFormSchemas';
 import { deliveryFlowService } from '../../services/deliveryFlowService';
 import { saveDeliveryOperation } from '../../services/deliveryOperationService';
-import { getIndependentOperationId, projectOperationOrder } from '../../services/deliveryOperationState';
+import {
+  getDeliveryOperationPaymentsSnapshot,
+  getIndependentOperationId,
+  projectOperationOrder,
+} from '../../services/deliveryOperationState';
 import { DELIVERY_OPERATION_FIELDS } from '../../../../../../shared-utils/orderAppointmentOccurrences';
 import type { SyncEventType } from '../../../../services/offline/offlineTypes';
 import type { LocalDeliveryProofMetadata } from '../../services/deliveryProofRules';
@@ -62,7 +66,11 @@ export function useDeliveryFlowActions({
   const [payments, setPayments] = useState<any[]>(() => resolveInitialDeliveryPayments(order));
   const operationId = getIndependentOperationId(order);
   const sourceData = useRef<Record<string, any>>(order._sourceOrderData || order.order_data || order);
-  const originalPayments = useRef(sourceData.current.__sharedPaymentSnapshot ?? null);
+  const originalPayments = useRef(
+    operationId
+      ? getDeliveryOperationPaymentsSnapshot(sourceData.current, operationId)
+      : sourceData.current.__sharedPaymentSnapshot ?? null,
+  );
   const operationPendingSync = useRef(false);
 
   // 3. Checklist e Validação de Conclusão

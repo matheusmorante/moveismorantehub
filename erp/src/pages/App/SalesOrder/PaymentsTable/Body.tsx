@@ -11,9 +11,10 @@ interface Props {
   isMobile?: boolean;
   errors: ValidationErrors;
   deliveryMethod?: 'delivery' | 'pickup';
+  excludedPayments?: Payment[];
 }
 
-const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod }: Props) => {
+const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod, excludedPayments = [] }: Props) => {
   const changeFee = (idx: number, fee: number, feeType: 'fixed' | 'percentage') => {
     setPayments((prev: Payment[]) => {
       const newPayments = [...prev];
@@ -55,6 +56,7 @@ const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod
       isMobile={isMobile}
       errors={errors}
       deliveryMethod={deliveryMethod}
+      excludedPayments={excludedPayments}
     />
   ));
 

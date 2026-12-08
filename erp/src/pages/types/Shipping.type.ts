@@ -1,4 +1,5 @@
 import FullAddress from './fullAddress.type';
+import type { Payment } from './payments.type';
 
 type Scheduling = {
   date: string;
@@ -59,6 +60,8 @@ type Shipping = {
         handlingType: string;
         assemblyResponsible?: 'Nossa equipe' | 'Montador terceirizado' | '';
       }>;
+      /** Pagamentos informados especificamente para esta operação da venda. */
+      payments?: Payment[];
       /** Avisos e instruções exclusivos desta operação. */
       notices?: {
         callBeforeDelivery?: boolean;

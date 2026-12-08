@@ -2,6 +2,7 @@ import Order from '@/pages/types/order.type';
 import Shipping from '@/pages/types/Shipping.type';
 import type Item from '@/pages/types/items.type';
 import CustomerData from '@/pages/types/customerData.type';
+import type { Payment } from '@/pages/types/payments.type';
 import { calcItemsSummary } from '@/pages/utils/sales/calculations';
 import { migrateOrderHandlings } from '@/pages/utils/sales/handlingMigration';
 import { getOrderIndex } from '@/pages/utils/orderCode';
@@ -12,6 +13,7 @@ import type { SchedulingSessionMemory } from '../../ShippingComponents/Agendamen
 import { resolveFirstItemHandlingType } from '../../orderItemHandling';
 import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperationFreight } from '../../ShippingComponents/operationFreight';
 import { normalizeSingleOperationMethod } from '../../ShippingComponents/normalizeSingleOperationMethod';
+import { getAppointments } from '../../ShippingComponents/orderAppointmentsNormalization';
 
 type CurrentOrderFormValues = Pick<
   Order,
@@ -312,7 +314,28 @@ export const prepareOrderForFormEditing = (order: Order) => {
     };
   }
 
-  const normalizedPayments = Array.isArray(order.payments) ? order.payments : [];
+  let normalizedPayments: Payment[] = Array.isArray(order.payments) ? order.payments : [];
+  if (order.orderType === 'sale') {
+    const appointments = normalizedShipping.scheduling.appointments?.length
+      ? normalizedShipping.scheduling.appointments
+      : getAppointments(normalizedShipping, normalizedItems, false);
+    const hasOperationPaymentAssignments = appointments.some((appointment) =>
+      Array.isArray(appointment.payments),
+    );
+    const normalizedAppointments = appointments.map((appointment, index) => ({
+      ...appointment,
+      payments: hasOperationPaymentAssignments
+        ? appointment.payments || []
+        : index === 0
+          ? normalizedPayments
+          : [],
+    }));
+    normalizedShipping = {
+      ...normalizedShipping,
+      scheduling: { ...normalizedShipping.scheduling, appointments: normalizedAppointments },
+    };
+    normalizedPayments = normalizedAppointments.flatMap((appointment) => appointment.payments || []);
+  }
   const normalizedCustomerData: CustomerData = order.customerData
     ? {
         ...order.customerData,

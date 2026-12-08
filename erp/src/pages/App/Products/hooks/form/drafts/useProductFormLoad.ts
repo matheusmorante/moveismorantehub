@@ -7,7 +7,7 @@ import { isProductDraft } from '@/pages/utils/productService/drafts/productDraft
 import { INITIAL_PRODUCT_FORM_DATA } from '../../../utils/form/productFormInitialData';
 import { isSingleProductVariationFormMode } from '../../../../../../../../shared-utils/productVariationMode';
 
-const ensureProductFormVariation = <T extends Partial<Product>>(product: T): T => {
+export const ensureProductFormVariation = <T extends Partial<Product>>(product: T): T => {
   if (product.itemType === 'service') return product;
   const withDefault = ensureDefaultVariation(product);
   const isDraft = isProductDraft(product);
@@ -40,6 +40,8 @@ interface LoadProps {
   loadedProductIdRef: React.MutableRefObject<string | null>;
   hasChanged: React.MutableRefObject<boolean>;
   initialFormDataRef: React.MutableRefObject<string>;
+  latestFormDataRef: React.MutableRefObject<Partial<Product>>;
+  creationProductIdRef: React.MutableRefObject<string | null>;
   setValidationErrors: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   setFormData: React.Dispatch<React.SetStateAction<Partial<Product>>>;
   pricing: any;
@@ -58,6 +60,8 @@ export const useProductFormLoad = ({
   loadedProductIdRef,
   hasChanged,
   initialFormDataRef,
+  latestFormDataRef,
+  creationProductIdRef,
   setValidationErrors,
   setFormData,
   pricing,
@@ -68,6 +72,7 @@ export const useProductFormLoad = ({
     if (!isOpen) {
       prevOpenRef.current = false;
       loadedProductIdRef.current = null;
+      creationProductIdRef.current = null;
       return;
     }
 
@@ -137,8 +142,27 @@ export const useProductFormLoad = ({
         setFormData(nextFormData);
         pricing.initializeDiscounts(product.unitPrice, product.promoPrice);
       } else {
-        const generatedId = crypto.randomUUID();
-        let generatedSku = initialData?.code || '';
+        const isNewCreationSession = !creationProductIdRef.current;
+        const generatedId = String(
+          initialData?.id || creationProductIdRef.current || crypto.randomUUID()
+        );
+        creationProductIdRef.current = generatedId;
+        const initialNext = ensureProductFormVariation({
+          ...INITIAL_PRODUCT_FORM_DATA,
+          ...(isNewCreationSession ? initialData || {} : latestFormDataRef.current),
+          id: generatedId,
+          isDraft: true,
+          active: false,
+          status: 'draft',
+        });
+        initialFormDataRef.current = JSON.stringify(initialNext);
+        setFormData(initialNext);
+        if (isNewCreationSession) {
+          pricing.setDiscountFixed(null);
+          pricing.setDiscountPercent(null);
+        }
+
+        let generatedSku = initialNext.code || '';
         if (!generatedSku) {
           try {
             generatedSku = await getNextSequentialProductCode();
@@ -148,24 +172,19 @@ export const useProductFormLoad = ({
         }
         if (!isMounted) return;
 
-        const nextFormData = ensureProductFormVariation({
-          ...INITIAL_PRODUCT_FORM_DATA,
-          id: generatedId,
-          code: generatedSku,
-          name: '',
-          title: '',
-          description: '',
-          ...initialData,
-          isDraft: true,
-          active: false,
-          status: 'draft',
-          variations: initialData?.variations || [],
-          hasVariations: initialData?.hasVariations,
+        setFormData((previous) => {
+          const next = ensureProductFormVariation({
+            ...previous,
+            id: previous.id || generatedId,
+            code: previous.code || generatedSku,
+          });
+          const code = String(next.code || '');
+          const variations = next.variations || [];
+          if (!next.hasVariations && variations.length === 1 && !variations[0].sku && code) {
+            return { ...next, variations: [{ ...variations[0], sku: `${code}-01` }] };
+          }
+          return next;
         });
-        initialFormDataRef.current = JSON.stringify(nextFormData);
-        setFormData(nextFormData);
-        pricing.setDiscountFixed(null);
-        pricing.setDiscountPercent(null);
       }
 
       if (!isMounted) return;

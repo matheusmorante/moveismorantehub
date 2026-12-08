@@ -24,7 +24,7 @@ import { useProductFormAi } from '../ai/useProductFormAi';
 import { useProductFormDraft } from './useProductFormDraft';
 import { useProductFormModalClose } from './useProductFormModalClose';
 import { useProductFormImages } from '../fields/useProductFormImages';
-import { useProductFormLoad } from './useProductFormLoad';
+import { ensureProductFormVariation, useProductFormLoad } from './useProductFormLoad';
 // Sub-hooks
 import { useProductFormPricing } from '../fields/useProductFormPricing';
 import { useProductFormSubmit } from '../submission/useProductFormSubmit';
@@ -87,10 +87,13 @@ export function useProductFormModal({
   const [availableCategories, setAvailableCategories] = useState<any[]>([]);
   const [isConversionModalOpen, setIsConversionModalOpen] = useState(false);
   const [isDiscardChangesConfirmOpen, setIsDiscardChangesConfirmOpen] = useState(false);
+  const creationProductIdRef = useRef<string | null>(null);
 
-  const [formData, setFormData] = useState<Partial<Product>>({
-    ...INITIAL_PRODUCT_FORM_DATA,
-    ...initialData,
+  const [formData, setFormData] = useState<Partial<Product>>(() => {
+    const initial = { ...INITIAL_PRODUCT_FORM_DATA, ...initialData };
+    if (!product?.id && !initial.id) initial.id = crypto.randomUUID();
+    if (!product?.id) creationProductIdRef.current = String(initial.id);
+    return ensureProductFormVariation(initial);
   });
   const latestFormDataRef = useRef(formData);
   latestFormDataRef.current = formData;
@@ -236,6 +239,8 @@ export function useProductFormModal({
     loadedProductIdRef,
     hasChanged,
     initialFormDataRef,
+    latestFormDataRef,
+    creationProductIdRef,
     setValidationErrors,
     setFormData,
     pricing,

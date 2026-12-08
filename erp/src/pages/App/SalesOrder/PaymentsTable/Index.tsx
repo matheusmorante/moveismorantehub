@@ -11,6 +11,7 @@ type Props = {
   summary: PaymentsSummary;
   errors: ValidationErrors;
   deliveryMethod?: 'delivery' | 'pickup';
+  excludedPayments?: Payment[];
 };
 
 const PaymentsTable = ({
@@ -19,6 +20,7 @@ const PaymentsTable = ({
   summary,
   errors,
   deliveryMethod = 'delivery',
+  excludedPayments = [],
 }: Props) => {
   const { width } = useWindowSize();
   const isMobile = width < 1280;
@@ -33,6 +35,7 @@ const PaymentsTable = ({
           isMobile={isMobile}
           errors={errors}
           deliveryMethod={deliveryMethod}
+          excludedPayments={excludedPayments}
         />
 
         <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
@@ -83,6 +86,7 @@ const PaymentsTable = ({
         isMobile={isMobile}
         errors={errors}
         deliveryMethod={deliveryMethod}
+        excludedPayments={excludedPayments}
       />
       <Footer summary={summary} isMobile={isMobile} />
     </table>

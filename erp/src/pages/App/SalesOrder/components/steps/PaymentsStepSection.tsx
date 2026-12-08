@@ -2,6 +2,7 @@ import React from 'react';
 import SectionCard from '@/components/display/SectionCard';
 import PaymentsTable from '../../PaymentsTable/Index';
 import { useSalesOrderForm } from '../../hooks/form-flow/useSalesOrderForm';
+import { OperationsPaymentsSummary } from './OperationsPaymentsSummary';
 
 type FormInstance = ReturnType<typeof useSalesOrderForm>;
 
@@ -16,6 +17,18 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
 }) => {
   const { state, actions } = form;
   const paymentsError = state.errors.payments_summary;
+
+  if (state.currentOrder.orderType === 'sale') {
+    return (
+      <OperationsPaymentsSummary
+        appointments={state.shipping.scheduling.appointments || []}
+        payments={state.payments}
+        summary={state.paymentsSummary}
+        errors={state.errors}
+        onEditOperations={actions.goToPrevStep}
+      />
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto animate-fade-in">

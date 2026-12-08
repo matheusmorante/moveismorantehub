@@ -94,6 +94,7 @@ export function useOrderAppointmentModalActions({
     ...(isDelivery ? [{ id: 'address' as const, label: 'Endereço e frete' }] : []),
     { id: 'schedule', label: 'Agendamento' },
     ...(isSale && (isDelivery || isPickup) ? [{ id: 'notices' as const, label: 'Avisos' }] : []),
+    ...(isSale ? [{ id: 'payments' as const, label: 'Pagamentos' }] : []),
   ];
   const matchedStepIndex = operationSteps.findIndex((step) => step.id === requestedStep);
   const activeStepIndex = matchedStepIndex >= 0 ? matchedStepIndex : 0;

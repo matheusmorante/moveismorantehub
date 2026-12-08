@@ -109,6 +109,34 @@ export function useSalesOrderFormActions({
     setCurrentStep(step);
   }, [canAccessLogistics, setCurrentStep]);
 
+  const setOrderPayments = useCallback((update: React.SetStateAction<any[]>) => {
+    if (latestState.current.orderType === 'sale') {
+      const currentPayments = Array.isArray(latestState.current.payments) ? latestState.current.payments : [];
+      const nextPayments = typeof update === 'function' ? update(currentPayments) : update;
+      const normalizedPayments = Array.isArray(nextPayments) ? nextPayments : [];
+      setPayments(normalizedPayments);
+      setShipping((previous) => {
+        const appointments = previous.scheduling.appointments || [];
+        if (appointments.length === 0) return previous;
+        const assignedPayments = appointments.flatMap((appointment) => appointment.payments || []);
+        if (JSON.stringify(assignedPayments) === JSON.stringify(normalizedPayments)) return previous;
+        return {
+          ...previous,
+          scheduling: {
+            ...previous.scheduling,
+            appointments: appointments.map((appointment, index) => ({
+              ...appointment,
+              payments: index === 0 ? normalizedPayments : [],
+            })),
+          },
+        };
+      });
+    } else {
+      setPayments(update);
+    }
+    clearValidationErrors((key) => key.startsWith('payment_') || key === 'payments_summary');
+  }, [clearValidationErrors, latestState, setPayments, setShipping]);
+
   return useMemo(
     () => ({
       setItems: (update: React.SetStateAction<Item[]>) => {
@@ -120,10 +148,7 @@ export function useSalesOrderFormActions({
         clearValidationErrors((key) => key.startsWith('shipping_'));
       },
       setDeliveryMethod,
-      setPayments: (update: React.SetStateAction<any[]>) => {
-        setPayments(update);
-        clearValidationErrors((key) => key.startsWith('payment_') || key === 'payments_summary');
-      },
+      setPayments: setOrderPayments,
       setCustomerData: (...args: any[]) => {
         handleCustomerDataChange(...args);
         clearValidationErrors((key) => key.startsWith('customer_') || key === 'customer');
@@ -173,7 +198,7 @@ export function useSalesOrderFormActions({
       clearValidationErrors,
       setShipping,
       setDeliveryMethod,
-      setPayments,
+      setOrderPayments,
       handleCustomerDataChange,
       setOrderDate,
       setErrors,

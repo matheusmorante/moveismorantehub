@@ -219,8 +219,15 @@ export function applyInitialMobileProductCode(prev: any, productCode: string) {
   const variationFallback =
     prev.itemType === 'composition' ? defaultVariation : { ...defaultVariation, attributes: {} };
   const nextFormData = initializeMobileProductCode(prev, productCode, variationFallback);
+  const variations = (nextFormData.variations as any[]).map((variation, index) => {
+    const sku = String(variation?.sku || '').trim();
+    if (index === 0 && !nextFormData.hasVariations && (!sku || sku === '-01')) {
+      return { ...variation, sku: productCode ? `${productCode}-01` : '' };
+    }
+    return variation;
+  });
   return {
     ...nextFormData,
-    variations: syncMobileVariationsWithParent(nextFormData.variations, nextFormData, prev),
+    variations: syncMobileVariationsWithParent(variations, nextFormData, prev),
   };
 }

@@ -167,7 +167,7 @@ const buildProductNotifications = (products: Product[]): AppNotification[] => {
 };
 
 const buildMatchNotifications = async (
-  products: Product[],
+  products: Array<Pick<Product, 'id' | 'description'>> ,
   signal?: AbortSignal,
 ): Promise<AppNotification[]> => {
   const readIds = getReadIds();
@@ -236,6 +236,16 @@ const buildOrderNotifications = (draftCount: number): AppNotification[] => {
 const notificationSubscribers = new Set<(notifications: AppNotification[]) => void>();
 let notificationSnapshot: AppNotification[] = [];
 let notificationRequest: Promise<void> | null = null;
+let notificationNeedsProductRefresh = false;
+let notificationNeedsOrderRefresh = false;
+let notificationRequestIncludesProducts = false;
+let notificationRequestIncludesOrders = false;
+let notificationLastAttemptIncludesProducts = false;
+let notificationLastAttemptIncludesOrders = false;
+let notificationProductsCache: Array<Pick<Product, 'id' | 'description'>> | null = null;
+let notificationProductNotificationsCache: AppNotification[] | null = null;
+let notificationOrderNotificationsCache: AppNotification[] | null = null;
+let notificationDraftCountCache: number | null = null;
 let notificationGeneration = 0;
 let notificationFetchedAt = 0;
 let notificationSessionInvalidated = false;
@@ -260,15 +270,33 @@ const invalidateNotificationWork = () => {
   notificationRequest = null;
   notificationRequestStartedAt = 0;
   notificationNeedsRefresh = false;
+  notificationNeedsProductRefresh = false;
+  notificationNeedsOrderRefresh = false;
+  notificationRequestIncludesProducts = false;
+  notificationRequestIncludesOrders = false;
   notificationLastAttemptStartedAt = 0;
   notificationLastAttemptSucceeded = false;
+  notificationLastAttemptIncludesProducts = false;
+  notificationLastAttemptIncludesOrders = false;
+  notificationProductsCache = null;
+  notificationProductNotificationsCache = null;
+  notificationOrderNotificationsCache = null;
+  notificationDraftCountCache = null;
   notificationReconnectBatchStartedAt = 0;
   notificationReconnectBatchUntil = 0;
 };
 
-const fetchAndNotify = async () => {
+const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
   if (!notificationSubscribers.size || notificationSessionInvalidated) return;
-  if (notificationRequest) return notificationRequest;
+  if (notificationRequest) {
+    notificationNeedsRefresh = true;
+    notificationNeedsProductRefresh ||= refreshProducts;
+    notificationNeedsOrderRefresh ||= refreshOrders;
+    return notificationRequest;
+  }
+
+  const shouldRefreshProducts = refreshProducts || notificationProductsCache === null;
+  const shouldRefreshOrders = refreshOrders || notificationDraftCountCache === null;
   const generation = notificationGeneration;
   const controller = new AbortController();
   const requestStartedAt = Date.now();
@@ -276,51 +304,67 @@ const fetchAndNotify = async () => {
   notificationRequestStartedAt = requestStartedAt;
   notificationLastAttemptStartedAt = requestStartedAt;
   notificationLastAttemptSucceeded = false;
+  notificationRequestIncludesProducts = shouldRefreshProducts;
+  notificationRequestIncludesOrders = shouldRefreshOrders;
+  notificationLastAttemptIncludesProducts = shouldRefreshProducts;
+  notificationLastAttemptIncludesOrders = shouldRefreshOrders;
   const isCurrent = () => generation === notificationGeneration &&
     !controller.signal.aborted && notificationSubscribers.size > 0 && !notificationSessionInvalidated;
 
   notificationRequest = (async () => {
     let succeeded = false;
     try {
-      // Fetch Products
-      const { data: pData, error: pError } = await withAbortTimeout(supabase.rpc('notification_product_summaries', {
-        p_conditions: getSettings().stockNotificationConditions || ['novo'],
-      }), 'alertas:produtos', 15_000, controller.signal);
-      if (!isCurrent() || pError || !Array.isArray(pData)) return;
+      let products = notificationProductsCache;
+      let productNotifications = notificationProductNotificationsCache;
+      if (shouldRefreshProducts) {
+        const { data: pData, error: pError } = await withAbortTimeout(supabase.rpc('notification_product_summaries', {
+          p_conditions: getSettings().stockNotificationConditions || ['novo'],
+        }), 'alertas:produtos', 15_000, controller.signal);
+        if (!isCurrent() || pError || !Array.isArray(pData)) return;
 
-      // O alerta usa apenas a contagem já filtrada, sem baixar pedidos candidatos.
-      let draftCount: number;
-      try {
-        const page = await fetchServerOrderPage(supabase, {
-          filters: { includeAllTypes: true, isDraft: true }, page: 1, pageSize: 1, mode: 'erp',
-          signal: controller.signal,
-        });
-        draftCount = page.total;
-      } catch { return; }
-      if (!isCurrent()) return;
+        const fullProducts: Product[] = pData.filter((d: any) => !isIdentifiedTestArtifact(d)).map((d: any) => ({
+          id: String(d.id),
+          description: d.description,
+          stock: Number(d.stock ?? 0),
+          minStock: Number(d.min_stock ?? 0),
+          unit: d.unit || 'un',
+          active: d.active,
+          deleted: d.deleted,
+          hasVariations: d.has_variations,
+          variations: d.variations,
+          itemType: d.item_type || 'product',
+          unitPrice: Number(d.unit_price ?? 0),
+          condition: d.condition || '',
+          notificationConfig: d.notification_config,
+        }));
+        products = fullProducts.map(({ id, description }) => ({ id, description }));
+        productNotifications = buildProductNotifications(fullProducts);
+      }
+      if (!isCurrent() || !products || !productNotifications) return;
 
-      const products: Product[] = pData.filter((d: any) => !isIdentifiedTestArtifact(d)).map((d: any) => ({
-        id: String(d.id),
-        description: d.description,
-        stock: Number(d.stock ?? 0),
-        minStock: Number(d.min_stock ?? 0),
-        unit: d.unit || 'un',
-        active: d.active,
-        deleted: d.deleted,
-        hasVariations: d.has_variations,
-        variations: d.variations,
-        itemType: d.item_type || 'product',
-        unitPrice: Number(d.unit_price ?? 0),
-        condition: d.condition || '',
-        notificationConfig: d.notification_config,
-      }));
+      let draftCount = notificationDraftCountCache;
+      let orderNotifications = notificationOrderNotificationsCache;
+      if (shouldRefreshOrders) {
+        try {
+          const page = await fetchServerOrderPage(supabase, {
+            filters: { includeAllTypes: true, isDraft: true }, page: 1, pageSize: 1, mode: 'erp',
+            signal: controller.signal,
+          });
+          draftCount = page.total;
+          orderNotifications = buildOrderNotifications(draftCount);
+        } catch { return; }
+        if (!isCurrent()) return;
+      }
+      if (draftCount === null || !orderNotifications) return;
 
-      const productNotifs = buildProductNotifications(products);
-      const orderNotifs = buildOrderNotifications(draftCount);
       const matchNotifs = await buildMatchNotifications(products, controller.signal);
       if (!isCurrent()) return;
 
-      const allNotifications = [...productNotifs, ...orderNotifs, ...matchNotifs];
+      const allNotifications = [
+        ...productNotifications,
+        ...orderNotifications,
+        ...matchNotifs,
+      ];
 
       // Sort: critical first, then warning, then match/info
       allNotifications.sort((a, b) => {
@@ -328,6 +372,10 @@ const fetchAndNotify = async () => {
         return (order[a.severity] || 3) - (order[b.severity] || 3);
       });
 
+      notificationProductsCache = products;
+      notificationProductNotificationsCache = productNotifications;
+      notificationOrderNotificationsCache = orderNotifications;
+      notificationDraftCountCache = draftCount;
       notificationSnapshot = allNotifications;
       notificationFetchedAt = Date.now();
       succeeded = true;
@@ -339,10 +387,16 @@ const fetchAndNotify = async () => {
         notificationRequest = null;
         notificationRequestStartedAt = 0;
         notificationLastAttemptSucceeded = succeeded;
+        notificationRequestIncludesProducts = false;
+        notificationRequestIncludesOrders = false;
         publishNotifications();
         if (notificationNeedsRefresh && notificationSubscribers.size) {
+          const nextProductRefresh = notificationNeedsProductRefresh;
+          const nextOrderRefresh = notificationNeedsOrderRefresh;
           notificationNeedsRefresh = false;
-          void fetchAndNotify();
+          notificationNeedsProductRefresh = false;
+          notificationNeedsOrderRefresh = false;
+          void fetchAndNotify(nextProductRefresh, nextOrderRefresh);
         }
       }
     }
@@ -356,18 +410,32 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     let reconnectRefreshScheduled = false;
-    const runRefresh = () => {
+    let scheduledProductRefresh = false;
+    let scheduledOrderRefresh = false;
+
+    const runRefresh = (forceFull = false) => {
       timer = undefined;
       reconnectRefreshScheduled = false;
       if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
-      if (notificationRequest) notificationNeedsRefresh = true;
-      else void fetchAndNotify();
+      const refreshProducts = forceFull || scheduledProductRefresh;
+      const refreshOrders = forceFull || scheduledOrderRefresh;
+      scheduledProductRefresh = false;
+      scheduledOrderRefresh = false;
+      if (notificationRequest) {
+        notificationNeedsRefresh = true;
+        notificationNeedsProductRefresh ||= refreshProducts;
+        notificationNeedsOrderRefresh ||= refreshOrders;
+      } else void fetchAndNotify(refreshProducts, refreshOrders);
     };
-    const refresh = () => {
+
+    const refresh = (refreshProducts = true, refreshOrders = true) => {
       if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
+      scheduledProductRefresh ||= refreshProducts;
+      scheduledOrderRefresh ||= refreshOrders;
       if (timer) clearTimeout(timer);
-      timer = setTimeout(runRefresh, 750);
+      timer = setTimeout(() => runRefresh(), 750);
     };
+
     const refreshAfterReconnect = (delayMs = 750) => {
       if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
       const now = Date.now();
@@ -378,23 +446,29 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
 
       const batchStartedAt = notificationReconnectBatchStartedAt;
       const requestAlreadyCoversReconnect = notificationRequest !== null &&
+        notificationRequestIncludesProducts && notificationRequestIncludesOrders &&
         notificationRequestStartedAt >= batchStartedAt;
       const successfulAttemptAlreadyCoversReconnect = notificationLastAttemptSucceeded &&
+        notificationLastAttemptIncludesProducts && notificationLastAttemptIncludesOrders &&
         notificationLastAttemptStartedAt >= batchStartedAt;
       if (requestAlreadyCoversReconnect || successfulAttemptAlreadyCoversReconnect) return;
       if (reconnectRefreshScheduled) return;
       reconnectRefreshScheduled = true;
-      // Keep an already scheduled regular refresh; it will fetch the same current snapshot.
-      if (timer) return;
-      timer = setTimeout(runRefresh, delayMs);
+      if (timer) {
+        scheduledProductRefresh = true;
+        scheduledOrderRefresh = true;
+        return;
+      }
+      timer = setTimeout(() => runRefresh(true), delayMs);
     };
-    const focus = () => { if (document.visibilityState === 'visible') refresh(); };
+
+    const focus = () => { if (document.visibilityState === 'visible') refresh(true, true); };
     let hasSubscribedOnce = false;
     let hadIssueBeforeFirstSubscription = false;
     const channel = supabase.channel('notification-snapshot-updates')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh(true, false))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, () => refresh(true, false))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false))
       .subscribe((status) => {
         if (stopped) return;
         if (status === 'SUBSCRIBED') {
@@ -414,11 +488,11 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     let conditionKey = JSON.stringify(getSettings().stockNotificationConditions || ['novo']);
     const stopSettings = subscribeToSettings((settings) => {
       const key = JSON.stringify(settings.stockNotificationConditions || ['novo']);
-      if (key !== conditionKey) { conditionKey = key; refresh(); }
+      if (key !== conditionKey) { conditionKey = key; refresh(true, false); }
     });
     const stopOrders = subscribeToOrderChanges((event) => {
       if (event?.reason === 'reconnected') refreshAfterReconnect();
-      else refresh();
+      else refresh(false, true);
     });
     const auth = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
@@ -426,9 +500,11 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
         if (timer) clearTimeout(timer);
         timer = undefined;
         reconnectRefreshScheduled = false;
+        scheduledProductRefresh = false;
+        scheduledOrderRefresh = false;
         invalidateNotificationWork();
         notificationSnapshot = []; notificationFetchedAt = 0;
-        publishNotifications(); if (event === 'SIGNED_IN') refresh();
+        publishNotifications(); if (event === 'SIGNED_IN') refresh(true, true);
       }
     });
     document.addEventListener('visibilitychange', focus);
@@ -438,12 +514,15 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       if (timer) clearTimeout(timer);
       timer = undefined;
       reconnectRefreshScheduled = false;
+      scheduledProductRefresh = false;
+      scheduledOrderRefresh = false;
       stopSettings(); stopOrders(); auth.data.subscription.unsubscribe(); void supabase.removeChannel(channel);
-      document.removeEventListener('visibilitychange', focus); window.removeEventListener('focus', focus);
+      document.removeEventListener('visibilitychange', focus);
+      window.removeEventListener('focus', focus);
     };
   }
   if (notificationFetchedAt) publishNotifications();
-  if (!notificationFetchedAt || Date.now() - notificationFetchedAt > 30_000) void fetchAndNotify();
+  if (!notificationFetchedAt || Date.now() - notificationFetchedAt > 30_000) void fetchAndNotify(true, true);
   return () => {
     notificationSubscribers.delete(callback);
     if (!notificationSubscribers.size) {

@@ -14,7 +14,7 @@ import { normalizeOperationFreight } from './operationFreight';
 export type Schedule = Shipping['scheduling'];
 export type Appointment = NonNullable<Shipping['scheduling']['appointments']>[number];
 export type ScheduleWithAppointments = Schedule & { appointments?: Appointment[] };
-export type OperationStep = 'method' | 'items' | 'address' | 'schedule' | 'notices';
+export type OperationStep = 'method' | 'items' | 'address' | 'schedule' | 'notices' | 'payments';
 
 export const stripAppointments = (scheduling: ScheduleWithAppointments): Schedule => {
   const { appointments: _appointments, ...schedule } = scheduling;

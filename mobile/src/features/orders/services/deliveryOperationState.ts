@@ -9,6 +9,21 @@ export type DeliveryOperationEvent = {
   payments?: Array<Record<string, unknown>>;
 };
 
+/** Payment snapshot for one assigned operation; legacy orders retain their shared snapshot. */
+export function getDeliveryOperationPaymentsSnapshot(
+  data: Record<string, any>,
+  operationId: string,
+) {
+  const appointments = data.shipping?.scheduling?.appointments;
+  const appointment = Array.isArray(appointments)
+    ? appointments.find((entry: any) => String(entry?.id) === String(operationId))
+    : undefined;
+  if (Array.isArray(appointment?.payments)) {
+    return { scope: 'operation', payments: appointment.payments };
+  }
+  return data.__sharedPaymentSnapshot ?? null;
+}
+
 /** Attach the read-only operation projection to an order fetched by ID. */
 export function attachDeliveryOperationStates(order: Record<string, any>) {
   const rows = order.order_delivery_operations;
@@ -47,13 +62,32 @@ export function applyDeliveryOperationEvent(
   const next = { ...previous, ...event.operationPatch, revision: event.expectedOperationRevision + 1 };
   const updated: Record<string, any> = { ...data, deliveryOperations: { ...operations, [event.operationId]: next } };
   if (event.payments) {
-    const paid = event.payments.reduce((sum, payment) => {
+    const operationScoped = (event.expectedPayments as any)?.scope === 'operation';
+    let paymentsForSummary = event.payments;
+    if (operationScoped) {
+      const appointments = updated.shipping?.scheduling?.appointments;
+      if (Array.isArray(appointments)) {
+        const updatedAppointments = appointments.map((appointment: any) =>
+          String(appointment?.id) === String(event.operationId)
+            ? { ...appointment, payments: event.payments }
+            : appointment,
+        );
+        updated.shipping = {
+          ...updated.shipping,
+          scheduling: { ...updated.shipping?.scheduling, appointments: updatedAppointments },
+        };
+        paymentsForSummary = updatedAppointments.flatMap((appointment: any) =>
+          Array.isArray(appointment?.payments) ? appointment.payments : [],
+        );
+      }
+    }
+    const paid = paymentsForSummary.reduce((sum, payment) => {
       const amount = Number(payment.amount || 0);
       const fee = Number(payment.fee || 0);
       return sum + amount + (payment.feeType === 'percentage' ? amount * fee / 100 : fee);
     }, 0);
     const total = Number(data.paymentsSummary?.totalOrderValue || paid);
-    updated.payments = event.payments;
+    updated.payments = paymentsForSummary;
     updated.paymentsSummary = {
       ...data.paymentsSummary, totalOrderValue: total, totalPaid: paid,
       totalAmountPaid: paid, amountRemaining: Math.max(0, total - paid),
