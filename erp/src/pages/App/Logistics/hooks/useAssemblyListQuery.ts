@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import { getSettings, subscribeToSettings, AppSettings } from '@/pages/utils/settingsService';
 import { getShowcaseAssemblies } from '@/pages/utils/showcaseAssemblyService';
+import { subscribeToOrderSignals } from '@/pages/utils/orderSyncQueries/sharedOrdersRealtime';
 import { toast } from 'react-toastify';
 import { fetchAssemblyOrderRows } from '../services/assemblyOrderListService';
 import {
@@ -201,46 +202,50 @@ export function useAssemblyListQuery(filters: Record<string, unknown> = {}) {
   useEffect(() => {
     if (!settingsLoaded) return;
 
-    let hasSubscribedOnce = false;
-    const requestSourceRefresh = (source: keyof PendingAssemblySources) => {
+    let stopped = false;
+    let showroomWasSubscribed = false;
+    const requestSourceRefresh = (source: keyof PendingAssemblySources, recovered = false) => {
+      if (stopped) return;
       pendingSources.current[source] = true;
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      if (recovered) {
+        debounceTimer.current = null;
+        drainPendingSourcesRef.current();
+        return;
+      }
       debounceTimer.current = setTimeout(() => {
         debounceTimer.current = null;
         drainPendingSourcesRef.current();
       }, 3000);
     };
 
-    const channel = supabase
+    const stopOrders = subscribeToOrderSignals((signal) => {
+      if (signal === 'change' || signal === 'reconnected') {
+        requestSourceRefresh('orders', signal === 'reconnected');
+      }
+    });
+    const showroomChannel = supabase
       .channel(`assembly-list-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => requestSourceRefresh('orders')
-      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'showroom_assemblies' },
         () => requestSourceRefresh('showcase')
       )
       .subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return;
-        if (!hasSubscribedOnce) {
-          hasSubscribedOnce = true;
-          return;
-        }
-        // The initial subscribe follows the initial full read. A later
-        // SUBSCRIBED means the channel rejoined and may have missed changes.
-        void fetchAllAssemblies();
+        if (stopped || status !== 'SUBSCRIBED') return;
+        if (showroomWasSubscribed) requestSourceRefresh('showcase', true);
+        showroomWasSubscribed = true;
       });
 
     return () => {
+      stopped = true;
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
       debounceTimer.current = null;
       pendingSources.current = emptyPendingAssemblySources();
-      supabase.removeChannel(channel);
+      stopOrders();
+      void supabase.removeChannel(showroomChannel);
     };
-  }, [fetchAllAssemblies, settingsLoaded]);
+  }, [settingsLoaded]);
 
   return {
     assemblies,

@@ -108,7 +108,7 @@ describe('useDeliverySchedule', () => {
     );
   });
 
-  it('mantém retirada imediata atendida na agenda sem incluir entregas atendidas', async () => {
+  it('mantém retirada imediata e entrega atendidas na agenda', async () => {
     const immediatePickup = {
       ...order('immediate-pickup'),
       status: 'fulfilled',
@@ -120,7 +120,10 @@ describe('useDeliverySchedule', () => {
     const { result } = renderHook(() => useDeliverySchedule());
     await waitFor(() => expect(result.current.loading).toBe(false));
     await waitFor(() =>
-      expect(result.current.schedule['2099-01-01']?.map((item) => item.id)).toEqual(['immediate-pickup'])
+      expect(result.current.schedule['2099-01-01']?.map((item) => item.id)).toEqual([
+        'immediate-pickup',
+        'completed-delivery',
+      ])
     );
   });
 });

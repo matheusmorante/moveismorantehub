@@ -2,7 +2,7 @@
 
 Este diretório guarda os diagnósticos incrementais, propostas, decisões e métricas da auditoria do MoranteHub. A automação está ativa e executa uma vez por dia no projeto local do Codex desde 28/11/2026. Avisos automáticos são limitados a falhas de execução para evitar alertas repetidos; achados e pedidos de aprovação ficam nos arquivos e no resultado de cada execução.
 
-Desde 27/11/2026, o foco da automação é exclusivamente identificar as origens de Log Query e Log Ingestion. Otimizações gerais ficam suspensas enquanto a causa raiz permanecer desconhecida. Consulte os registros [Log Query](causa-raiz-log-query.md), [Log Ingestion](causa-raiz-log-ingestion.md), [linha do tempo](linha-do-tempo-consumo.md) e [experimentos propostos](experimentos-isolamento.md).
+Desde 07/12/2026, a automação cobre duas frentes: acompanhar Log Query e Log Ingestion sem consultar logs em ciclos agendados; e auditar consultas SQL candidatas por métricas de Query Performance e Database Observability quando estiverem disponíveis em uma interface de leitura segura. A automação não altera código funcional, banco ou configuração. Consulte os registros [Log Query](causa-raiz-log-query.md), [Log Ingestion](causa-raiz-log-ingestion.md), [linha do tempo](linha-do-tempo-consumo.md), [experimentos propostos](experimentos-isolamento.md), [diagnósticos](diagnosticos.md) e [propostas](propostas.md).
 
 ## Estado inicial — 26/11/2026
 
@@ -32,6 +32,6 @@ Antes de iniciar novos recortes, consulte também o [roadmap anterior de otimiza
 
 ## Guardas
 
-As execuções da automação podem ler o repositório, consultar o Supabase operacional com consultas de leitura e atualizar apenas estes documentos de auditoria. O operador aprova cada implementação explicitamente no chat.
+As execuções da automação podem ler código e configurações locais não sensíveis, metadados/advisors e métricas de observabilidade por interfaces somente de leitura que não consultem logs. Não executar SQL de exploração no banco operacional, consultas ao serviço de logs, testes, migrations, DML, deploy, commit ou push. Atualizar somente estes documentos de auditoria e apenas quando houver evidência nova. Implementações ficam para uma tarefa separada e revisável.
 
-Registrar Log Query, Log Ingestion, custo SQL, chamadas e egress com a fonte e a janela de cada medida. Para identificar a origem, começar por análise estática, histórico de ferramentas e Usage oficial. A autorização permanente do operador permite consultas de leitura a logs quando indispensáveis para uma hipótese concreta: no máximo uma por execução, em janela inédita de até 15 minutos, com limites inicial e final explícitos e filtro na consulta, sem payload sensível e sem polling. Não repetir intervalos anteriores. A ferramenta supabase.query_logs pode assumir as últimas 24 horas se a janela não for informada. A autorização não permite alterações no projeto ou em logging.
+Registrar Log Query, Log Ingest, custo SQL, chamadas e egress com a fonte e a janela de cada medida. Nos ciclos agendados, acompanhar Log Query/Log Ingest somente por documentação, históricos locais, código/configuração não sensíveis e Usage quando uma interface estritamente de Usage estiver disponível; nunca consultar o serviço de logs. Um pedido manual futuro, direto e específico sobre um período poderá ser avaliado fora da automação, em uma única leitura read-only inédita de até 15 minutos, com limites ISO explícitos, filtro estreito e sem payload sensível. Não repetir intervalos anteriores.

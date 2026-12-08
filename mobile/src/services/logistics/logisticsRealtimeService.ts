@@ -1,64 +1,80 @@
 import { supabase } from '../supabaseClient';
+import type { OrderScheduleScope } from '../../../../shared-utils/orderScheduleServerQuery';
 
 type ChangeHandler = () => void;
-
+type ChangeSource = 'orders' | 'settings';
 type LogisticsChannel = ReturnType<typeof supabase.channel>;
 
-const subscribers = new Map<ChangeHandler, number>();
+// Os demais escopos não usam as opções de manuseio para selecionar pedidos no RPC.
+const scopesUsingHandlingOptions = new Set<OrderScheduleScope>(['assembly_web', 'assembly_mobile', 'erp_schedule']);
+const subscribers = new Set<{ onChange: ChangeHandler; scope: OrderScheduleScope }>();
 let channel: LogisticsChannel | null = null;
 let channelRemoval: Promise<unknown> | null = null;
+let channelVersion = 0;
+let ordersChanged = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-const requestRefresh = () => {
+const requestRefresh = (source: ChangeSource) => {
+  if (source === 'settings' && ![...subscribers].some(({ scope }) => scopesUsingHandlingOptions.has(scope))) {
+    return;
+  }
+  if (source === 'orders') ordersChanged = true;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = undefined;
-    subscribers.forEach((_count, onChange) => onChange());
+    const refreshAll = ordersChanged;
+    ordersChanged = false;
+    const callbacks = new Set<ChangeHandler>();
+    for (const { onChange, scope } of subscribers) {
+      if (refreshAll || scopesUsingHandlingOptions.has(scope)) callbacks.add(onChange);
+    }
+    callbacks.forEach((onChange) => onChange());
   }, 3000);
 };
 
 const startChannel = () => {
-  if (channel || subscribers.size === 0) return;
-  if (channelRemoval) {
-    const pendingRemoval = channelRemoval;
-    void pendingRemoval.then(() => {
-      if (channelRemoval === pendingRemoval) channelRemoval = null;
-      startChannel();
-    });
-    return;
-  }
-
+  if (channel || channelRemoval || subscribers.size === 0) return;
+  const version = ++channelVersion;
+  let hasSubscribed = false;
+  let hadConnectionIssue = false;
+  const handleChange = (source: ChangeSource) => {
+    if (channelVersion === version) requestRefresh(source);
+  };
   channel = supabase
     .channel('mobile-logistics-sync')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, requestRefresh)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, requestRefresh)
-    .subscribe();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => handleChange('orders'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => handleChange('settings'))
+    .subscribe((status) => {
+      if (version !== channelVersion) return;
+      if (status === 'SUBSCRIBED') {
+        if (hasSubscribed || hadConnectionIssue) requestRefresh('orders');
+        hasSubscribed = true;
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        hadConnectionIssue = true;
+      }
+    });
 };
 
 /** Compartilha um único canal e distribui mudanças aos consumidores ativos. */
-export const subscribeToLogisticsChanges = (onChange: ChangeHandler) => {
-  subscribers.set(onChange, (subscribers.get(onChange) ?? 0) + 1);
+export const subscribeToLogisticsChanges = (onChange: ChangeHandler, scope: OrderScheduleScope) => {
+  const subscriber = { onChange, scope };
+  subscribers.add(subscriber);
   startChannel();
 
   return () => {
-    const count = subscribers.get(onChange) ?? 0;
-    if (count > 1) {
-      subscribers.set(onChange, count - 1);
-      return;
-    }
-    subscribers.delete(onChange);
-
-    if (subscribers.size > 0 || !channel) return;
+    if (!subscribers.delete(subscriber) || subscribers.size > 0 || !channel) return;
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = undefined;
+    ordersChanged = false;
+    channelVersion += 1;
 
     const channelToRemove = channel;
     channel = null;
-    const pendingRemoval = supabase.removeChannel(channelToRemove);
-    channelRemoval = pendingRemoval;
-    void pendingRemoval.then(() => {
-      if (channelRemoval === pendingRemoval) channelRemoval = null;
+    channelRemoval = supabase.removeChannel(channelToRemove);
+    const finishRemoval = () => {
+      channelRemoval = null;
       startChannel();
-    });
+    };
+    void channelRemoval.then(finishRemoval, finishRemoval);
   };
 };

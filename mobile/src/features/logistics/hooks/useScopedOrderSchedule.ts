@@ -84,7 +84,7 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
   useEffect(() => {
     if (!enabled) { lastLoadedKey.current = null; lastLoadWasOffline.current = false; setOrders([]); setCounts({}); setLoading(false); setRefreshing(false); return; }
     void reload();
-    const stopRealtime = subscribeToLogisticsChanges(() => void reload());
+    const stopRealtime = subscribeToLogisticsChanges(() => void reload(), scope);
     let wasConnected = connectivityService.connected;
     const stopConnection = connectivityService.subscribe((connected) => {
       if (connected !== wasConnected) { wasConnected = connected; void reload(); }
@@ -94,7 +94,7 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
       if (summary.lastSyncAt && summary.lastSyncAt !== lastSync) { lastSync = summary.lastSyncAt; void reload(); }
     });
     return () => { sequence.current += 1; controller.current?.abort(); stopRealtime(); stopConnection(); stopSync(); };
-  }, [enabled, reload]);
+  }, [enabled, reload, scope]);
   const onRefresh = useCallback(() => { setRefreshing(true); void reload(); }, [reload]);
   return { orders, counts, loading, refreshing, showingOffline, error, onRefresh, reload };
 }

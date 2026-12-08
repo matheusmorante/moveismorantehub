@@ -11,7 +11,12 @@ import { isValidOrderRow, enrichOrdersWithPeopleOrigins } from './orderPeopleEnr
 // uma leitura completa de até 300 pedidos para o mesmo evento do Realtime.
 const ordersSubscribers = new Set<OrdersSubscriber>();
 const orderChangeSubscribers = new Set<OrdersChangeSubscriber>();
+type OrdersRealtimeSignal = 'change' | 'subscribed' | 'reconnected' | 'disconnected';
+const orderSignalSubscribers = new Set<(signal: OrdersRealtimeSignal) => void>();
 let sharedOrdersChannel: ReturnType<typeof supabase.channel> | null = null;
+let sharedOrdersChannelRemoval: Promise<unknown> | null = null;
+let sharedOrdersChannelVersion = 0;
+let sharedOrdersChannelReady = false;
 let sharedOrdersSnapshot: Order[] | null = null;
 let sharedOrdersRequest: Promise<void> | null = null;
 let sharedOrdersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -76,46 +81,59 @@ const scheduleSharedOrdersRefresh = (reconnected = false) => {
   }, 3000);
 };
 
-const notifyOrderChange = () => {
-  scheduleSharedOrdersRefresh();
-};
+const hasSubscribers = () =>
+  ordersSubscribers.size > 0 || orderChangeSubscribers.size > 0 || orderSignalSubscribers.size > 0;
 
 const ensureSharedOrdersChannel = () => {
-  if (sharedOrdersChannel) return;
+  if (sharedOrdersChannel || sharedOrdersChannelRemoval || !hasSubscribers()) return;
+  const version = ++sharedOrdersChannelVersion;
   let hasSubscribedOnce = false;
   let hadIssueBeforeFirstSubscription = false;
   sharedOrdersChannel = supabase
     .channel('orders_changes_shared')
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME }, notifyOrderChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME }, () => {
+      if (version !== sharedOrdersChannelVersion) return;
+      scheduleSharedOrdersRefresh();
+      orderSignalSubscribers.forEach((callback) => callback('change'));
+    })
     .subscribe((status) => {
+      if (version !== sharedOrdersChannelVersion) return;
       if (status === 'SUBSCRIBED') {
-        if (!hasSubscribedOnce) {
-          hasSubscribedOnce = true;
-          if (hadIssueBeforeFirstSubscription) scheduleSharedOrdersRefresh(true);
-          return;
-        }
-        // A later SUBSCRIBED means the shared channel rejoined after a drop.
-        // Use the same debounce as database changes to recover missed updates.
-        scheduleSharedOrdersRefresh(true);
+        const reconnected = hasSubscribedOnce || hadIssueBeforeFirstSubscription;
+        hasSubscribedOnce = true;
+        sharedOrdersChannelReady = true;
+        if (reconnected) scheduleSharedOrdersRefresh(true);
+        orderSignalSubscribers.forEach((callback) => callback(reconnected ? 'reconnected' : 'subscribed'));
         return;
       }
 
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        sharedOrdersChannelReady = false;
         hadIssueBeforeFirstSubscription = true;
+        orderSignalSubscribers.forEach((callback) => callback('disconnected'));
       }
     });
 };
 
 const releaseSharedOrdersChannelIfUnused = () => {
-  if (ordersSubscribers.size > 0 || orderChangeSubscribers.size > 0) return;
+  if (hasSubscribers()) return;
   if (sharedOrdersRefreshTimer) {
     clearTimeout(sharedOrdersRefreshTimer);
     sharedOrdersRefreshTimer = null;
   }
   sharedOrdersReconnectPending = false;
   if (sharedOrdersChannel) {
-    void supabase.removeChannel(sharedOrdersChannel);
+    const channel = sharedOrdersChannel;
     sharedOrdersChannel = null;
+    sharedOrdersChannelReady = false;
+    sharedOrdersChannelVersion += 1;
+    // Supabase reuses channels with the same topic until the previous one leaves.
+    sharedOrdersChannelRemoval = supabase.removeChannel(channel);
+    const finishRemoval = () => {
+      sharedOrdersChannelRemoval = null;
+      ensureSharedOrdersChannel();
+    };
+    void sharedOrdersChannelRemoval.then(finishRemoval, finishRemoval);
   }
   sharedOrdersSnapshot = null;
 };
@@ -145,6 +163,18 @@ export const subscribeToOrderChanges = (callback: OrdersChangeSubscriber) => {
 
   return () => {
     orderChangeSubscribers.delete(callback);
+    releaseSharedOrdersChannelIfUnused();
+  };
+};
+
+/** Para leitores que agrupam eventos e controlam a primeira leitura. */
+export const subscribeToOrderSignals = (callback: (signal: OrdersRealtimeSignal) => void) => {
+  orderSignalSubscribers.add(callback);
+  if (sharedOrdersChannelReady) callback('subscribed');
+  ensureSharedOrdersChannel();
+
+  return () => {
+    orderSignalSubscribers.delete(callback);
     releaseSharedOrdersChannelIfUnused();
   };
 };

@@ -4,10 +4,12 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import type { GeoMapOrderProjection } from '../../../types/dashboardOrderProjection.type';
 import { fetchGeoMapOrders } from '../../../utils/orderHistoryService';
+import { subscribeToOrderSignals } from '../../../utils/orderSyncQueries/sharedOrdersRealtime';
 import { fetchDashboardMetrics, type DashboardMetricsRange } from '../dashboardMetrics';
 
 const EMPTY_GEO: GeoMapOrderProjection[] = [];
 const REALTIME_READY_TIMEOUT_MS = 1_000;
+let orderItemsChannelNumber = 0;
 
 /** Consultas independentes permitem trocar o período sem recarregar os outros painéis. */
 export function useDashboardQueries(range: DashboardMetricsRange) {
@@ -56,44 +58,67 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
 
     const metricsQueryKey = [...scopeKey, 'period'] as const;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let readyFallbackUsed = false;
-    let hasSubscribed = false;
+    let stopped = false;
+    let ready = false;
+    let ordersSubscribed = false;
+    let itemsSubscribed = false;
     let fullScopeInvalidationPending = false;
     const invalidate = (includeOrderLists = false) => {
+      if (stopped) return;
       if (includeOrderLists) fullScopeInvalidationPending = true;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         const queryKey = fullScopeInvalidationPending ? scopeKey : metricsQueryKey;
         fullScopeInvalidationPending = false;
-        void queryClient.cancelQueries({ queryKey }).then(() =>
-          queryClient.invalidateQueries({ queryKey })
-        );
+        void queryClient.cancelQueries({ queryKey }).then(() => {
+          if (!stopped) void queryClient.invalidateQueries({ queryKey });
+        });
       }, 150);
     };
-    const changesChannel = supabase.channel('dashboard-orders-and-items')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => invalidate(true))
+    const openGate = () => {
+      if (stopped || ready) return;
+      ready = true;
+      setRealtimeGate({ scopeId, ready: true });
+    };
+    const readyFallback = setTimeout(openGate, REALTIME_READY_TIMEOUT_MS);
+    const openGateWhenBothSubscribed = () => {
+      if (!ordersSubscribed || !itemsSubscribed) return;
+      clearTimeout(readyFallback);
+      openGate();
+    };
+    const stopOrders = subscribeToOrderSignals((signal) => {
+      if (stopped) return;
+      if (signal === 'change') {
+        invalidate(true);
+        return;
+      }
+      if (signal === 'disconnected') {
+        ordersSubscribed = false;
+        return;
+      }
+      // Quando a primeira leitura já começou, conferimos a lacuna de eventos.
+      if (ready) invalidate(true);
+      ordersSubscribed = true;
+      openGateWhenBothSubscribed();
+    });
+    const itemsChannel = supabase.channel(`dashboard-order-items-${++orderItemsChannelNumber}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => invalidate())
       .subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return;
-        if (hasSubscribed) {
-          // Mudanças durante uma desconexão são recuperadas ao restabelecer o canal.
-          invalidate(true);
+        if (stopped) return;
+        if (status !== 'SUBSCRIBED') {
+          itemsSubscribed = false;
           return;
         }
-
-        hasSubscribed = true;
-        setRealtimeGate({ scopeId, ready: true });
-        // Se o failsafe já liberou a leitura, fecha a janela sem assinatura.
-        if (readyFallbackUsed) invalidate(true);
+        if (ready) invalidate();
+        itemsSubscribed = true;
+        openGateWhenBothSubscribed();
       });
-    const readyFallback = setTimeout(() => {
-      readyFallbackUsed = true;
-      setRealtimeGate({ scopeId, ready: true });
-    }, REALTIME_READY_TIMEOUT_MS);
     return () => {
+      stopped = true;
       if (timer) clearTimeout(timer);
       clearTimeout(readyFallback);
-      void supabase.removeChannel(changesChannel);
+      stopOrders();
+      void supabase.removeChannel(itemsChannel);
     };
   }, [identityReady, queryClient, scopeId, scopeKey]);
 
