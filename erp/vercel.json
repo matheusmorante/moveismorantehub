@@ -1,6 +1,6 @@
 {
   "buildCommand": "npm run build",
-  "installCommand": "npm ci --prefix .. && npm ci",
+  "installCommand": "npm ci --prefix .. && ONNXRUNTIME_NODE_INSTALL=skip npm ci",
   "outputDirectory": "dist",
   "framework": "vite",
   "functions": {
