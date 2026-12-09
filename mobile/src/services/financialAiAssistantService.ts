@@ -68,7 +68,7 @@ export const parseFinancialIntentWithOpenAI = async (
     const patched = trySlotFillingFallback(userMessage, activeDraft, todayStr);
     if (patched) {
       if (patched.supplier && !patched.matchedAccount && patched.intentType === 'QUERY_OR_UPDATE') {
-        const allPayables = await fetchPayableAccounts();
+        const allPayables = await fetchPayableAccounts({ query: userMessage, supplier: patched.supplier });
         const supplierQuery = normalizeSearchTerm(patched.supplier || patched.counterparty || '');
         const normalizedUserMessage = normalizeSearchTerm(userMessage);
         const matched = allPayables.filter((p) => {
@@ -173,7 +173,7 @@ export const parseFinancialIntentWithOpenAI = async (
       }
     }
 
-    const allPayables = await fetchPayableAccounts();
+    const allPayables = await fetchPayableAccounts({ query: userMessage, supplier: supplierName });
     const normalizedUserMessage = normalizeSearchTerm(userMessage);
     const searchWords = normalizedUserMessage.split(' ');
 

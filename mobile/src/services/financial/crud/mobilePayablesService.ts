@@ -1,26 +1,32 @@
 import { supabase } from '../../supabaseClient';
 import { FinancialTransaction } from './mobileFinanceTypes';
-import { fetchFinancialCategories, determineResultNature } from './mobileCategoryService';
+import { determineResultNature } from './mobileCategoryService';
 import { matchesSearchText } from '../../../../../shared-utils/core/searchText';
 
-export const fetchPayableAccounts = async (): Promise<FinancialTransaction[]> => {
-  const [categories, { data, error }] = await Promise.all([
-    fetchFinancialCategories(),
-    supabase
-      .from('financial_transactions')
-      .select('*')
-      .eq('status', 'PENDING')
-      .order('date', { ascending: true }),
-  ]);
+export interface PayableAccountsSearchOptions {
+  query?: string | null;
+  supplier?: string | null;
+  amount?: number | null;
+  limit?: number;
+}
+
+export const fetchPayableAccounts = async (
+  options: PayableAccountsSearchOptions
+): Promise<FinancialTransaction[]> => {
+  const { data, error } = await supabase.rpc('search_mobile_pending_payables_for_assistant', {
+    p_query: options.query?.trim() || null,
+    p_supplier: options.supplier?.trim() || null,
+    p_amount: options.amount && options.amount > 0 ? options.amount : null,
+    p_limit: Math.min(Math.max(options.limit || 100, 1), 100),
+  });
 
   if (error) {
     console.warn('Erro ao buscar contas a pagar:', error.message);
     return [];
   }
 
-  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
-
-  return (data || []).map((row: any) => ({
+  const result: any = data || {};
+  return (Array.isArray(result.rows) ? result.rows : []).map((row: any) => ({
     id: row.id,
     type: row.type,
     amount: Number(row.amount) || 0,
@@ -29,10 +35,7 @@ export const fetchPayableAccounts = async (): Promise<FinancialTransaction[]> =>
     description: row.description,
     payment_method: row.payment_method || 'Boleto',
     category_id: row.category_id,
-    category_name:
-      (row.category_id && categoryMap.get(row.category_id)) ||
-      row.category_name ||
-      'Despesa não classificada',
+    category_name: row.category_name || 'Despesa não classificada',
     result_nature: row.result_nature || determineResultNature(row.category_name, row.type),
     account_id: 'Caixa Geral',
     counterparty: row.counterparty || null,
@@ -207,7 +210,7 @@ export const findMatchingPayableAccount = async (
   queryText?: string | null
 ): Promise<FinancialTransaction | null> => {
   try {
-    const payables = await fetchPayableAccounts();
+    const payables = await fetchPayableAccounts({ amount, query: queryText });
     if (payables.length === 0) return null;
 
     if (amount && amount > 0) {
