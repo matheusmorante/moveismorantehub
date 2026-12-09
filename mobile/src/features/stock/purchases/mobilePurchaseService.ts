@@ -2,6 +2,13 @@ import { supabase } from '../../../services/supabaseClient';
 import { formatPurchaseNumber } from '../../../../../shared-utils/purchaseNumber';
 import { buildPostgrestAccentInsensitiveWordsPattern } from '../../../../../shared-utils/core/searchText';
 
+const MOBILE_PURCHASE_SELECT_COLUMNS = [
+  'id, supplier_id, supplier_name, date, items, total_value, observation',
+  'status, invoice_number, invoice_date, invoice_status, fiscal_key, attachments',
+  'discount_percent, ipi_value, freight_percent, created_at, stockProcessed',
+  'purchase_items(item_index,product_id,variation_id,description,quantity,base_cost,unit_cost,total_cost,item_snapshot)',
+].join(',');
+
 export type PurchaseStatus = 'draft' | 'pending' | 'ordered' | 'fulfilled' | 'cancelled';
 
 export interface MobilePurchaseItem {
@@ -171,7 +178,7 @@ export const fetchMobilePurchases = async (page: number, filters: PurchaseFilter
   const to = from + PURCHASE_PAGE_SIZE - 1;
   let query = supabase
     .from('purchases')
-    .select('*, purchase_items(*)', { count: 'exact' })
+    .select(MOBILE_PURCHASE_SELECT_COLUMNS, { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to);
 
@@ -192,7 +199,7 @@ export const fetchMobilePurchases = async (page: number, filters: PurchaseFilter
 export const fetchMobilePurchase = async (id: string) => {
   const { data, error } = await supabase
     .from('purchases')
-    .select('*, purchase_items(*)')
+    .select(MOBILE_PURCHASE_SELECT_COLUMNS)
     .eq('id', id)
     .single();
   if (error) throw error;
