@@ -1,7 +1,6 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
 import Product from '../../types/product.type';
 import { getSettings, subscribeToSettings } from '@/pages/utils/settingsService';
-import { fetchServerOrderPage } from '../../../../../shared-utils/orderListServerQuery';
 import { isIdentifiedTestArtifact } from '../../../../../shared-utils/testing/testArtifactPolicy';
 import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 import { subscribeToOrderChanges } from '../orderSyncQueries/sharedOrdersRealtime';
@@ -251,6 +250,7 @@ let notificationFetchedAt = 0;
 let notificationSessionInvalidated = false;
 let notificationStop: (() => void) | null = null;
 let notificationNeedsRefresh = false;
+let notificationSubscriberNeedsRetry = false;
 let notificationAbortController: AbortController | null = null;
 let notificationRequestStartedAt = 0;
 let notificationLastAttemptStartedAt = 0;
@@ -270,6 +270,7 @@ const invalidateNotificationWork = () => {
   notificationRequest = null;
   notificationRequestStartedAt = 0;
   notificationNeedsRefresh = false;
+  notificationSubscriberNeedsRetry = false;
   notificationNeedsProductRefresh = false;
   notificationNeedsOrderRefresh = false;
   notificationRequestIncludesProducts = false;
@@ -346,11 +347,12 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
       let orderNotifications = notificationOrderNotificationsCache;
       if (shouldRefreshOrders) {
         try {
-          const page = await fetchServerOrderPage(supabase, {
-            filters: { includeAllTypes: true, isDraft: true }, page: 1, pageSize: 1, mode: 'erp',
-            signal: controller.signal,
-          });
-          draftCount = page.total;
+          const { data, error } = await withAbortTimeout(
+            supabase.rpc('notification_draft_order_count'),
+            'alertas:rascunhos', 25_000, controller.signal,
+          );
+          if (error || !Number.isSafeInteger(data) || data < 0) return;
+          draftCount = data;
           orderNotifications = buildOrderNotifications(draftCount);
         } catch { return; }
         if (!isCurrent()) return;
@@ -390,9 +392,11 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
         notificationRequestIncludesProducts = false;
         notificationRequestIncludesOrders = false;
         publishNotifications();
-        if (notificationNeedsRefresh && notificationSubscribers.size) {
-          const nextProductRefresh = notificationNeedsProductRefresh;
-          const nextOrderRefresh = notificationNeedsOrderRefresh;
+        const retryForSubscriber = notificationSubscriberNeedsRetry && !succeeded;
+        notificationSubscriberNeedsRetry = false;
+        if ((notificationNeedsRefresh || retryForSubscriber) && notificationSubscribers.size) {
+          const nextProductRefresh = notificationNeedsProductRefresh || retryForSubscriber;
+          const nextOrderRefresh = notificationNeedsOrderRefresh || retryForSubscriber;
           notificationNeedsRefresh = false;
           notificationNeedsProductRefresh = false;
           notificationNeedsOrderRefresh = false;
@@ -522,7 +526,14 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     };
   }
   if (notificationFetchedAt) publishNotifications();
-  if (!notificationFetchedAt || Date.now() - notificationFetchedAt > 30_000) void fetchAndNotify(true, true);
+  if (!notificationFetchedAt || Date.now() - notificationFetchedAt > 30_000) {
+    if (notificationRequest && notificationRequestIncludesProducts && notificationRequestIncludesOrders) {
+      // Share a full read already in flight; retry it if it fails.
+      notificationSubscriberNeedsRetry = true;
+    } else {
+      void fetchAndNotify(true, true);
+    }
+  }
   return () => {
     notificationSubscribers.delete(callback);
     if (!notificationSubscribers.size) {
