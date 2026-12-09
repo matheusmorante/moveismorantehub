@@ -64,7 +64,7 @@ export function InboundDuplicateKeyAlertModal({
               XML diferente para esta NF-e
             </h3>
             <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Esta chave já está cadastrada, mas o conteúdo do XML enviado é diferente. Deseja substituir os dados fiscais e os itens desta nota pelo novo XML? Esta ação não mescla as duas versões.
+              Esta chave já está cadastrada, mas o conteúdo do XML enviado é diferente. Deseja substituir os dados fiscais e os itens desta nota pelo novo XML? Os vínculos de produtos dos itens antigos também serão removidos. Esta ação não mescla as versões.
             </p>
           </div>
           <button

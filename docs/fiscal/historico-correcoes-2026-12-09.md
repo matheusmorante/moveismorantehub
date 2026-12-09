@@ -4,7 +4,7 @@
 
 **Problema e causa.** Ao importar uma nota com chave já cadastrada, o sistema tentava mesclar os dados. Quando número, série, modelo, emitente ou destinatário divergiam, encerrava com erro, sem oferecer a substituição solicitada. A tabela normalizada dos itens também podia conservar linhas antigas quando a nova versão tinha menos itens.
 
-**Solução.** O fluxo de importação do ERP compara o texto completo do XML. Se ele for exatamente igual ao já salvo, informa que esta NF-e já está cadastrada com o mesmo XML e não grava nada. Se a chave for igual e o XML for diferente, apresenta as versões cadastrada e recebida, com opções para cancelar ou confirmar. A confirmação substitui os campos e os itens pelo XML novo, remove linhas normalizadas de itens que não constam mais no documento e não mescla os valores fiscais antigos. A chave de acesso e o destinatário ainda passam pelas validações existentes. O registro mantém seu identificador, seu estado de recebimento e o vínculo do recebimento já feito. Quando o fornecedor permanece o mesmo, sua associação também é mantida. Se já houve entrada no estoque, a confirmação avisa que ela não será desfeita nem refeita pela troca do XML.
+**Solução.** O fluxo de importação do ERP compara o texto completo do XML. Se ele for exatamente igual ao já salvo, informa que esta NF-e já está cadastrada com o mesmo XML e não grava nada. Se a chave for igual e o XML for diferente, apresenta as versões cadastrada e recebida, com opções para cancelar ou confirmar. A confirmação substitui os campos e os itens pelo XML novo, remove linhas normalizadas de itens que não constam mais no documento e não mescla os valores fiscais antigos. Os vínculos manuais dos itens antigos também são limpos para não associar produtos incorretos à versão nova. A chave de acesso e o destinatário ainda passam pelas validações existentes. O registro mantém seu identificador, seu estado de recebimento e o vínculo do recebimento já feito. Quando o fornecedor permanece o mesmo, sua associação também é mantida. Se já houve entrada no estoque, a confirmação avisa que ela não será desfeita nem refeita pela troca do XML.
 
 **Arquivos modificados.**
 
@@ -16,7 +16,7 @@
 
 **Validação.** A alteração foi revisada por leitura do código e do diff. Testes automatizados não foram executados nesta etapa. Nenhuma nota operacional foi consultada ou alterada, nenhuma migration foi criada ou aplicada e nenhuma movimentação de estoque foi executada.
 
-**Limites.** A comparação considera o XML completo como texto; diferenças de espaços, quebras de linha ou marca de codificação contam como XML diferente e pedem confirmação. A substituição não corrige nem recria um recebimento de estoque que já tenha sido lançado; essa diferença fica explícita antes de confirmar.
+**Limites.** A comparação considera o XML completo como texto; diferenças de espaços, quebras de linha ou marca de codificação contam como XML diferente e pedem confirmação. A substituição não corrige nem recria um recebimento de estoque que já tenha sido lançado; essa diferença fica explícita antes de confirmar. Após substituir, os produtos dos itens precisam ser vinculados novamente quando aplicável.
 
 ## Vínculo de produto convencional em venda existente
 
