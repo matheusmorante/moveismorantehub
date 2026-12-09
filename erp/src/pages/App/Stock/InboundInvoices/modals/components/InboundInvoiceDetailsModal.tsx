@@ -16,10 +16,12 @@ import {
   inboundInvoiceItemSearchFormSchema,
   matchesInboundInvoiceItemSearch,
 } from '../../../../../../../../shared-utils/inboundInvoiceItemSearch';
+import { isSalvadosOnlySupplier } from '../../../../../../../../shared-utils/productSupplierStockOrigin';
+import { hasCompleteInboundInvoiceMappings } from '../../inboundReceiptEligibility';
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: 'Pendente',
-  received: 'Recebida',
+  pending: 'Disponível para recebimento',
+  received: 'Recebida no estoque',
   manifested: 'Manifestada',
 };
 
@@ -79,6 +81,11 @@ const InboundInvoiceDetailsContent: React.FC<{
   const itemSearchQuery = useWatch({ control: itemSearchControl, name: 'query' }) ?? '';
   const invoiceItems = invoice.items ?? [];
   const hasCommercialItemData = hasInboundItemCommercialData(invoiceItems);
+  const isSalvadosInvoice = isSalvadosOnlySupplier(invoice.supplierStockOrigins);
+  const hasCompleteMappings =
+    hasCommercialItemData &&
+    !isSalvadosInvoice &&
+    hasCompleteInboundInvoiceMappings(invoice);
   const visibleInvoiceItems = useMemo(
     () => invoiceItems.filter((item) => matchesInboundInvoiceItemSearch(item, activeItemSearch)),
     [activeItemSearch, invoiceItems]
@@ -135,6 +142,21 @@ const InboundInvoiceDetailsContent: React.FC<{
               <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${STATUS_CLASS[invoice.status] ?? 'bg-slate-100 text-slate-500'}`}>
                 {STATUS_LABEL[invoice.status] ?? invoice.status}
               </span>
+              {isSalvadosInvoice ? (
+                <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-black uppercase text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                  Vinculação não se aplica
+                </span>
+              ) : hasCommercialItemData ? (
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${
+                    hasCompleteMappings
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  }`}
+                >
+                  {hasCompleteMappings ? 'Vinculação completa' : 'Vinculações pendentes'}
+                </span>
+              ) : null}
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
               NF-e #{invoice.nfeNumber || '—'} · Série {invoice.series || '—'}

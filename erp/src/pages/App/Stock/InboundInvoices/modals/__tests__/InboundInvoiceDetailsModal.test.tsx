@@ -40,6 +40,20 @@ const invoice: InboundInvoice = {
 afterEach(cleanup);
 
 describe('InboundInvoiceDetailsModal', () => {
+  it('separa o recebimento da vinculação completa dos produtos', () => {
+    const linkedInvoice: InboundInvoice = {
+      ...invoice,
+      supplierId: 'fornecedor-exemplo',
+      items: [{ ...invoice.items[0], matchedProductId: 'produto-exemplo' }],
+    };
+
+    render(<InboundInvoiceDetailsModal invoice={linkedInvoice} onClose={vi.fn()} />);
+
+    expect(screen.getByText('Disponível para recebimento')).toBeTruthy();
+    expect(screen.getByText('Vinculação completa')).toBeTruthy();
+    expect(screen.queryByText(/^Pendente$/i)).toBeNull();
+  });
+
   it('organiza os dados existentes em abas e reinicia no resumo ao trocar a nota', () => {
     const { rerender } = render(<InboundInvoiceDetailsModal invoice={invoice} onClose={vi.fn()} />);
     const tabs = screen.getAllByRole('tab');

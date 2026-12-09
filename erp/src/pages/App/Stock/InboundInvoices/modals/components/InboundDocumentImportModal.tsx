@@ -40,10 +40,12 @@ export const InboundDocumentImportModal: React.FC<InboundDocumentImportModalProp
     isDraggingFile,
     setIsDraggingFile,
     duplicateAlertOpen,
-    setDuplicateAlertOpen,
     duplicateKey,
     duplicateExistingInvoice,
+    pendingXmlReplacement,
     isImportInFlight,
+    confirmPendingXmlReplacement,
+    cancelPendingXmlReplacement,
     handleFile,
   } = useInboundDocumentImport({
     isOpen,
@@ -281,7 +283,10 @@ export const InboundDocumentImportModal: React.FC<InboundDocumentImportModalProp
         isOpen={duplicateAlertOpen}
         duplicateKey={duplicateKey}
         existingInvoice={duplicateExistingInvoice}
-        onClose={() => setDuplicateAlertOpen(false)}
+        incomingInvoice={pendingXmlReplacement?.incomingInvoice}
+        isBusy={isLoading}
+        onClose={cancelPendingXmlReplacement}
+        onConfirm={() => { void confirmPendingXmlReplacement(); }}
       />
       <QRScannerModal
         isOpen={isScannerOpen}

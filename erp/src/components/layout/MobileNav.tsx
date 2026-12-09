@@ -285,7 +285,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
                           className="w-full flex items-center gap-3 px-4 py-2.5 max-[480px]:px-3 max-[480px]:py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-100 transition-all text-sm font-semibold text-left"
                         >
                           {link.to === '/returns' ? (
-                            <ReturnIcon className={`h-6 w-6 ${link.iconColor || 'text-orange-500'}`} />
+                            <ReturnIcon className={`h-4 w-4 shrink-0 ${link.iconColor || 'text-orange-500'}`} />
                           ) : link.to === '/assistance-orders' ? (
                             <i className="bi bi-wrench-adjustable text-[15px] text-orange-500" aria-hidden="true" />
                           ) : (

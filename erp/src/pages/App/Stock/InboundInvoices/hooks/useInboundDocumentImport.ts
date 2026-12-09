@@ -12,11 +12,9 @@ import type { z } from 'zod';
 import {
   saveInboundInvoice,
   checkInboundInvoiceKeyExists,
-  reuseSavedInboundInvoiceLinks,
 } from '@/pages/utils/inboundNfe/inboundInvoicesService';
 import { parseInboundNfeXml } from '@/pages/utils/inboundNfe/inboundXmlParser';
 import { InboundInvoice } from '@/pages/utils/inboundNfe/inboundNfeTypes';
-import { mergeInboundInvoiceXml } from '../../../../../../../shared-utils/inboundInvoiceXmlMerge';
 import { INBOUND_XML_WITHOUT_COMMERCIAL_DATA_ERROR } from '../../../../../../../shared-utils/inboundSummaryHelp';
 import { findInboundInvoiceSupplier } from '@/pages/utils/inboundNfe/services/inboundInvoiceSupplierLookupService';
 import { isSalvadosOnlySupplier } from '../../../../../../../shared-utils/productSupplierStockOrigin';
@@ -28,6 +26,12 @@ export interface UseInboundDocumentImportProps {
   readonly onImportSuccess: (invoice: InboundInvoice) => void;
   readonly initialFile?: File | null;
   readonly expectedAccessKey?: string;
+}
+
+interface PendingXmlReplacement {
+  readonly incomingInvoice: InboundInvoice;
+  readonly existingInvoice: InboundInvoice;
+  readonly source: 'file' | 'sefaz';
 }
 
 export function useInboundDocumentImport({
@@ -53,13 +57,15 @@ export function useInboundDocumentImport({
   const [duplicateExistingInvoice, setDuplicateExistingInvoice] = useState<InboundInvoice | null>(
     null
   );
+  const [pendingXmlReplacement, setPendingXmlReplacement] = useState<PendingXmlReplacement | null>(null);
 
   /**
    * Persiste a nota no banco de dados e aciona o callback de sucesso
    */
   const persistAndFinish = async (
     parsedInvoice: InboundInvoice,
-    source: 'file' | 'sefaz' = 'file'
+    source: 'file' | 'sefaz' = 'file',
+    confirmedExistingInvoice?: InboundInvoice
   ) => {
     const expectedKey = normalizeFiscalIdentifier(expectedAccessKey);
     const parsedKey = normalizeFiscalIdentifier(parsedInvoice.nfeKey);
@@ -67,10 +73,6 @@ export function useInboundDocumentImport({
       toast.error('O XML selecionado não corresponde à chave desta nota fiscal incompleta.');
       return;
     }
-    if (!hasInboundItemCommercialData(parsedInvoice.items)) {
-      throw new Error(INBOUND_XML_WITHOUT_COMMERCIAL_DATA_ERROR);
-    }
-
     await validateAndRun({ ...parsedInvoice, items: parsedInvoice.items.map((item) => ({ ...item })) }, async (data) => {
       let validated = data as InboundInvoice;
       const cleanKey = validated.nfeKey;
@@ -79,28 +81,67 @@ export function useInboundDocumentImport({
       // Verifica duplicidade no banco
       setStatusMessage('Verificando notas existentes...');
       const existing = await checkInboundInvoiceKeyExists(cleanKey);
-      let isUpdatingExisting = false;
-      let hasReplacedDivergentData = false;
+      let isReplacingExisting = false;
+      if (!existing && confirmedExistingInvoice) {
+        setPendingXmlReplacement(null);
+        setDuplicateAlertOpen(false);
+        setDuplicateKey('');
+        setDuplicateExistingInvoice(null);
+        toast.warn('A nota cadastrada não está mais disponível. Importe o XML novamente para conferir a situação atual.');
+        return;
+      }
       if (existing) {
-        setStatusMessage('NF-e já cadastrada. Conferindo se o XML traz dados novos...');
-        const merge = mergeInboundInvoiceXml(existing, validated);
-        if (merge.outcome === 'conflict') {
-          setDuplicateKey(cleanKey);
-          setDuplicateExistingInvoice(existing);
-          setDuplicateAlertOpen(true);
-          return;
-        }
-        if (merge.outcome === 'unchanged') {
-          const reconciled = await reuseSavedInboundInvoiceLinks(existing);
-          toast.info('Esta NF-e já está cadastrada. Os vínculos disponíveis foram conferidos.');
-          onImportSuccess(reconciled);
+        const hasExactSameXml =
+          typeof existing.rawXml === 'string' &&
+          typeof validated.rawXml === 'string' &&
+          existing.rawXml === validated.rawXml;
+        if (hasExactSameXml) {
+          setPendingXmlReplacement(null);
+          setDuplicateAlertOpen(false);
+          toast.info('Esta NF-e já está cadastrada com este mesmo XML.');
+          onImportSuccess(existing);
           onClose();
           return;
         }
-        validated = merge.invoice;
-        isUpdatingExisting = true;
-        hasReplacedDivergentData = merge.hasConflicts;
-        setStatusMessage('NF-e já cadastrada e desatualizada. Atualizando com os dados novos do XML...');
+
+        if (!hasInboundItemCommercialData(validated.items)) {
+          throw new Error(INBOUND_XML_WITHOUT_COMMERCIAL_DATA_ERROR);
+        }
+
+        if (
+          !confirmedExistingInvoice ||
+          confirmedExistingInvoice.id !== existing.id ||
+          confirmedExistingInvoice.rawXml !== existing.rawXml
+        ) {
+          setPendingXmlReplacement({ incomingInvoice: validated, existingInvoice: existing, source });
+          setDuplicateKey(cleanKey);
+          setDuplicateExistingInvoice(existing);
+          setDuplicateAlertOpen(true);
+          if (confirmedExistingInvoice) {
+            toast.warn('Esta NF-e mudou desde a confirmação. Confira a versão atual e confirme a substituição novamente.');
+          }
+          return;
+        }
+
+        const existingEmitter = normalizeFiscalIdentifier(existing.emitterCnpj);
+        const incomingEmitter = normalizeFiscalIdentifier(validated.emitterCnpj);
+        const sameEmitter = Boolean(existingEmitter && existingEmitter === incomingEmitter);
+        validated = {
+          ...validated,
+          id: existing.id,
+          status: existing.status,
+          receiptId: existing.receiptId,
+          receivedAt: existing.receivedAt,
+          createdAt: existing.createdAt,
+          ...(sameEmitter && existing.supplierId ? { supplierId: existing.supplierId } : {}),
+          ...(sameEmitter && existing.supplierStockOrigins
+            ? { supplierStockOrigins: existing.supplierStockOrigins }
+            : {}),
+        };
+        isReplacingExisting = true;
+        setStatusMessage('Substituindo os dados da NF-e pelo XML confirmado...');
+      } else if (!hasInboundItemCommercialData(validated.items)) {
+        throw new Error(INBOUND_XML_WITHOUT_COMMERCIAL_DATA_ERROR);
       }
 
       setStatusMessage('Identificando fornecedor...');
@@ -129,24 +170,53 @@ export function useInboundDocumentImport({
       };
 
       setStatusMessage(
-        isUpdatingExisting ? 'Salvando os dados novos da nota fiscal...' : 'Salvando nota fiscal no sistema...'
+        isReplacingExisting ? 'Substituindo os dados da nota fiscal...' : 'Salvando nota fiscal no sistema...'
       );
       const saved = await saveInboundInvoice(invoiceToSave, {
-        requireConfirmation: isUpdatingExisting,
-        reuseLinks: true,
+        requireConfirmation: isReplacingExisting,
+        replaceItems: isReplacingExisting,
+        reuseLinks: !isReplacingExisting,
       });
       toast.success(
-        isUpdatingExisting
-          ? hasReplacedDivergentData
-            ? `NF-e #${saved.nfeNumber || ''} atualizada conforme o XML recebido. Os valores fiscais divergentes foram substituídos.`
-            : `NF-e #${saved.nfeNumber || ''} atualizada com os dados novos do XML.`
+        isReplacingExisting
+          ? `NF-e #${saved.nfeNumber || ''} substituída pelo XML confirmado.`
           : source === 'sefaz'
             ? `NF-e #${saved.nfeNumber || ''} sincronizada com os itens da SEFAZ.`
             : `NF-e #${saved.nfeNumber || ''} adicionada com sucesso!`
       );
+      setPendingXmlReplacement(null);
+      setDuplicateAlertOpen(false);
       onImportSuccess(saved);
       onClose();
     }, showValidationError);
+  };
+
+  const confirmPendingXmlReplacement = async () => {
+    const pending = pendingXmlReplacement;
+    if (!pending || importInFlight.current) return;
+    importInFlight.current = true;
+    try {
+      setIsLoading(true);
+      await persistAndFinish(
+        pending.incomingInvoice,
+        pending.source,
+        pending.existingInvoice
+      );
+    } catch (error: unknown) {
+      console.error('[useInboundDocumentImport] Erro ao substituir o XML:', error);
+      toast.error(error instanceof Error ? error.message : 'Falha ao substituir o XML da nota fiscal.');
+    } finally {
+      importInFlight.current = false;
+      setIsLoading(false);
+      setStatusMessage('');
+    }
+  };
+
+  const cancelPendingXmlReplacement = () => {
+    setPendingXmlReplacement(null);
+    setDuplicateAlertOpen(false);
+    setDuplicateKey('');
+    setDuplicateExistingInvoice(null);
   };
 
   /**
@@ -204,6 +274,7 @@ export function useInboundDocumentImport({
       setDuplicateAlertOpen(false);
       setDuplicateKey('');
       setDuplicateExistingInvoice(null);
+      setPendingXmlReplacement(null);
     } else if (initialFile) {
       // Process the dropped file automatically when the modal opens
       void handleFile(initialFile);
@@ -217,10 +288,12 @@ export function useInboundDocumentImport({
     isDraggingFile,
     setIsDraggingFile,
     duplicateAlertOpen,
-    setDuplicateAlertOpen,
     duplicateKey,
     duplicateExistingInvoice,
+    pendingXmlReplacement,
     isImportInFlight: () => importInFlight.current,
+    confirmPendingXmlReplacement,
+    cancelPendingXmlReplacement,
     handleFile,
     handleXmlString,
   };

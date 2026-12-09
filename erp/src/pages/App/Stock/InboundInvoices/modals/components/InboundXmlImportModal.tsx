@@ -4,12 +4,19 @@ import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { inboundXmlUploadFormSchema } from '../../../../../../../../shared-utils/fileFormSchemas';
 import { inboundXmlFormSchema } from '../../../../../../../../shared-utils/lookupFormSchemas';
 import { importInboundInvoiceXml } from '@/pages/utils/inboundNfe/inboundInvoicesService';
+import { InboundDuplicateKeyAlertModal } from './InboundDuplicateKeyAlertModal';
 import type { InboundInvoice } from '@/pages/utils/inboundNfe/inboundNfeTypes';
 
 interface InboundXmlImportModalProps {
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly onImportSuccess: (invoice: InboundInvoice) => void;
+}
+
+interface PendingXmlReplacement {
+  readonly xml: string;
+  readonly existingInvoice: InboundInvoice;
+  readonly incomingInvoice: InboundInvoice;
 }
 
 export const InboundXmlImportModal: React.FC<InboundXmlImportModalProps> = ({
@@ -19,26 +26,29 @@ export const InboundXmlImportModal: React.FC<InboundXmlImportModalProps> = ({
 }) => {
   const [xmlText, setXmlText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingXmlReplacement, setPendingXmlReplacement] = useState<PendingXmlReplacement | null>(null);
   const form = useZodForm(inboundXmlFormSchema, { xml: xmlText });
   const fileForm = useZodForm(inboundXmlUploadFormSchema, { file: undefined as unknown as File });
   const operationInFlight = useRef(false);
   const readRevision = useRef(0);
   const [isReading, setIsReading] = useState(false);
   const busy = isLoading || isReading;
+  const isDuplicateConfirmationOpen = Boolean(pendingXmlReplacement);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !pendingXmlReplacement) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, pendingXmlReplacement]);
 
   useEffect(() => {
     if (isOpen) {
       setXmlText('');
+      setPendingXmlReplacement(null);
     }
   }, [isOpen]);
 
@@ -72,11 +82,7 @@ export const InboundXmlImportModal: React.FC<InboundXmlImportModalProps> = ({
     operationInFlight.current = true;
     try {
       await form.validateAndRun({ xml: xmlText }, async (validated) => {
-        setIsLoading(true);
-        const imported = await importInboundInvoiceXml(validated.xml);
-        toast.success(`NF-e #${imported.nfeNumber} de ${imported.emitterName} importada com sucesso!`);
-        onImportSuccess(imported);
-        onClose();
+        await importAndHandleResult(validated.xml);
       }, (errors) => toast.error(Object.values(flattenFormErrors(errors))[0]));
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao importar XML da NF-e de entrada.');
@@ -86,7 +92,74 @@ export const InboundXmlImportModal: React.FC<InboundXmlImportModalProps> = ({
     }
   };
 
+  async function importAndHandleResult(xml: string, confirmedExistingInvoice?: InboundInvoice) {
+    setIsLoading(true);
+    try {
+      const imported = confirmedExistingInvoice
+        ? await importInboundInvoiceXml(xml, { confirmedExistingInvoice })
+        : await importInboundInvoiceXml(xml);
+      setPendingXmlReplacement(null);
+      toast.success(
+        confirmedExistingInvoice
+          ? `NF-e #${imported.nfeNumber} substituída pelo XML confirmado.`
+          : `NF-e #${imported.nfeNumber} de ${imported.emitterName} importada com sucesso!`
+      );
+      onImportSuccess(imported);
+      onClose();
+    } catch (error: unknown) {
+      if (
+        error instanceof Error &&
+        error.name === 'InboundInvoiceXmlAlreadyRegisteredError' &&
+        'invoice' in error
+      ) {
+        setPendingXmlReplacement(null);
+        toast.info(error.message);
+        onImportSuccess((error as Error & { invoice: InboundInvoice }).invoice);
+        onClose();
+        return;
+      }
+      if (
+        error instanceof Error &&
+        error.name === 'InboundInvoiceXmlReplacementConfirmationRequiredError' &&
+        'existingInvoice' in error &&
+        'incomingInvoice' in error
+      ) {
+        const confirmationError = error as Error & {
+          existingInvoice: InboundInvoice;
+          incomingInvoice: InboundInvoice;
+        };
+        setPendingXmlReplacement({
+          xml,
+          existingInvoice: confirmationError.existingInvoice,
+          incomingInvoice: confirmationError.incomingInvoice,
+        });
+        if (confirmedExistingInvoice) {
+          toast.warn('Esta NF-e mudou desde a confirmação. Confira a versão atual e confirme a substituição novamente.');
+        }
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : 'Erro ao importar XML da NF-e de entrada.');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  const confirmPendingXmlReplacement = async () => {
+    const pending = pendingXmlReplacement;
+    if (!pending || operationInFlight.current) return;
+    operationInFlight.current = true;
+    try {
+      await importAndHandleResult(pending.xml, pending.existingInvoice);
+    } finally {
+      operationInFlight.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const cancelPendingXmlReplacement = () => setPendingXmlReplacement(null);
+
   return (
+    <>
     <div
       className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
@@ -192,6 +265,16 @@ export const InboundXmlImportModal: React.FC<InboundXmlImportModalProps> = ({
         </footer>
       </div>
     </div>
+    <InboundDuplicateKeyAlertModal
+      isOpen={isDuplicateConfirmationOpen}
+      duplicateKey={pendingXmlReplacement?.existingInvoice.nfeKey || ''}
+      existingInvoice={pendingXmlReplacement?.existingInvoice}
+      incomingInvoice={pendingXmlReplacement?.incomingInvoice}
+      isBusy={isLoading}
+      onClose={cancelPendingXmlReplacement}
+      onConfirm={() => { void confirmPendingXmlReplacement(); }}
+    />
+    </>
   );
 };
 

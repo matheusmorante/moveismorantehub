@@ -18,8 +18,24 @@ import { findInboundInvoiceSupplier } from './inboundInvoiceSupplierLookupServic
 import { isSalvadosOnlySupplier } from '../../../../../../shared-utils/productSupplierStockOrigin';
 import { markInboundInvoiceItemsNotApplicable } from '../../../../../../shared-utils/inboundInvoiceSupplierRules';
 import { applyReusedInboundInvoiceLinks, reusePendingInboundInvoiceLinks } from '../../../../../../shared-utils/inboundInvoiceLinkReuse';
-import { mergeInboundInvoiceXml } from '../../../../../../shared-utils/inboundInvoiceXmlMerge';
 import { checkInboundInvoiceKeyExists } from './inboundInvoicesQueryService';
+
+export class InboundInvoiceXmlAlreadyRegisteredError extends Error {
+  constructor(readonly invoice: InboundInvoice) {
+    super('Esta NF-e já está cadastrada com este mesmo XML.');
+    this.name = 'InboundInvoiceXmlAlreadyRegisteredError';
+  }
+}
+
+export class InboundInvoiceXmlReplacementConfirmationRequiredError extends Error {
+  constructor(
+    readonly existingInvoice: InboundInvoice,
+    readonly incomingInvoice: InboundInvoice
+  ) {
+    super('Esta NF-e já está cadastrada, mas o XML é diferente. Confirme se deseja substituir.');
+    this.name = 'InboundInvoiceXmlReplacementConfirmationRequiredError';
+  }
+}
 
 export const reuseSavedInboundInvoiceLinks = async (invoice: InboundInvoice, includeRelated = false): Promise<InboundInvoice> => {
   if (!isValidUuid(invoice.id)) return invoice;
@@ -72,6 +88,7 @@ const reconcileInvoiceItemVariationReferences = async (
 
 export const saveInboundInvoice = async (invoice: InboundInvoice, options: {
   requireConfirmation?: boolean;
+  replaceItems?: boolean;
   mappingOnly?: boolean;
   reuseLinks?: boolean;
   assertCurrent?: () => void;
@@ -82,6 +99,9 @@ export const saveInboundInvoice = async (invoice: InboundInvoice, options: {
   }
   if (options.mappingOnly && !options.requireConfirmation) {
     throw new Error('A gravação parcial dos vínculos exige confirmação do servidor.');
+  }
+  if (options.replaceItems && (!options.requireConfirmation || options.mappingOnly)) {
+    throw new Error('A substituição integral dos itens exige confirmação explícita da nota.');
   }
   if (options.mappingOnly && !isValidUuid(invoice.id)) {
     throw new Error('Não foi possível identificar a nota salva para atualizar os vínculos.');
@@ -101,7 +121,7 @@ export const saveInboundInvoice = async (invoice: InboundInvoice, options: {
     local.unshift(invoiceToSave);
   }
   try {
-    if (options.requireConfirmation && !options.mappingOnly) {
+    if (options.requireConfirmation && !options.mappingOnly && !options.replaceItems) {
       invoiceToSave = {
         ...invoiceToSave,
         items: await reconcileInvoiceItemVariationReferences(validId, invoiceToSave.items || []),
@@ -252,6 +272,34 @@ export const saveInboundInvoice = async (invoice: InboundInvoice, options: {
           itemRows.some((expected) => !itemResult.data?.some((row) => row.invoice_id === validId && row.item_number === expected.item_number)))) {
           throw itemResult.error || new Error('A gravação dos itens da nota não foi confirmada pelo servidor.');
         }
+        if (options.replaceItems) {
+          options.assertCurrent?.();
+          let staleItemsDelete = supabase
+            .from('inbound_invoice_items')
+            .delete()
+            .eq('invoice_id', validId);
+          const itemNumbers = [...new Set(itemRows.map((row) => row.item_number))];
+          if (itemNumbers.length) {
+            staleItemsDelete = staleItemsDelete.not('item_number', 'in', `(${itemNumbers.join(',')})`);
+          }
+          const { error: staleItemsError } = await staleItemsDelete;
+          if (staleItemsError) throw staleItemsError;
+          options.assertCurrent?.();
+
+          const { data: savedItemNumbers, error: savedItemNumbersError } = await supabase
+            .from('inbound_invoice_items')
+            .select('item_number')
+            .eq('invoice_id', validId);
+          if (savedItemNumbersError) throw savedItemNumbersError;
+          const savedNumbers = (savedItemNumbers || []).map((row) => Number(row.item_number)).sort((a, b) => a - b);
+          const expectedNumbers = [...itemNumbers].sort((a, b) => a - b);
+          if (
+            savedNumbers.length !== expectedNumbers.length ||
+            savedNumbers.some((number, index) => number !== expectedNumbers[index])
+          ) {
+            throw new Error('A substituição integral dos itens da nota não foi confirmada pelo servidor.');
+          }
+        }
       } catch (itemErr) {
         if (options.requireConfirmation) throw itemErr;
         console.warn('Alerta ao persistir itens normalizados em inbound_invoice_items:', itemErr);
@@ -286,18 +334,46 @@ export const saveInboundInvoice = async (invoice: InboundInvoice, options: {
   return invoiceToSave;
 };
 
-export const importInboundInvoiceXml = async (xmlString: string): Promise<InboundInvoice> => {
+export const importInboundInvoiceXml = async (
+  xmlString: string,
+  options: { confirmedExistingInvoice?: InboundInvoice } = {}
+): Promise<InboundInvoice> => {
   const parsed = parseInboundNfeXml(xmlString);
   assertInboundInvoiceRecipientMatchesCompany(parsed.recipientCnpj, getSettings().companyCnpj);
   const existing = await checkInboundInvoiceKeyExists(parsed.nfeKey);
   let invoice = parsed;
+  let isReplacingExisting = false;
+  if (!existing && options.confirmedExistingInvoice) {
+    throw new Error('A nota cadastrada não está mais disponível. Importe o XML novamente para conferir a situação atual.');
+  }
   if (existing) {
-    const merge = mergeInboundInvoiceXml(existing, parsed);
-    if (merge.outcome === 'conflict') {
-      throw new Error('O número, a série, o modelo, o emitente ou o destinatário do XML não corresponde à NF-e já cadastrada com essa chave.');
+    const hasExactSameXml =
+      typeof existing.rawXml === 'string' &&
+      typeof parsed.rawXml === 'string' &&
+      existing.rawXml === parsed.rawXml;
+    if (hasExactSameXml) throw new InboundInvoiceXmlAlreadyRegisteredError(existing);
+
+    const confirmed = options.confirmedExistingInvoice;
+    if (!confirmed || confirmed.id !== existing.id || confirmed.rawXml !== existing.rawXml) {
+      throw new InboundInvoiceXmlReplacementConfirmationRequiredError(existing, parsed);
     }
-    if (merge.outcome === 'unchanged') return reuseSavedInboundInvoiceLinks(existing);
-    invoice = merge.invoice;
+
+    const existingEmitter = normalizeFiscalIdentifier(existing.emitterCnpj);
+    const incomingEmitter = normalizeFiscalIdentifier(parsed.emitterCnpj);
+    const sameEmitter = Boolean(existingEmitter && existingEmitter === incomingEmitter);
+    invoice = {
+      ...parsed,
+      id: existing.id,
+      status: existing.status,
+      receiptId: existing.receiptId,
+      receivedAt: existing.receivedAt,
+      createdAt: existing.createdAt,
+      ...(sameEmitter && existing.supplierId ? { supplierId: existing.supplierId } : {}),
+      ...(sameEmitter && existing.supplierStockOrigins
+        ? { supplierStockOrigins: existing.supplierStockOrigins }
+        : {}),
+    };
+    isReplacingExisting = true;
   }
   if (!invoice.supplierId) {
     try {
@@ -319,7 +395,11 @@ export const importInboundInvoiceXml = async (xmlString: string): Promise<Inboun
       console.warn('[importInboundInvoiceXml] Não foi possível localizar o fornecedor; a NF será salva sem associação.', error);
     }
   }
-  return saveInboundInvoice(invoice, { requireConfirmation: Boolean(existing), reuseLinks: true });
+  return saveInboundInvoice(invoice, {
+    requireConfirmation: isReplacingExisting,
+    replaceItems: isReplacingExisting,
+    reuseLinks: !isReplacingExisting,
+  });
 };
 
 export const markInvoiceAsReceived = async (nfeKey: string, receiptId: string): Promise<void> => {
