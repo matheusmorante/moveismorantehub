@@ -78,6 +78,7 @@ describe('OrderAppointmentModal', () => {
       />,
     );
 
+    expect(screen.queryByRole('button', { name: /Pagamentos/ })).toBeNull();
     expect((screen.getByRole('button', { name: 'Avançar para Itens' }) as HTMLButtonElement).disabled).toBe(true);
 
     rerender(

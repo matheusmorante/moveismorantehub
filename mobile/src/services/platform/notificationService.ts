@@ -1,8 +1,6 @@
 import { Platform, Alert } from 'react-native';
-import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import { supabase, NOTIFICATION_SOUND_URL } from '../supabaseClient';
+import { supabase } from '../supabaseClient';
 import {
   GENERAL_NOTIFICATION_CHANNEL,
   isNewScheduledOrderNotification,
@@ -12,270 +10,50 @@ import {
   ORDER_UPDATED_CHANNEL,
   SCHEDULED_ORDER_CHANNEL,
 } from '../../utils/notificationSoundRouting';
+import {
+  ensureNotificationPermissions,
+  getLocalOrderCancelledSound,
+  getLocalOrderUpdatedSound,
+  playNotificationSound,
+  resolveAndroidMaxPriority,
+  setupNotificationChannel,
+} from './notificationChannelAndSound';
+import {
+  getLastPushTokenRegistrationError,
+  getNotificationErrorMessage,
+  initPushTokenListeners,
+  registerPushToken as registerPushTokenWithHelpers,
+  savePushTokenToSupabase,
+} from './pushTokenRegistrationService';
+
+export {
+  ensureNotificationPermissions,
+  getLastPushTokenRegistrationError,
+  initPushTokenListeners,
+  playNotificationSound,
+  savePushTokenToSupabase,
+  setupNotificationChannel,
+};
+
+export type NotificationPayloadData = Record<string, unknown>;
 
 // Configura o comportamento das notificações quando o app está aberto em primeiro plano
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
-    priority: (Notifications as any).AndroidNotificationPriority?.MAX || 'max',
+    priority: resolveAndroidMaxPriority(),
   }),
 });
 
-const LOCAL_NOTIFICATION_SOUND = require('../../../assets/levelup.mp3');
-const LOCAL_ORDER_UPDATED_SOUND = require('../../../assets/order_updated.mp3');
-const LOCAL_ORDER_CANCELLED_SOUND = require('../../../assets/order_cancelled.mp3');
-let lastPushTokenRegistrationError: string | null = null;
-
-export const getLastPushTokenRegistrationError = () => lastPushTokenRegistrationError;
-
-/**
- * Toca o áudio customizado levelup com volume máximo e configuração correta de áudio
- */
-export const playNotificationSound = async (soundAsset = LOCAL_NOTIFICATION_SOUND) => {
-  try {
-    // Configura o modo de áudio do sistema para tocar sobre outras mídias
-    await setAudioModeAsync({
-      playsInSilentMode: true,
-      interruptionMode: 'duckOthers',
-      shouldRouteThroughEarpiece: false,
-    }).catch(() => {});
-
-    let soundInstance: AudioPlayer | null = null;
-    try {
-      soundInstance = createAudioPlayer(soundAsset);
-    } catch {
-      soundInstance = createAudioPlayer({ uri: NOTIFICATION_SOUND_URL });
-    }
-
-    if (soundInstance) {
-      soundInstance.volume = 1.0;
-      soundInstance.addListener('playbackStatusUpdate', (status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          soundInstance?.release();
-        }
-      });
-      soundInstance.play();
-    }
-  } catch (err) {
-    console.warn('[Sound] Erro ao reproduzir áudio levelup:', err);
-  }
-};
-
-/**
- * Garante a criação do canal de alta prioridade do Android com banner heads-up
- */
-export const setupNotificationChannel = async () => {
-  try {
-    if (Platform.OS === 'android') {
-      const channelConfigs = [
-        {
-          id: SCHEDULED_ORDER_CHANNEL,
-          name: 'Novos pedidos agendados',
-          sound: 'levelup.mp3',
-        },
-        {
-          id: ORDER_UPDATED_CHANNEL,
-          name: 'Pedidos alterados',
-          sound: 'order_updated.mp3',
-        },
-        {
-          id: ORDER_CANCELLED_CHANNEL,
-          name: 'Pedidos cancelados',
-          sound: 'order_cancelled.mp3',
-        },
-        {
-          id: GENERAL_NOTIFICATION_CHANNEL,
-          name: 'Avisos gerais',
-          sound: 'default',
-        },
-      ];
-
-      for (const ch of channelConfigs) {
-        await Notifications.setNotificationChannelAsync(ch.id, {
-          name: ch.name,
-          importance: (Notifications as any).AndroidImportance?.MAX ?? 5,
-          vibrationPattern: [0, 250, 250, 250],
-          sound: ch.sound,
-          enableVibrate: true,
-          enableLights: true,
-          lightColor: '#2563EB',
-          lockscreenVisibility: (Notifications as any).AndroidNotificationVisibility?.PUBLIC ?? 1,
-          showBadge: true,
-          bypassDnd: true,
-          audioAttributes: {
-            usage: (Notifications as any).AndroidAudioUsage?.NOTIFICATION ?? 5,
-            contentType: (Notifications as any).AndroidAudioContentType?.SONIFICATION ?? 4,
-          },
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('[NotificationChannel] Erro ao configurar canal:', err);
-  }
-};
-
-/**
- * Garante que as permissões de notificação foram concedidas (Android 13+ e iOS)
- */
-export const ensureNotificationPermissions = async (): Promise<boolean> => {
-  try {
-    if (Platform.OS === 'web') return true;
-
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    if (finalStatus !== 'granted') {
-      console.warn('[Notification] Permissão de notificação negada.');
-      return false;
-    }
-
-    return true;
-  } catch (err) {
-    console.warn('[Notification] Erro ao solicitar permissões:', err);
-    return false;
-  }
-};
-
-/**
- * Salva ou atualiza o push token na tabela do Supabase
- */
-export const savePushTokenToSupabase = async (token: string): Promise<boolean> => {
-  try {
-    if (!token) return false;
-    const { error } = await supabase.from('push_tokens').upsert(
-      [
-        {
-          token,
-          device_info: { os: Platform.OS, updatedAt: new Date().toISOString() },
-          updated_at: new Date().toISOString(),
-        },
-      ],
-      { onConflict: 'token' }
-    );
-    if (error) throw error;
-    console.log('[PushToken] Sincronizado no Supabase com sucesso.');
-    return true;
-  } catch (err) {
-    lastPushTokenRegistrationError = `Não foi possível salvar o token no Supabase: ${err instanceof Error ? err.message : String(err)}`;
-    console.warn('[PushToken] Erro ao salvar no Supabase:', err);
-    return false;
-  }
-};
-
-import Constants from 'expo-constants';
-
-/**
- * Obtém e registra o Push Token do aparelho no Supabase com tolerância a falhas e retries
- */
-export const registerPushToken = async (): Promise<string | null> => {
-  try {
-    if (Platform.OS === 'web') return null;
-    lastPushTokenRegistrationError = null;
-
-    // O Expo Go não oferece push remoto no Android (SDK 53+). Notificações
-    // locais continuam disponíveis; o registro remoto ocorre em builds nativas.
-    if (Platform.OS === 'android' && isRunningInExpoGo()) {
-      lastPushTokenRegistrationError =
-        'Push remoto no Android requer uma development build ou versão instalada do app. Notificações locais continuam disponíveis no Expo Go.';
-      return null;
-    }
-
-    await setupNotificationChannel();
-    const hasPermission = await ensureNotificationPermissions();
-    if (!hasPermission) {
-      lastPushTokenRegistrationError =
-        'A permissão de notificações não foi concedida neste aplicativo.';
-      console.warn('[PushToken] Sem permissão de notificação.');
-      return null;
-    }
-
-    const projectId =
-      Constants?.expoConfig?.extra?.eas?.projectId ??
-      Constants?.easConfig?.projectId ??
-      'dd556f93-9a32-4219-84a2-378b626f09ae';
-
-    let token: string | null = null;
-    let lastError: any = null;
-
-    // Tenta obter o token até 3 vezes com pequeno intervalo
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const tokenData = await Notifications.getExpoPushTokenAsync({
-          projectId,
-        });
-        token = tokenData?.data || null;
-        if (token) break;
-      } catch (e: any) {
-        lastError = e;
-        console.warn(`[PushToken] Tentativa ${attempt} falhou:`, e?.message || e);
-        if (attempt < 3) {
-          await new Promise((resolve) => setTimeout(resolve, 600));
-        }
-      }
-    }
-
-    // Fallback sem parâmetro caso a chamada com projectId tenha falhado
-    if (!token) {
-      try {
-        const tokenData = await Notifications.getExpoPushTokenAsync().catch(() => null);
-        token = tokenData?.data || null;
-      } catch (e: any) {
-        lastError = e;
-      }
-    }
-
-    if (token) {
-      const wasSaved = await savePushTokenToSupabase(token);
-      if (wasSaved) return token;
-      return null;
-    }
-
-    if (lastError) {
-      lastPushTokenRegistrationError = `O Firebase não gerou o token do aparelho: ${lastError?.message || String(lastError)}`;
-      console.warn('[PushToken] Erro final ao obter token:', lastError?.message || lastError);
-    } else {
-      lastPushTokenRegistrationError = 'O Firebase não retornou um token para este aparelho.';
-    }
-  } catch (err) {
-    lastPushTokenRegistrationError = `Erro ao registrar o token: ${err instanceof Error ? err.message : String(err)}`;
-    console.warn('[PushToken] Erro ao registrar:', err);
-  }
-  return null;
-};
-
-/**
- * Registra listener global para renovações de token do FCM
- */
-export const initPushTokenListeners = () => {
-  try {
-    if (Platform.OS === 'web' || (Platform.OS === 'android' && isRunningInExpoGo()))
-      return () => {};
-
-    // Escuta novas emissões/renovações de token pelo Google FCM
-    const addListenerFn = (Notifications as any).addPushTokenListener;
-    if (typeof addListenerFn === 'function') {
-      const sub = addListenerFn((tokenData: any) => {
-        if (tokenData?.data) {
-          savePushTokenToSupabase(tokenData.data);
-        }
-      });
-
-      return () => {
-        sub?.remove?.();
-      };
-    }
-    return () => {};
-  } catch {
-    return () => {};
-  }
-};
+export const registerPushToken = (): Promise<string | null> =>
+  registerPushTokenWithHelpers({
+    setupNotificationChannel,
+    ensureNotificationPermissions,
+  });
 
 /**
  * Dispara notificação local nativa com banner e som customizado
@@ -283,7 +61,7 @@ export const initPushTokenListeners = () => {
 export const triggerLocalNotification = async (
   title: string,
   body: string,
-  dataPayload: any = {}
+  dataPayload: NotificationPayloadData = {},
 ) => {
   try {
     if (Platform.OS !== 'web') {
@@ -305,7 +83,7 @@ export const triggerLocalNotification = async (
               : updatedOrder
                 ? 'order_updated.mp3'
                 : 'default',
-          priority: (Notifications as any).AndroidNotificationPriority?.MAX || 'max',
+          priority: resolveAndroidMaxPriority(),
           vibrate: [0, 250, 250, 250],
           ...(Platform.OS === 'android' && {
             channelId: scheduledOrder
@@ -325,10 +103,11 @@ export const triggerLocalNotification = async (
   }
 
   if (isNewScheduledOrderNotification(dataPayload)) await playNotificationSound();
-  if (isOrderCancelledNotification(dataPayload))
-    await playNotificationSound(LOCAL_ORDER_CANCELLED_SOUND);
-  else if (isOrderUpdatedNotification(dataPayload))
-    await playNotificationSound(LOCAL_ORDER_UPDATED_SOUND);
+  if (isOrderCancelledNotification(dataPayload)) {
+    await playNotificationSound(getLocalOrderCancelledSound());
+  } else if (isOrderUpdatedNotification(dataPayload)) {
+    await playNotificationSound(getLocalOrderUpdatedSound());
+  }
 };
 
 /**
@@ -340,7 +119,7 @@ export const testRemotePushNotification = async () => {
     if (!hasPermission) {
       Alert.alert(
         'Permissão Necessária',
-        'Ative as notificações nas configurações do celular:\nConfigurações > Aplicativos > App Morante > Notificações.'
+        'Ative as notificações nas configurações do celular:\nConfigurações > Aplicativos > App Morante > Notificações.',
       );
       return;
     }
@@ -358,7 +137,7 @@ export const testRemotePushNotification = async () => {
             title: '🔔 Teste de Notificação • App Morante',
             body: 'Banner e alerta sonoro funcionando perfeitamente!',
             sound: 'default',
-            priority: (Notifications as any).AndroidNotificationPriority?.MAX || 'max',
+            priority: resolveAndroidMaxPriority(),
             vibrate: [0, 250, 250, 250],
             ...(Platform.OS === 'android' && { channelId: 'morante_alerts_v3' }),
             data: { test: true },
@@ -377,20 +156,23 @@ export const testRemotePushNotification = async () => {
       Alert.alert(
         'Token não registrado',
         getLastPushTokenRegistrationError() ||
-          'Não foi possível obter e salvar o token deste aparelho.'
+          'Não foi possível obter e salvar o token deste aparelho.',
       );
       return;
     }
 
     // 4. Insere no Supabase para testar o gatilho da nuvem
     try {
-      await supabase.from('app_notifications').insert({
+      const { error } = await supabase.from('app_notifications').insert({
         title: '🔔 Teste via Banco de Dados (Nuvem)',
         message: 'Notificação enviada pela nuvem para o aparelho.',
         type: 'system',
         read: false,
       });
-    } catch {}
+      if (error) console.warn('[Teste Push] Falha ao inserir notificação de teste:', error);
+    } catch (dbErr) {
+      console.warn('[Teste Push] Exceção ao gravar notificação de teste:', dbErr);
+    }
 
     // 5. Se temos o token, também envia diretamente para a Expo Push API
     if (token) {
@@ -411,14 +193,16 @@ export const testRemotePushNotification = async () => {
             data: { test: true },
           },
         ]),
-      }).catch(() => {});
+      }).catch((pushErr) => {
+        console.warn('[Teste Push] Falha ao chamar Expo Push API:', pushErr);
+      });
     }
 
     Alert.alert(
       '✅ Teste Disparado com Sucesso!',
-      'O banner e o som tocaram!\n\n💡 Dica para receber com o app fechado no Android:\nCertifique-se de que nas configurações do celular a opção "Economia de Bateria" do app esteja em "Sem Restrições" e as notificações em "Permitir pop-ups".'
+      'O banner e o som tocaram!\n\n💡 Dica para receber com o app fechado no Android:\nCertifique-se de que nas configurações do celular a opção "Economia de Bateria" do app esteja em "Sem Restrições" e as notificações em "Permitir pop-ups".',
     );
-  } catch (err: any) {
-    Alert.alert('Erro ao Testar', err?.message || String(err));
+  } catch (err: unknown) {
+    Alert.alert('Erro ao Testar', getNotificationErrorMessage(err));
   }
 };

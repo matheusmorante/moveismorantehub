@@ -1,18 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { supabase } from '../../pages/utils/supabaseConfig';
-import { matchesSearchText } from '../../pages/utils/textUtils';
+import React, { useRef } from 'react';
 import DropdownPortal from '../shared/DropdownPortal';
-import { buildAccentInsensitiveWordsRegex } from '../../../../shared-utils/core/searchText';
+import type {
+  CategoryAutocompleteFilter,
+  CategoryNode,
+} from '../../services/products/categorySearchService';
+import { useCategoryAutocomplete } from './useCategoryAutocomplete';
 
-interface CategoryNode {
-  id: string;
-  name: string;
-  parents?: string[]; // IDs of environments (if it's a category)
-  parentNames?: string[];
-  isEnvironment?: boolean;
-}
+export type { CategoryAutocompleteFilter, CategoryNode };
 
-interface CategoryAutocompleteProps {
+export interface CategoryAutocompleteProps {
   onSelect: (category: CategoryNode) => void;
   onRemove: (categoryId: string) => void;
   selectedIds: string[];
@@ -20,7 +16,7 @@ interface CategoryAutocompleteProps {
   placeholder?: string;
   className?: string;
   inputClassName?: string;
-  filter?: 'environments' | 'categories' | 'all';
+  filter?: CategoryAutocompleteFilter;
 }
 
 const CategoryAutocomplete: React.FC<CategoryAutocompleteProps> = ({
@@ -33,165 +29,26 @@ const CategoryAutocomplete: React.FC<CategoryAutocompleteProps> = ({
   inputClassName = 'w-full pl-11 pr-4 py-4 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder:text-slate-400/60',
   filter = 'all',
 }) => {
-  const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [resultsQuery, setResultsQuery] = useState('');
-  const [suggestions, setSuggestions] = useState<CategoryNode[]>([]);
-  const [knownSelectedNodes, setKnownSelectedNodes] = useState<CategoryNode[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchFailed, setSearchFailed] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const searchReady = query.trim().length >= 3 && query.trim() === debouncedQuery;
-  const selectedIdsKey = JSON.stringify(selectedIds);
-
-  useEffect(() => {
-    const ids = JSON.parse(selectedIdsKey) as string[];
-    if (ids.length === 0) {
-      setKnownSelectedNodes([]);
-      return;
-    }
-
-    let active = true;
-    const loadSelectedNames = async () => {
-      try {
-        const [categoryResult, environmentResult] = await Promise.all([
-          supabase.from('categories').select('id, name').in('id', ids),
-          supabase.from('environments').select('id, name').in('id', ids),
-        ]);
-        if (!active || categoryResult.error || environmentResult.error) return;
-        setKnownSelectedNodes([
-          ...(categoryResult.data || []).map((category) => ({ ...category, isEnvironment: false })),
-          ...(environmentResult.data || []).map((environment) => ({ ...environment, isEnvironment: true })),
-        ]);
-      } catch {
-        // Preserve current selected labels if the metadata lookup is temporarily unavailable.
-      }
-    };
-
-    void loadSelectedNames();
-    return () => { active = false; };
-  }, [selectedIdsKey]);
-
-  useEffect(() => {
-    const trimmedQuery = query.trim();
-    if (trimmedQuery.length < 3) {
-      setDebouncedQuery('');
-      return;
-    }
-
-    const timeoutId = setTimeout(() => setDebouncedQuery(trimmedQuery), 300);
-    return () => clearTimeout(timeoutId);
-  }, [query]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    const trimmedQuery = debouncedQuery.trim();
-    if (trimmedQuery.length < 3) {
-      setSuggestions([]);
-      setResultsQuery('');
-      setIsLoading(false);
-      return;
-    }
-
-    let active = true;
-    setIsLoading(true);
-    setSearchFailed(false);
-    const pattern = buildAccentInsensitiveWordsRegex(trimmedQuery);
-
-    const searchCategories = async () => {
-      try {
-        const [environmentResult, categoryResult] = await Promise.all([
-          filter !== 'categories'
-            ? supabase.from('environments').select('id, name').filter('name', 'imatch', pattern).order('name').limit(5)
-            : Promise.resolve({ data: [], error: null }),
-          filter !== 'environments'
-            ? supabase.from('categories').select('id, name').filter('name', 'imatch', pattern).order('name').limit(5)
-            : Promise.resolve({ data: [], error: null }),
-        ]);
-        if (environmentResult.error) throw environmentResult.error;
-        if (categoryResult.error) throw categoryResult.error;
-        if (!active) return;
-
-        const categoryRows = categoryResult.data || [];
-        let relations: Array<{ environment_id: string; category_id: string }> = [];
-        if (categoryRows.length > 0) {
-          const relationResult = await supabase
-            .from('environment_categories')
-            .select('environment_id, category_id')
-            .in('category_id', categoryRows.map((category) => category.id));
-          if (relationResult.error) throw relationResult.error;
-          relations = relationResult.data || [];
-        }
-        if (!active) return;
-
-        const parentIds = [...new Set(relations.map((relation) => relation.environment_id))].slice(0, 5);
-        const parentResult = parentIds.length > 0
-          ? await supabase.from('environments').select('id, name').in('id', parentIds)
-          : { data: [], error: null };
-        if (parentResult.error) throw parentResult.error;
-        if (!active) return;
-        const parentNames = new Map((parentResult.data || []).map((parent) => [parent.id, parent.name]));
-
-        const nodes: CategoryNode[] = [
-          ...(environmentResult.data || []).map((environment) => ({
-            id: environment.id,
-            name: environment.name,
-            isEnvironment: true,
-            parents: [],
-          })),
-          ...categoryRows.map((category) => ({
-            id: category.id,
-            name: category.name,
-            isEnvironment: false,
-            parents: relations
-              .filter((relation) => relation.category_id === category.id)
-              .map((relation) => relation.environment_id),
-            parentNames: relations
-              .filter((relation) => relation.category_id === category.id)
-              .map((relation) => parentNames.get(relation.environment_id))
-              .filter((name): name is string => Boolean(name)),
-          })),
-        ];
-        setSuggestions(
-          nodes
-            .filter((node) => matchesSearchText(node.name, trimmedQuery))
-            .sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
-            .slice(0, 5),
-        );
-        setResultsQuery(trimmedQuery);
-      } catch {
-        if (active) {
-          setSuggestions([]);
-          setResultsQuery(trimmedQuery);
-          setSearchFailed(true);
-        }
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
-
-    void searchCategories();
-    return () => { active = false; };
-  }, [debouncedQuery, filter]);
-
-  const handleSelect = (category: CategoryNode) => {
-    setKnownSelectedNodes((current) => [
-      ...current.filter((node) => node.id !== category.id),
-      category,
-    ]);
-    onSelect(category);
-    setQuery('');
-  };
+  const {
+    query,
+    setQuery,
+    debouncedQuery,
+    resultsQuery,
+    suggestions,
+    knownSelectedNodes,
+    isLoading,
+    searchFailed,
+    showSuggestions,
+    setShowSuggestions,
+    searchReady,
+    handleSelect,
+  } = useCategoryAutocomplete({
+    selectedIds,
+    filter,
+    wrapperRef,
+    onSelect,
+  });
 
   return (
     <div ref={wrapperRef} className={`relative flex flex-col gap-3 ${className}`}>
