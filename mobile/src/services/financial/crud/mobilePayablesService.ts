@@ -1,32 +1,50 @@
 import { supabase } from '../../supabaseClient';
 import { FinancialTransaction } from './mobileFinanceTypes';
-import { determineResultNature } from './mobileCategoryService';
-import { matchesSearchText } from '../../../../../shared-utils/core/searchText';
+import { DEFAULT_FINANCIAL_CATEGORIES, determineResultNature } from './mobileCategoryService';
+import { normalizeSearchTerm } from '../../../../../shared-utils/core/searchText';
 
 export interface PayableAccountsSearchOptions {
+  mode: 'draft' | 'lookup' | 'payment';
   query?: string | null;
   supplier?: string | null;
   amount?: number | null;
-  limit?: number;
 }
 
 export const fetchPayableAccounts = async (
   options: PayableAccountsSearchOptions
 ): Promise<FinancialTransaction[]> => {
-  const { data, error } = await supabase.rpc('search_mobile_pending_payables_for_assistant', {
-    p_query: options.query?.trim() || null,
-    p_supplier: options.supplier?.trim() || null,
-    p_amount: options.amount && options.amount > 0 ? options.amount : null,
-    p_limit: Math.min(Math.max(options.limit || 100, 1), 100),
-  });
+  const query = normalizeSearchTerm(options.query || '');
+  const supplier = normalizeSearchTerm(options.supplier || '');
+  const amount = typeof options.amount === 'number' && Number.isFinite(options.amount) && options.amount > 0
+    ? options.amount
+    : null;
+  const words = options.mode === 'lookup'
+    ? query.split(' ').filter((word) => word.length > 3)
+    : options.mode === 'payment' ? query.split(/\s+/).filter(Boolean) : [];
+  const args = {
+    p_mode: options.mode,
+    p_query: query,
+    p_supplier: supplier,
+    p_words: words,
+    p_amount: amount,
+  };
+
+  let { data, error } = await supabase.rpc('find_mobile_pending_payables', args);
+  if (!error && data?.needs_legacy_categories === true) {
+    ({ data, error } = await supabase.rpc('find_mobile_pending_payables', {
+      ...args,
+      p_legacy_category_names: Object.fromEntries(
+        DEFAULT_FINANCIAL_CATEGORIES.map(({ id, name }) => [id, name])
+      ),
+    }));
+  }
 
   if (error) {
     console.warn('Erro ao buscar contas a pagar:', error.message);
     return [];
   }
 
-  const result: any = data || {};
-  return (Array.isArray(result.rows) ? result.rows : []).map((row: any) => ({
+  return (Array.isArray(data?.rows) ? data.rows : []).map((row: any) => ({
     id: row.id,
     type: row.type,
     amount: Number(row.amount) || 0,
@@ -36,7 +54,7 @@ export const fetchPayableAccounts = async (
     payment_method: row.payment_method || 'Boleto',
     category_id: row.category_id,
     category_name: row.category_name || 'Despesa não classificada',
-    result_nature: row.result_nature || determineResultNature(row.category_name, row.type),
+    result_nature: row.result_nature || determineResultNature(row.stored_category_name, row.type),
     account_id: 'Caixa Geral',
     counterparty: row.counterparty || null,
     collaborator_id: row.collaborator_id || null,
@@ -210,26 +228,8 @@ export const findMatchingPayableAccount = async (
   queryText?: string | null
 ): Promise<FinancialTransaction | null> => {
   try {
-    const payables = await fetchPayableAccounts({ amount, query: queryText });
-    if (payables.length === 0) return null;
-
-    if (amount && amount > 0) {
-      const matchByAmount = payables.find((p) => Math.abs(p.amount - amount) < 0.01);
-      if (matchByAmount) return matchByAmount;
-    }
-
-    if (queryText && queryText.trim()) {
-      const q = queryText.toLowerCase().trim();
-      const matchByQuery = payables.find(
-        (p) =>
-          matchesSearchText(p.description, q) ||
-          matchesSearchText(p.counterparty, q) ||
-          matchesSearchText(p.category_name, q)
-      );
-      if (matchByQuery) return matchByQuery;
-    }
-
-    return null;
+    const [match] = await fetchPayableAccounts({ mode: 'payment', amount, query: queryText?.toLowerCase() });
+    return match ?? null;
   } catch {
     return null;
   }

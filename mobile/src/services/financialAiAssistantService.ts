@@ -16,7 +16,6 @@ import {
 } from './financial/extraction/financialSlotFilling';
 import { parsePtBrWrittenNumbers } from './financial/classification/wordToNumberPtBr';
 import { fallbackHeuristicParser, parsePtBrNumber } from './financial/classification/financialTextParser';
-import { normalizeSearchTerm } from '../../../shared-utils/core/searchText';
 
 import {
   IntentType,
@@ -68,17 +67,10 @@ export const parseFinancialIntentWithOpenAI = async (
     const patched = trySlotFillingFallback(userMessage, activeDraft, todayStr);
     if (patched) {
       if (patched.supplier && !patched.matchedAccount && patched.intentType === 'QUERY_OR_UPDATE') {
-        const allPayables = await fetchPayableAccounts({ query: userMessage, supplier: patched.supplier });
-        const supplierQuery = normalizeSearchTerm(patched.supplier || patched.counterparty || '');
-        const normalizedUserMessage = normalizeSearchTerm(userMessage);
-        const matched = allPayables.filter((p) => {
-          const desc = normalizeSearchTerm(p.description);
-          const party = normalizeSearchTerm(p.counterparty || '');
-          return (
-            (supplierQuery && party && party.includes(supplierQuery)) ||
-            (supplierQuery && desc && desc.includes(supplierQuery)) ||
-            (supplierQuery && party && normalizedUserMessage.includes(party))
-          );
+        const matched = await fetchPayableAccounts({
+          mode: 'draft',
+          query: userMessage,
+          supplier: patched.supplier,
         });
 
         if (matched.length === 1) {
@@ -173,29 +165,10 @@ export const parseFinancialIntentWithOpenAI = async (
       }
     }
 
-    const allPayables = await fetchPayableAccounts({ query: userMessage, supplier: supplierName });
-    const normalizedUserMessage = normalizeSearchTerm(userMessage);
-    const searchWords = normalizedUserMessage.split(' ');
-
-    const matchedPayables = allPayables.filter((p) => {
-      const desc = normalizeSearchTerm(p.description);
-      const party = normalizeSearchTerm(p.counterparty || '');
-      const cat = normalizeSearchTerm(p.category_name || '');
-      const supQuery = normalizeSearchTerm(supplierName || '');
-
-      if (supQuery && ((party && party.includes(supQuery)) || (desc && desc.includes(supQuery)))) {
-        return true;
-      }
-
-      return (
-        (party && normalizedUserMessage.includes(party)) ||
-        (desc && normalizedUserMessage.includes(desc)) ||
-        searchWords
-          .some(
-            (word) =>
-              word.length > 3 && (desc.includes(word) || party.includes(word) || cat.includes(word))
-          )
-      );
+    const matchedPayables = await fetchPayableAccounts({
+      mode: 'lookup',
+      query: userMessage,
+      supplier: supplierName,
     });
 
     if (matchedPayables.length === 1) {
