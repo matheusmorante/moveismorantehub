@@ -20,6 +20,14 @@ export interface AppNotification {
   read?: boolean;
 }
 
+type MatchNotificationSummary = {
+  id: string;
+  productId: string | null;
+  createdAt: string | null;
+  hasDesire: boolean;
+  customerName: string | null;
+};
+
 const READ_KEY = 'pdv_notifications_read';
 
 const getReadIds = (): Set<string> => {
@@ -165,36 +173,30 @@ const buildProductNotifications = (products: Product[]): AppNotification[] => {
   return notifications;
 };
 
-const buildMatchNotifications = async (
+const buildMatchNotifications = (
   products: Array<Pick<Product, 'id' | 'description'>> ,
-  signal?: AbortSignal,
-): Promise<AppNotification[]> => {
+  matches: MatchNotificationSummary[],
+): AppNotification[] => {
   const readIds = getReadIds();
   const notifications: AppNotification[] = [];
-
-  // Busca matches pendentes de notificação
-  const { data: matches, error } = await withAbortTimeout(supabase
-    .from('desire_matches')
-    .select('id,product_id,created_at,customer_desires(customer_name)')
-    .eq('notified', false), 'alertas:interesses', 15_000, signal);
-
-  if (error || !matches) return [];
+  const productsById = new Map<string, Pick<Product, 'id' | 'description'>>(
+    products.map((product) => [product.id, product] as const),
+  );
 
   matches.forEach((m) => {
-    const desire = Array.isArray(m.customer_desires) ? m.customer_desires[0] : m.customer_desires;
-    const product = products.find((p) => p.id === String(m.product_id));
+    const product = m.productId ? productsById.get(m.productId) : undefined;
 
-    if (desire && product) {
+    if (m.hasDesire && product) {
       const id = `match_alert_${m.id}`;
       notifications.push({
         id,
         title: 'Oportunidade de Venda!',
-        description: `"${product.description}" (Salvado) coincide com o desejo de ${desire.customer_name || 'um cliente'}.`,
+        description: `"${product.description}" (Salvado) coincide com o desejo de ${m.customerName || 'um cliente'}.`,
         severity: 'info',
         category: 'match',
         icon: 'bi-stars',
         link: '/customers/desires',
-        createdAt: new Date(m.created_at || new Date()),
+        createdAt: new Date(m.createdAt || new Date()),
         read: readIds.has(id),
       });
     }
@@ -237,13 +239,18 @@ let notificationSnapshot: AppNotification[] = [];
 let notificationRequest: Promise<void> | null = null;
 let notificationNeedsProductRefresh = false;
 let notificationNeedsOrderRefresh = false;
+let notificationNeedsMatchRefresh = false;
 let notificationRequestIncludesProducts = false;
 let notificationRequestIncludesOrders = false;
+let notificationRequestIncludesMatches = false;
 let notificationLastAttemptIncludesProducts = false;
 let notificationLastAttemptIncludesOrders = false;
+let notificationLastAttemptIncludesMatches = false;
 let notificationProductsCache: Array<Pick<Product, 'id' | 'description'>> | null = null;
 let notificationProductNotificationsCache: AppNotification[] | null = null;
 let notificationOrderNotificationsCache: AppNotification[] | null = null;
+let notificationMatchRowsCache: MatchNotificationSummary[] | null = null;
+let notificationMatchRowsStale = true;
 let notificationDraftCountCache: number | null = null;
 let notificationGeneration = 0;
 let notificationFetchedAt = 0;
@@ -273,31 +280,38 @@ const invalidateNotificationWork = () => {
   notificationSubscriberNeedsRetry = false;
   notificationNeedsProductRefresh = false;
   notificationNeedsOrderRefresh = false;
+  notificationNeedsMatchRefresh = false;
   notificationRequestIncludesProducts = false;
   notificationRequestIncludesOrders = false;
+  notificationRequestIncludesMatches = false;
   notificationLastAttemptStartedAt = 0;
   notificationLastAttemptSucceeded = false;
   notificationLastAttemptIncludesProducts = false;
   notificationLastAttemptIncludesOrders = false;
+  notificationLastAttemptIncludesMatches = false;
   notificationProductsCache = null;
   notificationProductNotificationsCache = null;
   notificationOrderNotificationsCache = null;
+  notificationMatchRowsCache = null;
+  notificationMatchRowsStale = true;
   notificationDraftCountCache = null;
   notificationReconnectBatchStartedAt = 0;
   notificationReconnectBatchUntil = 0;
 };
 
-const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
+const fetchAndNotify = async (refreshProducts = true, refreshOrders = true, refreshMatches = false) => {
   if (!notificationSubscribers.size || notificationSessionInvalidated) return;
   if (notificationRequest) {
     notificationNeedsRefresh = true;
     notificationNeedsProductRefresh ||= refreshProducts;
     notificationNeedsOrderRefresh ||= refreshOrders;
+    notificationNeedsMatchRefresh ||= refreshMatches;
     return notificationRequest;
   }
 
   const shouldRefreshProducts = refreshProducts || notificationProductsCache === null;
   const shouldRefreshOrders = refreshOrders || notificationDraftCountCache === null;
+  const shouldRefreshMatches = refreshMatches || notificationMatchRowsStale || notificationMatchRowsCache === null;
   const generation = notificationGeneration;
   const controller = new AbortController();
   const requestStartedAt = Date.now();
@@ -307,13 +321,16 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
   notificationLastAttemptSucceeded = false;
   notificationRequestIncludesProducts = shouldRefreshProducts;
   notificationRequestIncludesOrders = shouldRefreshOrders;
+  notificationRequestIncludesMatches = shouldRefreshMatches;
   notificationLastAttemptIncludesProducts = shouldRefreshProducts;
   notificationLastAttemptIncludesOrders = shouldRefreshOrders;
+  notificationLastAttemptIncludesMatches = shouldRefreshMatches;
   const isCurrent = () => generation === notificationGeneration &&
     !controller.signal.aborted && notificationSubscribers.size > 0 && !notificationSessionInvalidated;
 
   notificationRequest = (async () => {
     let succeeded = false;
+    let matchRefreshSucceeded = !shouldRefreshMatches;
     try {
       let products = notificationProductsCache;
       let productNotifications = notificationProductNotificationsCache;
@@ -359,7 +376,39 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
       }
       if (draftCount === null || !orderNotifications) return;
 
-      const matchNotifs = await buildMatchNotifications(products, controller.signal);
+      let matchRows = notificationMatchRowsCache;
+      if (shouldRefreshMatches) {
+        try {
+          const { data, error } = await withAbortTimeout(supabase
+            .from('desire_matches')
+            .select('id,product_id,created_at,customer_desires(customer_name)')
+            .eq('notified', false), 'alertas:interesses', 15_000, controller.signal);
+          if (!isCurrent()) return;
+          if (!error && Array.isArray(data)) {
+            matchRows = data.map((match: any) => {
+              const desire = Array.isArray(match.customer_desires)
+                ? match.customer_desires[0]
+                : match.customer_desires;
+              return {
+                id: String(match.id),
+                productId: match.product_id == null ? null : String(match.product_id),
+                createdAt: match.created_at || null,
+                hasDesire: Boolean(desire),
+                customerName: desire?.customer_name || null,
+              };
+            });
+            notificationMatchRowsCache = matchRows;
+            notificationMatchRowsStale = false;
+            matchRefreshSucceeded = true;
+          } else {
+            notificationMatchRowsStale = true;
+          }
+        } catch (error) {
+          notificationMatchRowsStale = true;
+          throw error;
+        }
+      }
+      const matchNotifs = buildMatchNotifications(products, matchRows || []);
       if (!isCurrent()) return;
 
       const allNotifications = [
@@ -389,18 +438,22 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true) => {
         notificationRequest = null;
         notificationRequestStartedAt = 0;
         notificationLastAttemptSucceeded = succeeded;
+        notificationLastAttemptIncludesMatches = succeeded && matchRefreshSucceeded;
         notificationRequestIncludesProducts = false;
         notificationRequestIncludesOrders = false;
+        notificationRequestIncludesMatches = false;
         publishNotifications();
         const retryForSubscriber = notificationSubscriberNeedsRetry && !succeeded;
         notificationSubscriberNeedsRetry = false;
         if ((notificationNeedsRefresh || retryForSubscriber) && notificationSubscribers.size) {
           const nextProductRefresh = notificationNeedsProductRefresh || retryForSubscriber;
           const nextOrderRefresh = notificationNeedsOrderRefresh || retryForSubscriber;
+          const nextMatchRefresh = notificationNeedsMatchRefresh || retryForSubscriber;
           notificationNeedsRefresh = false;
           notificationNeedsProductRefresh = false;
           notificationNeedsOrderRefresh = false;
-          void fetchAndNotify(nextProductRefresh, nextOrderRefresh);
+          notificationNeedsMatchRefresh = false;
+          void fetchAndNotify(nextProductRefresh, nextOrderRefresh, nextMatchRefresh);
         }
       }
     }
@@ -416,6 +469,7 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     let reconnectRefreshScheduled = false;
     let scheduledProductRefresh = false;
     let scheduledOrderRefresh = false;
+    let scheduledMatchRefresh = false;
 
     const runRefresh = (forceFull = false) => {
       timer = undefined;
@@ -423,19 +477,23 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
       const refreshProducts = forceFull || scheduledProductRefresh;
       const refreshOrders = forceFull || scheduledOrderRefresh;
+      const refreshMatches = forceFull || scheduledMatchRefresh;
       scheduledProductRefresh = false;
       scheduledOrderRefresh = false;
+      scheduledMatchRefresh = false;
       if (notificationRequest) {
         notificationNeedsRefresh = true;
         notificationNeedsProductRefresh ||= refreshProducts;
         notificationNeedsOrderRefresh ||= refreshOrders;
-      } else void fetchAndNotify(refreshProducts, refreshOrders);
+        notificationNeedsMatchRefresh ||= refreshMatches;
+      } else void fetchAndNotify(refreshProducts, refreshOrders, refreshMatches);
     };
 
-    const refresh = (refreshProducts = true, refreshOrders = true) => {
+    const refresh = (refreshProducts = true, refreshOrders = true, refreshMatches = false) => {
       if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
       scheduledProductRefresh ||= refreshProducts;
       scheduledOrderRefresh ||= refreshOrders;
+      scheduledMatchRefresh ||= refreshMatches;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => runRefresh(), 750);
     };
@@ -450,10 +508,10 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
 
       const batchStartedAt = notificationReconnectBatchStartedAt;
       const requestAlreadyCoversReconnect = notificationRequest !== null &&
-        notificationRequestIncludesProducts && notificationRequestIncludesOrders &&
+        notificationRequestIncludesProducts && notificationRequestIncludesOrders && notificationRequestIncludesMatches &&
         notificationRequestStartedAt >= batchStartedAt;
       const successfulAttemptAlreadyCoversReconnect = notificationLastAttemptSucceeded &&
-        notificationLastAttemptIncludesProducts && notificationLastAttemptIncludesOrders &&
+        notificationLastAttemptIncludesProducts && notificationLastAttemptIncludesOrders && notificationLastAttemptIncludesMatches &&
         notificationLastAttemptStartedAt >= batchStartedAt;
       if (requestAlreadyCoversReconnect || successfulAttemptAlreadyCoversReconnect) return;
       if (reconnectRefreshScheduled) return;
@@ -461,18 +519,19 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       if (timer) {
         scheduledProductRefresh = true;
         scheduledOrderRefresh = true;
+        scheduledMatchRefresh = true;
         return;
       }
       timer = setTimeout(() => runRefresh(true), delayMs);
     };
 
-    const focus = () => { if (document.visibilityState === 'visible') refresh(true, true); };
+    const focus = () => { if (document.visibilityState === 'visible') refresh(true, true, true); };
     let hasSubscribedOnce = false;
     let hadIssueBeforeFirstSubscription = false;
     const channel = supabase.channel('notification-snapshot-updates')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh(true, false))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, () => refresh(true, false))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false, true))
       .subscribe((status) => {
         if (stopped) return;
         if (status === 'SUBSCRIBED') {
@@ -506,9 +565,10 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
         reconnectRefreshScheduled = false;
         scheduledProductRefresh = false;
         scheduledOrderRefresh = false;
+        scheduledMatchRefresh = false;
         invalidateNotificationWork();
         notificationSnapshot = []; notificationFetchedAt = 0;
-        publishNotifications(); if (event === 'SIGNED_IN') refresh(true, true);
+        publishNotifications(); if (event === 'SIGNED_IN') refresh(true, true, true);
       }
     });
     document.addEventListener('visibilitychange', focus);
@@ -520,6 +580,7 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       reconnectRefreshScheduled = false;
       scheduledProductRefresh = false;
       scheduledOrderRefresh = false;
+      scheduledMatchRefresh = false;
       stopSettings(); stopOrders(); auth.data.subscription.unsubscribe(); void supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', focus);
       window.removeEventListener('focus', focus);
@@ -531,7 +592,7 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       // Share a full read already in flight; retry it if it fails.
       notificationSubscriberNeedsRetry = true;
     } else {
-      void fetchAndNotify(true, true);
+      void fetchAndNotify(true, true, true);
     }
   }
   return () => {
