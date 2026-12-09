@@ -22,7 +22,6 @@ interface Props {
   orderType?: string;
   schedulingSessionRef?: React.MutableRefObject<SchedulingSessionMemory | null>;
   isNewSale?: boolean;
-  cardMachineRequired?: boolean;
 }
 
 const ShippingData = ({
@@ -36,7 +35,6 @@ const ShippingData = ({
   orderType,
   schedulingSessionRef,
   isNewSale = false,
-  cardMachineRequired = false,
 }: Props) => {
   const hasDelivery = shipping.scheduling.appointments?.length
     ? shipping.scheduling.appointments.some((appointment) =>
@@ -191,7 +189,6 @@ const ShippingData = ({
             sessionMemoryRef={schedulingSessionRef}
             isNewSale={isNewSale}
             isSale={orderType === 'sale'}
-            cardMachineRequired={cardMachineRequired}
           />
         )}
       </div>

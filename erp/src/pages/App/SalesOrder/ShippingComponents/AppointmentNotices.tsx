@@ -71,7 +71,7 @@ export const AppointmentNotices: React.FC<Props> = ({
                   <span
                     id={labelId}
                     title={locked
-                      ? 'Sim obrigatório: há um pagamento no cartão pendente para esta venda.'
+                      ? 'Sim obrigatório: há um pagamento no cartão vinculado a esta operação.'
                       : error || undefined}
                     className={`text-sm font-bold ${error ? 'text-red-700 dark:text-red-300' : 'text-slate-700 dark:text-slate-200'}`}
                   >

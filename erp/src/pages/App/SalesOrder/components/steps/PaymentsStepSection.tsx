@@ -2,7 +2,12 @@ import React from 'react';
 import SectionCard from '@/components/display/SectionCard';
 import PaymentsTable from '../../PaymentsTable/Index';
 import { useSalesOrderForm } from '../../hooks/form-flow/useSalesOrderForm';
-import { OperationsPaymentsSummary } from './OperationsPaymentsSummary';
+import { getAppointments } from '../../ShippingComponents/orderAppointmentsNormalization';
+import {
+  assignPaymentToOperation,
+  getPaymentOperationAssignments,
+  type OperationPaymentOption,
+} from './operationPaymentAssignments';
 
 type FormInstance = ReturnType<typeof useSalesOrderForm>;
 
@@ -17,18 +22,41 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
 }) => {
   const { state, actions } = form;
   const paymentsError = state.errors.payments_summary;
+  const isSale = state.currentOrder.orderType === 'sale';
+  const itemsForOperations = state.items.filter((item) => item.orderItemId && item.description.trim());
+  const operations = isSale
+    ? getAppointments(state.shipping, itemsForOperations, state.isNewSaleFlow)
+    : [];
+  const operationOptions: OperationPaymentOption[] | undefined = isSale
+    ? operations.map((operation, index) => ({
+      id: operation.id,
+      label: `Operação ${index + 1} · ${operation.deliveryMethod === 'delivery'
+        ? 'Entrega'
+        : operation.deliveryMethod === 'pickup'
+          ? 'Retirada'
+          : 'Modalidade não informada'}`,
+    }))
+    : undefined;
+  const operationAssignments = getPaymentOperationAssignments(operations);
 
-  if (state.currentOrder.orderType === 'sale') {
-    return (
-      <OperationsPaymentsSummary
-        appointments={state.shipping.scheduling.appointments || []}
-        payments={state.payments}
-        summary={state.paymentsSummary}
-        errors={state.errors}
-        onEditOperations={actions.goToPrevStep}
-      />
-    );
-  }
+  const handlePaymentOperationChange = (payment: (typeof state.payments)[number], operationId: string) => {
+    if (!payment.id) return;
+    actions.setShipping((previous) => {
+      const currentOperations = getAppointments(
+        previous,
+        itemsForOperations,
+        state.isNewSaleFlow,
+      );
+      const nextOperations = assignPaymentToOperation(currentOperations, payment, operationId);
+      return {
+        ...previous,
+        scheduling: {
+          ...previous.scheduling,
+          appointments: nextOperations,
+        },
+      };
+    });
+  };
 
   return (
     <div className="max-w-5xl mx-auto animate-fade-in">
@@ -66,6 +94,11 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
               {paymentsError}
             </p>
           )}
+          {isSale && state.errors.shipping_operation_payments && (
+            <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+              {state.errors.shipping_operation_payments}
+            </p>
+          )}
           {isBudget && state.payments.length === 0 && (
             <div className="p-8 bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 flex flex-col items-center gap-4 text-center">
               <div className="flex flex-col gap-1">
@@ -92,6 +125,9 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
             summary={state.paymentsSummary}
             errors={state.errors}
             deliveryMethod={state.shipping.deliveryMethod}
+            operationOptions={operationOptions}
+            operationAssignments={operationAssignments}
+            onOperationChange={handlePaymentOperationChange}
           />
         </div>
       </SectionCard>

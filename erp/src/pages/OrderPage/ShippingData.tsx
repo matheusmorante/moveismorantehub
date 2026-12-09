@@ -5,7 +5,12 @@ import PickupIcon from '@/components/shared/PickupIcon';
 import { formatDate, stringifyFullAddress, stringifyFullAddressWithObservation, toTitleCase } from '../utils/shared/formatters';
 import { splitNoticeTags } from '../utils/shared/noticeTags';
 import { getAddressMapUrl } from '../utils/order/orderDeliveryAddress';
-import { DELIVERY_NOTICE_OPTIONS } from '@/pages/App/SalesOrder/components/steps/logisticsNoticeRules';
+import {
+  BRING_CARD_MACHINE_NOTICE,
+  DELIVERY_NOTICE_OPTIONS,
+  hasCardPaymentSelected,
+  normalizeNotice,
+} from '@/pages/App/SalesOrder/components/steps/logisticsNoticeRules';
 import { NumericFormat as NumericFormatBase } from 'react-number-format';
 import ExactLocationLink from './ExactLocationLink';
 const NumericFormat = NumericFormatBase as any;
@@ -18,6 +23,7 @@ interface Props {
   customerAddress?: FullAddress;
   isOperationInfo?: boolean;
   isSalesDocument?: boolean;
+  isSale?: boolean;
   operationNumber?: number;
   legacyNoticeTags?: string[];
 }
@@ -75,6 +81,7 @@ const ShippingData = ({
   customerAddress,
   isOperationInfo,
   isSalesDocument,
+  isSale = false,
   operationNumber,
   legacyNoticeTags = [],
 }: Props) => {
@@ -118,6 +125,8 @@ const ShippingData = ({
       !shipping.noAddress && deliveryMethod === 'delivery' && customerAddressText && usesCustomerAddress
     );
     const schedule = operation.scheduling;
+    const cardMachineRequired = isSale && hasCardPaymentSelected(operation.payments);
+    const showCardMachineNotice = cardMachineRequired || operation.notices?.bringCardMachine === true;
     const isImmediatePickup = deliveryMethod === 'pickup' && Boolean(schedule.immediatePickup);
     const mainSchedule = isImmediatePickup
       ? 'Retirada imediata'
@@ -134,9 +143,13 @@ const ShippingData = ({
         ? legacyNoticeTags
         : []),
       ...DELIVERY_NOTICE_OPTIONS
-        .filter((option) => operation.notices?.[option.field] === true)
+        .filter((option) => option.field === 'bringCardMachine'
+          ? showCardMachineNotice
+          : operation.notices?.[option.field] === true)
         .map((option) => option.notice),
-      ...splitNoticeTags(operation.notices?.instructions),
+      ...splitNoticeTags(operation.notices?.instructions).filter((notice) =>
+        normalizeNotice(notice) !== normalizeNotice(BRING_CARD_MACHINE_NOTICE) || showCardMachineNotice
+      ),
     ];
     const noticeByNormalizedText = new Map<string, string>();
     notices.forEach((notice) => {

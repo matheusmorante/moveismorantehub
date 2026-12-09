@@ -70,4 +70,31 @@ describe('frete por operação', () => {
     });
     expect(normalizedShipping.value).toBe(42.5);
   });
+
+  it('atribui pagamentos pendentes antigos sem operação à Operação 1 ao hidratar edição', () => {
+    const legacyOrder = {
+      id: 'legacy-sale-1',
+      orderType: 'sale',
+      orderIndex: 1,
+      items: [],
+      payments: [
+        { method: 'Pix', amount: 50, fee: 0, feeType: 'fixed', status: 'Pendente' },
+        { method: 'Dinheiro', amount: 20, fee: 0, feeType: 'fixed', status: 'Pago' },
+        { method: 'Cartão', amount: 30, fee: 0, feeType: 'fixed', status: 'Verificar' },
+      ],
+      shipping: {
+        value: 0,
+        deliveryMethod: 'pickup',
+        orderType: '',
+        scheduling: { date: '', time: '', type: 'fixed' },
+      },
+    } as unknown as Order;
+
+    const { normalizedShipping, normalizedPayments } = prepareOrderForFormEditing(legacyOrder);
+    const operations = normalizedShipping.scheduling.appointments || [];
+
+    expect(operations).toHaveLength(1);
+    expect(operations[0].id).toBe('principal');
+    expect(operations[0].payments).toEqual([normalizedPayments[0]]);
+  });
 });

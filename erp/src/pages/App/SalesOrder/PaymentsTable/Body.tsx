@@ -3,6 +3,8 @@ import { Payment, PaymentsSummary } from '../../../types/payments.type';
 import { sanitizePayment } from '../../../utils/sanitization';
 import BodyRow from './BodyRow';
 import { ValidationErrors } from '../../../utils/sales/validations';
+import type { OperationPaymentOption } from '../components/steps/operationPaymentAssignments';
+import { canAssignPaymentToOperation } from '../components/steps/operationPaymentAssignments';
 
 interface Props {
   payments: Payment[];
@@ -12,9 +14,12 @@ interface Props {
   errors: ValidationErrors;
   deliveryMethod?: 'delivery' | 'pickup';
   excludedPayments?: Payment[];
+  operationOptions?: OperationPaymentOption[];
+  operationAssignments?: Record<string, string>;
+  onOperationChange?: (payment: Payment, operationId: string) => void;
 }
 
-const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod, excludedPayments = [] }: Props) => {
+const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod, excludedPayments = [], operationOptions, operationAssignments = {}, onOperationChange }: Props) => {
   const changeFee = (idx: number, fee: number, feeType: 'fixed' | 'percentage') => {
     setPayments((prev: Payment[]) => {
       const newPayments = [...prev];
@@ -57,6 +62,15 @@ const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod
       errors={errors}
       deliveryMethod={deliveryMethod}
       excludedPayments={excludedPayments}
+      showOperationAssignment={Boolean(operationOptions)}
+      operationOptions={operationOptions}
+      operationId={payment.id ? operationAssignments[payment.id] : undefined}
+      operationAssignmentError={Boolean(
+        errors.shipping_operation_payments &&
+        canAssignPaymentToOperation(payment) &&
+        !(payment.id && operationAssignments[payment.id]),
+      )}
+      onOperationChange={(operationId) => onOperationChange?.(payment, operationId)}
     />
   ));
 

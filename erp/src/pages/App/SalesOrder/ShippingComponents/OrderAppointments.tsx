@@ -5,12 +5,15 @@ import type Item from '@/pages/types/items.type';
 import type CustomerData from '@/pages/types/customerData.type';
 import type FullAddress from '@/pages/types/fullAddress.type';
 import type { ValidationErrors } from '@/pages/utils/sales/validations';
-import { calcItemsSummary } from '@/pages/utils/sales/calculations';
 import type { DistanceCalculationOptions } from '../hooks/customer-shipping/useOrderDistanceCalculator';
 import type { SchedulingSessionMemory } from './Agendamento';
 import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperationFreight } from './operationFreight';
 import { validateShippingScheduling } from '../../../../../../shared-utils/commercialShippingRules';
-import { DELIVERY_NOTICE_OPTIONS } from '../components/steps/logisticsNoticeRules';
+import {
+  DELIVERY_NOTICE_OPTIONS,
+  hasCardPaymentSelected,
+  syncCardMachineNoticeInstruction,
+} from '../components/steps/logisticsNoticeRules';
 import { OrderAppointmentModal } from './OrderAppointmentModal';
 import {
   type Appointment,
@@ -20,7 +23,7 @@ import {
   getAppointmentDisplayState,
   getAppointments,
   hasRoutableAddress,
-  syncServiceToolNoticesForAppointments,
+  removeAutoServiceToolNoticesForAppointments,
 } from './orderAppointmentsNormalization';
 
 interface Props {
@@ -35,12 +38,11 @@ interface Props {
   sessionMemoryRef?: React.MutableRefObject<SchedulingSessionMemory | null>;
   isNewSale?: boolean;
   isSale?: boolean;
-  cardMachineRequired?: boolean;
 }
 
 export const OrderAppointments: React.FC<Props> = ({
   shipping, setShipping, items, customerData, errors, routeUrl, isCalculatingDistance, onAutoCalculateDistance,
-  sessionMemoryRef, isNewSale = false, isSale = false, cardMachineRequired = false,
+  sessionMemoryRef, isNewSale = false, isSale = false,
 }) => {
   const [isNewSaleFlow] = useState(isNewSale);
   const [activeAppointmentModal, setActiveAppointmentModal] = useState<{
@@ -51,7 +53,6 @@ export const OrderAppointments: React.FC<Props> = ({
   const memoryRefs = useRef<Record<string, React.MutableRefObject<SchedulingSessionMemory | null>>>({});
   const selectableItems = items.filter((item) => item.orderItemId && item.description.trim());
   const appointments = getAppointments(shipping, selectableItems, isNewSaleFlow);
-  const itemsSummary = calcItemsSummary(items);
   const schedulingValidationErrors = validateShippingScheduling(
     { ...shipping.scheduling, appointments },
     shipping.deliveryMethod,
@@ -76,14 +77,23 @@ export const OrderAppointments: React.FC<Props> = ({
     if (currentItems.length === 0) {
       if (!shipping.scheduling.appointments?.length) return;
       setShipping((previous) => {
-        const serviceNotices = syncServiceToolNoticesForAppointments(
+        const serviceNotices = removeAutoServiceToolNoticesForAppointments(
           previous.scheduling.appointments || [],
-          currentItems,
         );
-        if (!serviceNotices.changed) return previous;
+        let changed = serviceNotices.changed;
+        const appointmentsWithCardNotices = serviceNotices.appointments.map((appointment) => {
+          const cardNoticeSync = syncCardMachineNoticeInstruction(
+            appointment.notices,
+            isSale && hasCardPaymentSelected(appointment.payments),
+          );
+          if (!cardNoticeSync.changed) return appointment;
+          changed = true;
+          return { ...appointment, notices: cardNoticeSync.notices };
+        });
+        if (!changed) return previous;
         return {
           ...previous,
-          scheduling: { ...previous.scheduling, appointments: serviceNotices.appointments } as Schedule,
+          scheduling: { ...previous.scheduling, appointments: appointmentsWithCardNotices } as Schedule,
         };
       });
       return;
@@ -95,10 +105,9 @@ export const OrderAppointments: React.FC<Props> = ({
       const hasLegacyNotices = previous.callBeforeDelivery !== undefined ||
         previous.bringCardMachine !== undefined || previous.callOnArrival !== undefined;
       const current = getAppointments(previous, currentItems, isNewSaleFlow);
-      const serviceNotices = syncServiceToolNoticesForAppointments(current, currentItems);
+      const serviceNotices = removeAutoServiceToolNoticesForAppointments(current);
       let changed = !hasStoredAppointments || hasSingleMethodMismatch || hasLegacyNotices || serviceNotices.changed;
       const next = serviceNotices.appointments.map((appointment, index) => {
-        const method = appointment.deliveryMethod || (!isNewSaleFlow ? previous.deliveryMethod : undefined);
         const notices = { ...appointment.notices };
         let noticesChanged = false;
         if (index === 0) {
@@ -109,8 +118,12 @@ export const OrderAppointments: React.FC<Props> = ({
             }
           }
         }
-        if (method === 'delivery' && cardMachineRequired && notices.bringCardMachine !== true) {
-          notices.bringCardMachine = true;
+        const cardNoticeSync = syncCardMachineNoticeInstruction(
+          notices,
+          isSale && hasCardPaymentSelected(appointment.payments),
+        );
+        if (cardNoticeSync.changed) {
+          Object.assign(notices, cardNoticeSync.notices);
           noticesChanged = true;
         }
         if (!noticesChanged) return appointment;
@@ -128,7 +141,6 @@ export const OrderAppointments: React.FC<Props> = ({
       };
     });
   }, [
-    cardMachineRequired,
     isSale,
     isNewSaleFlow,
     items,
@@ -166,11 +178,9 @@ export const OrderAppointments: React.FC<Props> = ({
         previous.value,
         previous.distance,
       );
-      const next = isSale
-        ? syncServiceToolNoticesForAppointments(normalizedAppointments, selectableItems).appointments
-        : normalizedAppointments;
-      const first = next[0];
-      const selectedMethods = next.map((entry) => entry.deliveryMethod).filter(Boolean);
+      const serviceNotices = removeAutoServiceToolNoticesForAppointments(normalizedAppointments);
+      const first = serviceNotices.appointments[0];
+      const selectedMethods = serviceNotices.appointments.map((entry) => entry.deliveryMethod).filter(Boolean);
       const deliveryMethod = selectedMethods.includes('delivery')
         ? 'delivery'
         : selectedMethods.includes('pickup')
@@ -179,11 +189,11 @@ export const OrderAppointments: React.FC<Props> = ({
       return {
         ...previous,
         deliveryMethod,
-        value: getOperationsFreightTotal(next, deliveryMethod),
-        distance: getPrimaryOperationDistance(next, deliveryMethod),
+        value: getOperationsFreightTotal(serviceNotices.appointments, deliveryMethod),
+        distance: getPrimaryOperationDistance(serviceNotices.appointments, deliveryMethod),
         ...(options.autoCalculateValue === undefined ? {} : { autoCalculateValue: options.autoCalculateValue }),
         ...(options.clearRoute ? { durationMinutes: undefined, destinationCoords: undefined, routeGeoJSON: undefined } : {}),
-        scheduling: { ...first.scheduling, appointments: next } as Schedule,
+        scheduling: { ...first.scheduling, appointments: serviceNotices.appointments } as Schedule,
       };
     });
   };
@@ -211,40 +221,29 @@ export const OrderAppointments: React.FC<Props> = ({
     });
   };
 
-  const appointmentViews = appointments.map((appointment, index) => ({
-    appointment,
-    index,
-    ...getAppointmentDisplayState({
+  const appointmentViews = appointments.map((appointment, index) => {
+    const cardMachineRequired = isSale && hasCardPaymentSelected(appointment.payments);
+    return {
       appointment,
       index,
-      shipping,
-      customerData,
-      errors,
-      schedulingValidationErrors,
-      isNewSaleFlow,
-      isSale,
       cardMachineRequired,
-    }),
-  }));
+      ...getAppointmentDisplayState({
+        appointment,
+        index,
+        shipping,
+        customerData,
+        errors,
+        schedulingValidationErrors,
+        isNewSaleFlow,
+        isSale,
+        cardMachineRequired,
+      }),
+    };
+  });
 
   const editingView = activeAppointmentModal
     ? appointmentViews.find((view) => view.appointment.id === activeAppointmentModal.id)
     : undefined;
-  const paymentErrorsForAppointment = (appointmentIndex: number): ValidationErrors => {
-    const firstPaymentIndex = appointments
-      .slice(0, appointmentIndex)
-      .reduce((total, entry) => total + (entry.payments?.length || 0), 0);
-    const paymentCount = appointments[appointmentIndex]?.payments?.length || 0;
-    const mapped: ValidationErrors = {};
-    for (const [key, message] of Object.entries(errors)) {
-      const match = key.match(/^payment_(\d+)_(.+)$/);
-      if (!match) continue;
-      const globalIndex = Number(match[1]);
-      if (globalIndex < firstPaymentIndex || globalIndex >= firstPaymentIndex + paymentCount) continue;
-      mapped[`payment_${globalIndex - firstPaymentIndex}_${match[2]}`] = message;
-    }
-    return mapped;
-  };
   if (editingView && !memoryRefs.current[editingView.appointment.id]) {
     memoryRefs.current[editingView.appointment.id] = { current: null };
   }
@@ -405,12 +404,7 @@ export const OrderAppointments: React.FC<Props> = ({
           isCalculatingDistance={isCalculatingDistance}
           isNewSaleFlow={isNewSaleFlow}
           isSale={isSale}
-          cardMachineRequired={cardMachineRequired}
-          otherOperationPayments={appointments
-            .filter((entry) => entry.id !== editingView.appointment.id)
-            .flatMap((entry) => entry.payments || [])}
-          itemsSummary={itemsSummary}
-          paymentErrors={paymentErrorsForAppointment(editingView.index)}
+          cardMachineRequired={editingView.cardMachineRequired}
           requestedStep={activeOperationSteps[editingView.appointment.id] ?? 'method'}
           schedulingMemory={
             editingView.index === 0 && sessionMemoryRef

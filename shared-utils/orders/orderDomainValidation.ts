@@ -19,6 +19,17 @@ const orderItemSchema = z.object({
   if (item.unitDiscount > limit) ctx.addIssue({ code: 'custom', path: ['unitDiscount'], message: 'O desconto não pode exceder o valor do item.' });
 });
 
+const normalizePaymentStatus = (status: unknown) => String(status || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .trim()
+  .toLowerCase();
+
+const needsOperationAssignment = (status: unknown) => {
+  const normalizedStatus = normalizePaymentStatus(status);
+  return normalizedStatus.startsWith('pendente') || normalizedStatus.startsWith('pending');
+};
+
 /** Same contract for forms, server mutations and future synthetic preparation.
  * Settings must be supplied by the caller; the server reads its own settings.
  */
@@ -88,6 +99,49 @@ export const createOrderDomainSchema = (requiredFields: CommercialRequiredFields
     value.items.forEach((item, index) => {
       if (item.quantity <= 0) ctx.addIssue({ code: 'custom', path: ['items', index, 'quantity'], message: 'A quantidade deve ser maior que zero.' });
     });
+
+    if (value.orderType === 'sale') {
+      const appointments = ((value.shipping as Record<string, any> | undefined)?.scheduling?.appointments || []) as Array<{
+        id?: string;
+        payments?: Array<{ id?: string | null }>;
+      }>;
+      const paymentIdsByOperation = new Map<string, Set<number>>();
+      appointments.forEach((appointment, appointmentIndex) => {
+        (appointment.payments || []).forEach((payment) => {
+          const id = typeof payment.id === 'string' ? payment.id.trim() : '';
+          if (!id) return;
+          const operationIndexes = paymentIdsByOperation.get(id) || new Set<number>();
+          operationIndexes.add(appointmentIndex);
+          paymentIdsByOperation.set(id, operationIndexes);
+        });
+      });
+
+      const hasUnassignedPendingPayment = (value.payments as Array<{ id?: string; status?: string }>).some((payment) => {
+        if (!needsOperationAssignment(payment.status)) return false;
+        const id = typeof payment.id === 'string' ? payment.id.trim() : '';
+        return !id || !paymentIdsByOperation.has(id);
+      });
+      const duplicateOperationAssignments = [...paymentIdsByOperation.entries()]
+        .filter(([, operationIndexes]) => operationIndexes.size > 1);
+
+      if (hasUnassignedPendingPayment || duplicateOperationAssignments.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['shipping', 'operation_payments'],
+          message: 'Associe todos os pagamentos pendentes a uma única operação. O mesmo pagamento não pode ficar em duas operações.',
+        });
+      }
+
+      duplicateOperationAssignments.forEach(([, operationIndexes]) => {
+        operationIndexes.forEach((appointmentIndex) => {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['shipping', 'scheduling', 'appointments', appointmentIndex, 'payments'],
+            message: 'Este pagamento está selecionado em mais de uma operação. Deixe-o em apenas uma.',
+          });
+        });
+      });
+    }
   }
   const compositionGroups = new Map<string, Array<{ item: (typeof value.items)[number]; index: number }>>();
   value.items.forEach((item, index) => {
@@ -183,7 +237,7 @@ export function validateOrderWithZod(order: unknown, requiredFields: CommercialR
     const appointmentRows = (order as any)?.shipping?.scheduling?.appointments;
     const appointmentErrorKey = collection === 'shipping' &&
       shippingSection === 'scheduling' && appointmentCollection === 'appointments' &&
-      typeof appointmentIndex === 'number' && appointmentField[0] === 'notices'
+      typeof appointmentIndex === 'number' && ['notices', 'payments'].includes(String(appointmentField[0]))
       ? `shipping_appointment_${appointmentRows?.[appointmentIndex]?.id ?? appointmentIndex}_${appointmentField.join('_')}`
       : undefined;
     const key = appointmentErrorKey || ((collection === 'items' || collection === 'payments') && typeof index === 'number'

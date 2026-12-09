@@ -95,7 +95,7 @@ export const OperationsPaymentsSummary: React.FC<OperationsPaymentsSummaryProps>
                       {operationPayments.map((payment, paymentIndex) => (
                         <li key={`${appointment.id}-${paymentIndex}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
                           <span className="font-semibold text-slate-700 dark:text-slate-200">
-                            {payment.method?.trim() || 'Forma não selecionada'}
+                            {payment.method?.trim() || 'Não informado'}
                             <span className="ml-2 font-normal text-slate-500 dark:text-slate-400">
                               {payment.status?.trim() || 'Status não informado'}
                             </span>

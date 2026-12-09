@@ -68,6 +68,7 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
     .trim()
     .toLowerCase();
   const orderStatus = String(order.status || '').trim().toLowerCase();
+  const isDraftOrder = order.orderType === 'sale' && orderStatus === 'draft';
   const deliveryFinishedAt =
     order.deliveryFinishedAt ||
     (order as any).delivery_finished_at ||
@@ -155,7 +156,7 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
         )}
       </div>
 
-      {activeStage ? (
+      {!isDraftOrder && activeStage ? (
         <div
           className={`relative overflow-hidden flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-white ${activeStage.style}`}
           role="status"
@@ -172,7 +173,7 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
             </span>
           </span>
         </div>
-      ) : isCompleted ? null : (
+      ) : isCompleted || isDraftOrder || !currentStatus ? null : (
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
           <i className={`bi ${getStatusIcon(order.status || 'draft')} text-${currentStatus.color}-500 text-[9px]`} />
           <span className="text-[9px] font-black uppercase tracking-wider">

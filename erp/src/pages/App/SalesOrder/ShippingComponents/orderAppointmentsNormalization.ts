@@ -14,7 +14,7 @@ import { normalizeOperationFreight } from './operationFreight';
 export type Schedule = Shipping['scheduling'];
 export type Appointment = NonNullable<Shipping['scheduling']['appointments']>[number];
 export type ScheduleWithAppointments = Schedule & { appointments?: Appointment[] };
-export type OperationStep = 'method' | 'items' | 'address' | 'schedule' | 'notices' | 'payments';
+export type OperationStep = 'method' | 'items' | 'address' | 'schedule' | 'notices';
 
 export const stripAppointments = (scheduling: ScheduleWithAppointments): Schedule => {
   const { appointments: _appointments, ...schedule } = scheduling;
@@ -95,6 +95,9 @@ export const syncServiceToolNoticesForAppointments = (appointments: Appointment[
 
   return { appointments: nextAppointments, changed };
 };
+
+export const removeAutoServiceToolNoticesForAppointments = (appointments: Appointment[]) =>
+  syncServiceToolNoticesForAppointments(appointments, []);
 
 export const getAppointmentItemQuantity = (entry: Appointment, item: Item) =>
   entry.itemIds.includes(item.orderItemId!)

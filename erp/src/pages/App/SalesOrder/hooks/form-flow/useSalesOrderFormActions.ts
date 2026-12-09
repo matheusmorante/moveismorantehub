@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import type Order from '@/pages/types/order.type';
 import type Item from '@/pages/types/items.type';
 import type Shipping from '@/pages/types/Shipping.type';
+import type { Payment } from '@/pages/types/payments.type';
 import { validateOrder, type ValidationErrors } from '@/pages/utils/sales/validations';
 import { toast } from 'react-toastify';
 import { getTestArtifactContext } from '../../../../../../../shared-utils/testing/testArtifactContext';
@@ -110,31 +111,56 @@ export function useSalesOrderFormActions({
   }, [canAccessLogistics, setCurrentStep]);
 
   const setOrderPayments = useCallback((update: React.SetStateAction<any[]>) => {
+    const currentPayments = Array.isArray(latestState.current.payments) ? latestState.current.payments : [];
+    const nextPayments = typeof update === 'function' ? update(currentPayments) : update;
+    const usedIds = new Set<string>();
+    const normalizedPayments: Payment[] = (Array.isArray(nextPayments) ? nextPayments : []).map((payment) => {
+      if (latestState.current.orderType !== 'sale') return payment;
+      const existingId = typeof payment?.id === 'string' && payment.id.trim() ? payment.id : undefined;
+      const id = existingId && !usedIds.has(existingId) ? existingId : crypto.randomUUID();
+      usedIds.add(id);
+      return { ...payment, id };
+    });
+    latestState.current.payments = normalizedPayments;
+    setPayments(normalizedPayments);
+
     if (latestState.current.orderType === 'sale') {
-      const currentPayments = Array.isArray(latestState.current.payments) ? latestState.current.payments : [];
-      const nextPayments = typeof update === 'function' ? update(currentPayments) : update;
-      const normalizedPayments = Array.isArray(nextPayments) ? nextPayments : [];
-      setPayments(normalizedPayments);
+      const paymentsById = new Map(normalizedPayments.map((payment) => [payment.id!, payment]));
       setShipping((previous) => {
         const appointments = previous.scheduling.appointments || [];
-        if (appointments.length === 0) return previous;
-        const assignedPayments = appointments.flatMap((appointment) => appointment.payments || []);
-        if (JSON.stringify(assignedPayments) === JSON.stringify(normalizedPayments)) return previous;
+        if (!appointments.some((appointment) => Array.isArray(appointment.payments))) return previous;
+        let anyAppointmentChanged = false;
+        const nextAppointments = appointments.map((appointment) => {
+          if (!Array.isArray(appointment.payments)) return appointment;
+          let appointmentChanged = false;
+          const nextAssignedPayments = appointment.payments.flatMap((assignedPayment) => {
+            const canonicalPayment = assignedPayment.id
+              ? paymentsById.get(assignedPayment.id)
+              : assignedPayment;
+            if (!canonicalPayment) {
+              appointmentChanged = true;
+              return [];
+            }
+            if (canonicalPayment !== assignedPayment) appointmentChanged = true;
+            return [canonicalPayment];
+          });
+          if (!appointmentChanged) return appointment;
+          anyAppointmentChanged = true;
+          return { ...appointment, payments: nextAssignedPayments };
+        });
+        if (!anyAppointmentChanged) return previous;
         return {
           ...previous,
           scheduling: {
             ...previous.scheduling,
-            appointments: appointments.map((appointment, index) => ({
-              ...appointment,
-              payments: index === 0 ? normalizedPayments : [],
-            })),
+            appointments: nextAppointments,
           },
         };
       });
-    } else {
-      setPayments(update);
     }
-    clearValidationErrors((key) => key.startsWith('payment_') || key === 'payments_summary');
+    clearValidationErrors((key) => key.startsWith('payment_') || key === 'payments_summary' ||
+      key === 'shipping_operation_payments' ||
+      (key.startsWith('shipping_appointment_') && key.endsWith('_payments')));
   }, [clearValidationErrors, latestState, setPayments, setShipping]);
 
   return useMemo(

@@ -1,6 +1,8 @@
 type FeeType = 'percentage' | 'fixed';
 
 export type Payment = {
+  /** Identificador local estável usado para associar o pagamento a uma operação. */
+  id?: string;
   method: string;
   fiscalCard?: {
     integrationType: '1' | '2';

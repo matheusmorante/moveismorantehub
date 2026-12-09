@@ -67,6 +67,42 @@ export const hasPendingCardOnDelivery = (
       (method === 'Cartão de Débito' || Boolean(method?.startsWith('Cartão de Crédito')))
   );
 
+export const hasCardPaymentSelected = (payments: Array<{ method?: string }> = []) =>
+  payments.some(({ method }) => {
+    const normalizedMethod = (method || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLocaleLowerCase('pt-BR');
+    return normalizedMethod === 'cartao de debito' || normalizedMethod.startsWith('cartao de credito');
+  });
+
+export const syncCardMachineNoticeInstruction = (
+  notices: {
+    callBeforeDelivery?: boolean;
+    bringCardMachine?: boolean;
+    callOnArrival?: boolean;
+    instructions?: string;
+  } | undefined,
+  cardPaymentSelected: boolean,
+) => {
+  const currentInstructions = splitNoticeTags(notices?.instructions);
+  const machineNotice = normalizeNotice(BRING_CARD_MACHINE_NOTICE);
+  const hasMachineNotice = currentInstructions.some((instruction) => normalizeNotice(instruction) === machineNotice);
+  const shouldShow = cardPaymentSelected || notices?.bringCardMachine === true;
+
+  if (hasMachineNotice === shouldShow) return { notices, changed: false };
+
+  const nextInstructions = shouldShow
+    ? [BRING_CARD_MACHINE_NOTICE, ...currentInstructions]
+    : currentInstructions.filter((instruction) => normalizeNotice(instruction) !== machineNotice);
+
+  return {
+    notices: { ...notices, instructions: joinNoticeTags(nextInstructions) },
+    changed: true,
+  };
+};
+
 export interface SyncNoticesParams {
   rawObservation: string;
   isSaleDelivery: boolean;

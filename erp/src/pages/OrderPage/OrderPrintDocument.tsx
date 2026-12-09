@@ -15,7 +15,8 @@ import {
   getEffectiveOrderDeliveryAddress,
   getEffectiveOrderDeliveryMapUrl,
 } from '@/pages/utils/orderDeliveryAddress';
-import { calcItemsSummary } from '@/pages/utils/sales/calculations';
+import { calcItemsSummary, calcPaymentsSummary } from '@/pages/utils/sales/calculations';
+import { assignUnassignedPendingPaymentsToFirstOperation } from '@/pages/App/SalesOrder/components/steps/operationPaymentAssignments';
 
 interface OrderPrintDocumentProps {
   order: Order;
@@ -29,8 +30,16 @@ const scopeOrderToSelectedOperation = (order: Order): Order => {
 
   const shipping = order.shipping;
   const appointments = shipping.scheduling?.appointments || [];
+  const appointmentsWithLegacyPendingPayments = assignUnassignedPendingPaymentsToFirstOperation(
+    appointments,
+    order.payments || [],
+    `legacy-payment-${order.id || 'sale'}`,
+  );
   const operationIndex = context.operationNumber - 1;
   const appointment =
+    appointmentsWithLegacyPendingPayments.find((entry) => entry.id === context.appointmentId) ||
+    appointmentsWithLegacyPendingPayments[operationIndex];
+  const originalAppointment =
     appointments.find((entry) => entry.id === context.appointmentId) || appointments[operationIndex];
   if (!appointment) return order;
 
@@ -55,14 +64,27 @@ const scopeOrderToSelectedOperation = (order: Order): Order => {
         }];
       })
     : order.items;
+  const itemsSummary = calcItemsSummary(items);
+  const payments = originalAppointment?.payments !== undefined
+    ? appointment.payments || []
+    : appointments.length === 1
+      ? order.payments
+      : operationIndex === 0
+        ? appointment.payments || []
+        : [];
+  const scopedAppointment = { ...appointment, payments };
+  const operationShippingValue = appointment.freightValue ??
+    (operationIndex === 0 ? shipping.value : 0);
 
   return {
     ...order,
     items,
+    payments,
+    paymentsSummary: calcPaymentsSummary(payments, itemsSummary, operationShippingValue),
     shipping: {
       ...shipping,
       deliveryMethod: appointment.deliveryMethod ?? shipping.deliveryMethod,
-      value: appointment.freightValue ?? (operationIndex === 0 ? shipping.value : 0),
+      value: operationShippingValue,
       distance: appointment.distance ?? (operationIndex === 0 ? shipping.distance : undefined),
       durationMinutes: appointment.durationMinutes ??
         (operationIndex === 0 ? shipping.durationMinutes : undefined),
@@ -76,7 +98,7 @@ const scopeOrderToSelectedOperation = (order: Order): Order => {
         (operationIndex === 0 ? shipping.callOnArrival : undefined),
       scheduling: {
         ...appointment.scheduling,
-        appointments: [appointment],
+        appointments: [scopedAppointment],
       },
     },
   };
@@ -160,8 +182,9 @@ export const OrderPrintDocument: React.FC<OrderPrintDocumentProps> = ({
                 customerAddress={documentOrder.customerData?.fullAddress}
                 isOperationInfo={isOperationInfo}
                 isSalesDocument={isSalesDocument}
+                isSale={documentOrder.orderType === 'sale'}
                 operationNumber={documentOrder.operationContext?.operationNumber}
-                legacyNoticeTags={splitNoticeTags(documentOrder.observation)}
+                legacyNoticeTags={isOperationInfo ? [] : splitNoticeTags(documentOrder.observation)}
               />
             </div>
           </div>

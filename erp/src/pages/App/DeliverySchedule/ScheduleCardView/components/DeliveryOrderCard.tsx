@@ -83,7 +83,13 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
     { id: 'fulfilled', label: getOrderStatusLabel({ ...order, status: 'fulfilled' }, 'Atendido'), color: 'emerald' },
     { id: 'cancelled', label: 'Cancelado', color: 'rose' },
   ];
-  const currentStatus = statuses.find((s) => s.id === (order.status || 'draft')) || statuses[0];
+  const normalizedOrderStatus = String(order.status || '').trim().toLowerCase();
+  const isDraftSale = order.orderType === 'sale' && normalizedOrderStatus === 'draft';
+  const currentStatus = statuses.find((s) => String(s.id || '').trim().toLowerCase() === normalizedOrderStatus);
+  const scheduleAppointment = order.scheduleAppointment as { index?: number; total?: number } | undefined;
+  const showDraftBadge = isDraftSale && (
+    !scheduleAppointment?.total || scheduleAppointment.total <= 1 || scheduleAppointment.index === 1
+  );
 
   const hasLinkedDelivery = (order as any).hasLinkedDelivery;
   const isLinkedPickup = order.shipping?.deliveryMethod === 'pickup';
@@ -107,6 +113,15 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
           isUsingAlternative={isUsingAlternative}
           activeOption={activeOption}
         />
+        {showDraftBadge && (
+          <span
+            role="status"
+            aria-label="Status da venda: Rascunho"
+            className="shrink-0 rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Rascunho
+          </span>
+        )}
       </div>
 
       {/* Botão de pedido vinculado quando em tarefa de montagem */}

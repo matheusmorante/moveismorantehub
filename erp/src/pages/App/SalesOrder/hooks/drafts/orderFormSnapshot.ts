@@ -14,6 +14,7 @@ import { resolveFirstItemHandlingType } from '../../orderItemHandling';
 import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperationFreight } from '../../ShippingComponents/operationFreight';
 import { normalizeSingleOperationMethod } from '../../ShippingComponents/normalizeSingleOperationMethod';
 import { getAppointments } from '../../ShippingComponents/orderAppointmentsNormalization';
+import { assignUnassignedPendingPaymentsToFirstOperation } from '../../components/steps/operationPaymentAssignments';
 
 type CurrentOrderFormValues = Pick<
   Order,
@@ -314,27 +315,72 @@ export const prepareOrderForFormEditing = (order: Order) => {
     };
   }
 
-  let normalizedPayments: Payment[] = Array.isArray(order.payments) ? order.payments : [];
+  let normalizedPayments: Payment[] = Array.isArray(order.payments)
+    ? order.payments
+    : [];
   if (order.orderType === 'sale') {
+    const usedPaymentIds = new Set<string>();
+    normalizedPayments = normalizedPayments.map((payment) => {
+      const existingId = typeof payment.id === 'string' && payment.id.trim() ? payment.id : undefined;
+      const id = existingId && !usedPaymentIds.has(existingId) ? existingId : crypto.randomUUID();
+      usedPaymentIds.add(id);
+      return { ...payment, id };
+    });
     const appointments = normalizedShipping.scheduling.appointments?.length
       ? normalizedShipping.scheduling.appointments
       : getAppointments(normalizedShipping, normalizedItems, false);
     const hasOperationPaymentAssignments = appointments.some((appointment) =>
       Array.isArray(appointment.payments),
     );
-    const normalizedAppointments = appointments.map((appointment, index) => ({
-      ...appointment,
-      payments: hasOperationPaymentAssignments
+    const paymentSignature = (payment: Payment) => JSON.stringify([
+      String(payment.method || '').trim().toLowerCase(),
+      Number(payment.amount) || 0,
+      Number(payment.fee) || 0,
+      payment.feeType || 'fixed',
+      Number(payment.installments) || 1,
+      payment.dueDate || '',
+      payment.paymentDate || '',
+      payment.fiscalCard || null,
+    ]);
+    const usedLegacyMatches = new Set<string>();
+    const normalizedAppointments = appointments.map((appointment) => {
+      const assignedPayments = hasOperationPaymentAssignments
         ? appointment.payments || []
-        : index === 0
-          ? normalizedPayments
-          : [],
-    }));
+        : [];
+      const payments = assignedPayments.map((assignedPayment) => {
+        const assignedId = assignedPayment.id;
+        let canonicalPayment = assignedId
+          ? normalizedPayments.find((payment) => payment.id === assignedId)
+          : undefined;
+        if (!canonicalPayment) {
+          const signature = paymentSignature(assignedPayment);
+          canonicalPayment = normalizedPayments.find((payment) =>
+            !usedLegacyMatches.has(payment.id!) && paymentSignature(payment) === signature,
+          ) || normalizedPayments.find((payment) => paymentSignature(payment) === signature);
+        }
+        if (!canonicalPayment) {
+          canonicalPayment = {
+            ...assignedPayment,
+            id: assignedId || crypto.randomUUID(),
+          };
+          normalizedPayments = [...normalizedPayments, canonicalPayment];
+        }
+        usedLegacyMatches.add(canonicalPayment.id!);
+        return canonicalPayment;
+      });
+      return { ...appointment, payments };
+    });
     normalizedShipping = {
       ...normalizedShipping,
-      scheduling: { ...normalizedShipping.scheduling, appointments: normalizedAppointments },
+      scheduling: {
+        ...normalizedShipping.scheduling,
+        appointments: assignUnassignedPendingPaymentsToFirstOperation(
+          normalizedAppointments,
+          normalizedPayments,
+          `legacy-payment-${order.id || 'sale'}`,
+        ),
+      },
     };
-    normalizedPayments = normalizedAppointments.flatMap((appointment) => appointment.payments || []);
   }
   const normalizedCustomerData: CustomerData = order.customerData
     ? {

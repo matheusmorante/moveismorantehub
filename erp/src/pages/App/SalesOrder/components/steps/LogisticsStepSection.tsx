@@ -5,7 +5,6 @@ import ShippingInputs from '../shipping/ShippingData';
 import DeliveryTruckIcon from '@/components/shared/DeliveryTruckIcon';
 import { useSalesOrderForm } from '../../hooks/form-flow/useSalesOrderForm';
 import {
-  hasPendingCardOnDelivery,
   syncDeliveryAndAssemblyNotices,
 } from './logisticsNoticeRules';
 
@@ -23,11 +22,6 @@ export const LogisticsStepSection: React.FC<LogisticsStepSectionProps> = ({
   isPickup,
 }) => {
   const { state, actions } = form;
-  const cardMachineRequired = hasPendingCardOnDelivery(
-    state.currentOrder.orderType || '',
-    'delivery',
-    state.payments
-  );
   const isSaleDelivery =
     !isBudget &&
     state.currentOrder.orderType === 'sale' &&
@@ -60,6 +54,11 @@ export const LogisticsStepSection: React.FC<LogisticsStepSectionProps> = ({
         title={isBudget ? 'Entrega' : 'Logística'}
         className="bg-white dark:bg-slate-900 transition-colors duration-300"
       >
+        {state.currentOrder.orderType === 'sale' && state.errors.shipping_operation_payments && (
+          <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+            {state.errors.shipping_operation_payments}
+          </p>
+        )}
         <ShippingInputs
           shipping={state.shipping}
           items={state.items}
@@ -78,7 +77,6 @@ export const LogisticsStepSection: React.FC<LogisticsStepSectionProps> = ({
           orderType={state.currentOrder.orderType}
           schedulingSessionRef={state.schedulingSessionRef}
           isNewSale={state.currentOrder.orderType === 'sale' && state.isNewSaleFlow}
-          cardMachineRequired={cardMachineRequired}
         />
       </SectionCard>
 

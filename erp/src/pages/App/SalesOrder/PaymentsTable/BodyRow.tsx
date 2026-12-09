@@ -5,7 +5,6 @@ import CurrencyOrPercentInput from '../../../../components/inputs/CurrencyOrPerc
 import CurrencyDisplay from '../../../../components/display/CurrencyDisplay';
 import { calcPaymentTotalValue } from '../../../utils/sales/calculations';
 import React, { useState, useRef, useEffect } from 'react';
-import { PixPaymentModal } from './PixPaymentModal';
 import PaymentMethodSelector from './PaymentMethodSelector';
 import { formatCurrency } from '../../../utils/shared/formatters';
 import { ValidationErrors } from '../../../utils/sales/validations';
@@ -13,6 +12,10 @@ import {
   getOrderPaymentDueDate,
   isPromissoryPaymentMethod,
 } from '../../../../../../shared-utils/orderPaymentState';
+import {
+  canAssignPaymentToOperation,
+  type OperationPaymentOption,
+} from '../components/steps/operationPaymentAssignments';
 
 interface Props {
   payment: Payment;
@@ -26,6 +29,11 @@ interface Props {
   errors: ValidationErrors;
   deliveryMethod?: 'delivery' | 'pickup';
   excludedPayments?: Payment[];
+  showOperationAssignment?: boolean;
+  operationOptions?: OperationPaymentOption[];
+  operationId?: string;
+  operationAssignmentError?: boolean;
+  onOperationChange?: (operationId: string) => void;
 }
 
 const BodyRow = ({
@@ -40,14 +48,17 @@ const BodyRow = ({
   errors,
   deliveryMethod = 'delivery',
   excludedPayments = [],
+  showOperationAssignment = false,
+  operationOptions = [],
+  operationId,
+  operationAssignmentError = false,
+  onOperationChange,
 }: Props) => {
   const statusError = errors[`payment_${idx}_status`];
   const methodError = errors[`payment_${idx}_method`];
   const paymentDueDate = getOrderPaymentDueDate(payment, undefined);
   const dueDateError = paymentDueDate ? undefined : errors[`payment_${idx}_dueDate`];
   const isPromissoryPayment = isPromissoryPaymentMethod(payment.method);
-  const [isPixModalOpen, setIsPixModalOpen] = useState(false);
-
   const otherPaymentAmounts = payments.reduce(
     (total, otherPayment, paymentIdx) =>
       paymentIdx === idx ? total : total + (Number(otherPayment.amount) || 0),
@@ -67,6 +78,42 @@ const BodyRow = ({
     paymentAmountDifference > 0
       ? `Ajustar o restante nos pagamentos (aumentar ${formatCurrency(paymentAmountDifference)})`
       : `Ajustar o restante nos pagamentos (reduzir ${formatCurrency(Math.abs(paymentAmountDifference))})`;
+  const paymentCanBeAssigned = showOperationAssignment && canAssignPaymentToOperation(payment);
+  const selectedOperationLabel = operationOptions.find((operation) => operation.id === operationId)?.label;
+  const operationAssignmentField = paymentCanBeAssigned ? (
+    <div className={isMobile ? 'min-w-0 flex-1 space-y-1' : 'min-w-[170px]'}>
+      {isMobile && (
+        <label htmlFor={`payment-${idx}-operation`} className="block min-h-[14px] text-[9px] font-black uppercase text-slate-400">
+          Operação <span className="text-red-500">*</span>
+        </label>
+      )}
+      <div>
+        <select
+          id={`payment-${idx}-operation`}
+          aria-label={`Operação do pagamento ${idx + 1}`}
+          aria-invalid={operationAssignmentError && !operationId}
+          required
+          value={operationId || ''}
+          disabled={!payment.id || operationOptions.length === 0}
+          onChange={(event) => onOperationChange?.(event.target.value)}
+          className={`w-full border-b-2 bg-transparent px-2 py-2 text-xs font-semibold outline-none transition-colors focus:border-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-200 ${operationAssignmentError && !operationId ? 'border-red-500 text-red-700 dark:text-red-300' : 'border-slate-200 dark:border-slate-700'}`}
+        >
+          <option value="" disabled>
+            {operationOptions.length ? 'Selecionar operação...' : 'Cadastre uma operação'}
+          </option>
+          {operationId && !selectedOperationLabel && (
+            <option value={operationId}>Operação não encontrada</option>
+          )}
+          {operationOptions.map((operation) => (
+            <option key={operation.id} value={operation.id}>{operation.label}</option>
+          ))}
+        </select>
+        {operationAssignmentError && !operationId && (
+          <p className="mt-1 text-[10px] text-red-600">Selecione a operação deste pagamento.</p>
+        )}
+      </div>
+    </div>
+  ) : null;
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -186,7 +233,7 @@ const BodyRow = ({
           {/* Campos compactos: só quebram a linha quando não houver espaço suficiente. */}
           <div className="flex flex-wrap items-start gap-x-4 gap-y-4">
             <div className="w-36 max-w-full space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-400">Valor</label>
+              <label className="block min-h-[14px] text-[9px] font-black uppercase text-slate-400">Valor</label>
               <div className="flex items-center gap-1 group/input">
                 <CurrencyInput
                   value={payment.amount}
@@ -208,7 +255,7 @@ const BodyRow = ({
             </div>
 
             <div className="w-32 max-w-full space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-400">Taxa R$</label>
+              <label className="block min-h-[14px] text-[9px] font-black uppercase text-slate-400">Taxa R$</label>
               <CurrencyInput
                 value={tempFeeReais}
                 onChange={(val: number) => setTempFeeReais(val)}
@@ -219,7 +266,7 @@ const BodyRow = ({
             </div>
 
             <div className="w-32 max-w-full space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-400">Taxa %</label>
+              <label className="block min-h-[14px] text-[9px] font-black uppercase text-slate-400">Taxa %</label>
               <CurrencyOrPercentInput
                 value={tempFeePercent}
                 onChange={(val: number) => setTempFeePercent(val)}
@@ -230,7 +277,7 @@ const BodyRow = ({
             </div>
             <div className="w-44 max-w-full space-y-1">
               <label
-                className={`text-[9px] font-black uppercase ${statusError ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}`}
+                className={`block min-h-[14px] text-[9px] font-black uppercase ${statusError ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}`}
               >
                 Status <span className="text-red-500">*</span>
               </label>
@@ -269,17 +316,8 @@ const BodyRow = ({
                 <i className="bi bi-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               </div>
 
-              {payment.method === 'Pix' && (
-                <button
-                  type="button"
-                  onClick={() => setIsPixModalOpen(true)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 py-2.5 text-[10px] font-black uppercase tracking-widest text-white shadow-lg shadow-emerald-500/20 transition-all active:scale-95"
-                >
-                  <i className="bi bi-qr-code text-sm" />
-                  Gerar QR Code
-                </button>
-              )}
             </div>
+            {operationAssignmentField}
           </div>
 
           {/* Footer: Total Row */}
@@ -292,16 +330,6 @@ const BodyRow = ({
             </div>
           </div>
         </div>
-
-        <PixPaymentModal
-          isOpen={isPixModalOpen}
-          onClose={() => setIsPixModalOpen(false)}
-          amount={payment.amount}
-          onSuccess={(tx) => {
-            onChange(idx, 'status', `PAGO [TID: ${tx.tid}]`);
-            setIsPixModalOpen(false);
-          }}
-        />
       </div>
     );
   }
@@ -343,29 +371,6 @@ const BodyRow = ({
           )}
         </div>
         {methodError && <p className="mt-1 text-[10px] text-red-600">{methodError}</p>}
-
-        {payment.method === 'Pix' && (
-          <div className="mt-2">
-            <button
-              type="button"
-              onClick={() => setIsPixModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white py-2 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-emerald-500/20 transition-all transform active:scale-95"
-            >
-              <i className="bi bi-qr-code text-sm"></i>
-              Gerar QR Code
-            </button>
-
-            <PixPaymentModal
-              isOpen={isPixModalOpen}
-              onClose={() => setIsPixModalOpen(false)}
-              amount={payment.amount}
-              onSuccess={(tx) => {
-                onChange(idx, 'status', `PAGO [TID: ${tx.tid}]`);
-                setIsPixModalOpen(false);
-              }}
-            />
-          </div>
-        )}
       </td>
       <td className="px-4 py-2">
         <div className="flex items-center gap-1 group/input">
@@ -445,6 +450,11 @@ const BodyRow = ({
           <i className="bi bi-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-[10px]" />
         </div>
       </td>
+      {showOperationAssignment && (
+        <td className="px-3 py-2">
+          {operationAssignmentField}
+        </td>
+      )}
       <td className="px-4 py-2 text-center border-none">
         <button
           type="button"

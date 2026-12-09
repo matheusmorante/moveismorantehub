@@ -29,6 +29,7 @@ export function mapPaymentsAndSummary(
       const legacyPayment =
         legacyPayments[legacyPaymentIndex >= 0 ? legacyPaymentIndex : index] || {};
       return {
+        id: legacyPayment.id,
         method: p.payment_method || p.method || '',
         amount: Number(p.amount || 0),
         fee: Number(p.fee || 0),

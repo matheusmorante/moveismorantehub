@@ -45,6 +45,18 @@ const operationAddressSchema = z.object({
   formattedAddress: z.string().optional(),
 }).passthrough();
 
+const appointmentPaymentSchema = z.object({
+  id: z.string().nullable().optional(),
+  method: z.string().optional(),
+  amount: z.number().nonnegative().optional(),
+  fee: z.number().nonnegative().optional(),
+  feeType: z.enum(['fixed', 'percentage']).optional(),
+  status: z.string().nullable().optional(),
+  installments: z.number().int().positive().optional(),
+  dueDate: z.string().optional(),
+  paymentDate: z.string().optional(),
+}).passthrough();
+
 export const commercialSchedulingFormSchema = scheduleSchema.extend({
   appointments: z.array(z.object({
     id: z.string(),
@@ -65,6 +77,7 @@ export const commercialSchedulingFormSchema = scheduleSchema.extend({
       handlingType: z.string(),
       assemblyResponsible: z.enum(['Nossa equipe', 'Montador terceirizado', '']).optional(),
     })).optional(),
+    payments: z.array(appointmentPaymentSchema).optional(),
     scheduling: scheduleSchema,
-  })).optional(),
+  }).passthrough()).optional(),
 });
