@@ -53,7 +53,7 @@ export const BodyRowDesktopCollapsed: React.FC<Props> = ({
         {isLinkedProduct && <i className="bi bi-check-circle-fill ml-1 inline-block text-[10px] text-emerald-500 align-middle" aria-label="Produto vinculado" />}
       </span>
       {item.promotionId && <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" title={`Desconto informativo de ${item.promotionDiscountPercent || 0}%, sujeito às condições; não aplicado automaticamente${item.promotionName ? ` (${item.promotionName})` : ''}.`}>Campanha</span>}
-      {showTemporaryProductLabel && <i className="bi bi-exclamation-triangle-fill shrink-0 text-[10px] text-amber-500" aria-label="Temporário — Pendente de conciliação" title="Temporário — Pendente de conciliação" />}
+      {showTemporaryProductLabel && <i className="bi bi-exclamation-triangle-fill shrink-0 text-[10px] text-amber-500" aria-label="Produto sem cadastro" title="Produto sem cadastro" />}
       {itemHasError && <i className="bi bi-exclamation-circle-fill shrink-0 text-[10px] text-red-500" aria-label="Pendência no item" />}
     </>
   );

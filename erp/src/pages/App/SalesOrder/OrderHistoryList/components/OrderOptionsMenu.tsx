@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Order from '../../../../types/order.type';
+import { isUnregisteredConventionalSaleItem } from '@/pages/utils/sales/saleInventoryRules';
 import { OrderMenuDraftActions } from './OrderMenuDraftActions';
 import { OrderMenuTrashActions } from './OrderMenuTrashActions';
 import { OrderMenuActiveActions } from './OrderMenuActiveActions';
@@ -59,7 +60,7 @@ export const OrderOptionsMenu = ({
   const canReconcileTemporaryProducts =
     order.status === 'fulfilled' &&
     order.orderType === 'sale' &&
-    (order.items || []).some((item) => !item.productId?.trim() || item.isTemporaryProduct);
+    (order.items || []).some(isUnregisteredConventionalSaleItem);
 
   const handleToggleMenu = (e: React.MouseEvent) => {
     e.stopPropagation();

@@ -29,7 +29,7 @@ export const OrderEditModalHeader: React.FC<OrderEditModalHeaderProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-xs font-black tracking-tight text-slate-800 dark:text-slate-100 sm:text-base">
-              {reconciliationMode ? 'Conciliação Comercial' : 'Editar venda'}
+              {reconciliationMode ? 'Vincular produtos' : 'Editar venda'}
             </h2>
           </div>
         </div>

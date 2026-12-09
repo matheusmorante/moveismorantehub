@@ -17,6 +17,7 @@ import {
 import { parseLocalizedNumber as parseLocalizedPrice } from './productNumbers';
 import { resolveMobileProductFinalPurchasePrice } from './productPurchasePrice';
 import { syncMobileVariationsWithParent } from './productVariationParentSync';
+import { normalizeProductSupplierIds } from '../../../../../shared-utils/productSupplierIds';
 
 const parseVariationComboItems = (variation: any) => {
   if (typeof variation.combo_items !== 'string') {
@@ -35,6 +36,43 @@ export function hydrateExistingMobileProductFormData(product: any) {
         .map((relation: any) => relation.category_id || relation.categories?.id || relation.id)
         .filter(Boolean)
     : [];
+  const storedCategoryIds = Array.isArray(product.categoryIds)
+    ? product.categoryIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const categoryId = product.category_id || product.categoryId || '';
+  const categoryIds = storedCategoryIds.length
+    ? storedCategoryIds
+    : productCategories.length
+      ? productCategories.map((id: unknown) => String(id))
+      : categoryId
+        ? [String(categoryId)]
+        : [];
+  const mainSupplierId =
+    product.main_supplier_id ||
+    product.mainSupplierId ||
+    product.supplier_id ||
+    product.supplierId ||
+    '';
+  const supplierId =
+    product.supplier_id ||
+    product.supplierId ||
+    product.main_supplier_id ||
+    product.mainSupplierId ||
+    '';
+  const supplierIds = normalizeProductSupplierIds(
+    Array.isArray(product.supplierIds) && product.supplierIds.length > 0
+      ? product.supplierIds
+      : Array.isArray(product.supplier_ids)
+        ? product.supplier_ids
+        : undefined,
+    mainSupplierId,
+    supplierId
+  );
+  const normalizedMainSupplierId = mainSupplierId || supplierIds[0] || '';
+  const normalizedSupplierIds =
+    normalizedMainSupplierId && !supplierIds.includes(normalizedMainSupplierId)
+      ? [normalizedMainSupplierId, ...supplierIds]
+      : supplierIds;
   const rawVariations = Array.isArray(product.allVariations) ? product.allVariations : [];
   const hasVariations = resolveMobileProductFormHasVariations(product);
   const isComposition = (product.item_type || product.itemType) === 'composition';
@@ -102,15 +140,11 @@ export function hydrateExistingMobileProductFormData(product: any) {
           : 'normal'),
     condition: product.condition || (product.is_salvado ? 'salvado' : 'novo'),
     category: product.category || '',
-    categoryId: product.category_id || product.categoryId || '',
-    categoryIds:
-      product.categoryIds ||
-      (productCategories.length
-        ? productCategories
-        : product.category_id || product.categoryId
-          ? [product.category_id || product.categoryId]
-          : []),
-    mainSupplierId: product.main_supplier_id || product.mainSupplierId || '',
+    categoryId: categoryIds[0] || categoryId,
+    categoryIds,
+    supplierId: supplierId || normalizedMainSupplierId,
+    mainSupplierId: normalizedMainSupplierId,
+    supplierIds: normalizedSupplierIds,
     description: product.description || '',
     observations: product.observations || '',
     unitPrice,

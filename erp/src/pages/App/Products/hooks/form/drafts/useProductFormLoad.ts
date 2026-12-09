@@ -6,6 +6,54 @@ import { ensureDefaultVariation } from '@/pages/utils/productService/productVari
 import { isProductDraft } from '@/pages/utils/productService/drafts/productDraftSnapshot';
 import { INITIAL_PRODUCT_FORM_DATA } from '../../../utils/form/productFormInitialData';
 import { isSingleProductVariationFormMode } from '../../../../../../../../shared-utils/productVariationMode';
+import { normalizeProductSupplierIds } from '../../../../../../../../shared-utils/productSupplierIds';
+
+const normalizeProductFormSelections = (product: Partial<Product>): Partial<Product> => {
+  const raw = product as Partial<Product> & {
+    categoryId?: unknown;
+    category_id?: unknown;
+    main_supplier_id?: unknown;
+    supplier_id?: unknown;
+    supplier_ids?: unknown;
+  };
+  const storedCategoryIds = Array.isArray(product.categoryIds)
+    ? product.categoryIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const legacyCategoryId = raw.categoryId || raw.category_id;
+  const categoryIds = storedCategoryIds.length
+    ? storedCategoryIds
+    : legacyCategoryId
+      ? [String(legacyCategoryId)]
+      : [];
+  const mainSupplierId = String(
+    product.mainSupplierId || raw.main_supplier_id || product.supplierId || raw.supplier_id || ''
+  );
+  const supplierId = String(
+    product.supplierId || raw.supplier_id || product.mainSupplierId || raw.main_supplier_id || ''
+  );
+  const supplierIds = normalizeProductSupplierIds(
+    Array.isArray(product.supplierIds) && product.supplierIds.length > 0
+      ? product.supplierIds
+      : Array.isArray(raw.supplier_ids)
+        ? raw.supplier_ids
+        : undefined,
+    mainSupplierId,
+    supplierId
+  );
+  const normalizedMainSupplierId = mainSupplierId || supplierIds[0] || '';
+  const normalizedSupplierIds =
+    normalizedMainSupplierId && !supplierIds.includes(normalizedMainSupplierId)
+      ? [normalizedMainSupplierId, ...supplierIds]
+      : supplierIds;
+
+  return {
+    ...product,
+    categoryIds,
+    mainSupplierId: normalizedMainSupplierId,
+    supplierId: supplierId || normalizedMainSupplierId,
+    supplierIds: normalizedSupplierIds,
+  };
+};
 
 export const ensureProductFormVariation = <T extends Partial<Product>>(product: T): T => {
   if (product.itemType === 'service') return product;
@@ -96,10 +144,12 @@ export const useProductFormLoad = ({
       let targetVariationIdToOpen: string | null = null;
 
       if (product?.id) {
-        const initialNext = ensureProductFormVariation({
-          ...INITIAL_PRODUCT_FORM_DATA,
-          ...product,
-        });
+        const initialNext = ensureProductFormVariation(
+          normalizeProductFormSelections({
+            ...INITIAL_PRODUCT_FORM_DATA,
+            ...product,
+          })
+        );
         setFormData(initialNext);
         pricing.initializeDiscounts(product.unitPrice, product.promoPrice);
 
@@ -118,11 +168,13 @@ export const useProductFormLoad = ({
           Boolean(baseProduct.isDraft) ||
           Boolean((baseProduct as any).is_draft) ||
           baseProduct.status === 'draft';
-        const nextFormData = ensureProductFormVariation({
-          ...baseProduct,
-          isDraft: isDraftFromBase,
-          variations: [...(baseProduct.variations || []), ...pendingVariations],
-        });
+        const nextFormData = ensureProductFormVariation(
+          normalizeProductFormSelections({
+            ...baseProduct,
+            isDraft: isDraftFromBase,
+            variations: [...(baseProduct.variations || []), ...pendingVariations],
+          })
+        );
 
         initialFormDataRef.current = JSON.stringify(nextFormData);
         setFormData(nextFormData);
@@ -134,10 +186,12 @@ export const useProductFormLoad = ({
           }
         }
       } else if (product) {
-        const nextFormData = ensureProductFormVariation({
-          ...INITIAL_PRODUCT_FORM_DATA,
-          ...product,
-        });
+        const nextFormData = ensureProductFormVariation(
+          normalizeProductFormSelections({
+            ...INITIAL_PRODUCT_FORM_DATA,
+            ...product,
+          })
+        );
         initialFormDataRef.current = JSON.stringify(nextFormData);
         setFormData(nextFormData);
         pricing.initializeDiscounts(product.unitPrice, product.promoPrice);
@@ -147,14 +201,16 @@ export const useProductFormLoad = ({
           initialData?.id || creationProductIdRef.current || crypto.randomUUID()
         );
         creationProductIdRef.current = generatedId;
-        const initialNext = ensureProductFormVariation({
-          ...INITIAL_PRODUCT_FORM_DATA,
-          ...(isNewCreationSession ? initialData || {} : latestFormDataRef.current),
-          id: generatedId,
-          isDraft: true,
-          active: false,
-          status: 'draft',
-        });
+        const initialNext = ensureProductFormVariation(
+          normalizeProductFormSelections({
+            ...INITIAL_PRODUCT_FORM_DATA,
+            ...(isNewCreationSession ? initialData || {} : latestFormDataRef.current),
+            id: generatedId,
+            isDraft: true,
+            active: false,
+            status: 'draft',
+          })
+        );
         initialFormDataRef.current = JSON.stringify(initialNext);
         setFormData(initialNext);
         if (isNewCreationSession) {

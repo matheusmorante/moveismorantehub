@@ -43,14 +43,16 @@ const formatSchedule = (schedule: PrintedSchedule) => {
   return `${date} · ${time}`;
 };
 
-const normalizeAddress = (address: FullAddress | undefined) =>
-  stringifyFullAddressWithObservation(address)
+const normalizeAddress = (address: FullAddress | undefined, includeObservation = true) =>
+  (includeObservation
+    ? stringifyFullAddressWithObservation(address)
+    : stringifyFullAddress(address))
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('pt-BR')
     .replace(/[^a-z0-9]/g, '');
 
-const getOperationAddressFields = (address: FullAddress | undefined) => {
+const getOperationAddressFields = (address: FullAddress | undefined, includeObservation = true) => {
   const fields = [
     {
       label: 'Logradouro',
@@ -68,7 +70,7 @@ const getOperationAddressFields = (address: FullAddress | undefined) => {
   const complement = toTitleCase(address?.complement || '').trim();
   if (complement) fields.splice(1, 0, { label: 'Complemento', value: complement });
 
-  const observation = address?.observation?.trim();
+  const observation = includeObservation ? address?.observation?.trim() : '';
   if (observation) fields.push({ label: 'Observações', value: observation });
   return fields;
 };
@@ -86,7 +88,9 @@ const ShippingData = ({
   legacyNoticeTags = [],
 }: Props) => {
   const appointments = shipping.scheduling?.appointments || [];
-  const customerAddressText = stringifyFullAddressWithObservation(customerAddress);
+  const customerAddressText = isOperationInfo
+    ? stringifyFullAddress(customerAddress)
+    : stringifyFullAddressWithObservation(customerAddress);
   const legacyOperation: PrintedOperation = {
     id: 'legacy-operation',
     itemIds: [],
@@ -113,13 +117,15 @@ const ShippingData = ({
       ? customerAddress || operation.deliveryAddress || shipping.deliveryAddress
       : operation.deliveryAddress || shipping.deliveryAddress;
     const addressText = !shipping.noAddress && isDelivery
-      ? stringifyFullAddressWithObservation(address)
+      ? isOperationInfo
+        ? stringifyFullAddress(address)
+        : stringifyFullAddressWithObservation(address)
       : '';
     const mapsUrl = !shipping.noAddress && isDelivery
       ? getAddressMapUrl(address) || (operationCount === 1 ? routeUrl?.trim() || '' : '')
       : '';
     const usesCustomerAddress = useCustomerAddress || Boolean(
-      addressText && normalizeAddress(address) === normalizeAddress(customerAddress)
+      addressText && normalizeAddress(address, !isOperationInfo) === normalizeAddress(customerAddress, !isOperationInfo)
     );
     const isSameAsCustomerAddress = Boolean(
       !shipping.noAddress && deliveryMethod === 'delivery' && customerAddressText && usesCustomerAddress
@@ -165,7 +171,7 @@ const ShippingData = ({
       mainSchedule,
       alternatives,
       addressText: addressText && !usesCustomerAddress ? addressText : '',
-      addressFields: getOperationAddressFields(address),
+      addressFields: getOperationAddressFields(address, !isOperationInfo),
       isSameAsCustomerAddress,
       distance: operation.distance ?? (operationCount === 1 ? shipping.distance : undefined),
       durationMinutes: operation.durationMinutes ?? (operationCount === 1 ? shipping.durationMinutes : undefined),

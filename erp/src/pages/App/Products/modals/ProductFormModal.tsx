@@ -129,11 +129,15 @@ const ProductFormModal: React.FC<ProductFormModalProps> = (props) => {
 
   // As características só existem no contexto de uma categoria.
   // Se a categoria for removida enquanto a aba estiver aberta, volta ao cadastro geral.
+  const legacyCategoryId = (formData as any).categoryId;
   useEffect(() => {
-    if (activeTab === 'technical' && (!formData.categoryIds || formData.categoryIds.length === 0)) {
+    const hasCategory =
+      (Array.isArray(formData.categoryIds) && formData.categoryIds.some(Boolean)) ||
+      Boolean(legacyCategoryId);
+    if (activeTab === 'technical' && !hasCategory) {
       setActiveTab('geral');
     }
-  }, [activeTab, formData.categoryIds, setActiveTab]);
+  }, [activeTab, formData.categoryIds, legacyCategoryId, setActiveTab]);
 
   if (!isOpen) {
     if (!saveResult) return null;

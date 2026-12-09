@@ -7,7 +7,7 @@ import TemporaryProductWarning from './TemporaryProductWarning';
 afterEach(cleanup);
 
 describe('TemporaryProductWarning', () => {
-  it('explica estoque e conciliação ao passar o mouse sem bloquear o formulário', () => {
+  it('explica o estado do produto sem cadastro sem bloquear o formulário', () => {
     render(
       <>
         <TemporaryProductWarning />
@@ -17,10 +17,9 @@ describe('TemporaryProductWarning', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Aviso: produto sem cadastro' }));
     const tooltip = screen.getByRole('tooltip');
-    expect(tooltip.textContent).toContain('não gerará movimentação de estoque');
-    expect(tooltip.textContent).toContain('Antes de atender a venda');
-    expect(tooltip.textContent).toContain('Se a venda já estiver atendida');
-    expect(tooltip.textContent).toContain('não gera movimentação retroativa');
+    expect(tooltip.textContent).toContain('não gera movimentação de estoque');
+    expect(tooltip.textContent).toContain('selecione o cadastro correspondente');
+    expect(tooltip.textContent).not.toMatch(/concilia|ajuste|retroativa/i);
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.mouseDown(screen.getByRole('textbox'));
     expect(screen.queryByRole('tooltip')).toBeNull();

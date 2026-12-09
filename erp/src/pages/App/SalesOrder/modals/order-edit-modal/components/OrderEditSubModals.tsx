@@ -5,7 +5,6 @@ import PersonFormModal from '@/pages/App/Registrations/shared/modals/PersonFormM
 import ItemMovementChangeConfirmModal, {
   getInventorySensitiveItemChanges,
 } from '../../ItemMovementChangeConfirmModal';
-import ConfirmModal from '@/components/shared/ConfirmModal';
 
 interface OrderEditSubModalsProps {
   // Seller search & registration
@@ -30,11 +29,6 @@ interface OrderEditSubModalsProps {
   onCancelPendingUpdate: () => void;
   onConfirmPendingUpdate: () => void;
 
-  // Commercial reconciliation confirm
-  isReconciliationConfirmationOpen: boolean;
-  onCloseReconciliationConfirmation: () => void;
-  onConfirmReconciliation: () => void;
-
 }
 
 export const OrderEditSubModals: React.FC<OrderEditSubModalsProps> = ({
@@ -54,9 +48,6 @@ export const OrderEditSubModals: React.FC<OrderEditSubModalsProps> = ({
   pendingUpdate,
   onCancelPendingUpdate,
   onConfirmPendingUpdate,
-  isReconciliationConfirmationOpen,
-  onCloseReconciliationConfirmation,
-  onConfirmReconciliation,
 }) => {
   return (
     <>
@@ -97,17 +88,6 @@ export const OrderEditSubModals: React.FC<OrderEditSubModalsProps> = ({
           onConfirm={onConfirmPendingUpdate}
         />
       )}
-
-      {/* Commercial Reconciliation Confirmation */}
-      <ConfirmModal
-        isOpen={isReconciliationConfirmationOpen}
-        onClose={onCloseReconciliationConfirmation}
-        onConfirm={onConfirmReconciliation}
-        title="Confirmar conciliação comercial?"
-        message="A conciliação comercial serve apenas para o relatório de vendas, indexando o produto cadastrado no lugar daquele que não estava cadastrado antes da conciliação. Ela NÃO gera movimentação de estoque (nem saída na venda, nem entrada na devolução). Deseja continuar?"
-        confirmLabel="Confirmar conciliação comercial"
-        type="info"
-      />
 
     </>
   );

@@ -23,6 +23,22 @@ describe('OrderCardAndMenuActions', () => {
     items: [],
   } as any;
 
+  it('oferece vincular produtos sem cadastro convencionais na venda atendida', () => {
+    const order = { ...baseOrder, status: 'fulfilled', items: [{ description: 'Mesa', condition: 'novo', isTemporaryProduct: true }] };
+    const onEdit = vi.fn();
+    render(<OrderOptionsMenu order={order} onEdit={onEdit} onDelete={vi.fn()} onRestore={vi.fn()} onPermanentDelete={vi.fn()} onAction={vi.fn()} onStatusUpdate={vi.fn()} />);
+    fireEvent.click(screen.getByTitle('Mais ações e opções de envio'));
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular produtos' }));
+    expect(onEdit).toHaveBeenCalledWith(order, 2, true, true);
+  });
+
+  it('não oferece vincular produtos para serviços e itens usados ou salvados', () => {
+    const order = { ...baseOrder, status: 'fulfilled', items: [{ itemType: 'service' }, { condition: 'usado' }, { condition: 'salvado' }] };
+    render(<OrderOptionsMenu order={order} onEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onPermanentDelete={vi.fn()} onAction={vi.fn()} onStatusUpdate={vi.fn()} />);
+    fireEvent.click(screen.getByTitle('Mais ações e opções de envio'));
+    expect(screen.queryByRole('button', { name: 'Vincular produtos' })).toBeNull();
+  });
+
   it.each(['table', 'card'])('abre a confirmação física pelo menu da coleta agendada (%s)', (layout) => {
     const order = { ...baseOrder, orderType: 'return', returnMethod: 'store_collection' };
     const props = { order, onEdit: vi.fn(), onDelete: vi.fn(), onRestore: vi.fn(), onPermanentDelete: vi.fn(), onAction: vi.fn(), onStatusUpdate: vi.fn() };

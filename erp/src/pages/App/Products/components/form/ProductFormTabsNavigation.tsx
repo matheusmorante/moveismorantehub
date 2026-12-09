@@ -39,13 +39,22 @@ export const ProductFormTabsNavigation: React.FC<ProductFormTabsNavigationProps>
               validationErrors.variationRegistration ||
               validationErrors.variationsImages));
 
-        const hasCategory = (formData.categoryIds || []).length > 0;
+        const hasCategory =
+          (Array.isArray(formData.categoryIds) && formData.categoryIds.some(Boolean)) ||
+          Boolean((formData as any).categoryId);
         const hasProductName = String(formData.name || '').trim().length >= 2;
         const hasRequiredTechnicalValues = !validationErrors.technicalValues;
         const isTabDisabled =
           (tab.id === 'technical' && !hasCategory) ||
           (tab.id === 'description' &&
             (!hasCategory || !hasProductName || !hasRequiredTechnicalValues));
+        const disabledReason = !isTabDisabled
+          ? undefined
+          : !hasCategory
+            ? 'Selecione pelo menos uma categoria em Informações Básicas para habilitar esta aba.'
+            : !hasProductName
+              ? 'Informe o nome do produto em Informações Básicas para habilitar a Descrição.'
+              : 'Preencha as características obrigatórias para habilitar a Descrição.';
 
         return (
           <button
@@ -56,11 +65,7 @@ export const ProductFormTabsNavigation: React.FC<ProductFormTabsNavigationProps>
             aria-disabled={isTabDisabled}
             disabled={isTabDisabled}
             onClick={() => !isTabDisabled && setActiveTab(tab.id)}
-            title={
-              isTabDisabled
-                ? 'Selecione pelo menos uma categoria em Informações Básicas para habilitar as Características'
-                : undefined
-            }
+            title={disabledReason}
             className={`py-3 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 border-b-2 transition-all shrink-0 ${
               isTabDisabled
                 ? 'border-transparent text-slate-300 dark:text-slate-700 cursor-not-allowed opacity-50'

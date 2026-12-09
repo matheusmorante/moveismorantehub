@@ -2,6 +2,7 @@ import Order from '../../types/order.type';
 import {
   formatCurrency,
   formatDate,
+  stringifyFullAddress,
   stringifyFullAddressWithObservation,
   stringifyItemsWithValues,
 } from '../shared/formatters';
@@ -97,7 +98,7 @@ export const buildCustomerOrderStagesBlock = (order: Order): string => {
         ? order.customerData?.fullAddress
         : operation.deliveryAddress;
       const addressText = !shipping?.noAddress
-        ? stringifyFullAddressWithObservation(address)
+        ? stringifyFullAddress(address)
         : '';
       lines.push(`*Endereço:* ${addressText || 'Endereço não informado'}`);
     }

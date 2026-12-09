@@ -16,7 +16,6 @@ export function useOrderEditSubModalsState({
   const sellerRef = useRef<HTMLButtonElement>(null);
 
   const [pendingUpdate, setPendingUpdate] = useState<Order | null>(null);
-  const [isReconciliationConfirmationOpen, setIsReconciliationConfirmationOpen] = useState(false);
 
   const handleSelectSeller = useCallback(
     (name: string) => {
@@ -54,8 +53,6 @@ export function useOrderEditSubModalsState({
     sellerRef,
     pendingUpdate,
     setPendingUpdate,
-    isReconciliationConfirmationOpen,
-    setIsReconciliationConfirmationOpen,
     handleSelectSeller,
     handleAddNewSeller,
     handleSellerRegistered,

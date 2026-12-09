@@ -15,10 +15,9 @@ Este documento especifica a mecânica de movimentação de estoque, cálculo e c
 - O valor do CMV é gravado no registro da movimentação (`inventory_moves.unit_cost`) e no snapshot do pedido. Reajustes futuros no custo de aquisição do produto **NÃO** recalculam retroativamente o CMV de vendas já finalizadas.
 
 ### 3. Tratativa de Produtos Sem Cadastro (`isTemporaryProduct`)
-- Itens de venda cadastrados temporariamente ou sem vínculo de produto (`productId` ausente ou `isTemporaryProduct: true`):
-  - **NUNCA** geram saída automática de estoque;
-  - **NUNCA** geram lançamento de CMV artificial.
-- Quando o produto é posteriormente conciliado na edição do pedido (`OrderEditModal` -> Conciliação Comercial), o vínculo com o produto cadastrado é estabelecido.
+- Enquanto estiverem sem vínculo com um produto cadastrado, itens temporários não geram saída automática nem lançamento de CMV.
+- Ao editar uma venda agendada ou atendida e vincular seu item convencional temporário ao produto cadastrado, o sistema registra a saída na data original da venda, usando a data de criação do pedido se a data comercial estiver ausente.
+- A saída aplica a quantidade ao saldo vigente e registra o custo vigente no processamento, conforme a regra de CMV materializado. Uma contagem física feita após a venda pode já ter refletido a retirada; a interação com esse inventário ainda precisa de prova isolada.
 
 ---
 

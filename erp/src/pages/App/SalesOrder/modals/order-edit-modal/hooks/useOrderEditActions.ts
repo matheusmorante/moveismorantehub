@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { toast } from 'react-toastify';
 import type Order from '@/pages/types/order.type';
+import { isUnregisteredConventionalSaleItem } from '@/pages/utils/sales/saleInventoryRules';
 import { getInventorySensitiveItemChanges } from '../../ItemMovementChangeConfirmModal';
 import { buildUpdatedOrder } from '../utils/orderEditPayload';
 import type { useSalesOrderForm } from '../../../hooks/form-flow/useSalesOrderForm';
@@ -82,7 +83,7 @@ export function useOrderEditActions({
   const handleSaveReconciliation = useCallback(async () => {
     if (!effectiveOrder) return;
     const temporaryIndexes = (effectiveOrder.items || []).flatMap((item, index) =>
-      !item.productId?.trim() || item.isTemporaryProduct ? [index] : []
+      isUnregisteredConventionalSaleItem(item) ? [index] : []
     );
     const hasMissingProduct = temporaryIndexes.some(
       (index) => !formState.items[index]?.productId?.trim()

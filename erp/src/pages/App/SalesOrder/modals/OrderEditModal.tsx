@@ -163,7 +163,6 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
         isCustomerRegistrationOpen={isCustomerRegistrationOpen}
         pendingCustomerData={pendingCustomerData}
         pendingUpdate={subModals.pendingUpdate}
-        isReconciliationConfirmationOpen={subModals.isReconciliationConfirmationOpen}
         onSelectSeller={subModals.handleSelectSeller}
         onCloseSellerSearch={() => subModals.setIsSellerSearchOpen(false)}
         onAddNewSeller={subModals.handleAddNewSeller}
@@ -174,14 +173,7 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
         onCancelPendingUpdate={() => subModals.setPendingUpdate(null)}
         onConfirmPendingUpdate={subModals.handleConfirmPendingUpdate}
         onOpenSellerSearch={() => subModals.setIsSellerSearchOpen(true)}
-        onOpenReconciliationConfirmation={() => subModals.setIsReconciliationConfirmationOpen(true)}
-        onCloseReconciliationConfirmation={() =>
-          subModals.setIsReconciliationConfirmationOpen(false)
-        }
-        onConfirmReconciliation={() => {
-          subModals.setIsReconciliationConfirmationOpen(false);
-          void handleSaveReconciliation();
-        }}
+        onSaveReconciliation={() => { void handleSaveReconciliation(); }}
         onLoadJSON={handleLoadJSON}
         handleUpdate={handleUpdate}
         handleFinalize={handleFinalize}

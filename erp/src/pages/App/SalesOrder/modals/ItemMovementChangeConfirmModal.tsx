@@ -1,4 +1,5 @@
 import Order from '@/pages/types/order.type';
+import { isStockEligibleSaleItem, isUnregisteredConventionalSaleItem } from '@/pages/utils/sales/saleInventoryRules';
 
 type ChangedItem = { before?: any; after?: any };
 
@@ -14,6 +15,13 @@ export const getInventorySensitiveItemChanges = (before: Order, after: Order): C
   for (let index = 0; index < Math.max(previousItems.length, currentItems.length); index += 1) {
     const previous = previousItems[index];
     const current = currentItems[index];
+    if (
+      isUnregisteredConventionalSaleItem(previous) &&
+      isStockEligibleSaleItem(current) &&
+      (!previous?.orderItemId || !current.orderItemId || previous.orderItemId === current.orderItemId)
+    ) {
+      continue;
+    }
     const productChanged = itemKey(previous) !== itemKey(current);
     const quantityChanged = Number(previous?.quantity || 0) !== Number(current?.quantity || 0);
     if (

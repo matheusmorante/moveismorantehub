@@ -42,8 +42,7 @@ export const getChangedSaleItems = (previous: Order, current: Order) =>
     })
   ).filter(({ previous, current }) => trackedFields(previous) !== trackedFields(current));
 
-// Vincular o cadastro a uma venda já feita só identifica o produto para relatórios.
-// Não é uma troca de mercadoria e, portanto, não pode alterar o estoque.
+// A gravação transacional é responsável pelas saídas de itens vinculados à venda.
 
 export const hasActualSaleExit = async (orderId: string) => {
   const { data, error } = await supabase

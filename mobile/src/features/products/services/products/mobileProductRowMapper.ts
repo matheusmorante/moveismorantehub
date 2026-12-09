@@ -229,7 +229,10 @@ export const mapMobileProductRow = (
         };
       })
     : [];
-  const normalizedRestoredVariations = !restoredProduct.isDraft && restoredVariations.length === 1
+  const normalizedRestoredVariations =
+    !restoredProduct.isDraft &&
+    restoredVariations.length === 1 &&
+    Boolean(restoredVariations[0].isVirtual)
     ? [{ ...restoredVariations[0], images: [...productImages] }]
     : restoredVariations;
   const restoredActiveVariationsCount = normalizedRestoredVariations.filter(

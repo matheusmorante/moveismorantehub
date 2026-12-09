@@ -23,15 +23,9 @@ const ProductReconciliationItems = ({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-8">
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
-        <p className="text-sm font-black">Conciliação comercial de produtos sem cadastro</p>
+        <p className="text-sm font-black">Vincular produtos</p>
         <p className="mt-1 text-xs font-medium leading-relaxed">
-          Selecione o produto cadastrado correspondente para cada item. A conciliação comercial
-          serve exclusivamente para indexar o produto cadastrado no lugar do item sem cadastro para
-          relatórios e análises de vendas.{' '}
-          <strong>
-            Esta ação não gera nenhuma movimentação de estoque (nem saída na venda, nem entrada em
-            devoluções).
-          </strong>
+          Selecione o produto cadastrado correspondente para cada item.
         </p>
       </div>
 
@@ -57,7 +51,7 @@ const ProductReconciliationItems = ({
               <span
                 className={`rounded-lg px-2 py-1 text-[9px] font-black uppercase tracking-wider ${isLinked ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400' : 'bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400'}`}
               >
-                {isLinked ? 'Conciliado' : 'Obrigatório'}
+                {isLinked ? 'Vinculado' : 'Obrigatório'}
               </span>
             </div>
             <label className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -82,7 +76,7 @@ const ProductReconciliationItems = ({
           onClick={onSave}
           className="rounded-xl bg-blue-600 px-5 py-3 text-xs font-black uppercase tracking-wider text-white shadow-md shadow-blue-500/20 transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSaving ? 'Salvando...' : 'Salvar conciliação comercial'}
+          {isSaving ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
     </div>

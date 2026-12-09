@@ -48,7 +48,7 @@ export const reconcileSaleItemsStock = async (
         ...merged,
         items: reconciledItems,
         stockProcessed: false,
-        inventoryMovementNote: 'Produto cadastrado durante a conciliação do pedido.',
+        inventoryMovementNote: undefined,
       },
       true,
       true

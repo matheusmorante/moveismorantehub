@@ -6,6 +6,7 @@ import {
   hasTemporarySaleItem,
   isPartialSaleStockMovement,
   isStockEligibleSaleItem,
+  isUnregisteredConventionalSaleItem,
   isTemporarySaleItemReconciliation,
   removeNonStockItemLinks,
   getSaleInventoryDate,
@@ -16,6 +17,16 @@ const sale = (status: string, item: any): Order =>
   ({ orderType: 'sale', status, items: [item] }) as Order;
 
 describe('regras de estoque de pedido de venda', () => {
+  it('limita o vínculo pendente a produtos convencionais sem cadastro', () => {
+    const base = { description: 'Produto', quantity: 1, unitPrice: 1, unitDiscount: 0, discountType: 'fixed' as const, handlingType: '' };
+    expect(isUnregisteredConventionalSaleItem({ ...base, condition: 'novo' })).toBe(true);
+    expect(isUnregisteredConventionalSaleItem({ ...base, productId: 'produto', isTemporaryProduct: true })).toBe(true);
+    expect(isUnregisteredConventionalSaleItem({ ...base, productId: 'produto' })).toBe(false);
+    expect(isUnregisteredConventionalSaleItem({ ...base, itemType: 'service' })).toBe(false);
+    expect(isUnregisteredConventionalSaleItem({ ...base, condition: 'usado' })).toBe(false);
+    expect(isUnregisteredConventionalSaleItem({ ...base, condition: 'salvado' })).toBe(false);
+  });
+
   it('mantém estoque somente para venda agendada ou atendida', () => {
     expect(canMaintainSaleStock(sale('draft', {}))).toBe(false);
     expect(canMaintainSaleStock({ orderType: 'budget', status: 'quoted' } as Order)).toBe(false);

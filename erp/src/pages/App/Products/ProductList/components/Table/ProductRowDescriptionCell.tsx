@@ -62,7 +62,11 @@ export const ProductRowDescriptionCell: React.FC<ProductRowDescriptionCellProps>
       ? product.images
       : parseVariationImages((product as any).image_url);
 
-  const primaryImage = variationImage || selfImages?.[0] || fallbackImage;
+  const primaryImage = singleVariation
+    ? variationImage
+    : isChildVariation
+      ? selfImages?.[0]
+      : selfImages?.[0] || fallbackImage;
   const hasImage = Boolean(!imageError && primaryImage);
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import type Order from '@/pages/types/order.type';
+import { isUnregisteredConventionalSaleItem } from '@/pages/utils/sales/saleInventoryRules';
 import { OrderEditModalHeader } from './OrderEditModalHeader';
 import { OrderEditSubModals } from './OrderEditSubModals';
 import SalesOrderFormSection from '../../../components/form/SalesOrderFormSection';
@@ -24,7 +25,6 @@ interface OrderEditModalContentProps {
   readonly isCustomerRegistrationOpen: boolean;
   readonly pendingCustomerData: any;
   readonly pendingUpdate: Order | null;
-  readonly isReconciliationConfirmationOpen: boolean;
   readonly onSelectSeller: (name: string) => void;
   readonly onCloseSellerSearch: () => void;
   readonly onAddNewSeller: () => void;
@@ -35,9 +35,7 @@ interface OrderEditModalContentProps {
   readonly onCancelPendingUpdate: () => void;
   readonly onConfirmPendingUpdate: () => void;
   readonly onOpenSellerSearch: () => void;
-  readonly onOpenReconciliationConfirmation: () => void;
-  readonly onCloseReconciliationConfirmation: () => void;
-  readonly onConfirmReconciliation: () => void;
+  readonly onSaveReconciliation: () => void;
 
   // Form actions
   readonly onLoadJSON: (json: any) => boolean;
@@ -59,7 +57,6 @@ export const OrderEditModalContent: React.FC<OrderEditModalContentProps> = ({
   isCustomerRegistrationOpen,
   pendingCustomerData,
   pendingUpdate,
-  isReconciliationConfirmationOpen,
   onSelectSeller,
   onCloseSellerSearch,
   onAddNewSeller,
@@ -70,9 +67,7 @@ export const OrderEditModalContent: React.FC<OrderEditModalContentProps> = ({
   onCancelPendingUpdate,
   onConfirmPendingUpdate,
   onOpenSellerSearch,
-  onOpenReconciliationConfirmation,
-  onCloseReconciliationConfirmation,
-  onConfirmReconciliation,
+  onSaveReconciliation,
   onLoadJSON,
   handleUpdate,
   handleFinalize,
@@ -108,9 +103,6 @@ export const OrderEditModalContent: React.FC<OrderEditModalContentProps> = ({
         pendingUpdate={pendingUpdate}
         onCancelPendingUpdate={onCancelPendingUpdate}
         onConfirmPendingUpdate={onConfirmPendingUpdate}
-        isReconciliationConfirmationOpen={isReconciliationConfirmationOpen}
-        onCloseReconciliationConfirmation={onCloseReconciliationConfirmation}
-        onConfirmReconciliation={onConfirmReconciliation}
       />
 
       {/* Content */}
@@ -122,11 +114,11 @@ export const OrderEditModalContent: React.FC<OrderEditModalContentProps> = ({
           <ProductReconciliationItems
             items={form.state.items}
             temporaryIndexes={(effectiveOrder.items || []).flatMap((item, index) =>
-              !item.productId?.trim() || item.isTemporaryProduct ? [index] : []
+              isUnregisteredConventionalSaleItem(item) ? [index] : []
             )}
             isSaving={form.state.isSaving}
             onSelectProduct={form.actions.handleSelectProduct}
-            onSave={onOpenReconciliationConfirmation}
+            onSave={onSaveReconciliation}
           />
         ) : view === 'form' ? (
           <SalesOrderFormSection

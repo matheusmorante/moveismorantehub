@@ -28,6 +28,10 @@ export const removeNonStockItemLinks = (order: Order): Order => {
 export const isTemporarySaleItem = (item?: Item) =>
   Boolean(item && (!item.productId?.trim() || item.isTemporaryProduct || getNonStockOrigin(item)));
 
+export const isUnregisteredConventionalSaleItem = (item?: Item) =>
+  Boolean(item && item.itemType !== 'service' && !getNonStockOrigin(item) &&
+    (!item.productId?.trim() || item.isTemporaryProduct));
+
 export const hasTemporarySaleItem = (order: Order) => (order.items || []).some(isTemporarySaleItem);
 
 export const isTemporarySaleItemReconciliation = (previous?: Item, current?: Item) =>

@@ -74,7 +74,7 @@ export const OrderMenuActiveActions: React.FC<OrderMenuActiveActionsProps> = ({
         >
           <i className="bi bi-link-45deg text-lg" />
           <span className="text-xs font-black uppercase tracking-widest">
-            Conciliação Comercial
+            Vincular produtos
           </span>
         </button>
       )}
