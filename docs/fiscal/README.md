@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Dados intermediários da agenda — 10/12](historico-correcoes-2026-12-10.md#dados-intermediários-da-agenda). A consulta compartilhada adia a expansão do JSON dos pedidos, reduzindo os blocos temporários da lista de montagens.
+
 - [Contagem de montagens em uma passagem — 10/12](historico-correcoes-2026-12-10.md#contagem-de-montagens-em-uma-passagem). A consulta compartilhada evita duplicar a origem dos pedidos ao contar itens legados e itens com agendamento.
 
 - [Consultas de pedidos e conclusão automática — 10/12](historico-correcoes-2026-12-10.md#consultas-de-pedidos-e-conclusão-automática). O banco reutiliza os dados de agendamento e da lista padrão e evita classificar montagem quando o filtro dispensa a informação.

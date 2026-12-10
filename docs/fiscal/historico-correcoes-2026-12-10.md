@@ -35,3 +35,12 @@ O contador de montagens criava uma segunda cópia temporária dos pedidos para s
 - O índice vigente aponta para esta entrada. O ciclo SCE-401 documenta os planos, a validação e a reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--contagem-de-montagens-sem-duplicar-o-conjunto-intermediário-sce-401)
 
 As comparações de leitura devolveram os mesmos resultados para a lista geral e interna do ERP e para a lista geral e de hoje no app. No ERP, as leituras e gravações de blocos temporários caíram de 483 para 236 em cada contador. O catálogo confirmou o corpo e as permissões da função e a aplicação da migration. A conferência do fluxo e do diff foi estática, com planos e leituras remotas. Nenhuma operação fiscal foi exercitada.
+
+## Dados intermediários da agenda
+
+O conjunto intermediário da lista de montagens guardava o JSON expandido dos pedidos e ultrapassava a memória de trabalho disponível. A consulta agora retém os campos grandes em suas colunas e reconstrói o objeto ao reutilizá-lo para os filtros e contadores. As exclusões de teste, os vínculos de itens, os filtros da agenda e o contrato da RPC são os mesmos.
+
+- A projeção intermediária e a reconstrução começam nas linhas 49 e 103. [Migration de projeção da agenda](../../supabase/migrations/20261210154121_defer_schedule_candidate_json_expansion.sql#L49)
+- O índice vigente aponta para esta entrada. O ciclo SCE-402 registra as amostras, a verificação remota e o rollback. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--pedidos-da-agenda-mantêm-o-json-na-forma-armazenada-até-a-montagem-da-resposta-sce-402)
+
+O plano pareado do ERP registrou 237 blocos temporários lidos e gravados na versão anterior e zero na nova. A comparação de resultados coincidiu para a lista geral e interna de montagens, montagens do app, agenda e rota. A leitura após a aplicação confirmou a RPC e os contadores das duas plataformas. Nenhuma operação fiscal foi exercitada.
