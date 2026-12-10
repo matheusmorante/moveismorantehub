@@ -63,3 +63,13 @@ O primeiro filtro da agenda abria repetidamente o JSON do pedido para conferir e
 - O índice vigente aponta para esta entrada. As amostras, permissões verificadas e reversão estão no ciclo SCE-407. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--reutilizar-o-json-na-filtragem-da-agenda-sce-407)
 
 O plano pareado em ordem inversa passou de 4.407 para 3.131 acertos de blocos em cache na montagem do ERP. Os JSONs coincidiram nos recortes do ERP e do app. O catálogo confirmou o corpo instalado, ACL e RLS, e a leitura direta retornou os contadores nas duas plataformas.
+
+## Contagem de rascunhos e classificação de montagens
+
+A contagem de rascunhos percorria a tabela para verificar o status dos pedidos. A função usa agora as chaves distintas do índice de status para limitar a leitura e aplica os mesmos critérios de exclusão de artefatos de teste e de registros excluídos. Nos contadores de montagem, o tipo e a data eram recalculados por contador. A consulta atual classifica o item uma vez e reaproveita os dois valores.
+
+- A seleção de candidatos a rascunho começa na linha 29. [Contagem de rascunhos](../../supabase/migrations/20261210194533_bound_draft_count_and_reuse_assembly_classification.sql#L29)
+- A classificação reaproveitada está na linha 206. [Contadores de montagem](../../supabase/migrations/20261210194533_bound_draft_count_and_reuse_assembly_classification.sql#L206)
+- O índice vigente referencia os planos, a validação e a reversão nos ciclos SCE-408 e SCE-409. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--contagem-de-rascunhos-pelo-índice-de-status-sce-408)
+
+A consulta de rascunhos retornou os mesmos 25 elegíveis e passou de 236 para 126 acertos de blocos em cache. As respostas de montagens do ERP e do app coincidiram, e o trecho de contagem passou de 347,1 ms para 229,4 ms no plano em ordem inversa. O catálogo confirmou os corpos e permissões instalados. As verificações foram somente leitura.
