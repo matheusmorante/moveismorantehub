@@ -26,3 +26,12 @@ As funções reutilizam o objeto de agendamento e o prazo, reutilizam o JSON por
 - O índice vigente remete a esta entrada e os registros SCE-396 a SCE-398 detalham medidas e reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--cálculo-do-agendamento-na-conclusão-automática-de-pedidos-sce-396)
 
 As três migrations foram verificadas no histórico e no catálogo remoto. Foram conferidos os planos das leituras, as páginas padrão de 15 IDs do ERP e do app, a busca seletiva e a execução normal do cron às 10h38 BRT. A comparação dos planos registrou cerca de 12% menos acessos a blocos no seletor do cron e 42% e 46% a menos nas duas listagens padrão. A validação foi somente leitura e não exercitou emissão fiscal, escrita deliberada de pedidos ou cenários de estoque.
+
+## Contagem de montagens em uma passagem
+
+O contador de montagens criava uma segunda cópia temporária dos pedidos para separar itens legados e itens ligados a operações de entrega. A consulta agora percorre a origem uma vez e mantém a ligação de cada item com a operação, os filtros, a ordem dos pedidos retornados e a exclusão de artefatos de teste.
+
+- A alteração do fluxo de itens começa na linha 121. [Migration de contagem de montagens](../../supabase/migrations/20261210144521_avoid_second_assembly_source_materialization.sql#L121)
+- O índice vigente aponta para esta entrada. O ciclo SCE-401 documenta os planos, a validação e a reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--contagem-de-montagens-sem-duplicar-o-conjunto-intermediário-sce-401)
+
+As comparações de leitura devolveram os mesmos resultados para a lista geral e interna do ERP e para a lista geral e de hoje no app. No ERP, as leituras e gravações de blocos temporários caíram de 483 para 236 em cada contador. O catálogo confirmou o corpo e as permissões da função e a aplicação da migration. A conferência do fluxo e do diff foi estática, com planos e leituras remotas. Nenhuma operação fiscal foi exercitada.
