@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Reutilização do JSON no seletor automático e nos resumos — 10/12](historico-correcoes-2026-12-10.md#reutilização-do-json-no-seletor-automático-e-nos-resumos). O seletor e a montagem dos resumos reaproveitam o JSON decodificado, com os mesmos prazos e respostas nas leituras comparadas.
+
 - [Dados intermediários da agenda — 10/12](historico-correcoes-2026-12-10.md#dados-intermediários-da-agenda). A consulta compartilhada adia a expansão do JSON dos pedidos, reduzindo os blocos temporários da lista de montagens.
 
 - [Contagem de montagens em uma passagem — 10/12](historico-correcoes-2026-12-10.md#contagem-de-montagens-em-uma-passagem). A consulta compartilhada evita duplicar a origem dos pedidos ao contar itens legados e itens com agendamento.

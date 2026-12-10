@@ -44,3 +44,13 @@ O conjunto intermediário da lista de montagens guardava o JSON expandido dos pe
 - O índice vigente aponta para esta entrada. O ciclo SCE-402 registra as amostras, a verificação remota e o rollback. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--pedidos-da-agenda-mantêm-o-json-na-forma-armazenada-até-a-montagem-da-resposta-sce-402)
 
 O plano pareado do ERP registrou 237 blocos temporários lidos e gravados na versão anterior e zero na nova. A comparação de resultados coincidiu para a lista geral e interna de montagens, montagens do app, agenda e rota. A leitura após a aplicação confirmou a RPC e os contadores das duas plataformas. Nenhuma operação fiscal foi exercitada.
+
+## Reutilização do JSON no seletor automático e nos resumos
+
+O seletor da conclusão automática abria repetidamente o JSON do pedido ao conferir a exclusão de homologação, extrair o agendamento e procurar datas e métodos legados. A projeção dos resumos de pedidos fazia duas aberturas para montar os campos do pedido e de entrega. O PostgreSQL agora reaproveita o valor decodificado em cada uma dessas etapas.
+
+- A seleção otimizada começa na linha 52. O laço da linha 243 continua a conferir versão e prazo antes da transação de estoques e preserva os snapshots usados pelo fluxo fiscal. [Migration](../../supabase/migrations/20261210174017_reuse_order_payloads_in_fulfillment_and_summaries.sql#L52)
+- A montagem do resumo começa na linha 398 e produz a mesma resposta para o ERP e o app. [Projeção do resumo](../../supabase/migrations/20261210174017_reuse_order_payloads_in_fulfillment_and_summaries.sql#L398)
+- A referência vigente está no índice fiscal. Os detalhes das comparações e da reversão são os ciclos SCE-405 e SCE-406. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--reaproveitar-o-json-na-seleção-de-conclusões-automáticas-sce-405)
+
+Os planos em ordem inversa registraram 1.571 para 372 acertos de blocos no seletor e 1.092 para 774 no lote de 100 resumos. A seleção preservou os IDs, versões, prazos e ordenação. Os resumos completos coincidiram nas comparações de leitura. O catálogo confirmou as duas funções e suas permissões, e a RPC de resumos retornou 15 itens na ordem esperada. As verificações de equivalência foram somente leitura. A primeira execução programada após a migration registrou sucesso às 14h42 BRT.
