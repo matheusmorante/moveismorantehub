@@ -13,3 +13,16 @@
 - [Roadmap do Supabase](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--itens-pagamentos-e-entregas-dos-resumos-de-pedidos-em-lote-sce-394), registro SCE-394.
 
 **Validação.** Amostras somente leitura de 15 e 100 IDs repetiram os mesmos tamanhos de resultado antes e depois. A redução de acessos no cache foi de cerca de 44% e 51%. A revisão estática confirmou os campos e a ordenação. O catálogo confirmou RLS, assinatura e permissões. A amostra não incluiu operações de entrega normalizadas. Nenhum cenário fiscal foi exercitado.
+
+## Consultas de pedidos e conclusão automática
+
+A conclusão agendada repetia a extração do JSON e a expressão de prazo para o mesmo pedido. A listagem padrão de vendas voltava ao JSON para avaliar cada campo. Na agenda, o classificador de montagem examinava itens mesmo quando o filtro não usava essa informação.
+
+As funções reutilizam o objeto de agendamento e o prazo, reutilizam o JSON por pedido no caminho padrão da lista e classificam itens apenas para filtros que o exigem. Mantêm o horário e a elegibilidade das operações, a gravação versionada de estoque, as exclusões de teste e os snapshots fiscais. O worker fiscal já consulta a fila antes de disparar o HTTP e a cadência segue em dois minutos.
+
+- A seleção e a reutilização do prazo estão nas linhas 23, 58 e 203. [Migration de conclusão automática](../../supabase/migrations/20261210133713_reuse_auto_fulfillment_schedule_values.sql#L23)
+- A escolha do plano da página padrão está na linha 109. [Migration de listagem de vendas](../../supabase/migrations/20261210133723_reuse_order_list_payload_on_default_pages.sql#L109)
+- As guardas da classificação por operação e de pedidos legados estão nas linhas 61, 95, 200, 229 e 258. [Migration da agenda](../../supabase/migrations/20261210133733_skip_unneeded_schedule_item_checks.sql#L61)
+- O índice vigente remete a esta entrada e os registros SCE-396 a SCE-398 detalham medidas e reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--cálculo-do-agendamento-na-conclusão-automática-de-pedidos-sce-396)
+
+As três migrations foram verificadas no histórico e no catálogo remoto. Foram conferidos os planos das leituras, as páginas padrão de 15 IDs do ERP e do app, a busca seletiva e a execução normal do cron às 10h38 BRT. A comparação dos planos registrou cerca de 12% menos acessos a blocos no seletor do cron e 42% e 46% a menos nas duas listagens padrão. A validação foi somente leitura e não exercitou emissão fiscal, escrita deliberada de pedidos ou cenários de estoque.

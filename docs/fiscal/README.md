@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Consultas de pedidos e conclusão automática — 10/12](historico-correcoes-2026-12-10.md#consultas-de-pedidos-e-conclusão-automática). O banco reutiliza os dados de agendamento e da lista padrão e evita classificar montagem quando o filtro dispensa a informação.
+
 - [Resumos comerciais de pedidos agrupam leituras — 10/12](historico-correcoes-2026-12-10.md#resumos-comerciais-de-pedidos-agrupam-leituras). ERP e app compartilham a consulta que agrupa itens, pagamentos e operações de entrega por pedido, com a mesma projeção de resumo.
 - [XML diferente com a mesma chave da NF-e de entrada — 09/12](historico-correcoes-2026-12-09.md#xml-diferente-com-a-mesma-chave-da-nf-e-de-entrada). XML idêntico é reconhecido sem gravação; XML diferente pede confirmação e, se confirmado, substitui os dados e itens sem mesclar as versões. Recebimento já lançado no estoque permanece intacto.
 - [Status de recebimento separado da vinculação dos produtos da NF-e — 09/12](historico-correcoes-2026-12-09.md#status-de-recebimento-e-vinculação-dos-produtos-da-nf-e-de-entrada). No detalhe da nota, “Disponível para recebimento” e “Vinculação completa” aparecem como estados diferentes, evitando confundir entrada no estoque com associação dos itens.
