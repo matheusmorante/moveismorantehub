@@ -54,3 +54,12 @@ O seletor da conclusão automática abria repetidamente o JSON do pedido ao conf
 - A referência vigente está no índice fiscal. Os detalhes das comparações e da reversão são os ciclos SCE-405 e SCE-406. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--reaproveitar-o-json-na-seleção-de-conclusões-automáticas-sce-405)
 
 Os planos em ordem inversa registraram 1.571 para 372 acertos de blocos no seletor e 1.092 para 774 no lote de 100 resumos. A seleção preservou os IDs, versões, prazos e ordenação. Os resumos completos coincidiram nas comparações de leitura. O catálogo confirmou as duas funções e suas permissões, e a RPC de resumos retornou 15 itens na ordem esperada. As verificações de equivalência foram somente leitura. A primeira execução programada após a migration registrou sucesso às 14h42 BRT.
+
+## JSON reutilizado na filtragem da agenda
+
+O primeiro filtro da agenda abria repetidamente o JSON do pedido para conferir exclusão, status, tipo e agendamento. A versão atual compartilha a decodificação entre esses predicados e mantém os dados armazenados em colunas separadas no conjunto intermediário. Os vínculos, prazos e exclusões continuam no mesmo caminho de leitura.
+
+- A primeira avaliação reutiliza o JSON na linha 50. [Migration da agenda](../../supabase/migrations/20261210175210_reuse_decoded_order_data_in_schedule_filters.sql#L50)
+- O índice vigente aponta para esta entrada. As amostras, permissões verificadas e reversão estão no ciclo SCE-407. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--reutilizar-o-json-na-filtragem-da-agenda-sce-407)
+
+O plano pareado em ordem inversa passou de 4.407 para 3.131 acertos de blocos em cache na montagem do ERP. Os JSONs coincidiram nos recortes do ERP e do app. O catálogo confirmou o corpo instalado, ACL e RLS, e a leitura direta retornou os contadores nas duas plataformas.

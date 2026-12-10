@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [JSON reutilizado na filtragem da agenda — 10/12](historico-correcoes-2026-12-10.md#json-reutilizado-na-filtragem-da-agenda). A consulta compartilha a decodificação do pedido entre os primeiros filtros e devolve os mesmos resultados no ERP e no app.
+
 - [Reutilização do JSON no seletor automático e nos resumos — 10/12](historico-correcoes-2026-12-10.md#reutilização-do-json-no-seletor-automático-e-nos-resumos). O seletor e a montagem dos resumos reaproveitam o JSON decodificado, com os mesmos prazos e respostas nas leituras comparadas.
 
 - [Dados intermediários da agenda — 10/12](historico-correcoes-2026-12-10.md#dados-intermediários-da-agenda). A consulta compartilhada adia a expansão do JSON dos pedidos, reduzindo os blocos temporários da lista de montagens.
