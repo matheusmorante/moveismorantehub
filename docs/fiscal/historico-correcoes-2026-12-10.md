@@ -92,3 +92,13 @@ A seleção de pedidos e a contagem de rascunhos copiavam o JSON do pedido para 
 - O índice vigente aponta para esta revisão. Os planos, a validação e a reversão estão no ciclo SCE-411. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--conferir-os-marcadores-de-teste-nos-dados-do-pedido-sce-411)
 
 Nos 540 pedidos comparados, as duas assinaturas marcaram os mesmos 121 registros de teste. As páginas, contagens, ordenação e valores totais coincidiram nas leituras do ERP e do app. O catálogo confirmou as definições e permissões instaladas. A validação foi de leitura.
+
+## Reaproveitamento dos dados no painel e na conclusão automática
+
+O painel reconstruía o JSON do pedido para excluir registros de teste e voltava a ler os dados ao montar os totais. A conclusão automática copiava o agendamento para um objeto JSON quando a venda não tinha uma lista de agendamentos.
+
+- O painel usa o JSON decodificado para os marcadores de teste na linha 75. O seletor usa o agendamento original a partir da linha 299, reaproveita o prazo na linha 374 e verifica a versão antes de atualizar na linha 420. [Migration](../../supabase/migrations/20261210215417_reuse_dashboard_payloads_and_fulfillment_schedule.sql#L75)
+- O seletor aplica a mesma exclusão de homologação antes de calcular o prazo. O laço aplica às vendas, assistências e coletas a proteção de versão e a transação de estoque já usadas pelo ERP e pelo app.
+- O índice de vigência referencia este registro. Os ciclos SCE-413 e SCE-414 registram a medição e o procedimento de reversão. [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--carregar-os-dados-do-pedido-uma-vez-no-painel-de-vendas-sce-413)
+
+As versões devolveram o mesmo JSON do painel em três períodos e os mesmos candidatos, prazos e ordem nas três leituras do seletor. O catálogo confirmou as definições e permissões instaladas. A primeira execução natural do cron após a mudança terminou com sucesso.

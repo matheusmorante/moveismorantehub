@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Reaproveitamento dos dados no painel e na conclusão automática — 10/12](historico-correcoes-2026-12-10.md#reaproveitamento-dos-dados-no-painel-e-na-conclusão-automática). O painel compartilha o JSON do pedido e o cron usa o agendamento original quando há um único prazo.
+
 - [Verificação de marcadores de teste na listagem — 10/12](historico-correcoes-2026-12-10.md#verificação-de-marcadores-de-teste-na-listagem). A lista de pedidos e o contador de rascunhos usam os campos disponíveis diretamente na identificação de artefatos de teste.
 
 - [Seleção única de IDs da agenda — 10/12](historico-correcoes-2026-12-10.md#seleção-única-de-ids-da-agenda). O ERP e o app pedem os IDs uma vez e leem os resumos em lotes.
