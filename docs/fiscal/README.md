@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Verificação de marcadores de teste na listagem — 10/12](historico-correcoes-2026-12-10.md#verificação-de-marcadores-de-teste-na-listagem). A lista de pedidos e o contador de rascunhos usam os campos disponíveis diretamente na identificação de artefatos de teste.
+
 - [Seleção única de IDs da agenda — 10/12](historico-correcoes-2026-12-10.md#seleção-única-de-ids-da-agenda). O ERP e o app pedem os IDs uma vez e leem os resumos em lotes.
 
 - [Contagem de rascunhos e classificação de montagens — 10/12](historico-correcoes-2026-12-10.md#contagem-de-rascunhos-e-classificação-de-montagens). O banco usa o índice de status e reaproveita o tipo e a data de cada item nos contadores.

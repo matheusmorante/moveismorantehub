@@ -83,3 +83,12 @@ A agenda e as montagens solicitavam a lista completa de pedidos em várias pági
 - O índice vigente aponta para a revisão. O ciclo SCE-410 registra os planos, a publicação e a reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--selecionar-os-ids-da-agenda-uma-vez-por-carregamento-sce-410)
 
 As comparações somente leitura retornaram os mesmos IDs, a mesma ordenação e os mesmos contadores. No recorte de 219 pedidos, a seleção passou de 8.700 para 3.124 acertos de blocos em cache. O Supabase retornou 320 IDs em uma chamada na lista completa do ERP e preservou a página de 100 na assinatura original. Passaram a revisão estática, a checagem TypeScript do módulo e `git diff --check`.
+
+## Verificação de marcadores de teste na listagem
+
+A seleção de pedidos e a contagem de rascunhos copiavam o JSON do pedido para um novo objeto antes de verificar se ele era de teste. Agora usam os campos e o JSON diretamente, com o mesmo leitor de metadados, marcadores legados e expressão de identificação. Os demais chamadores continuam na assinatura original.
+
+- O predicado recebe os campos direto na linha 51. A lista e o sino usam esse caminho nas linhas 213 e 369. [Migration](../../supabase/migrations/20261210210108_read_order_test_markers_without_rebuilding_order_json.sql#L51)
+- O índice vigente aponta para esta revisão. Os planos, a validação e a reversão estão no ciclo SCE-411. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--conferir-os-marcadores-de-teste-nos-dados-do-pedido-sce-411)
+
+Nos 540 pedidos comparados, as duas assinaturas marcaram os mesmos 121 registros de teste. As páginas, contagens, ordenação e valores totais coincidiram nas leituras do ERP e do app. O catálogo confirmou as definições e permissões instaladas. A validação foi de leitura.
