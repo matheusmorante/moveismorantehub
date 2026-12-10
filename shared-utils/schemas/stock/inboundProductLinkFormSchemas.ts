@@ -6,6 +6,7 @@ import { PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS } from '../products/productAutocomplet
 export const INBOUND_INVOICE_SEARCH_MIN_CHARACTERS = 3;
 export const INBOUND_INVOICE_SEARCH_DEBOUNCE_MS = PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS;
 export const INBOUND_INVOICE_SEARCH_RESULT_LIMIT = 5;
+export const INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT = 20;
 export const inboundInvoiceCatalogSearchFormSchema = z.object({
   query: z.string().trim().min(
     INBOUND_INVOICE_SEARCH_MIN_CHARACTERS,

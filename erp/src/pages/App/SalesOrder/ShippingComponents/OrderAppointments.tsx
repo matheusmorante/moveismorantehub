@@ -11,8 +11,8 @@ import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperat
 import { validateShippingScheduling } from '../../../../../../shared-utils/commercialShippingRules';
 import {
   DELIVERY_NOTICE_OPTIONS,
-  hasCardPaymentSelected,
-  syncCardMachineNoticeInstruction,
+  hasPendingCardPaymentSelected,
+  syncOperationPaymentNotices,
 } from '../components/steps/logisticsNoticeRules';
 import { OrderAppointmentModal } from './OrderAppointmentModal';
 import {
@@ -81,19 +81,19 @@ export const OrderAppointments: React.FC<Props> = ({
           previous.scheduling.appointments || [],
         );
         let changed = serviceNotices.changed;
-        const appointmentsWithCardNotices = serviceNotices.appointments.map((appointment) => {
-          const cardNoticeSync = syncCardMachineNoticeInstruction(
+        const appointmentsWithPaymentNotices = serviceNotices.appointments.map((appointment) => {
+          const paymentNoticeSync = syncOperationPaymentNotices(
             appointment.notices,
-            isSale && hasCardPaymentSelected(appointment.payments),
+            appointment.payments,
           );
-          if (!cardNoticeSync.changed) return appointment;
+          if (!paymentNoticeSync.changed) return appointment;
           changed = true;
-          return { ...appointment, notices: cardNoticeSync.notices };
+          return { ...appointment, notices: paymentNoticeSync.notices };
         });
         if (!changed) return previous;
         return {
           ...previous,
-          scheduling: { ...previous.scheduling, appointments: appointmentsWithCardNotices } as Schedule,
+          scheduling: { ...previous.scheduling, appointments: appointmentsWithPaymentNotices } as Schedule,
         };
       });
       return;
@@ -118,12 +118,9 @@ export const OrderAppointments: React.FC<Props> = ({
             }
           }
         }
-        const cardNoticeSync = syncCardMachineNoticeInstruction(
-          notices,
-          isSale && hasCardPaymentSelected(appointment.payments),
-        );
-        if (cardNoticeSync.changed) {
-          Object.assign(notices, cardNoticeSync.notices);
+        const paymentNoticeSync = syncOperationPaymentNotices(notices, appointment.payments);
+        if (paymentNoticeSync.changed) {
+          Object.assign(notices, paymentNoticeSync.notices);
           noticesChanged = true;
         }
         if (!noticesChanged) return appointment;
@@ -222,7 +219,7 @@ export const OrderAppointments: React.FC<Props> = ({
   };
 
   const appointmentViews = appointments.map((appointment, index) => {
-    const cardMachineRequired = isSale && hasCardPaymentSelected(appointment.payments);
+    const cardMachineRequired = isSale && hasPendingCardPaymentSelected(appointment.payments);
     return {
       appointment,
       index,

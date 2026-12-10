@@ -198,7 +198,7 @@ export const MobileMergeVariationModal: React.FC<Props> = ({
                     accessibilityRole="button"
                     accessibilityLabel={`Selecionar ${option.name} como variação canônica`}
                   >
-                    <Text style={[styles.optionName, dark && styles.textDark]} numberOfLines={2}>
+                    <Text style={[styles.optionName, dark && styles.textDark]}>
                       {option.name}
                     </Text>
                     <Text style={styles.optionMeta} numberOfLines={2}>

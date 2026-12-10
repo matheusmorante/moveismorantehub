@@ -90,20 +90,32 @@ export async function fetchSiteElementModels(kind: SiteElementKind, page: number
   return { rows, count: result.count || 0 };
 }
 
-export async function moveSiteElementCarousel(input: { id: string; direction: 'up' | 'down' }) {
-  const result = await withTimeout(
-    supabase.rpc('move_site_element_carousel', {
-      p_id: input.id,
-      p_direction: input.direction,
-    }).maybeSingle(),
-    REQUEST_TIMEOUT,
-    null,
-    'Reordenar banner do site',
-  );
-  if (!result) throw new Error('A alteração de ordem demorou demais. Atualize a lista antes de tentar novamente.');
-  if (result.error) throw result.error;
-  if (!result.data) throw new Error('O banner mudou ou foi removido. Atualize a lista antes de reordenar.');
-  return result.data;
+export async function moveSiteElementCarousel(input: {
+  id: string;
+  direction: 'up' | 'down';
+  steps?: number;
+}) {
+  const steps = Math.trunc(input.steps ?? 1);
+  if (steps < 1) throw new Error('Escolha uma nova posição para o banner.');
+
+  let movedBanner: { id: string; display_order: number; updated_at: string } | null = null;
+  for (let step = 0; step < steps; step += 1) {
+    const result = await withTimeout(
+      supabase.rpc('move_site_element_carousel', {
+        p_id: input.id,
+        p_direction: input.direction,
+      }).maybeSingle(),
+      REQUEST_TIMEOUT,
+      null,
+      'Reordenar banner do site',
+    );
+    if (!result) throw new Error('A alteração de ordem demorou demais. Atualize a lista antes de tentar novamente.');
+    if (result.error) throw result.error;
+    if (!result.data) throw new Error('O banner mudou ou foi removido. Atualize a lista antes de reordenar.');
+    movedBanner = result.data;
+  }
+
+  return movedBanner;
 }
 
 export async function setSiteElementActivation(values: SiteElementActivationFormValues) {

@@ -5,6 +5,7 @@ import {
   inboundInvoiceProductSearchFormSchema,
   INBOUND_INVOICE_SEARCH_DEBOUNCE_MS,
   INBOUND_INVOICE_SEARCH_MIN_CHARACTERS,
+  INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT,
   INBOUND_INVOICE_SEARCH_RESULT_LIMIT,
 } from '../../../../../../../../shared-utils/inboundProductLinkFormSchemas';
 import * as stockService from '../../../../../../services/stockService';
@@ -187,7 +188,7 @@ export const useInboundMappingSearches = ({
               if (active) {
                 setProducts((current) => ({
                   ...current,
-                  [itemNumber]: (rows as Product[]).slice(0, INBOUND_INVOICE_SEARCH_RESULT_LIMIT),
+                  [itemNumber]: (rows as Product[]).slice(0, INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT),
                 }));
               }
             } catch (error) {

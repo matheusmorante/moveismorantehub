@@ -67,7 +67,7 @@ export const searchManualAdjustmentProducts = async (
 
   // Variações vêm embutidas na linha do produto; a busca remota limita os pais
   // primeiro, e este overfetch permite filtrar os nomes/SKUs das variações antes
-  // de devolver no máximo cinco sugestões.
+  // de devolver no máximo vinte sugestões.
   const { data } = await fetchMobileProductsPage(1, 25, {
     search: term,
     supplierId,
@@ -125,7 +125,7 @@ export const searchManualAdjustmentProducts = async (
           stock: Number(variation.stock ?? 0),
         }));
     })
-    .slice(0, 5);
+    .slice(0, 20);
 };
 
 export const fetchManualAdjustmentCurrentStock = async (

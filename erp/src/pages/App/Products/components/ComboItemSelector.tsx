@@ -56,7 +56,7 @@ export const ComboItemSelector: React.FC<ComboItemSelectorProps> = ({
           .select('id, description, unitPrice, stock, hasVariations, variations')
           .filter('description', 'imatch', buildAccentInsensitiveWordsRegex(trimmedSearch))
           .eq('is_combo', false) // Evitar combos recursivos
-          .limit(5);
+          .limit(20);
 
         if (error) throw error;
         if (active) setResults((data as ProductSearchResult[]) || []);
@@ -79,7 +79,7 @@ export const ComboItemSelector: React.FC<ComboItemSelectorProps> = ({
         ? product.variations.map((variation) => ({ product, variation }))
         : [{ product }],
     )
-    .slice(0, 5);
+    .slice(0, 20);
 
   const handleAddItem = (prod: ProductSearchResult, variation?: Variation) => {
     const item: ComboItem = {
@@ -139,15 +139,15 @@ export const ComboItemSelector: React.FC<ComboItemSelectorProps> = ({
                       onClick={() => handleAddItem(product, variation)}
                       className="w-full px-4 py-3 flex items-center justify-between hover:bg-purple-50 dark:hover:bg-purple-900/10 transition-colors border-b border-slate-50 dark:border-slate-800 last:border-0 cursor-pointer"
                     >
-                      <div className="text-left">
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      <div className="min-w-0 flex-1 text-left">
+                        <p className="break-words whitespace-normal text-xs font-bold text-slate-700 dark:text-slate-200">
                           {product.description}
                         </p>
                         <p className="text-[10px] text-purple-600 font-black uppercase tracking-widest">
                           {variation.name}
                         </p>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <p className="text-xs font-black text-slate-800 dark:text-slate-100">
                           R$ {Number(variation.unitPrice || 0).toFixed(2)}
                         </p>
@@ -162,12 +162,12 @@ export const ComboItemSelector: React.FC<ComboItemSelectorProps> = ({
                     onClick={() => handleAddItem(product)}
                     className="w-full px-4 py-3 flex items-center justify-between hover:bg-purple-50 dark:hover:bg-purple-900/10 transition-colors border-b border-slate-50 dark:border-slate-800 last:border-0 cursor-pointer"
                   >
-                    <div className="text-left">
-                      <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <div className="min-w-0 flex-1 text-left">
+                      <p className="break-words whitespace-normal text-xs font-bold text-slate-700 dark:text-slate-200">
                         {product.description}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 text-right">
                       <p className="text-xs font-black text-slate-800 dark:text-slate-100">
                         R$ {Number(product.unitPrice || 0).toFixed(2)}
                       </p>

@@ -551,7 +551,7 @@ y = base('03 / Vínculos', 'Associe a nota aos cadastros corretos', 'Abra Gerenc
 y = shot('04-gerenciar-vinculos', y, max_height=290, caption='1 Fornecedor  •  2 seletor de modo; Cadastro rápido apenas em Único  •  3 Gerar recebimento abre a NF no app. “Não se aplica” ignora o item no estoque.')
 y = shot('04b-fornecedor', y, max_height=65, caption='Ampliação do campo de fornecedor. Quando estiver bloqueado, clique ou toque para consultar o motivo.')
 y = step(1, 'Confira o fornecedor', 'O ERP e o app reaproveitam o fornecedor conhecido pelo CNPJ do Emitente. Confira o nome ou escolha o fornecedor se o campo estiver vazio. Se estiver bloqueado, toque para ver o motivo. Para trocar, desvincule os produtos antes. Fornecedor exclusivo de Salvados fica em “Não se aplica” e não gera recebimento.', y)
-y = step(2, 'Confira o produto e a variação', 'A escolha é global para fornecedor e código completo e atualiza todas as NFs correspondentes, inclusive recebidas. O histórico do recebimento fica separado; XML, estoque, custos e rateios da nota não mudam. Sem vínculo global, a linha fica pendente. Busque com 3 caracteres: Único lista variações; Composto lista produtos compostos (até 5). Remova o vínculo para trocar de modo. “Não se aplica” ignora o item.', y)
+y = step(2, 'Confira o produto e a variação', 'A escolha é global para fornecedor e código completo e atualiza todas as NFs correspondentes, inclusive recebidas. O histórico do recebimento fica separado; XML, estoque, custos e rateios da nota não mudam. Sem vínculo global, a linha fica pendente. Busque com 3 caracteres: Único mostra até 20 variações; Composto, até 20 produtos compostos. Nomes longos aparecem por inteiro em mais de uma linha. Remova o vínculo para trocar de modo. “Não se aplica” ignora o item.', y)
 y = step(3, 'Aguarde a confirmação do salvamento', 'Ao remover um vínculo, a NF volta a “Vinculações Pendentes”. Se o salvamento ficar incerto, consulte antes de repetir.', y)
 
 # 08 - Cadastro rápido
@@ -630,7 +630,7 @@ y = note('Com pedido de compra: indisponível (Beta)', 'Use o pedido para confer
 y = base('04 / Recebimentos', 'Revise o formulário antes de confirmar', 'Fornecedor, data, produtos, quantidades e custos precisam corresponder à entrega real.')
 y = shot('17-recebimento-campos', y, max_height=110, crop=(0, 150, 600, 95), annotate=False, caption='Data do recebimento: exemplo de preenchimento, sem gravar uma entrada real.')
 y = step(1, 'Confira fornecedor e data', 'Use a data de chegada, não a de emissão. Ao alterar um recebimento com NF, somente data e observações podem ser editadas.', y)
-y = step(2, 'Confira os itens', 'Sem NF, selecione primeiro o fornecedor e depois produtos individuais vinculados a ele. Todo item precisa de produto selecionado; se faltar, escolha ou remova a linha antes de confirmar. Em novo recebimento com NF, itens, quantidades e custos da nota são informativos.', y)
+y = step(2, 'Confira os itens', 'Sem NF, selecione o fornecedor e depois produtos individuais vinculados a ele; a busca mostra até 20, com nomes longos em mais de uma linha. Todo item precisa de produto antes de confirmar. Em novo recebimento com NF, itens, quantidades e custos da nota são informativos.', y)
 y = step(3, 'Anexe comprovantes', 'Antes dos itens, anexe até cinco PDFs ou imagens. Use Observações para explicar divergências.', y)
 y = note('Status e alterações', 'Rascunho: <b>Retomar</b> ou <b>Descartar</b>; não movimenta estoque. <b>Recebido</b>: alterar ou estornar. <b>Estornado</b>: Desfazer estorno reativa a entrada; depois, o recebimento pode ser alterado. Estornar não libera a NF. Trocar ou remover um item e mudar sua quantidade atualiza as movimentações.', y, fill=MINT)
 
@@ -675,7 +675,7 @@ y = note('Etiquetas no app e no ERP', 'O app oferece etiquetas de identificaçã
 # 16 - Preparar etiquetas
 y = base('05 / Etiquetas', 'Escolha a forma de imprimir', 'Imprimir abre a janela do sistema. Impressão avançada (BETA) envia o trabalho à estação conectada.')
 y = shot('15-selecionar-etiquetas', y, max_height=165, caption='Confira quantidades, modelo e prévia. Dados fictícios de exemplo.')
-y = step(1, 'Confira o produto e a quantidade', 'A etiqueta usa o cadastro, não a descrição da nota. No app, toque no campo Produto para abrir a busca; no ERP, pesquise no próprio campo. Digite pelo menos 3 caracteres, aguarde e escolha entre até cinco resultados. Confira também a quantidade de unidades que vai identificar.', y)
+y = step(1, 'Confira o produto e a quantidade', 'A etiqueta usa o cadastro, não a descrição da nota. No app, toque em Produto para abrir a busca; no ERP, pesquise no próprio campo. Digite 3 caracteres e aguarde: aparecem até 20 resultados, com nomes longos em mais de uma linha. Confira a quantidade que vai identificar.', y)
 y = step(2, 'Confira o modelo e a prévia', 'Na preparação, Adicionar cria uma linha para buscar outro produto. Selecione-o; o campo fica verde com check. Sem produto, a etiqueta permanece em branco. A etiqueta de identificação mostra nome, SKU e QR, sem foto. Revise o modelo e o tamanho da folha antes de imprimir.', y)
 y = step(3, 'Escolha como imprimir', 'Use Imprimir para abrir a janela de impressão do dispositivo e escolher uma impressora. Use Impressão avançada (BETA) para enviar à estação conectada; no app, ela imprime pela fila compartilhada sem abrir PDF ou janela. Confira o produto antes de colar.', y)
 y = step(4, 'Mantenha a estação pronta', 'No computador da loja, instale o agente e conecte a estação em Etiquetas de Preço. Mantenha computador e impressora ligados; se ficar offline, a tarefa aguarda na fila.', y)
@@ -728,7 +728,7 @@ y = table(['Modo de inventário', 'Como funciona'], [
     ['<b>3 · Produto</b>', 'Escolha um produto pai ativo; conte suas variações ativas.'],
     ['<b>4 · Fornecedor</b>', 'Abra o cartão para contar somente os itens dele.'],
 ], y, widths=[220, TW - 220], size=10.4)
-y = step(1, 'Escolha o escopo e o responsável', 'Conte produtos individuais ativos; compostos, de teste, Salvados e Usados ficam fora. No app, o responsável pode vir pré-selecionado. Para Produto, escolha o pai e toque Próxima etapa.', y)
+y = step(1, 'Escolha o escopo e o responsável', 'Conte produtos individuais ativos; compostos, de teste, Salvados e Usados ficam fora. No app, o responsável pode vir pré-selecionado. Para Produto, busque o pai ativo e escolha entre até 20 resultados; nomes longos aparecem por inteiro em mais de uma linha. Toque Próxima etapa.', y)
 y = note('Produtos Salvados', 'O estoque não se aplica a Salvados: o ERP e o app mostram “-” no campo Estoque, e esses produtos não entram na contagem do inventário.', y, fill=MINT)
 y = step(2, 'Inicie somente o que vai contar', 'No modo Livre, inicie os fornecedores escolhidos. Nos demais, abra o escopo correspondente. Confira a seleção antes de começar.', y)
 y = note('Cancelar ou duplicar', 'Cancelar inventário encerra a contagem; Cancelar etapa apaga somente a etapa atual do modo Livre. Duplicar não copia quantidades.', y, fill=MINT)
@@ -767,7 +767,7 @@ y = table(['Tipo', 'Como interpretar'], [
     ['Saída', 'Retira unidades do saldo conforme a operação de origem.'],
     ['Ajuste', 'Corrige a quantidade do estoque, por exemplo, após uma contagem ou ajuste manual autorizado.'],
 ], y, widths=[110, TW - 110], size=10.6)
-y = note('Novo ajuste manual', 'No ERP e no app, abra os três pontinhos e escolha Novo ajuste manual. Selecione o fornecedor e um produto dele, confira o saldo atual, informe o novo saldo inteiro e salve. O histórico registra a diferença como Ajuste e identifica o fornecedor. Para investigar mudanças, abra o recebimento, inventário ou ajuste de origem.', y, fill=MINT)
+y = note('Novo ajuste manual', 'No ERP e no app, abra Novo ajuste manual e selecione fornecedor e produto. Digite ao menos três caracteres: a busca mostra até 20 resultados, com nomes longos em mais de uma linha. Confira o saldo, informe o novo saldo inteiro e salve. O histórico registra a diferença e o fornecedor.', y, fill=MINT)
 y = para('<b>Saldo atual:</b> vem do cadastro do produto ou variação e não muda com período ou página. No ERP e no app, cada página mostra até 15 registros; use as setas ou números. Ao mudar filtros, volte à primeira página.', y, size=9.7, leading=13.5, gap=0)
 
 y = base('09 / Produtos avariados', 'Separe o item e avise o responsável', 'Uma avaria, por si só, não altera o estoque. A pessoa responsável avalia o produto e orienta qualquer ajuste necessário.')

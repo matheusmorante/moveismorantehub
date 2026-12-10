@@ -8,7 +8,9 @@ import { getAddressMapUrl } from '../utils/order/orderDeliveryAddress';
 import {
   BRING_CARD_MACHINE_NOTICE,
   DELIVERY_NOTICE_OPTIONS,
-  hasCardPaymentSelected,
+  RECEIVE_PAYMENT_NOTICE,
+  hasPendingCardPaymentSelected,
+  hasPendingPaymentSelected,
   normalizeNotice,
 } from '@/pages/App/SalesOrder/components/steps/logisticsNoticeRules';
 import { NumericFormat as NumericFormatBase } from 'react-number-format';
@@ -131,7 +133,8 @@ const ShippingData = ({
       !shipping.noAddress && deliveryMethod === 'delivery' && customerAddressText && usesCustomerAddress
     );
     const schedule = operation.scheduling;
-    const cardMachineRequired = isSale && hasCardPaymentSelected(operation.payments);
+    const receivePaymentRequired = isSale && hasPendingPaymentSelected(operation.payments);
+    const cardMachineRequired = isSale && hasPendingCardPaymentSelected(operation.payments);
     const showCardMachineNotice = cardMachineRequired || operation.notices?.bringCardMachine === true;
     const isImmediatePickup = deliveryMethod === 'pickup' && Boolean(schedule.immediatePickup);
     const mainSchedule = isImmediatePickup
@@ -148,13 +151,15 @@ const ShippingData = ({
       ...((isSalesDocument && index === 0) || (isOperationInfo && (operationNumber ?? 1) === 1)
         ? legacyNoticeTags
         : []),
+      ...(receivePaymentRequired ? [RECEIVE_PAYMENT_NOTICE] : []),
       ...DELIVERY_NOTICE_OPTIONS
         .filter((option) => option.field === 'bringCardMachine'
           ? showCardMachineNotice
           : operation.notices?.[option.field] === true)
         .map((option) => option.notice),
       ...splitNoticeTags(operation.notices?.instructions).filter((notice) =>
-        normalizeNotice(notice) !== normalizeNotice(BRING_CARD_MACHINE_NOTICE) || showCardMachineNotice
+        (normalizeNotice(notice) !== normalizeNotice(RECEIVE_PAYMENT_NOTICE) || receivePaymentRequired) &&
+        (normalizeNotice(notice) !== normalizeNotice(BRING_CARD_MACHINE_NOTICE) || showCardMachineNotice)
       ),
     ];
     const noticeByNormalizedText = new Map<string, string>();

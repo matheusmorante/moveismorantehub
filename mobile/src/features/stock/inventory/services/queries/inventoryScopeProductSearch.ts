@@ -37,7 +37,7 @@ export const searchInventoryScopeProductParents = async (
 ): Promise<SearchableProduct[]> => (
   productParents
     .filter((product) => matchesSearchText(`${product.name} ${product.code}`, query))
-    .slice(0, 5)
+    .slice(0, 20)
     .map((product) => ({
       id: product.id,
       name: product.name,

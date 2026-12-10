@@ -6,6 +6,7 @@ import {
   inboundInvoiceProductParentSearchFormSchema,
   inboundInvoiceProductSearchFormSchema,
   inboundInvoiceSupplierIdSchema,
+  INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT,
   INBOUND_INVOICE_SEARCH_RESULT_LIMIT,
 } from '../../../../../shared-utils/inboundProductLinkFormSchemas';
 import { fetchMobileProductsPage } from '../../../features/products/services/products/mobileProductFetchService';
@@ -42,7 +43,7 @@ export const searchInboundInvoiceProducts = async (
   );
   const result = await fetchMobileProductsPage(
     1,
-    INBOUND_INVOICE_SEARCH_RESULT_LIMIT + excluded.size,
+    INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT + excluded.size,
     {
       search: values.query,
       supplierId: values.supplierId,
@@ -110,7 +111,7 @@ export const searchInboundInvoiceProducts = async (
       left.name.localeCompare(right.name, 'pt-BR', { sensitivity: 'base' }) ||
       left.sku.localeCompare(right.sku, 'pt-BR', { sensitivity: 'base' })
     )
-    .slice(0, INBOUND_INVOICE_SEARCH_RESULT_LIMIT);
+    .slice(0, INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT);
 };
 
 export const getInboundInvoiceProductById = async (
@@ -272,7 +273,7 @@ export const searchInboundInvoiceProductParents = async (searchTerm: string, sup
     .or(`supplier_id.eq.${ownerId},main_supplier_id.eq.${ownerId},supplier_ids.cs.{"${ownerId}"}`)
     .or(buildPostgrestAccentInsensitiveOrFilter(['name', 'code'], term))
     .order('name')
-    .limit(INBOUND_INVOICE_SEARCH_RESULT_LIMIT);
+    .limit(INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT);
   if (error) throw error;
   return data || [];
 };

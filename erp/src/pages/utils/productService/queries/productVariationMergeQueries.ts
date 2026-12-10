@@ -13,7 +13,7 @@ export async function searchCanonicalVariations(input: z.input<typeof variationM
     .neq('id', values.sourceId).is('merged_to_variation_id', null)
     .or(`name.imatch.${pattern},sku.imatch.${pattern}`);
   if (values.supplierId) request = request.or(`supplier_id.eq.${values.supplierId},main_supplier_id.eq.${values.supplierId}`, { referencedTable: 'product' });
-  const result = await withTimeout(request.order('name', { ascending: true }).order('id', { ascending: true }).limit(12), 10000, null, 'mesclar-variacao:buscar');
+  const result = await withTimeout(request.order('name', { ascending: true }).order('id', { ascending: true }).limit(20), 10000, null, 'mesclar-variacao:buscar');
   check();
   if (!result) throw new Error('A busca de variações excedeu o prazo. Consulte novamente.');
   if (result.error || !Array.isArray(result.data)) throw new Error('Não foi possível buscar variações. Consulte novamente.');

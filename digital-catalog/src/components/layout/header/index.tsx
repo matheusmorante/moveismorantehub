@@ -130,7 +130,7 @@ export function Header() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-bold text-gray-800 truncate">{prod.name}</h4>
+                      <h4 className="break-words whitespace-normal text-xs font-bold text-gray-800">{prod.name}</h4>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         {prod.promo_price ? (
                           <>

@@ -63,7 +63,7 @@ export const fetchCompositionAutocompleteResults = async (search: string): Promi
 
   const { data, error } = await supabase.rpc('search_catalog_with_campaign_prices', {
     p_query: trimmed,
-    p_limit: 15,
+    p_limit: 20,
   });
   if (error) throw error;
 

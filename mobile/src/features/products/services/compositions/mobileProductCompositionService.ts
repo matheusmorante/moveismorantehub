@@ -26,7 +26,7 @@ export const searchMobileProductCompositionCandidates = async (
   if (selectedSupplierId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(selectedSupplierId)) return [];
 
   // Overfetch before local filtering and variation expansion; only the first
-  // five suggestions are exposed, matching the ERP ProductAutocomplete.
+  // twenty suggestions are exposed, matching the ERP ProductAutocomplete.
   const response = await withTimeout(
     fetchMobileProductsPage(1, 25, {
       search: searchTerm,

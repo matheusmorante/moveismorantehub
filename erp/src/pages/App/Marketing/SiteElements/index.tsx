@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { DragDropContext, Draggable, Droppable, type DraggableProvided, type DraggableStateSnapshot, type DropResult } from '@hello-pangea/dnd';
+import { GripVertical } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
 import { ERPListPagination } from '@/components/shared/ERPListPagination';
@@ -89,6 +90,87 @@ function ElementModelsSection({ kind }: { kind: SiteElementKind }) {
     }
   };
   const rows = query.data?.rows || [];
+  const carouselReorderingDisabled = query.isFetching || carouselOrderMutation.isPending;
+  const carouselPageCount = Math.ceil((query.data?.count || 0) / SITE_ELEMENT_PAGE_SIZE);
+  const handleCarouselDragEnd = (result: DropResult) => {
+    const destination = result.destination;
+    if (!destination || carouselReorderingDisabled) return;
+
+    const model = rows[result.source.index];
+    if (!model || model.kind !== 'carousel') return;
+    const pageStart = (page - 1) * SITE_ELEMENT_PAGE_SIZE;
+    const sourcePosition = pageStart + result.source.index;
+    let destinationPosition: number;
+
+    if (destination.droppableId === 'carousel-models') {
+      destinationPosition = pageStart + destination.index;
+    } else if (destination.droppableId === 'carousel-previous-page' && page > 1) {
+      destinationPosition = pageStart - 1;
+    } else if (destination.droppableId === 'carousel-next-page' && page < carouselPageCount) {
+      destinationPosition = pageStart + rows.length;
+    } else {
+      return;
+    }
+
+    if (sourcePosition === destinationPosition) return;
+
+    carouselOrderMutation.mutate({
+      id: model.id,
+      direction: destinationPosition < sourcePosition ? 'up' : 'down',
+      steps: Math.abs(destinationPosition - sourcePosition),
+    });
+  };
+  const renderModelCard = (
+    model: SiteElementModel,
+    drag?: { provided: DraggableProvided; snapshot: DraggableStateSnapshot },
+  ) => {
+    return <article
+      key={model.id}
+      ref={drag?.provided.innerRef}
+      {...(drag?.provided.draggableProps || {})}
+      className={`overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${drag?.snapshot.isDragging ? 'shadow-xl ring-2 ring-pink-300 dark:ring-pink-800' : ''}`}
+    >
+      <div className="flex min-w-0">
+        {model.kind === 'carousel' && <div role="group" aria-label={`Ordenar banner ${model.name}`}
+          className="flex w-11 shrink-0 items-center justify-center border-r border-slate-100 bg-slate-50/80 py-4 dark:border-slate-800 dark:bg-slate-800/40">
+          <button type="button" title="Arraste para ordenar"
+            aria-label={`Arrastar banner ${model.name} para ordenar`}
+            {...(drag?.provided.dragHandleProps || {})}
+            disabled={!drag || carouselReorderingDisabled}
+            className="flex h-9 w-9 cursor-grab items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-pink-100 hover:text-pink-700 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-pink-950/40 dark:hover:text-pink-300">
+            <GripVertical aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>}
+        <div className="min-w-0 flex-1">
+          {model.kind === 'top_bar' ? <div className="border-b border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
+            <div className="flex min-h-12 items-center justify-center rounded-lg px-3 py-2 text-center leading-snug break-words"
+              style={{ backgroundColor: model.background_color, color: model.text_color, fontWeight: model.font_weight, fontSize: `${model.font_size_px}px` }}>
+              {model.message}
+            </div>
+          </div> : <div className="flex min-h-24 items-center border-b border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
+            <img src={siteElementImageUrl(model.image_path)} alt={model.name} loading="lazy" decoding="async" width={model.width} height={model.height}
+              className="w-full object-contain" style={{ aspectRatio: `${model.width} / ${model.height}` }} />
+          </div>}
+          <div className="space-y-3 p-4">
+            <h3 className="break-words font-bold">{siteElementModelLabel(model)}</h3>
+            {model.kind === 'top_bar' && <div className="space-y-1 text-xs text-slate-500">
+              <p>Fonte {model.font_weight} · {model.font_size_px} px</p>
+              {(model.starts_at || model.ends_at) && <p>Exibição: {formatAnnouncementSchedule(model.starts_at, model.ends_at)}</p>}
+            </div>}
+            {model.kind === 'carousel' && <>
+              <p className="truncate text-xs text-slate-500" title={model.file_name}>{model.file_name}</p>
+              <p className="text-xs text-slate-400">{model.width} × {model.height} px · {(model.size_bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB</p>
+              {model.height === LEGACY_CAROUSEL_IMAGE.height && <p className="text-xs text-amber-800 dark:text-amber-300">
+                Adicione as três versões para exibir este banner no catálogo.
+              </p>}
+            </>}
+            <SiteElementModelActions model={model} onEdit={() => setEditor(model)} onDelete={() => setDeleting(model)}
+              onActivationChange={changeActivation} disabled={model.kind === 'top_bar' && announcementActivation.isPending} />
+          </div>
+        </div>
+      </div>
+    </article>;
+  };
   return <section aria-labelledby={`site-section-${kind}`} className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div>
@@ -117,58 +199,40 @@ function ElementModelsSection({ kind }: { kind: SiteElementKind }) {
           ? 'Cadastre avisos com texto, cores, tipografia e período opcional de exibição.'
           : 'Adicione um modelo de carrossel com imagens para desktop, tablet e mobile.'}</p>
         <button type="button" onClick={() => setEditor('new')} className="mt-5 text-sm font-bold text-pink-600 hover:underline">{kind === 'top_bar' ? 'Adicionar primeiro aviso' : 'Adicionar primeiro modelo'}</button>
-      </div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {rows.map((model, position) => {
-          const pageCount = Math.ceil((query.data?.count || 0) / SITE_ELEMENT_PAGE_SIZE);
-          const canMoveUp = page > 1 || position > 0;
-          const canMoveDown = page < pageCount || position < rows.length - 1;
-          return <article key={model.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex min-w-0">
-              {model.kind === 'carousel' && <div role="group" aria-label={`Ordenar banner ${model.name}`}
-                className="flex w-11 shrink-0 flex-col items-center justify-center gap-1 border-r border-slate-100 bg-slate-50/80 py-4 dark:border-slate-800 dark:bg-slate-800/40">
-                <button type="button" title="Mover para cima" aria-label={`Mover banner ${model.name} para cima`}
-                  disabled={!canMoveUp || query.isFetching || carouselOrderMutation.isPending}
-                  onClick={() => carouselOrderMutation.mutate({ id: model.id, direction: 'up' })}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-pink-100 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-pink-950/40 dark:hover:text-pink-300">
-                  <ArrowUp aria-hidden="true" className="h-4 w-4" />
-                </button>
-                <button type="button" title="Mover para baixo" aria-label={`Mover banner ${model.name} para baixo`}
-                  disabled={!canMoveDown || query.isFetching || carouselOrderMutation.isPending}
-                  onClick={() => carouselOrderMutation.mutate({ id: model.id, direction: 'down' })}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-pink-100 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-pink-950/40 dark:hover:text-pink-300">
-                  <ArrowDown aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </div>}
-              <div className="min-w-0 flex-1">
-                {model.kind === 'top_bar' ? <div className="border-b border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
-                  <div className="flex min-h-12 items-center justify-center rounded-lg px-3 py-2 text-center leading-snug break-words"
-                    style={{ backgroundColor: model.background_color, color: model.text_color, fontWeight: model.font_weight, fontSize: `${model.font_size_px}px` }}>
-                    {model.message}
-                  </div>
-                </div> : <div className="flex min-h-24 items-center border-b border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
-                  <img src={siteElementImageUrl(model.image_path)} alt={model.name} loading="lazy" decoding="async" width={model.width} height={model.height}
-                    className="w-full object-contain" style={{ aspectRatio: `${model.width} / ${model.height}` }} />
-                </div>}
-                <div className="space-y-3 p-4">
-                  <h3 className="break-words font-bold">{siteElementModelLabel(model)}</h3>
-                  {model.kind === 'top_bar' && <div className="space-y-1 text-xs text-slate-500">
-                    <p>Fonte {model.font_weight} · {model.font_size_px} px</p>
-                    {(model.starts_at || model.ends_at) && <p>Exibição: {formatAnnouncementSchedule(model.starts_at, model.ends_at)}</p>}
-                  </div>}
-                  {model.kind === 'carousel' && <>
-                    <p className="truncate text-xs text-slate-500" title={model.file_name}>{model.file_name}</p>
-                    <p className="text-xs text-slate-400">{model.width} × {model.height} px · {(model.size_bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB</p>
-                    {model.height === LEGACY_CAROUSEL_IMAGE.height && <p className="text-xs text-amber-800 dark:text-amber-300">
-                      Adicione as três versões para exibir este banner no catálogo.
-                    </p>}
-                  </>}
-                  <SiteElementModelActions model={model} onEdit={() => setEditor(model)} onDelete={() => setDeleting(model)}
-                    onActivationChange={changeActivation} disabled={model.kind === 'top_bar' && announcementActivation.isPending} />
-                </div>
-              </div>
-            </div>
-          </article>;
-        })}
+      </div> : kind === 'carousel' ? <DragDropContext onDragEnd={handleCarouselDragEnd}>
+        <div className="space-y-3">
+          {page > 1 && <Droppable droppableId="carousel-previous-page" isDropDisabled={carouselReorderingDisabled}>
+            {(provided, snapshot) => <div {...provided.droppableProps} ref={provided.innerRef}
+              className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-center text-xs font-semibold transition-colors ${snapshot.isDraggingOver
+                ? 'border-pink-400 bg-pink-50 text-pink-700 dark:border-pink-700 dark:bg-pink-950/30 dark:text-pink-300'
+                : 'border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500'}`}>
+              <GripVertical aria-hidden="true" className="h-4 w-4" />
+              Solte aqui para mover ao final da página anterior
+              {provided.placeholder}
+            </div>}
+          </Droppable>}
+          <Droppable droppableId="carousel-models" direction="vertical" isDropDisabled={carouselReorderingDisabled}>
+            {(provided) => <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-4">
+              {rows.map((model, position) => <Draggable key={model.id} draggableId={model.id} index={position}
+                isDragDisabled={carouselReorderingDisabled}>
+                {(dragProvided, snapshot) => renderModelCard(model, { provided: dragProvided, snapshot })}
+              </Draggable>)}
+              {provided.placeholder}
+            </div>}
+          </Droppable>
+          {page < carouselPageCount && <Droppable droppableId="carousel-next-page" isDropDisabled={carouselReorderingDisabled}>
+            {(provided, snapshot) => <div {...provided.droppableProps} ref={provided.innerRef}
+              className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-center text-xs font-semibold transition-colors ${snapshot.isDraggingOver
+                ? 'border-pink-400 bg-pink-50 text-pink-700 dark:border-pink-700 dark:bg-pink-950/30 dark:text-pink-300'
+                : 'border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500'}`}>
+              <GripVertical aria-hidden="true" className="h-4 w-4" />
+              Solte aqui para mover ao início da próxima página
+              {provided.placeholder}
+            </div>}
+          </Droppable>}
+        </div>
+      </DragDropContext> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {rows.map((model) => renderModelCard(model))}
       </div>}
     <ERPListPagination page={page} pageSize={SITE_ELEMENT_PAGE_SIZE} totalItems={query.data?.count || 0} onPageChange={setPage}
       loading={query.isFetching} itemLabel={kind === 'top_bar' ? 'avisos' : 'modelos'} ariaLabel={`Paginação ${kind === 'top_bar' ? 'dos avisos' : 'dos modelos'} de elementos do site`} />

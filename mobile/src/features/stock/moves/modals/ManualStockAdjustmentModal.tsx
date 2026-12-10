@@ -182,7 +182,7 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
       })
         .then((values) => values ? searchManualAdjustmentProducts(values.query, values.supplierId || '') : [])
         .then((results) => {
-          if (mounted.current && productRevision.current === revision) setProducts(results.slice(0, 5));
+          if (mounted.current && productRevision.current === revision) setProducts(results.slice(0, 20));
         })
         .catch((cause) => {
           if (mounted.current && productRevision.current === revision) {
@@ -427,9 +427,9 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
                     <View style={{ borderColor: colors.border, borderWidth: 1, borderRadius: 12, marginTop: 6, overflow: 'hidden', backgroundColor: colors.surface }}>
                       {productLoading ? <ActivityIndicator style={{ padding: 12 }} color="#2563eb" />
                         : productError ? <Text accessibilityRole="alert" style={{ color: '#dc2626', padding: 12, fontSize: 12 }}>{productError}</Text>
-                          : products.length ? products.slice(0, 5).map((item) => (
+                          : products.length ? products.slice(0, 20).map((item) => (
                             <TouchableOpacity key={`${item.id}:${item.variationId}`} onPress={() => selectProduct(item)} style={{ paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border }} accessibilityRole="button" accessibilityLabel={`Selecionar produto ${item.name}`}>
-                              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{item.name}</Text>
+                              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700', flexShrink: 1, flexWrap: 'wrap' }}>{item.name}</Text>
                               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{item.sku ? `SKU: ${item.sku} · ` : ''}Saldo: {item.stock}</Text>
                             </TouchableOpacity>
                           )) : <Text style={{ color: colors.muted, padding: 12, fontSize: 12 }}>Nenhum produto encontrado para este fornecedor.</Text>}

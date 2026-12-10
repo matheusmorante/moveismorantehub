@@ -133,7 +133,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
           .or('has_variations.eq.false,has_variations.is.null')
           .or('is_combo.eq.false,is_combo.is.null')
           .or(buildProductSearchFilter(term))
-          .limit(5);
+          .limit(20);
 
         const variationsQuery = supabase
           .from('product_variations')
@@ -141,7 +141,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
           .is('merged_to_variation_id', null)
           .or('product_kind.eq.normal,product_kind.is.null', { foreignTable: 'products' })
           .or(buildVariationSearchFilter(term))
-          .limit(5);
+          .limit(20);
 
         const [productsResponse, variationsResponse] = await Promise.all([
           productsQuery,
@@ -202,7 +202,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
         [...productResults, ...variationResults].forEach((product) => {
           if (product.id) resultMap.set(String(product.id), product);
         });
-        if (active) setDbSearchResults(Array.from(resultMap.values()).slice(0, 5));
+        if (active) setDbSearchResults(Array.from(resultMap.values()).slice(0, 20));
       } catch (err) {
         if (active) console.error('Erro na busca de produtos:', err);
       } finally {
@@ -243,7 +243,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
       if (p.id) map.set(String(p.id), p);
     });
 
-    return Array.from(map.values()).slice(0, 5);
+    return Array.from(map.values()).slice(0, 20);
   }, [products, dbSearchResults, filterText]);
 
   return (
@@ -316,7 +316,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
             </div>
           ) : combinedProducts.length > 0 ? (
             <div className="flex flex-col gap-0.5">
-              {combinedProducts.slice(0, 5).map((p) => {
+              {combinedProducts.slice(0, 20).map((p) => {
                 const isSelected = selectedProduct?.id === p.id;
                 const title = getProductTitle(p);
 
@@ -336,7 +336,7 @@ export const ProductSearchInput: React.FC<ProductSearchInputProps> = ({
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-200'
                     }`}
                   >
-                    <span className="min-w-0 text-xs font-black uppercase truncate">{title}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words text-xs font-black uppercase">{title}</span>
                   </button>
                 );
               })}

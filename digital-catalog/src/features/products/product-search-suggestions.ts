@@ -1,6 +1,6 @@
 import { hasPublicCatalogItem } from './product-visibility';
 
-export const MAX_PRODUCT_SEARCH_SUGGESTIONS = 5;
+export const MAX_PRODUCT_SEARCH_SUGGESTIONS = 20;
 export const CATALOG_PRODUCT_PAGE_SIZE = 15;
 export const MIN_CATALOG_SEARCH_LENGTH = 3;
 

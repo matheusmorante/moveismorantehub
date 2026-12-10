@@ -103,7 +103,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
   disabled = false,
   isLoadingSuggestions = false,
   onEditClick,
-  maxSuggestions = 5,
+  maxSuggestions = 20,
 }) => {
   const {
     query,
@@ -361,7 +361,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
               Nenhum produto encontrado para esta busca.
             </div>
           ) : (
-            suggestions.slice(0, Math.min(maxSuggestions, 5)).map((item, index) => {
+            suggestions.slice(0, Math.min(maxSuggestions, 20)).map((item, index) => {
               const { product: p, variation: v } = item;
               const isComposition =
                 p.itemType === 'composition' ||
@@ -405,6 +405,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
                       fullName={fullName}
                       displayName={displayName}
                       query={query}
+                      className="block whitespace-normal break-words text-xs font-bold text-slate-800 transition-colors dark:text-slate-100 dark:group-hover:text-emerald-400 group-hover:text-emerald-600"
                     />
                     {!onlyName && displayCode && (
                       <span className="text-[10px] font-mono text-slate-400">

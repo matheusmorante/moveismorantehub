@@ -264,7 +264,7 @@ export const BodyRowMobile: React.FC<BodyRowViewProps> = ({
               allowedProductKinds={STOCK_ORIGIN_PRODUCT_KINDS[item.condition ?? '']}
               includeDeactivated
               placeholder="Busque ou descreva o produto... (mínimo de 3 caracteres para buscar)"
-              maxSuggestions={5}
+              maxSuggestions={20}
               productsOnly
               includeCompositions={!isReturn}
               includeTrashEligibility={false}

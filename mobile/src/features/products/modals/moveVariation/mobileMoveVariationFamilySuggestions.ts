@@ -21,5 +21,5 @@ export const getMobileVariationFamilySuggestions = (
     .filter((family) =>
       matchesSearchText(`${getMobileVariationFamilyName(family)} ${family.code || ''}`, term)
     )
-    .slice(0, 5);
+    .slice(0, 20);
 };

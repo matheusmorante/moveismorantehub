@@ -240,7 +240,7 @@ export const LabelQueueCard: React.FC<LabelQueueCardProps> = ({
                 variationsOnly
                 excludeCombos
                 includeTrashEligibility={false}
-                maxSuggestions={5}
+                maxSuggestions={20}
                 onlyName
                 placeholder={item.isBlank ? 'Buscar produto convencional...' : 'Alterar produto da etiqueta...'}
                 inputClassName={`w-full border-b-2 bg-transparent px-2 py-2 pr-8 text-xs font-bold outline-none ${

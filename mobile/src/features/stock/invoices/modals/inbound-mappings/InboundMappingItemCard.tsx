@@ -319,7 +319,7 @@ export const InboundMappingItemCard: React.FC<InboundMappingItemCardProps> = ({
                     onChangeText={onSearchChange}
                     editable={!saving}
                     accessibilityLabel={`Buscar variação para o item ${item.itemNumber}`}
-                    accessibilityHint="Digite pelo menos três caracteres. São exibidos até cinco resultados."
+                    accessibilityHint="Digite pelo menos três caracteres. São exibidos até 20 resultados."
                     placeholder={
                       isComposition
                         ? 'Buscar produto composto deste fornecedor'
@@ -360,7 +360,7 @@ export const InboundMappingItemCard: React.FC<InboundMappingItemCardProps> = ({
                       accessibilityLabel={`Selecionar produto ${product.name}`}
                       accessibilityHint={`SKU ${product.sku || 'não informado'}. Toque no resultado para vincular à nota.`}
                     >
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, flexShrink: 1 }}>
                         <Text style={[styles.itemName, isDarkMode && styles.textDark]}>
                           {product.name}
                         </Text>

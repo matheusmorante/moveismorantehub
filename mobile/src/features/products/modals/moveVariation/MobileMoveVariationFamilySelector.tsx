@@ -113,8 +113,7 @@ export const MobileMoveVariationFamilySelector: React.FC<Props> = ({
               accessibilityRole="button"
             >
               <Text
-                style={[styles.suggestionName, dark && styles.textDark]}
-                numberOfLines={2}
+                style={[styles.suggestionName, dark && styles.textDark, { flexShrink: 1, flexWrap: 'wrap' }]}
               >
                 {familyName(family) || 'Produto sem nome'}
               </Text>

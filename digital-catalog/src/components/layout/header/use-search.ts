@@ -126,7 +126,7 @@ export function useSearch() {
         const environments = matched.filter((c) => c.type === 'environment').slice(0, 5);
         const categories = matched.filter((c) => c.type === 'category').slice(0, 5);
 
-        // Sugestões usam a mesma busca do catálogo, com a página limitada a cinco.
+        // Sugestões usam a mesma busca do catálogo, com a página limitada a vinte.
         const { data: searchRows, error: prodErr } = await supabase.rpc(
           'search_catalog_product_page',
           {

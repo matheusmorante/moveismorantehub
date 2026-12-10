@@ -43,8 +43,8 @@ test('a product with at least one published variation is suggested', () => {
   assert.deepEqual(filterPublicCatalogSuggestions([product]), [product]);
 });
 
-test('search matching runs before the five-product cap', () => {
-  const products = Array.from({ length: 8 }, (_, index) => ({
+test('search matching runs before the twenty-product cap', () => {
+  const products = Array.from({ length: 25 }, (_, index) => ({
     id: `product-${index}`,
     status: 'published',
   }));
@@ -56,7 +56,7 @@ test('search matching runs before the five-product cap', () => {
 
   assert.deepEqual(
     suggestions.map(({ id }) => id),
-    ['product-1', 'product-2', 'product-3', 'product-4', 'product-5']
+    Array.from({ length: 20 }, (_, index) => `product-${index + 1}`)
   );
 });
 

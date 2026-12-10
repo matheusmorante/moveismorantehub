@@ -28,7 +28,7 @@ export const FamilySearchSelector: React.FC<FamilySearchSelectorProps> = ({
 
   const normalizedFamilySearch = normalize(familySearch);
   const familySuggestions =
-    normalizedFamilySearch.length >= 3 && !targetFamilyId ? families.slice(0, 5) : [];
+    normalizedFamilySearch.length >= 3 && !targetFamilyId ? families.slice(0, 20) : [];
 
   return (
     <div className="relative z-50">
@@ -86,7 +86,7 @@ export const FamilySearchSelector: React.FC<FamilySearchSelectorProps> = ({
                 }}
                 className="flex w-full flex-col px-4 py-3 text-left hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                <span className="whitespace-normal break-words text-sm font-bold text-slate-800 dark:text-slate-100">
                   {familyName(family)}
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">

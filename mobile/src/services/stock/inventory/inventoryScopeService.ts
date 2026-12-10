@@ -192,7 +192,7 @@ export const searchInventoryScopeProducts = async (query: string, supplierId?: s
           active: product.active !== false && variation.active !== false,
         }));
     })
-    .slice(0, 5);
+    .slice(0, 20);
 };
 
 export const clearInventoryScopeCache = () => clearOfflineInventoryCatalogCache();
@@ -231,7 +231,7 @@ export const searchProducts = async (
   const searchTerm = query.trim();
   if (searchTerm.length < 3) return [];
 
-  const { data } = await fetchMobileProductsPage(1, 5, {
+  const { data } = await fetchMobileProductsPage(1, 20, {
     search: searchTerm,
     statusFilter: 'active',
     throwOnError: true,
@@ -270,5 +270,5 @@ export const searchProducts = async (
           variation_id: String(variation.id),
         }));
     })
-    .slice(0, 5);
+    .slice(0, 20);
 };

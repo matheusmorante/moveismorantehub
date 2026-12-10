@@ -57,7 +57,7 @@ export const InventoryScopeConfigForm: React.FC<InventoryScopeConfigFormProps> =
         `${product.description || ''} ${product.name || ''} ${product.sku || ''} ${product.code || ''}`,
         debouncedProductSearch
       ))
-      .slice(0, 5);
+      .slice(0, 20);
   }, [debouncedProductSearch, productParents, productSearchQuery]);
 
   return (
@@ -145,7 +145,7 @@ export const InventoryScopeConfigForm: React.FC<InventoryScopeConfigFormProps> =
                     className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${String(product.id) === selectedProductId ? 'border-violet-500 bg-violet-50 dark:bg-violet-950/30' : 'border-slate-200 bg-white hover:border-violet-300 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-violet-700'}`}
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-slate-800 dark:text-slate-100">
+                      <span className="block whitespace-normal break-words text-sm font-bold text-slate-800 dark:text-slate-100">
                         {product.description || product.name}
                       </span>
                       <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">

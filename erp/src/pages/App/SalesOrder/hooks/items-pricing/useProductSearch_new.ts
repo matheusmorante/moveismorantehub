@@ -34,7 +34,7 @@ export const useProductSearch_new = (
       setLoading(true);
       try {
         const searchResults = [await supabase
-          .rpc('search_catalog_with_campaign_prices', { p_query: term, p_limit: 15 })
+          .rpc('search_catalog_with_campaign_prices', { p_query: term, p_limit: 20 })
           .abortSignal(controller.signal)];
 
         const failedSearch = searchResults.find(({ error }) => error);

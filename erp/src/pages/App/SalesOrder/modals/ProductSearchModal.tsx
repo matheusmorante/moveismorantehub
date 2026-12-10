@@ -17,11 +17,10 @@ const ProductSearchModal = ({ onSelect, onClose, priceType = 'unit', composition
   const [isProductFormOpen, setIsProductFormOpen] = useState(false);
   const [selectingKey, setSelectingKey] = useState<string | null>(null);
   const { search, setSearch, loading, filtered } = useProductSearch_new(priceType);
-  const visibleItems = compositionOnly
-    ? filtered
-        .filter((item) => item.isComposition || item.p.itemType === 'composition')
-        .slice(0, 5)
-    : filtered;
+  const visibleItems = (compositionOnly
+    ? filtered.filter((item) => item.isComposition || item.p.itemType === 'composition')
+    : filtered
+  ).slice(0, 20);
 
   const handleItemClick = async (item: any) => {
     if (selectingKey) return;

@@ -1,9 +1,12 @@
 import { splitNoticeTags, joinNoticeTags } from '@/pages/utils/shared/noticeTags';
 import { requiresAssemblyResponsible } from '../../../../../../../shared-utils/commercialOrderRules';
+import { canAssignPaymentToOperation } from './operationPaymentAssignments';
+import type { Payment } from '../../../../types/payments.type';
 
 export const CALL_BEFORE_DELIVERY_NOTICE = 'Ligar antes da entrega';
 export const BRING_CARD_MACHINE_NOTICE = 'Levar máquina de cartão';
 export const CALL_ON_ARRIVAL_NOTICE = 'Ligar ao chegar';
+export const RECEIVE_PAYMENT_NOTICE = 'Receber pagamento';
 
 export const DELIVERY_NOTICE_OPTIONS = [
   {
@@ -67,15 +70,47 @@ export const hasPendingCardOnDelivery = (
       (method === 'Cartão de Débito' || Boolean(method?.startsWith('Cartão de Crédito')))
   );
 
-export const hasCardPaymentSelected = (payments: Array<{ method?: string }> = []) =>
-  payments.some(({ method }) => {
-    const normalizedMethod = (method || '')
+export const hasPendingPaymentSelected = (payments: Payment[] = []) =>
+  payments.some(canAssignPaymentToOperation);
+
+export const hasPendingCardPaymentSelected = (payments: Payment[] = []) =>
+  payments.some((payment) => {
+    if (!canAssignPaymentToOperation(payment)) return false;
+
+    const normalizedMethod = (payment.method || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .trim()
       .toLocaleLowerCase('pt-BR');
     return normalizedMethod === 'cartao de debito' || normalizedMethod.startsWith('cartao de credito');
   });
+
+export const syncReceivePaymentNoticeInstruction = (
+  notices: {
+    callBeforeDelivery?: boolean;
+    bringCardMachine?: boolean;
+    callOnArrival?: boolean;
+    instructions?: string;
+  } | undefined,
+  pendingPaymentSelected: boolean,
+) => {
+  const currentInstructions = splitNoticeTags(notices?.instructions);
+  const receivePaymentNotice = normalizeNotice(RECEIVE_PAYMENT_NOTICE);
+  const hasReceivePaymentNotice = currentInstructions.some(
+    (instruction) => normalizeNotice(instruction) === receivePaymentNotice,
+  );
+
+  if (hasReceivePaymentNotice === pendingPaymentSelected) return { notices, changed: false };
+
+  const nextInstructions = pendingPaymentSelected
+    ? [...currentInstructions, RECEIVE_PAYMENT_NOTICE]
+    : currentInstructions.filter((instruction) => normalizeNotice(instruction) !== receivePaymentNotice);
+
+  return {
+    notices: { ...notices, instructions: joinNoticeTags(nextInstructions) },
+    changed: true,
+  };
+};
 
 export const syncCardMachineNoticeInstruction = (
   notices: {
@@ -100,6 +135,30 @@ export const syncCardMachineNoticeInstruction = (
   return {
     notices: { ...notices, instructions: joinNoticeTags(nextInstructions) },
     changed: true,
+  };
+};
+
+export const syncOperationPaymentNotices = (
+  notices: {
+    callBeforeDelivery?: boolean;
+    bringCardMachine?: boolean;
+    callOnArrival?: boolean;
+    instructions?: string;
+  } | undefined,
+  payments: Payment[] = [],
+) => {
+  const receivePaymentSync = syncReceivePaymentNoticeInstruction(
+    notices,
+    hasPendingPaymentSelected(payments),
+  );
+  const cardMachineSync = syncCardMachineNoticeInstruction(
+    receivePaymentSync.notices ?? notices,
+    hasPendingCardPaymentSelected(payments),
+  );
+
+  return {
+    notices: cardMachineSync.notices ?? receivePaymentSync.notices ?? notices,
+    changed: receivePaymentSync.changed || cardMachineSync.changed,
   };
 };
 

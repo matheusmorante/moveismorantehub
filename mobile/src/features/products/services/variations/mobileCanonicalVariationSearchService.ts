@@ -30,7 +30,7 @@ export const searchMobileCanonicalVariations = async (
     .or(buildPostgrestAccentInsensitiveOrFilter(['name', 'sku'], safeTerm));
   if (supplierId) query = query.eq('products.supplier_id', supplierId);
 
-  const { data, error } = await query.limit(12);
+  const { data, error } = await query.limit(20);
   if (error) throw new Error('Não foi possível buscar variações.');
   return (data || []) as unknown as MobileCanonicalVariation[];
 };

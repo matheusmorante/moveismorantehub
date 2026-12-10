@@ -169,7 +169,7 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
           return searchProvider(values.query);
         })
         .then((results) => {
-          if (revision === remoteSearchRevision.current) setRemoteProducts(results.slice(0, 5));
+          if (revision === remoteSearchRevision.current) setRemoteProducts(results.slice(0, 20));
         })
         .catch(() => {
           if (revision === remoteSearchRevision.current) {
@@ -216,7 +216,7 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
     : searchReady
     ? supplierScopedProducts
         .filter((p) => matchesSearchText(`${p.name || p.description || ''} ${p.sku || ''}`, debouncedSearch))
-        .slice(0, 5)
+        .slice(0, 20)
     : [];
 
   const resultsLoading = searchProvider ? isRemoteSearching : loading;
@@ -311,7 +311,7 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
                 onPress={() => handleSelect(item)}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.productName, { color: textPrimary }]} numberOfLines={1}>
+                  <Text style={[styles.productName, { color: textPrimary, flexShrink: 1 }]}>
                     {item.name || item.description || 'Produto'}
                   </Text>
                   <Text style={[styles.productStock, { color: muted }]}>
