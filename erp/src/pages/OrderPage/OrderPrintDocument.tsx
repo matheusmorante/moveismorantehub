@@ -185,6 +185,7 @@ export const OrderPrintDocument: React.FC<OrderPrintDocumentProps> = ({
                 isSale={documentOrder.orderType === 'sale'}
                 operationNumber={documentOrder.operationContext?.operationNumber}
                 legacyNoticeTags={isOperationInfo ? [] : splitNoticeTags(documentOrder.observation)}
+                orderItems={documentOrder.items}
               />
             </div>
           </div>

@@ -143,13 +143,18 @@ export const buildCustomerOrderMessage = (order: Order) => {
   const configuredTemplate = cleanOrderConfirmationText(
     settings.whatsappTemplates?.orderConfirmation || ''
   ).trim();
-  const message = prepareCustomerOrderTemplate(
+  const hasMultipleOperations =
+    (order.shipping?.scheduling?.appointments?.length || 0) > 1;
+  const preparedTemplate = prepareCustomerOrderTemplate(
     configuredTemplate || DEFAULT_ORDER_CONFIRMATION_TEMPLATE
   );
+  const message = hasMultipleOperations
+    ? removeLegacyGlobalItemsSection(preparedTemplate)
+    : preparedTemplate;
   const operationsBlock = buildCustomerOrderStagesBlock(order);
 
-  let itemsBlock = stringifyItemsWithValues(order.items || []);
-  if (order.shipping?.value && order.shipping.value > 0) {
+  let itemsBlock = hasMultipleOperations ? '' : stringifyItemsWithValues(order.items || []);
+  if (!hasMultipleOperations && order.shipping?.value && order.shipping.value > 0) {
     itemsBlock += `\n*Frete:* ${formatCurrency(order.shipping.value)}`;
   }
 

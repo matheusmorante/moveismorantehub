@@ -1,4 +1,5 @@
-import Order from '../../types/order.type';
+import type Order from '../../types/order.type';
+import type Item from '../../types/items.type';
 import {
   formatCurrency,
   formatDate,
@@ -30,6 +31,20 @@ export type OperationSchedule = OperationScheduleOption & {
   alternatives?: OperationScheduleOption[];
 };
 
+export const getItemsForOperation = (
+  order: Order,
+  operation: { itemIds?: string[]; itemQuantities?: Record<string, number> },
+  operationCount: number,
+): Item[] => {
+  const itemIds = new Set(operation.itemIds || []);
+  if (operationCount === 1 && itemIds.size === 0) return order.items || [];
+  return (order.items || []).flatMap((item): Item[] => {
+    const itemId = item.orderItemId;
+    if (!itemId || !itemIds.has(itemId)) return [];
+    return [{ ...item, quantity: operation.itemQuantities?.[itemId] ?? item.quantity }];
+  });
+};
+
 const formatOperationScheduleOption = (schedule: OperationScheduleOption) => {
   const date = schedule.dateType === 'range' && schedule.date && schedule.endDate
     ? `de ${formatDate(schedule.date)} até ${formatDate(schedule.endDate)}`
@@ -55,12 +70,18 @@ export const buildCustomerOrderStagesBlock = (order: Order): string => {
         deliveryAddress: appointment.deliveryAddress ?? (
           index === 0 && shipping.useCustomerAddress === false ? shipping.deliveryAddress : undefined
         ),
+        items: appointments.length > 1
+          ? getItemsForOperation(order, appointment, appointments.length)
+          : [],
+        freightValue: appointment.freightValue ?? (index === 0 ? shipping.value : 0),
       }))
     : [{
         deliveryMethod: shipping.deliveryMethod ?? 'delivery',
         scheduling: shipping.scheduling as OperationSchedule,
         useCustomerAddress: shipping.useCustomerAddress !== false,
         deliveryAddress: shipping.deliveryAddress,
+        items: [],
+        freightValue: shipping.value,
       }];
 
   const operationCounts = operations.reduce(
@@ -101,6 +122,15 @@ export const buildCustomerOrderStagesBlock = (order: Order): string => {
         ? stringifyFullAddress(address)
         : '';
       lines.push(`*Endereço:* ${addressText || 'Endereço não informado'}`);
+    }
+
+    if (appointments.length > 1) {
+      const itemsText = stringifyItemsWithValues(operation.items);
+      lines.push(`*Itens desta ${method === 'pickup' ? 'retirada' : 'entrega'}:*
+${itemsText || 'Nenhum item atribuído'}`);
+      if (operation.freightValue > 0) {
+        lines.push(`*Frete:* ${formatCurrency(operation.freightValue)}`);
+      }
     }
 
     return lines.join('\n');
@@ -151,17 +181,7 @@ export const buildDeliveryOperationsBlock = (order: Order): string => {
   const appointments = shipping?.scheduling?.appointments || [];
   const operations = appointments.length
     ? appointments.map((appointment, index) => {
-        const itemIds = new Set(appointment.itemIds || []);
-        const operationItems = appointments.length === 1 && itemIds.size === 0
-          ? order.items || []
-          : (order.items || []).flatMap((item) => {
-              const itemId = item.orderItemId;
-              if (!itemId || !itemIds.has(itemId)) return [];
-              return [{
-                ...item,
-                quantity: appointment.itemQuantities?.[itemId] ?? item.quantity,
-              }];
-            });
+        const operationItems = getItemsForOperation(order, appointment, appointments.length);
 
         return {
           id: appointment.id,

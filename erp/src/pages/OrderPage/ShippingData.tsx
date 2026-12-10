@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import Shipping from '../types/Shipping.type';
+import type Item from '../types/items.type';
 import type FullAddress from '../types/fullAddress.type';
 import PickupIcon from '@/components/shared/PickupIcon';
 import { formatDate, stringifyFullAddress, stringifyFullAddressWithObservation, toTitleCase } from '../utils/shared/formatters';
@@ -28,6 +29,7 @@ interface Props {
   isSale?: boolean;
   operationNumber?: number;
   legacyNoticeTags?: string[];
+  orderItems?: Item[];
 }
 
 type PrintedSchedule = Partial<Omit<Shipping['scheduling'], 'appointments'>>;
@@ -88,6 +90,7 @@ const ShippingData = ({
   isSale = false,
   operationNumber,
   legacyNoticeTags = [],
+  orderItems = [],
 }: Props) => {
   const appointments = shipping.scheduling?.appointments || [];
   const customerAddressText = isOperationInfo
@@ -168,6 +171,16 @@ const ShippingData = ({
       if (normalized && !noticeByNormalizedText.has(normalized)) noticeByNormalizedText.set(normalized, notice.trim());
     });
 
+    const operationItems = isSalesDocument
+      ? operationCount === 1 && !(operation.itemIds || []).length
+        ? orderItems
+        : orderItems.flatMap((item) => {
+            const itemId = item.orderItemId;
+            if (!itemId || !(operation.itemIds || []).includes(itemId)) return [];
+            return [{ ...item, quantity: operation.itemQuantities?.[itemId] ?? item.quantity }];
+          })
+      : [];
+
     return {
       id: operation.id || `operation-${index + 1}`,
       index,
@@ -182,6 +195,7 @@ const ShippingData = ({
       durationMinutes: operation.durationMinutes ?? (operationCount === 1 ? shipping.durationMinutes : undefined),
       freightValue: operation.freightValue ?? (operationCount === 1 ? shipping.value : undefined),
       notices: [...noticeByNormalizedText.values()],
+      items: operationItems,
     };
   });
   const hasDeliveryOperation = operationDetails.some((operation) => operation.deliveryMethod === 'delivery');
@@ -205,6 +219,11 @@ const ShippingData = ({
               } bg-white shadow-sm print-exact-bg`}
             >
               <div className="space-y-3 p-3 sm:p-4">
+                {isSalesDocument && operationCount > 1 && (
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+                    Operação {operation.index + 1} — {operation.deliveryMethod === 'pickup' ? 'Retirada' : 'Entrega'}
+                  </h4>
+                )}
                 {isDelivery && (
                   <section>
                     {shipping.noAddress ? (
@@ -276,6 +295,27 @@ const ShippingData = ({
                     )}
                   </div>
                 </div>
+
+                {isSalesDocument && operationCount > 1 && (
+                  <section className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                      Itens desta operação
+                    </h4>
+                    {operation.items.length > 0 ? (
+                      <ul className="mt-1 space-y-1 text-xs font-semibold text-slate-800">
+                        {operation.items.map((item) => (
+                          <li key={item.orderItemId || item.description}>
+                            {item.description} · {item.quantity} UN
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        Nenhum item vinculado a esta operação.
+                      </p>
+                    )}
+                  </section>
+                )}
 
                 {operation.notices.length > 0 && (
                   <div className="rounded-xl border border-red-200 bg-red-50/40 p-3 print-exact-bg-light">

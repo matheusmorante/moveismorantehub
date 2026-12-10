@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import Order from '@/pages/types/order.type';
 import { buildSalesOrderHtml, buildReceiptHtml } from '@/pages/utils/printing/printHtmlBuilder';
 import { buildDeliveryMessage, buildCustomerOrderMessage } from '@/pages/utils/whatsapp/whatsappTemplates';
+import { buildOrderMetaTemplateParams } from '@/pages/utils/whatsapp/metaOrderParams';
 
 vi.mock('@/pages/utils/supabaseConfig', () => ({
   supabase: {
@@ -246,6 +247,66 @@ describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', (
     const customerMsg = buildCustomerOrderMessage(mockOrder);
     expect(customerMsg).toContain('Guarda-Roupa Casal 6 Portas');
     expect(customerMsg).toContain('Serviço de Montagem e Fixação');
+  });
+
+  it('associa os itens à operação correta na confirmação, no modelo Meta, na equipe e no impresso da venda', () => {
+    const multiOperationOrder = {
+      ...mockOrder,
+      items: [
+        { ...mockOrder.items[0], orderItemId: 'dresser-line', description: 'Cômoda 5 gavetas' },
+        { ...mockOrder.items[1], orderItemId: 'panel-line', description: 'Paneleiro 4 portas' },
+      ],
+      shipping: {
+        ...mockOrder.shipping,
+        scheduling: {
+          ...mockOrder.shipping.scheduling,
+          appointments: [
+            {
+              id: 'delivery-one',
+              deliveryMethod: 'delivery',
+              itemIds: ['dresser-line'],
+              itemQuantities: { 'dresser-line': 1 },
+              scheduling: { date: '2026-11-18', time: '13:00', type: 'fixed' },
+            },
+            {
+              id: 'delivery-two',
+              deliveryMethod: 'delivery',
+              itemIds: ['panel-line'],
+              itemQuantities: { 'panel-line': 1 },
+              scheduling: { date: '2026-11-19', time: '09:00', type: 'fixed' },
+            },
+          ],
+        },
+      },
+    } as Order;
+
+    const customerMessage = buildCustomerOrderMessage(multiOperationOrder);
+    const firstDelivery = customerMessage.indexOf('*Entrega 1:*');
+    const secondDelivery = customerMessage.indexOf('*Entrega 2:*');
+    expect(customerMessage.slice(firstDelivery, secondDelivery)).toContain('Cômoda 5 gavetas');
+    expect(customerMessage.slice(firstDelivery, secondDelivery)).not.toContain('Paneleiro 4 portas');
+    expect(customerMessage.slice(secondDelivery)).toContain('Paneleiro 4 portas');
+    expect(customerMessage.slice(secondDelivery)).not.toContain('Cômoda 5 gavetas');
+
+    const metaItems = buildOrderMetaTemplateParams(multiOperationOrder, { templateVariableCount: 8 })[5];
+    expect(metaItems).toContain('Entrega 1: Cômoda 5 gavetas');
+    expect(metaItems).toContain('Entrega 2: Paneleiro 4 portas');
+
+    const teamMessage = buildDeliveryMessage(multiOperationOrder);
+    const firstTeamOperation = teamMessage.indexOf('*Operação 1 - Entrega*');
+    const secondTeamOperation = teamMessage.indexOf('*Operação 2 - Entrega*');
+    expect(teamMessage.slice(firstTeamOperation, secondTeamOperation)).toContain('Cômoda 5 gavetas');
+    expect(teamMessage.slice(firstTeamOperation, secondTeamOperation)).not.toContain('Paneleiro 4 portas');
+    expect(teamMessage.slice(secondTeamOperation)).toContain('Paneleiro 4 portas');
+    expect(teamMessage.slice(secondTeamOperation)).not.toContain('Cômoda 5 gavetas');
+
+    const salesOrderHtml = buildSalesOrderHtml(multiOperationOrder);
+    const firstPrintedOperation = salesOrderHtml.indexOf('Operação 1 — Entrega');
+    const secondPrintedOperation = salesOrderHtml.indexOf('Operação 2 — Entrega');
+    expect(salesOrderHtml.slice(firstPrintedOperation, secondPrintedOperation)).toContain('Cômoda 5 gavetas');
+    expect(salesOrderHtml.slice(firstPrintedOperation, secondPrintedOperation)).not.toContain('Paneleiro 4 portas');
+    expect(salesOrderHtml.slice(secondPrintedOperation)).toContain('Paneleiro 4 portas');
+    expect(salesOrderHtml.slice(secondPrintedOperation)).not.toContain('Cômoda 5 gavetas');
   });
 
   it('usa o endereço do cliente na mensagem da equipe quando o pedido reutiliza o cadastro', () => {

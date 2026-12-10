@@ -7,6 +7,7 @@ import {
 import { calcItemTotalValue, calcPaymentTotalValue } from '../sales/calculations';
 import { getEffectiveOrderDeliveryAddress } from '../orderDeliveryAddress';
 import { cleanOrderConfirmationText } from './orderConfirmationText';
+import { getItemsForOperation } from './orderOperationsMessageBlocks';
 
 /**
  * Monta e sanitiza os parâmetros para modelos de mensagem (Templates) da Meta Cloud API.
@@ -52,13 +53,40 @@ export const buildOrderMetaTemplateParams = (order: Order, config?: any): string
   const actionType = isPickup ? 'retirada' : 'entrega';
 
   // Lista de itens formatada com pipe ' | ' para atributos (idêntico ao wa.me) e ' • ' entre múltiplos itens (sem \n)
-  const itemsList = (order.items || []).map((item) => {
+  const formatItem = (item: Order['items'][number]) => {
     const totalVal = calcItemTotalValue(item);
     const obs = item.observation?.trim() ? ` - ${item.observation.trim()}` : '';
     const valStr = totalVal > 0 ? ` | ${formatCurrency(totalVal)}` : '';
     return `${item.description}${obs} | ${item.quantity} UN${valStr}`;
-  });
-  if (order.shipping?.value && order.shipping.value > 0) {
+  };
+  const appointments = order.shipping?.scheduling?.appointments || [];
+  const itemsList = appointments.length > 1
+    ? (() => {
+        const counts = appointments.reduce(
+          (result, appointment) => {
+            if ((appointment.deliveryMethod ?? order.shipping.deliveryMethod) === 'pickup') result.pickup += 1;
+            else result.delivery += 1;
+            return result;
+          },
+          { delivery: 0, pickup: 0 },
+        );
+        const positions = { delivery: 0, pickup: 0 };
+        const groups = appointments.map((appointment, index) => {
+          const method = appointment.deliveryMethod ?? order.shipping.deliveryMethod ?? 'delivery';
+          const isPickupOperation = method === 'pickup';
+          const methodKey = isPickupOperation ? 'pickup' : 'delivery';
+          positions[methodKey] += 1;
+          const methodLabel = isPickupOperation ? 'Retirada' : 'Entrega';
+          const ordinal = counts[methodKey] > 1 ? ` ${positions[methodKey]}` : '';
+          const items = getItemsForOperation(order, appointment, appointments.length).map(formatItem);
+          const freightValue = appointment.freightValue ?? (index === 0 ? order.shipping.value : 0);
+          if (freightValue > 0) items.push(`Frete: ${formatCurrency(freightValue)}`);
+          return `${methodLabel}${ordinal}: ${items.join(' • ') || 'Nenhum item atribuído'}`;
+        });
+        return [`Itens por operação: ${groups.join(' | ')}`];
+      })()
+    : (order.items || []).map(formatItem);
+  if (appointments.length <= 1 && order.shipping?.value && order.shipping.value > 0) {
     itemsList.push(`Frete: ${formatCurrency(order.shipping.value)}`);
   }
   const operationPrefix = order.operationContext

@@ -67,8 +67,13 @@ export const removeLegacyGlobalItemsSection = (template: string): string => {
 
     let headingIndex = visibleLines.length - 1;
     while (headingIndex >= 0 && !visibleLines[headingIndex].trim()) headingIndex -= 1;
-    if (headingIndex >= 0 && /itens/i.test(visibleLines[headingIndex])) {
+    if (headingIndex >= 0 && /^\s*\*{0,2}itens:?\*{0,2}\s*$/i.test(visibleLines[headingIndex])) {
       visibleLines.splice(headingIndex, 1);
+    }
+
+    const remainingTemplate = line.replace(/{{items}}/g, '').trim();
+    if (remainingTemplate && !/^\*{0,2}itens:?\*{0,2}$/i.test(remainingTemplate)) {
+      visibleLines.push(remainingTemplate);
     }
   }
 
