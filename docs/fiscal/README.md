@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Seleção única de IDs da agenda — 10/12](historico-correcoes-2026-12-10.md#seleção-única-de-ids-da-agenda). O ERP e o app pedem os IDs uma vez e leem os resumos em lotes.
+
 - [Contagem de rascunhos e classificação de montagens — 10/12](historico-correcoes-2026-12-10.md#contagem-de-rascunhos-e-classificação-de-montagens). O banco usa o índice de status e reaproveita o tipo e a data de cada item nos contadores.
 
 - [JSON reutilizado na filtragem da agenda — 10/12](historico-correcoes-2026-12-10.md#json-reutilizado-na-filtragem-da-agenda). A consulta compartilha a decodificação do pedido entre os primeiros filtros e devolve os mesmos resultados no ERP e no app.

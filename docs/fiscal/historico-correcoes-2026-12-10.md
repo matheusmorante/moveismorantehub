@@ -73,3 +73,13 @@ A contagem de rascunhos percorria a tabela para verificar o status dos pedidos. 
 - O índice vigente referencia os planos, a validação e a reversão nos ciclos SCE-408 e SCE-409. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--contagem-de-rascunhos-pelo-índice-de-status-sce-408)
 
 A consulta de rascunhos retornou os mesmos 25 elegíveis e passou de 236 para 126 acertos de blocos em cache. As respostas de montagens do ERP e do app coincidiram, e o trecho de contagem passou de 347,1 ms para 229,4 ms no plano em ordem inversa. O catálogo confirmou os corpos e permissões instalados. As verificações foram somente leitura.
+
+## Seleção única de IDs da agenda
+
+A agenda e as montagens solicitavam a lista completa de pedidos em várias páginas de transporte. O banco repetia a seleção e os contadores para cada página. O cliente compartilhado agora pede a seleção completa de IDs em um snapshot e carrega os resumos em lotes de até 100. Os filtros e a ordenação continuam aplicados no servidor. O cache offline do app segue usando os resultados da agenda.
+
+- A opção de seleção completa está na linha 118. A assinatura paginada é preservada na linha 218. [Migration da agenda](../../supabase/migrations/20261210195834_select_unpaginated_order_schedule_ids_once.sql#L118)
+- A primeira seleção e os lotes de detalhes passam pela função compartilhada. O caso existente da montagem passou a cobrir as duas assinaturas. [Consulta compartilhada](../../shared-utils/orders/orderScheduleServerQuery.ts) · [Caso de regressão](../../erp/src/pages/App/Logistics/services/assemblyOrderListService.test.ts)
+- O índice vigente aponta para a revisão. O ciclo SCE-410 registra os planos, a publicação e a reversão. [Índice fiscal](README.md#referências-atuais) · [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#10122026--selecionar-os-ids-da-agenda-uma-vez-por-carregamento-sce-410)
+
+As comparações somente leitura retornaram os mesmos IDs, a mesma ordenação e os mesmos contadores. No recorte de 219 pedidos, a seleção passou de 8.700 para 3.124 acertos de blocos em cache. O Supabase retornou 320 IDs em uma chamada na lista completa do ERP e preservou a página de 100 na assinatura original. Passaram a revisão estática, a checagem TypeScript do módulo e `git diff --check`.
