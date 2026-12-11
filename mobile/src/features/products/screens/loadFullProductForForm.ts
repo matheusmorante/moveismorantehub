@@ -14,6 +14,8 @@ export async function loadFullProductForForm(
       statusFilter: 'all',
       includeDeactivated: true,
       includeMerged: true,
+      includeTrashEligibility: false,
+      includeTotal: false,
       showTestProducts,
       throwOnError: true,
     }),

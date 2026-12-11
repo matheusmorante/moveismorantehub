@@ -107,16 +107,24 @@ export const useProducts = (filters?: ProductListFilters) => {
   const previousPageResetFiltersKey = useRef(pageResetFiltersKey);
   const listFiltersChanged = previousPageResetFiltersKey.current !== pageResetFiltersKey;
   const queryPage = listFiltersChanged ? 1 : currentPage;
-  const querySnapshotKey = JSON.stringify([queryFilters, queryPage, itemsPerPage]);
+  const trashEligibilityProfileId =
+    canDeleteProducts && !queryFilters.showTrash && queryFilters.isDraft !== true
+      ? profile?.id
+      : undefined;
+  const productPageQueryKey = ['products', queryFilters, queryPage, itemsPerPage, trashEligibilityProfileId] as const;
+  const querySnapshotKey = JSON.stringify(productPageQueryKey);
 
   const { data: queryResult, isLoading: serverLoading, error: queryError } = useQuery({
-    queryKey: ['products', queryFilters, queryPage, itemsPerPage],
+    queryKey: productPageQueryKey,
     queryFn: async () => {
       const validatedFilters = await validateProductListQueryFilters(queryFilters);
       if (validatedFilters === false) {
         throw new Error('Os filtros da lista de produtos são inválidos.');
       }
-      return fetchProductsPage(queryPage, itemsPerPage, validatedFilters, { throwOnError: true });
+      return fetchProductsPage(queryPage, itemsPerPage, validatedFilters, {
+        throwOnError: true,
+        includeTrashEligibility: Boolean(trashEligibilityProfileId),
+      });
     },
     staleTime: 60 * 1000, // 1 minuto de cache fresco
     gcTime: 5 * 60 * 1000,

@@ -99,6 +99,7 @@ export const NativeProductsScreen: React.FC<Props> = ({
     canViewCompositions,
     isAdmin,
     !loadingProfile,
+    { includeTrashEligibility: canDeleteProductsFromCardActions && !isLabelOnlyProfile },
   );
   const canViewLinkedProductOrders = canShowMobileLinkedProductOrders({
     canEditProducts,

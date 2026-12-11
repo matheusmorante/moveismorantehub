@@ -176,7 +176,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ search: 'acabamento' }),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
   });
 
@@ -192,7 +192,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: 'category-a', itemType: 'composition' }),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
 
     act(() => result.current.setCurrentPage(3));
@@ -206,7 +206,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: 'category-b', itemType: 'composition' }),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
     expect(result.current.currentPage).toBe(1);
 
@@ -221,7 +221,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: '', itemType: 'composition' }),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
     expect(result.current.currentPage).toBe(1);
   });
@@ -297,7 +297,7 @@ describe('useProducts query snapshot', () => {
         status: 'hidden',
         itemType: 'composition',
       }),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
     expect(result.current.currentPage).toBe(1);
   });
@@ -315,7 +315,7 @@ describe('useProducts query snapshot', () => {
       3,
       15,
       expect.any(Object),
-      { throwOnError: true }
+      { throwOnError: true, includeTrashEligibility: false }
     );
     expect(result.current.currentPage).toBe(3);
     expect(result.current.itemsPerPage).toBe(15);

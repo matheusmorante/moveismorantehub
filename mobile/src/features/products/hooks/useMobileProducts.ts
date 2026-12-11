@@ -50,6 +50,7 @@ export function useMobileProducts(
   canViewCompositions = false,
   isAdministrator = false,
   profileReady = true,
+  { includeTrashEligibility = true }: { includeTrashEligibility?: boolean } = {},
 ) {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(enabled);
@@ -128,7 +129,7 @@ export function useMobileProducts(
   const loadProducts = useCallback(
     async (pull = false, page = 1) => {
       const requestId = loadRequestGuardRef.current.begin();
-      const requestedSnapshotKey = JSON.stringify([requestFiltersKey, page]);
+      const requestedSnapshotKey = JSON.stringify([requestFiltersKey, page, includeTrashEligibility]);
       if (!enabled || !profileReady) {
         setProducts([]);
         setTotalItems(0);
@@ -192,6 +193,7 @@ export function useMobileProducts(
             itemType: values.itemType,
             generalType: values.itemType === 'standard' ? values.generalType : 'all',
             canViewCompositions,
+            includeTrashEligibility,
             showTrash: values.showTrash,
             showTestProducts: values.showTestProducts,
             sortBy: 'updatedAt',
@@ -240,6 +242,7 @@ export function useMobileProducts(
       showMergedProducts,
       mode,
       canViewCompositions,
+      includeTrashEligibility,
       enabled,
       profileReady,
       requestFiltersKey,
