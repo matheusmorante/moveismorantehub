@@ -17,6 +17,7 @@ type Props = {
   operationOptions?: OperationPaymentOption[];
   operationAssignments?: Record<string, string>;
   onOperationChange?: (payment: Payment, operationId: string) => void;
+  onPendingPaymentStatusChange?: (payment: Payment) => void;
 };
 
 const PaymentsTable = ({
@@ -29,6 +30,7 @@ const PaymentsTable = ({
   operationOptions,
   operationAssignments = {},
   onOperationChange,
+  onPendingPaymentStatusChange,
 }: Props) => {
   const { width } = useWindowSize();
   const isMobile = width < 1280;
@@ -50,6 +52,7 @@ const PaymentsTable = ({
           operationOptions={visibleOperationOptions}
           operationAssignments={operationAssignments}
           onOperationChange={onOperationChange}
+          onPendingPaymentStatusChange={onPendingPaymentStatusChange}
         />
 
         <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
@@ -110,6 +113,7 @@ const PaymentsTable = ({
         operationOptions={visibleOperationOptions}
         operationAssignments={operationAssignments}
         onOperationChange={onOperationChange}
+        onPendingPaymentStatusChange={onPendingPaymentStatusChange}
       />
       <Footer summary={summary} isMobile={isMobile} />
     </table>

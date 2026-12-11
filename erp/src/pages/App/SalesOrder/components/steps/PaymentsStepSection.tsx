@@ -39,6 +39,36 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
     : undefined;
   const operationAssignments = getPaymentOperationAssignments(operations);
 
+  const handlePendingPaymentStatusChange = (payment: (typeof state.payments)[number]) => {
+    if (!payment.id) return;
+
+    actions.setShipping((previous) => {
+      const currentOperations = getAppointments(
+        previous,
+        itemsForOperations,
+        state.isNewSaleFlow,
+      );
+      if (currentOperations.length !== 1) return previous;
+
+      const [onlyOperation] = currentOperations;
+      const currentAssignments = getPaymentOperationAssignments(currentOperations);
+      if (currentAssignments[payment.id] === onlyOperation.id) return previous;
+
+      const nextOperations = assignPaymentToOperation(
+        currentOperations,
+        payment,
+        onlyOperation.id,
+      );
+      return {
+        ...previous,
+        scheduling: {
+          ...previous.scheduling,
+          appointments: nextOperations,
+        },
+      };
+    });
+  };
+
   const handlePaymentOperationChange = (payment: (typeof state.payments)[number], operationId: string) => {
     if (!payment.id) return;
     actions.setShipping((previous) => {
@@ -128,6 +158,7 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
             operationOptions={operationOptions}
             operationAssignments={operationAssignments}
             onOperationChange={handlePaymentOperationChange}
+            onPendingPaymentStatusChange={handlePendingPaymentStatusChange}
           />
         </div>
       </SectionCard>

@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Ordenação dos resumos de pedidos — 11/12](historico-correcoes-2026-12-11.md#ordenação-dos-resumos-de-pedidos). A lista de vendas e a Agenda ordenam os pedidos antes de montar o JSON final.
+
 - [Seleção da página inicial de vendas — 11/12](historico-correcoes-2026-12-11.md#seleção-da-página-inicial-de-vendas). O ERP e o app descartam pedidos pelo tipo e pelo estado de exclusão antes de decodificar o JSON.
 
 - [Conversão da data de entrega no Dashboard — 11/12](historico-correcoes-2026-12-11.md#conversão-da-data-de-entrega-no-dashboard). A consulta converte a data quando o pedido está agendado e alimenta os contadores de entrega e atraso.

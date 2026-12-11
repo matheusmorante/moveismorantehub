@@ -70,3 +70,10 @@ A consulta de vendas decodificava os dados do pedido antes de verificar a exclus
 
 - A função começa na linha 16. A guarda de exclusão está na linha 111, e a distinção entre os tipos de venda do ERP e do app está na linha 113. [Migration operacional](../../supabase/migrations/20261211211759_prune_default_order_list_payloads.sql#L16)
 - A comparação de leitura confirmou os mesmos IDs, ordem e totais em nove cenários e a mesma elegibilidade em 3.780 combinações. A função instalada devolveu os mesmos cinco resultados comparados depois da aplicação, e o catálogo confirmou as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--descartar-pedidos-antes-de-abrir-o-json-na-lista-inicial-de-vendas-sce-433)
+
+## Ordenação dos resumos de pedidos
+
+A consulta da lista de pedidos e da Agenda ordenava os resumos depois de montar o JSON. Isso mantinha na memória de ordenação todo o conteúdo da resposta. O banco passou a ordenar os campos antes da montagem e só usa o array de itens do pedido quando precisa recuperar os itens legados.
+
+- A definição começa na linha 16. A seleção ordenada começa na linha 67, o uso do array legado depende da linha 79 e a montagem do JSON começa na linha 89. A ordem final é definida na linha 157. [Migration operacional](../../supabase/migrations/20261211212836_sort_compact_order_summaries_before_json.sql#L16)
+- Os planos de 15 e 100 pedidos usaram menos memória na ordenação. As dez comparações somente leitura coincidiram antes e depois da instalação, incluindo os pedidos com múltiplos pagamentos e os pedidos sem itens normalizados. A amostra com operações de entrega persistidas retornou vazia. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--ordenar-os-pedidos-antes-de-montar-o-json-dos-resumos-sce-434)

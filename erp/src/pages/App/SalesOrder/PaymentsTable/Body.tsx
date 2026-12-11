@@ -17,9 +17,10 @@ interface Props {
   operationOptions?: OperationPaymentOption[];
   operationAssignments?: Record<string, string>;
   onOperationChange?: (payment: Payment, operationId: string) => void;
+  onPendingPaymentStatusChange?: (payment: Payment) => void;
 }
 
-const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod, excludedPayments = [], operationOptions, operationAssignments = {}, onOperationChange }: Props) => {
+const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod, excludedPayments = [], operationOptions, operationAssignments = {}, onOperationChange, onPendingPaymentStatusChange }: Props) => {
   const changeFee = (idx: number, fee: number, feeType: 'fixed' | 'percentage') => {
     setPayments((prev: Payment[]) => {
       const newPayments = [...prev];
@@ -71,6 +72,7 @@ const Body = ({ payments, setPayments, summary, isMobile, errors, deliveryMethod
         !(payment.id && operationAssignments[payment.id]),
       )}
       onOperationChange={(operationId) => onOperationChange?.(payment, operationId)}
+      onPendingPaymentStatusChange={onPendingPaymentStatusChange}
     />
   ));
 

@@ -34,6 +34,7 @@ interface Props {
   operationId?: string;
   operationAssignmentError?: boolean;
   onOperationChange?: (operationId: string) => void;
+  onPendingPaymentStatusChange?: (payment: Payment) => void;
 }
 
 const BodyRow = ({
@@ -53,6 +54,7 @@ const BodyRow = ({
   operationId,
   operationAssignmentError = false,
   onOperationChange,
+  onPendingPaymentStatusChange,
 }: Props) => {
   const statusError = errors[`payment_${idx}_status`];
   const methodError = errors[`payment_${idx}_method`];
@@ -80,6 +82,20 @@ const BodyRow = ({
       : `Ajustar o restante nos pagamentos (reduzir ${formatCurrency(Math.abs(paymentAmountDifference))})`;
   const paymentCanBeAssigned = showOperationAssignment && canAssignPaymentToOperation(payment);
   const selectedOperationLabel = operationOptions.find((operation) => operation.id === operationId)?.label;
+  const changePaymentStatus = async (status: string) => {
+    if (!status || !await requestConfirmation({
+      title: 'Alterar status do pagamento?',
+      message: `Tem certeza que quer alterar o status para "${status}"?`,
+      confirmLabel: 'Alterar status',
+      type: 'warning',
+    })) return;
+
+    onChange(idx, 'status', status);
+    const updatedPayment = { ...payment, status };
+    if (canAssignPaymentToOperation(updatedPayment)) {
+      onPendingPaymentStatusChange?.(updatedPayment);
+    }
+  };
   const operationAssignmentField = paymentCanBeAssigned ? (
     <div className={isMobile ? 'min-w-0 flex-1 space-y-1' : 'min-w-[170px]'}>
       {isMobile && (
@@ -286,17 +302,7 @@ const BodyRow = ({
                   className={`w-full appearance-none border-b-2 bg-transparent px-3 py-2 text-xs font-bold leading-4 outline-none transition-colors focus:border-blue-600 disabled:cursor-not-allowed disabled:opacity-70 dark:text-slate-200 dark:focus:border-blue-500 ${statusError ? 'border-red-500 focus:border-red-500' : 'border-slate-200 dark:border-slate-700'}`}
                   value={isPromissoryPayment ? 'N/A' : payment.status}
                   disabled={isPromissoryPayment}
-                  onChange={async (e) => {
-                    const val = e.target.value;
-                    if (val && await requestConfirmation({
-                      title: 'Alterar status do pagamento?',
-                      message: `Tem certeza que quer alterar o status para "${val}"?`,
-                      confirmLabel: 'Alterar status',
-                      type: 'warning',
-                    })) {
-                      onChange(idx, 'status', val);
-                    }
-                  }}
+                  onChange={(e) => void changePaymentStatus(e.target.value)}
                   required
                 >
                   <option value="" disabled>
@@ -421,17 +427,7 @@ const BodyRow = ({
             className={`w-full appearance-none border-b-2 bg-transparent px-3 py-2 text-sm outline-none transition-colors focus:border-blue-600 disabled:cursor-not-allowed disabled:opacity-70 dark:text-slate-200 dark:focus:border-blue-500 ${statusError ? 'border-red-500 focus:border-red-500' : 'border-slate-200 dark:border-slate-700'}`}
             value={isPromissoryPayment ? 'N/A' : payment.status}
             disabled={isPromissoryPayment}
-            onChange={async (e) => {
-              const val = e.target.value;
-              if (val && await requestConfirmation({
-                title: 'Alterar status do pagamento?',
-                message: `Tem certeza que quer alterar o status para "${val}"?`,
-                confirmLabel: 'Alterar status',
-                type: 'warning',
-              })) {
-                onChange(idx, 'status', val);
-              }
-            }}
+            onChange={(e) => void changePaymentStatus(e.target.value)}
             required
           >
             <option value="" disabled className="text-slate-400">
