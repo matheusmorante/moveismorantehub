@@ -56,3 +56,10 @@ A seleção de pedidos da Agenda decodificava o JSON antes de descartar pedidos 
 
 - A função começa na linha 25. A leitura de configurações passa pela condição da linha 36, os filtros de status e tipo começam na linha 80 e a seleção da rota reaproveita os candidatos legados na linha 205. Os valores legados com status vazio na coluna continuam a ser classificados pelo JSON. [Migration operacional](../../supabase/migrations/20261211203727_prune_schedule_candidates_before_payload_decode.sql#L25)
 - As leituras com o papel `authenticated` compararam 15 respostas do ERP e do app e 1.680 combinações de status. A função instalada devolveu o mesmo conteúdo na Agenda geral e de montagens, com 107 JSONs abertos no plano da Agenda geral. O catálogo confirmou as duas assinaturas, a execução como invocador e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--filtrar-a-agenda-antes-de-abrir-o-json-do-pedido-sce-431)
+
+## Conversão da data de entrega no Dashboard
+
+A consulta de indicadores calculava a data de entrega para pedidos concluídos. A data convertida é usada por três contadores cujo filtro exige pedido agendado, por isso a conversão passou a executar somente para esse status.
+
+- A definição da função começa na linha 20, a condição está na linha 122 e os contadores que leem a data estão nas linhas 200, 201 e 206. A chamada que trata datas legadas na linha 123 conserva o tratamento existente. [Migration operacional](../../supabase/migrations/20261211205737_skip_unused_dashboard_schedule_dates.sql#L20)
+- A leitura comparada devolveu o mesmo JSON nos recortes anual, mensal, semanal em UTC e futuro sem vendas. No anual, o plano passou de 1.193 para 22 conversões. O catálogo confirmou a definição, a assinatura, o modo de segurança e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--converter-a-data-de-entrega-só-para-pedidos-agendados-no-dashboard-sce-432)
