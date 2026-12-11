@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Leitura dos marcadores de teste nos pedidos — 11/12](historico-correcoes-2026-12-11.md#leitura-dos-marcadores-de-teste-nos-pedidos). A lista do ERP e do app e o sino do ERP consultam os metadados conforme a estrutura do registro.
+
 - [Contagens da sincronização de NCM — 11/12](historico-correcoes-2026-12-11.md#contagens-da-sincronização-de-ncm). A rotina reaproveita a contagem dos eventos que registra no banco.
 
 - [Reaproveitamento dos dados no painel e na conclusão automática — 10/12](historico-correcoes-2026-12-10.md#reaproveitamento-dos-dados-no-painel-e-na-conclusão-automática). O painel compartilha o JSON do pedido e o cron usa o agendamento original quando há um único prazo.
