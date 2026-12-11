@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Contagens da sincronização de NCM — 11/12](historico-correcoes-2026-12-11.md#contagens-da-sincronização-de-ncm). A rotina reaproveita a contagem dos eventos que registra no banco.
+
 - [Reaproveitamento dos dados no painel e na conclusão automática — 10/12](historico-correcoes-2026-12-10.md#reaproveitamento-dos-dados-no-painel-e-na-conclusão-automática). O painel compartilha o JSON do pedido e o cron usa o agendamento original quando há um único prazo.
 
 - [Verificação de marcadores de teste na listagem — 10/12](historico-correcoes-2026-12-10.md#verificação-de-marcadores-de-teste-na-listagem). A lista de pedidos e o contador de rascunhos usam os campos disponíveis diretamente na identificação de artefatos de teste.
