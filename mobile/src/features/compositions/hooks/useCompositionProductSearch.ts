@@ -35,6 +35,8 @@ export function useCompositionProductSearch(visible: boolean) {
           itemType: 'standard',
           statusFilter: 'active',
           includeDeactivated: false,
+          includeTrashEligibility: false,
+          includeTotal: false,
           throwOnError: true,
         });
         if (!current) return;

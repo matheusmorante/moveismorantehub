@@ -124,6 +124,8 @@ export const searchInventoryScopeProducts = async (query: string, supplierId?: s
     statusFilter: 'all',
     itemType: 'standard',
     generalType: 'product',
+    includeTrashEligibility: false,
+    includeTotal: false,
     throwOnError: true,
   });
   const words = searchTerm.split(/\s+/).filter(Boolean);
@@ -234,8 +236,9 @@ export const searchProducts = async (
   const { data } = await fetchMobileProductsPage(1, 20, {
     search: searchTerm,
     statusFilter: 'active',
+    includeTrashEligibility: options.includeTrashEligibility ?? false,
+    includeTotal: false,
     throwOnError: true,
-    includeTrashEligibility: options.includeTrashEligibility,
   });
   const searchWords = searchTerm.split(/\s+/).filter(Boolean);
 

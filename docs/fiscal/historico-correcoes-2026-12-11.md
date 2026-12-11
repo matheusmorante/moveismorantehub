@@ -17,3 +17,13 @@ A listagem do ERP e do app e o sino do ERP checavam metadados de teste em cada p
 - A comparação constatou os mesmos 72 pedidos marcados entre 1.200, inclusive ao ler a função instalada. As listagens de ERP e app coincidiram nos 15 IDs, no total e nas somas. O sino devolveu os mesmos 25 rascunhos. O catálogo confirmou as permissões.
 
 As medições e a reversão estão no ciclo SCE-418, com provas de leitura no banco operacional. [Roadmap de consumo](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--ler-metadados-de-teste-sob-demanda-na-listagem-sce-418)
+
+## Consultas dos seletores de produto e da busca de pedidos
+
+O seletor de produto do ERP, usado também em entradas, solicitava elegibilidade da lixeira por padrão. A consulta analisava referências de exclusão sem que os seletores as utilizassem. Os seletores de composição e estoque do aplicativo também expediam checagens ou contagens que seus consumidores descartavam.
+
+- O padrão do seletor ERP mudou na linha 95. A opção de elegibilidade segue disponível para os consumidores que precisam dela. [ProductAutocomplete](../../erp/src/components/selectors/ProductAutocomplete.tsx#L95)
+- O app dispensa dados da lixeira e o total exato nas buscas de composição na linha 38, recebimento na linha 127 e movimentações na linha 239. [Composição](../../mobile/src/features/compositions/hooks/useCompositionProductSearch.ts#L38) · [Estoque](../../mobile/src/services/stock/inventory/inventoryScopeService.ts#L127)
+- O filtro compartilhado de pedidos repetia a mesma normalização para cada termo. A migration do projeto operacional define a função na linha 18 e reutiliza a normalização na linha 32. [Migration](../../supabase/migrations/20261211140755_reuse_normalized_order_search_candidate.sql#L18)
+
+A revisão de código verificou os consumidores dos seletores e da lixeira. A comparação de leitura do filtro de pedidos encontrou zero diferenças em 1.800 casos, e três páginas do ERP e do app devolveram as mesmas respostas antes e depois da migration. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--dispensar-elegibilidade-da-lixeira-nos-seletores-de-produto-sce-420)

@@ -44,7 +44,7 @@ interface ProductAutocompleteProps {
   includeCompositions?: boolean;
   /** Inclui produtos e variações desativados; variações fundidas continuam ocultas. */
   includeDeactivated?: boolean;
-  /** Mantém a verificação de lixeira por padrão; seletores sem ação de exclusão podem dispensá-la. */
+  /** Solicita a elegibilidade quando o consumidor usa a informação de lixeira. */
   includeTrashEligibility?: boolean;
   /** Aplica também no servidor a exclusão de combinações deste seletor. */
   filterCombosOnServer?: boolean;
@@ -92,7 +92,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
   productsOnly = false,
   includeCompositions = false,
   includeDeactivated = false,
-  includeTrashEligibility = true,
+  includeTrashEligibility = false,
   filterCombosOnServer = false,
   compactComponentProjection = false,
   compactSalesOrderProjection = false,
