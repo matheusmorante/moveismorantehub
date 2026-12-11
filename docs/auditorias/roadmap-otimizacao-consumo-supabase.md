@@ -23001,3 +23001,23 @@ A [nova seleção](../../supabase/migrations/20261211201959_avoid_unused_dashboa
 Status executada no Supabase operacional. O catálogo confirmou cadastro e cadência do cron, corpo, assinatura, modo de segurança e ACL das funções. A mudança evita até três tentativas a cada rodada enquanto esse recorte for representativo. A economia de WAL, RAM e I/O do projeto permanece por medir. Validação de comportamento por leituras no projeto operacional. [Registro fiscal](../fiscal/historico-correcoes-2026-12-11.md#artefatos-de-teste-na-conclusão-automática) · [Definição anterior para reversão](../../supabase/migrations/20261210215417_reuse_dashboard_payloads_and_fulfillment_schedule.sql#L203)
 
 As rodadas naturais das 17h22 e 17h24 BRT terminaram com sucesso em 27,9 e 154,3 ms, média de 91,1 ms. A média das seis rodadas anteriores com as 18 falhas internas foi de 227,2 ms. Às 17h24 BRT, o seletor instalado em contexto sem operador retornou zero candidatos vencidos. A comparação usa amostras curtas de tempo total do cron, sujeitas à variação da carga.
+
+## 11/12/2026 — filtrar a Agenda antes de abrir o JSON do pedido (SCE-431)
+
+Às 17h28 BRT, os dois identificadores de consultas de `list_order_schedule_ids` em `pg_stat_statements` somavam 391 chamadas e 446,1 s de execução desde o reset de 10/12 às 10h06 BRT. Nesse acumulado, houve 2.154.815 acertos de blocos compartilhados, um bloco lido fora do cache compartilhado e zero blocos temporários.
+
+O plano da Agenda abria o JSON dos 1.342 pedidos visíveis antes de descartar os pedidos inelegíveis pelo status. A função também lia as configurações de manuseio nos escopos que não as consultavam e repetia o filtro sem data nos pedidos legados da rota que já tinham passado por esse filtro. A migration usa o status e o tipo armazenados para eliminar candidatos mais cedo. Quando o status da coluna está vazio, a função continua a procurar o status no JSON. As configurações são lidas nos escopos que podem precisar delas, e a rota reaproveita a seleção dos pedidos sem agendamentos. [Configurações](../../supabase/migrations/20261211203727_prune_schedule_candidates_before_payload_decode.sql#L36) · [Filtro inicial](../../supabase/migrations/20261211203727_prune_schedule_candidates_before_payload_decode.sql#L78) · [Datas da rota](../../supabase/migrations/20261211203727_prune_schedule_candidates_before_payload_decode.sql#L205)
+
+No plano da Agenda com o corpo da consulta executado diretamente, os JSONs abertos passaram de 1.342 para 107, os acessos a blocos compartilhados em cache de 2.529 para 674 e os 58 candidatos coincidiram. Na chamada à função instalada, os planos registraram os seguintes acertos de cache.
+
+| Consulta | Antes | Depois |
+| --- | ---: | ---: |
+| Agenda, todos os pedidos elegíveis | 4.048 | 2.149 |
+| Cronograma do ERP, entregas, retiradas e assistências | 4.059 | 3.808 |
+| Rota do dia | 4.256 | 4.015 |
+
+As duas amostras bem-sucedidas da Agenda após a instalação levaram 90,0 e 46,8 ms, ante 728,5 ms na amostra anterior. A primeira medição posterior atingiu o limite de 3,8 s da sessão de análise. O tempo no Cronograma variou de 271,9 para 628,6 ms na comparação da chamada completa e na Rota variou de 424,4 para 413,6 ms. Os planos concluídos registraram zero blocos lidos fora do cache compartilhado e zero blocos temporários. O efeito sobre RAM, swap, orçamento de I/O e egress do projeto segue sem medição.
+
+As leituras no banco operacional, com o papel `authenticated`, compararam o mesmo JSON de resposta em 15 cenários, incluindo IDs, ordem, totais e contadores. A guarda inicial preservou a elegibilidade em 1.680 combinações de status e valores legados. Depois da instalação, a Agenda geral e a de montagens devolveram o mesmo JSON de antes, e a assinatura de quatro argumentos devolveu a mesma página da assinatura de cinco com `p_all_ids=false`. O catálogo confirmou a versão instalada, o modo invocador, o proprietário, as permissões e a RLS. A função atende os caminhos existentes do ERP e do app, inclusive as telas que carregam todos os resultados. [RPC compartilhada](../../shared-utils/orders/orderScheduleServerQuery.ts#L12) · [ERP](../../erp/src/pages/utils/orderSyncQueries/scheduledOrdersQuery.ts#L13) · [App](../../mobile/src/features/logistics/hooks/useScopedOrderSchedule.ts#L54)
+
+Status executada no Supabase operacional. Para reverter, reinstalar com `CREATE OR REPLACE FUNCTION` somente o corpo anterior da assinatura de cinco argumentos. [Registro fiscal](../fiscal/historico-correcoes-2026-12-11.md#seleção-da-agenda-antes-de-abrir-o-json) · [Definição anterior](../../supabase/migrations/20261210195834_select_unpaginated_order_schedule_ids_once.sql#L17)

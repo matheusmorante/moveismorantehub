@@ -49,3 +49,10 @@ A consulta dos indicadores fazia uma varredura do catálogo de fusos mesmo para 
 
 - A validação começa na linha 65 e a seleção dos itens do ranking começa na linha 192. As regras de elegibilidade, exclusão de artefatos, agregação e ordenação seguem as expressões vigentes. [Migration operacional](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L41)
 - O JSON devolvido coincidiu nos recortes mensal, anual e sem vendas. A validação de nove fusos e casos inválidos devolveu as mesmas decisões. O catálogo confirmou a assinatura e os atributos de segurança. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--reduzir-a-validação-de-fuso-e-o-json-do-ranking-do-dashboard-sce-429)
+
+## Seleção da Agenda antes de abrir o JSON
+
+A seleção de pedidos da Agenda decodificava o JSON antes de descartar pedidos cujo status já permitia excluí-los. O plano observado abria 1.342 JSONs para selecionar 58 pedidos. O mesmo caminho lia as configurações de manuseio em escopos que dispensavam a consulta e repetia o filtro de rota em pedidos legados sem agendamentos.
+
+- A função começa na linha 25. A leitura de configurações passa pela condição da linha 36, os filtros de status e tipo começam na linha 80 e a seleção da rota reaproveita os candidatos legados na linha 205. Os valores legados com status vazio na coluna continuam a ser classificados pelo JSON. [Migration operacional](../../supabase/migrations/20261211203727_prune_schedule_candidates_before_payload_decode.sql#L25)
+- As leituras com o papel `authenticated` compararam 15 respostas do ERP e do app e 1.680 combinações de status. A função instalada devolveu o mesmo conteúdo na Agenda geral e de montagens, com 107 JSONs abertos no plano da Agenda geral. O catálogo confirmou as duas assinaturas, a execução como invocador e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--filtrar-a-agenda-antes-de-abrir-o-json-do-pedido-sce-431)

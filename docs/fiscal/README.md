@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Seleção de pedidos da Agenda e do Cronograma — 11/12](historico-correcoes-2026-12-11.md#seleção-da-agenda-antes-de-abrir-o-json). A seleção usa o status gravado para descartar pedidos antes de ler o JSON quando a coluna basta para a decisão.
+
 - [Artefatos de teste na conclusão automática e ranking do Dashboard — 11/12](historico-correcoes-2026-12-11.md#artefatos-de-teste-na-conclusão-automática). O cron passa pela checagem de artefatos antes da tentativa de atualização, e o Dashboard limita os rankings antes de montar o JSON.
 
 - [Checagem dos marcadores de homologação na conclusão automática — 11/12](historico-correcoes-2026-12-11.md#checagem-dos-marcadores-de-homologação-na-conclusão-automática). A rotina verifica cada formato de teste conforme os marcadores presentes.
