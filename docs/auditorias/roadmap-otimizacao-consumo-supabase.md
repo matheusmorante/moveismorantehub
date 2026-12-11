@@ -22851,3 +22851,13 @@ A mesma [migration 20261210215417](../../supabase/migrations/20261210215417_reus
 Nas 45 vendas agendadas sem uma lista própria de agendamentos, o JSON intermediário somado passou de **7.013 para 540 bytes**, cerca de 92% a menos. Os acertos de cache do seletor passaram de 1.058 para 1.002, com zero leituras compartilhadas e zero temporários nas duas versões. As provas de leitura coincidiram nos 3 candidatos atuais e nos 26 do horizonte de 30 dias, na mesma ordem e com os mesmos prazos. A diferença de tempo variou entre as duas ordens de execução do plano.
 
 A primeira rodada natural após a migration terminou com sucesso às 18h56 BRT em 178,77 ms. A cadência continuou a cada dois minutos, com execução restrita a `postgres`. Status executada. A reversão restaura somente `auto_fulfill_scheduled_orders` da [migration 20261210174017](../../supabase/migrations/20261210174017_reuse_order_payloads_in_fulfillment_and_summaries.sql#L20).
+
+## 11/12/2026 — coletar contadores sem ler os textos SQL (SCE-415)
+
+Entre 18h46 BRT de 10/12 e 08h42 BRT de 11/12, o acumulado em `pg_stat_database` passou de 361.409.936 para 2.775.719.144 bytes temporários, um aumento de 2,25 GiB. Os 11 fingerprints acompanhados nesta rodada tinham zero blocos temporários. O contador global inclui outras atividades da instância e as medições disponíveis deixaram a origem do aumento em aberto.
+
+A própria consulta da auditoria escrita sobre a view `extensions.pg_stat_statements` gerou temporários. A view solicita os textos SQL armazenados mesmo quando o relatório lê só contadores de identificadores conhecidos. A função com `false` devolve os contadores sem carregar os textos. [Documentação do PostgreSQL 17](https://www.postgresql.org/docs/17/pgstatstatements.html#PGSTATSTATEMENTS-FUNCTIONS)
+
+No plano pareado e limitado a 1,8 s para os mesmos 11 fingerprints, cada versão encontrou 11 entradas. A view leu e gravou 326 blocos temporários, cerca de 2,55 MiB em cada direção. A chamada direta leu e gravou zero. O plano das duas consultas registrou zero leituras de blocos compartilhados. O resultado mede a coleta de diagnóstico. RAM total, egress, saldo de I/O e a origem do aumento global ficam fora dessa comprovação.
+
+A skill passou a usar a função sem textos nas coletas recorrentes por identificador. A automação lê essa orientação a cada rodada. Status executada no repositório, com a consulta de diagnóstico verificada no banco operacional. A reversão consiste em retirar a instrução adicionada à skill. [Skill da auditoria](../../skills/supabase-usage-optimizer/SKILL.md#investigate)
