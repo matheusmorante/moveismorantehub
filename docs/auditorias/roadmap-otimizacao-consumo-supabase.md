@@ -22973,3 +22973,31 @@ Economia esperada de uma chamada RPC e de sua resposta a cada carregamento que a
 Do recorte das 14h54 às 16h34 BRT, o contador global subiu de 4.095.252.615 para 4.485.623.555 bytes temporários escritos, um aumento de 372,3 MiB. A coleta não atribuiu os arquivos novos por processo. O [endpoint oficial de métricas](https://supabase.com/docs/guides/observability/metrics) respondeu HTTP 401 com a credencial configurada e a captura de RAM, swap e IOPS ficou indisponível. O [relato sobre o coletor gerenciado](https://github.com/supabase/supabase/issues/52457) permanece aberto.
 
 Status implementada no repositório. A alteração atende às telas existentes do ERP e do app. O app recebe a mudança na próxima publicação autorizada. Validação desta rodada por revisão estática e `git diff --check`.
+
+## 11/12/2026 — investigar os 122 arquivos temporários da janela da tarde (SCE-428)
+
+Entre 14h54min00s e 16h34min24s BRT, o contador do banco cresceu 390.370.940 bytes em 122 arquivos, com média de 3,05 MiB por arquivo. O registro por arquivo estava desativado na leitura das 17h02 BRT, com `log_temp_files=-1` e sem configuração por banco ou papel visível no catálogo. A consulta ad hoc de 16h19min24s a 16h34min24s BRT devolveu zero eventos de arquivo temporário. [Documentação do PostgreSQL 17](https://www.postgresql.org/docs/17/runtime-config-logging.html#GUC-LOG-TEMP-FILES)
+
+Às 17h02 BRT, os contadores das consultas rastreadas somavam 14.084 blocos escritos em temporários, equivalentes a 110,0 MiB, desde o reset de 10/12 às 10h06 BRT, com zero evicções. O papel `authenticated` somava 3.114 blocos (24,3 MiB), incluindo planos da própria auditoria, e os fingerprints mais usados de agenda, pedidos, Dashboard, lixeira, conclusão automática e telemetria registraram zero blocos escritos. O contador de arquivos do banco e os contadores de blocos de consultas têm escopos distintos e não permitem distribuir o saldo entre processos.
+
+Em uma observação curta das 17h10min09s às 17h10min28s, o contador recebeu dois arquivos e 6.604.912 bytes, com média de 3,15 MiB por arquivo. A amostra não capturou o responsável. A escrita temporária do `postgres_exporter` no próprio projeto foi observada no SCE-423. A cadência e o tamanho são compatíveis com o padrão do coletor, que continua a hipótese principal. A atribuição integral dos 372,3 MiB permanece em aberto. [Relato e diagnóstico do coletor gerenciado](https://github.com/supabase/supabase/issues/52457)
+
+Status investigação concluída com evidência parcial por processo. As leituras não alteraram parâmetros, configuração do coletor ou estado do banco.
+
+## 11/12/2026 — reduzir a validação de fuso e o JSON do ranking do Dashboard (SCE-429)
+
+Às 17h02 BRT, `get_dashboard_metrics` somava 125 chamadas e 262,8 s de execução desde o reset. A validação de `America/Sao_Paulo` examinou 996 linhas do catálogo de fusos na amostra. A [migration](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L41) aceita diretamente o fuso conhecido e continua validando outros nomes no catálogo. A precondição da migration confirma a presença do fuso de São Paulo. A matriz de nove entradas, incluindo nomes alternativos, inválidos e nulo, teve zero diferenças.
+
+O [ranking](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L192) ordena e limita as três listas antes de montar o JSON. No recorte anual, passou de 205 para 15 objetos e de 52.085 para 3.782 bytes nos objetos intermediários, cerca de 93% a menos. No recorte mensal, passou de 46 para 15 objetos. As consultas devolveram o mesmo JSON no mês, no ano e no período sem vendas. Os planos pareados registraram os mesmos acertos de cache e zero leituras fora do cache compartilhado ou temporários. O tempo da consulta completa variou entre as execuções. A medição de bytes cobre a etapa de montagem do ranking.
+
+Status executada no Supabase operacional. O catálogo confirmou o corpo, a assinatura, o proprietário, o modo de segurança e as permissões. O consumidor é o [Dashboard do ERP](../../erp/src/pages/App/Dashboard/dashboardMetrics.ts#L54). Para reverter, restaurar somente `get_dashboard_metrics` da [definição anterior](../../supabase/migrations/20261210215417_reuse_dashboard_payloads_and_fulfillment_schedule.sql#L26).
+
+## 11/12/2026 — evitar tentativas da conclusão automática em artefatos sem operador (SCE-430)
+
+No recorte das 16h58 às 17h10 BRT, o cron de conclusão automática terminou suas seis rodadas com estado `succeeded` e registrou 18 falhas internas `P0001` em três pedidos de teste vencidos. A checagem específica de homologação não os reconhecia. O gatilho de pedidos usa o marcador canônico e rejeita a gravação sem identidade de operador. O cron executa como `postgres` a cada dois minutos, sem credencial de operador no contexto.
+
+A [nova seleção](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L448) faz a checagem canônica quando o prazo já venceu e a execução não tem operador autenticado. A comparação de leitura passou de três para zero candidatos atuais. No horizonte de 30 dias, preservou os mesmos 21 pedidos operacionais e os prazos. O caminho com identidade devolveu exatamente a seleção anterior nos três cenários comparados. A rotina é compartilhada pelos pedidos do ERP e do app.
+
+Status executada no Supabase operacional. O catálogo confirmou cadastro e cadência do cron, corpo, assinatura, modo de segurança e ACL das funções. A mudança evita até três tentativas a cada rodada enquanto esse recorte for representativo. A economia de WAL, RAM e I/O do projeto permanece por medir. Validação de comportamento por leituras no projeto operacional. [Registro fiscal](../fiscal/historico-correcoes-2026-12-11.md#artefatos-de-teste-na-conclusão-automática) · [Definição anterior para reversão](../../supabase/migrations/20261210215417_reuse_dashboard_payloads_and_fulfillment_schedule.sql#L203)
+
+As rodadas naturais das 17h22 e 17h24 BRT terminaram com sucesso em 27,9 e 154,3 ms, média de 91,1 ms. A média das seis rodadas anteriores com as 18 falhas internas foi de 227,2 ms. Às 17h24 BRT, o seletor instalado em contexto sem operador retornou zero candidatos vencidos. A comparação usa amostras curtas de tempo total do cron, sujeitas à variação da carga.

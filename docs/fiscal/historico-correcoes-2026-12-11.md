@@ -34,3 +34,18 @@ O seletor da rotina recorrente chamava a checagem técnica para pedidos agendado
 
 - A função começa na linha 18. A guarda técnica está na linha 27, e a guarda do marcador está na linha 32. [Migration](../../supabase/migrations/20261211141432_short_circuit_order_homologation_checks.sql#L18)
 - A função instalada preservou as classificações em 1.200 pedidos existentes e 720 combinações somente leitura. A seleção do cron teve os mesmos 23 candidatos e respectivos prazos. O catálogo confirmou a assinatura, os atributos e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--checar-marcadores-de-homologação-sob-demanda-na-conclusão-automática-sce-422)
+
+## Artefatos de teste na conclusão automática
+
+A conclusão automática tentava processar três pedidos antigos marcados como artefatos de teste. O verificador específico de homologação não os classificava. Em 12 minutos, o cron registrou 18 falhas internas. O gatilho de proteção exige identidade de operador para gravar esses artefatos, e a tarefa agendada roda sem essa identidade.
+
+- A execução verifica a identidade na linha 242. A seleção consulta o marcador canônico nas linhas 447 a 456 quando o prazo já venceu e a execução não tem operador autenticado. A chamada de atualização continua na linha 477, após as conferências de versão e status. [Migration operacional](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L233)
+- A leitura comparada confirmou a exclusão dos três artefatos atuais, a preservação dos 21 candidatos operacionais no horizonte de 30 dias e a mesma seleção quando há identidade de operador. O catálogo confirmou definição, cadência e permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--evitar-tentativas-da-conclusão-automática-em-artefatos-sem-operador-sce-430)
+- As rodadas naturais das 17h22 e 17h24 BRT terminaram com sucesso. Na leitura das 17h24 BRT, o seletor instalado em contexto sem operador encontrou zero candidatos vencidos.
+
+## Fuso e ranking do Dashboard
+
+A consulta dos indicadores fazia uma varredura do catálogo de fusos mesmo para São Paulo e montava o JSON do ranking antes de aplicar o limite. A validação de São Paulo passa direto após a precondição de catálogo, e as listas de quantidade, receita e lucro limitam os resultados antes da montagem do JSON.
+
+- A validação começa na linha 65 e a seleção dos itens do ranking começa na linha 192. As regras de elegibilidade, exclusão de artefatos, agregação e ordenação seguem as expressões vigentes. [Migration operacional](../../supabase/migrations/20261211201959_avoid_unused_dashboard_work_and_fixture_retries.sql#L41)
+- O JSON devolvido coincidiu nos recortes mensal, anual e sem vendas. A validação de nove fusos e casos inválidos devolveu as mesmas decisões. O catálogo confirmou a assinatura e os atributos de segurança. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--reduzir-a-validação-de-fuso-e-o-json-do-ranking-do-dashboard-sce-429)

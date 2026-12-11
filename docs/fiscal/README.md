@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Artefatos de teste na conclusão automática e ranking do Dashboard — 11/12](historico-correcoes-2026-12-11.md#artefatos-de-teste-na-conclusão-automática). O cron passa pela checagem de artefatos antes da tentativa de atualização, e o Dashboard limita os rankings antes de montar o JSON.
+
 - [Checagem dos marcadores de homologação na conclusão automática — 11/12](historico-correcoes-2026-12-11.md#checagem-dos-marcadores-de-homologação-na-conclusão-automática). A rotina verifica cada formato de teste conforme os marcadores presentes.
 
 - [Consultas dos seletores de produto e da busca de pedidos — 11/12](historico-correcoes-2026-12-11.md#consultas-dos-seletores-de-produto-e-da-busca-de-pedidos). Os seletores evitam consultas de dados de lixeira e a busca de pedidos reaproveita a normalização do texto.
