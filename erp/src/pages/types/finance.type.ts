@@ -43,6 +43,7 @@ export interface AccountReceivable {
 
 export interface FinancialTransaction {
   id: string;
+  transaction_number?: number;
   type: TransactionType;
   amount: number;
   date: string;

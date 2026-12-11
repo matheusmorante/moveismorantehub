@@ -8,7 +8,7 @@ import Transactions from './Transactions';
 import { financeService } from '@/pages/services/financeService';
 
 vi.mock('@/pages/services/financeService', () => ({
-  financeService: { getPayables: vi.fn(), getReceivables: vi.fn(), getTransactionPage: vi.fn(), getCategories: vi.fn() },
+  financeService: { getPayables: vi.fn(), getReceivables: vi.fn(), getTransactionPage: vi.fn(), getTransactionMonths: vi.fn().mockResolvedValue([]), getCategories: vi.fn() },
 }));
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ isAdmin: true, profile: { full_name: 'Operador' }, user: { email: 'operador@example.com' } }),

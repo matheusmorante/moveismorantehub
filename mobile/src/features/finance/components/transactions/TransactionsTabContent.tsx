@@ -23,6 +23,11 @@ import {
 interface Props {
   selectedYear: number;
   selectedMonth: number;
+  previousMonth: string | null;
+  nextMonth: string | null;
+  monthsLoading: boolean;
+  monthsError: boolean;
+  onRetryMonths: () => void;
   summary: MonthlySummary;
   transactions: FinancialTransaction[];
   loadingData: boolean;
@@ -42,6 +47,11 @@ interface Props {
 export const TransactionsTabContent: React.FC<Props> = ({
   selectedYear,
   selectedMonth,
+  previousMonth,
+  nextMonth,
+  monthsLoading,
+  monthsError,
+  onRetryMonths,
   summary,
   transactions,
   loadingData,
@@ -59,10 +69,22 @@ export const TransactionsTabContent: React.FC<Props> = ({
 }) => {
   return (
     <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={[styles.title, isDarkMode && styles.titleDark]}>Movimentações</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.newButton} onPress={onOpenNewModal} activeOpacity={0.85}>
+          <Plus size={16} color="#ffffff" />
+          <Text style={styles.newButtonText}>Novo Lançamento</Text>
+        </TouchableOpacity>
+      </View>
       {/* Seletor de Mês Horizontal */}
       <MonthCarouselSelector
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
+        previousMonth={previousMonth}
+        nextMonth={nextMonth}
+        loading={monthsLoading}
+        error={monthsError}
+        onRetry={onRetryMonths}
         onMonthChange={onMonthChange}
         isDarkMode={isDarkMode}
       />
@@ -86,10 +108,7 @@ export const TransactionsTabContent: React.FC<Props> = ({
           onSelectTypeFilter={onSelectTypeFilter}
           onOpenAdvancedFilters={onOpenFilterModal}
           hasActiveAdvancedFilters={Boolean(
-            advancedFilters.categoryId ||
-              advancedFilters.paymentMethod ||
-              (advancedFilters as any).accountId ||
-              advancedFilters.searchQuery
+            advancedFilters.categoryId || advancedFilters.searchQuery
           )}
           isDarkMode={isDarkMode}
         />
@@ -109,11 +128,6 @@ export const TransactionsTabContent: React.FC<Props> = ({
         )}
       </ScrollView>
 
-      {/* Botão Flutuante + Nova Transação */}
-      <TouchableOpacity style={styles.fabBtn} onPress={onOpenNewModal} activeOpacity={0.85}>
-        <Plus size={20} color="#ffffff" />
-        <Text style={styles.fabText}>Nova Transação</Text>
-      </TouchableOpacity>
     </View>
   );
 };
@@ -130,26 +144,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fabBtn: {
-    position: 'absolute',
-    bottom: 16,
-    right: 16,
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 24,
-    elevation: 4,
-    shadowColor: '#3b82f6',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    gap: 8,
+  },
+  title: {
+    flexShrink: 1,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  titleDark: { color: '#f8fafc' },
+  newButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 8,
     gap: 6,
   },
-  fabText: {
+  newButtonText: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

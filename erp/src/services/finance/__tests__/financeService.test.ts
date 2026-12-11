@@ -153,12 +153,12 @@ describe('finance list services', () => {
     });
 
     const result = await financeService.getTransactionPage({
-      type: 'expense', categoryId: 'category-1', paymentMethod: 'PIX', accountId: 'Caixa Geral', search: 'mercadorias compra',
+      startDate: '2026-02-01', endDate: '2026-02-28', type: 'expense', categoryId: 'category-1', paymentMethod: 'PIX', accountId: 'Caixa Geral', search: 'mercadorias compra',
     }, 2);
 
     expect(mocks.rpc).toHaveBeenCalledWith('get_financial_transaction_page', {
-      p_start_date: null,
-      p_end_date: null,
+      p_start_date: '2026-02-01',
+      p_end_date: '2026-02-28',
       p_type: 'expense',
       p_category_id: 'category-1',
       p_payment_method: 'PIX',

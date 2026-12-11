@@ -20,6 +20,11 @@ export const FinanceHubScreen: React.FC<Props> = ({ userProfile, isDarkMode = fa
       <TransactionsTabContent
         selectedYear={hub.selectedYear}
         selectedMonth={hub.selectedMonth}
+        previousMonth={hub.previous}
+        nextMonth={hub.next}
+        monthsLoading={hub.monthsLoading}
+        monthsError={hub.monthsError}
+        onRetryMonths={() => void hub.loadMonths()}
         summary={hub.summary}
         transactions={hub.transactions}
         loadingData={hub.loadingData}

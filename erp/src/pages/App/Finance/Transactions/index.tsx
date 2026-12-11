@@ -12,14 +12,14 @@ import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { TransactionSummaryCards } from './TransactionSummaryCards';
 import { TransactionsTable } from './TransactionsTable';
 import { TransactionFormModal } from './TransactionFormModal';
+import { TransactionMonthSelector } from './TransactionMonthSelector';
+import { adjacentFinancialMonths, currentFinancialMonth, financialMonthChoices, financialMonthRange } from '../../../../../../shared-utils/financialMonths';
 import {
-  accounts,
   createInitialTransactionFormData,
   directTransactionFormSchema,
   formatCurrency,
   formatToBRDate,
   isProLabore,
-  paymentMethods,
   requiresCollaborator,
   requiresVehicle,
   type TransactionFormData,
@@ -38,9 +38,15 @@ export default function Transactions() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [paymentFilter, setPaymentFilter] = useState('');
-  const [accountFilter, setAccountFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [selectedMonth, setSelectedMonth] = useState(currentFinancialMonth);
+  const selectedMonthRef = useRef(selectedMonth);
+  selectedMonthRef.current = selectedMonth;
+  const currentMonthRef = useRef(currentFinancialMonth());
+  const [availableMonths, setAvailableMonths] = useState<string[]>([]);
+  const [monthsLoading, setMonthsLoading] = useState(true);
+  const [monthsError, setMonthsError] = useState(false);
+  const monthsRequestId = useRef(0);
 
   // Cadastro, edição e detalhe de movimentação
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -94,16 +100,52 @@ export default function Transactions() {
     return () => { current = false; };
   }, []);
 
+  const fetchMonths = useCallback(async () => {
+    const id = ++monthsRequestId.current;
+    const current = currentFinancialMonth();
+    setMonthsLoading(true);
+    setMonthsError(false);
+    try {
+      const months = await withTimeout(financeService.getTransactionMonths(current), 15_000, null, 'financeiro:meses');
+      if (id !== monthsRequestId.current) return;
+      if (!months) throw new Error('Prazo de consulta excedido.');
+      const choices = financialMonthChoices(months, current);
+      setAvailableMonths(choices);
+      if (!choices.includes(selectedMonthRef.current) ||
+          (currentMonthRef.current !== current && selectedMonthRef.current === currentMonthRef.current)) {
+        setSelectedMonth(current);
+        setPage(1);
+      }
+      currentMonthRef.current = current;
+    } catch {
+      if (id === monthsRequestId.current) setMonthsError(true);
+    } finally {
+      if (id === monthsRequestId.current) setMonthsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchMonths();
+    const refresh = () => { void fetchMonths(); };
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      monthsRequestId.current += 1;
+    };
+  }, [fetchMonths]);
+
+  const { previous, next } = adjacentFinancialMonths(availableMonths, selectedMonth);
+  const changeMonth = (month: string) => { setSelectedMonth(month); setPage(1); };
+
   const fetchTransactions = useCallback(async () => {
     const currentRequestId = ++requestId.current;
     setLoading(true);
     setLoadError(null);
     try {
       const result = await withTimeout(financeService.getTransactionPage({
+        ...financialMonthRange(selectedMonth),
         type: typeFilter,
         categoryId: categoryFilter,
-        paymentMethod: paymentFilter,
-        accountId: accountFilter,
         search: debouncedSearch,
       }, page), 15_000, null, 'financeiro:movimentacoes');
       if (currentRequestId !== requestId.current) return;
@@ -123,7 +165,7 @@ export default function Transactions() {
     } finally {
       if (currentRequestId === requestId.current) setLoading(false);
     }
-  }, [accountFilter, categoryFilter, debouncedSearch, page, paymentFilter, typeFilter]);
+  }, [categoryFilter, debouncedSearch, page, typeFilter, selectedMonth]);
 
   useEffect(() => {
     void fetchTransactions();
@@ -165,6 +207,7 @@ export default function Transactions() {
     setEditingTransaction(null);
     setFormData(createInitialTransactionFormData());
     void fetchTransactions();
+    void fetchMonths();
   };
 
   const availableCategories = categories.filter((category) =>
@@ -216,38 +259,37 @@ export default function Transactions() {
       toast.success(action === 'delete' ? 'Movimentação excluída.' : 'Movimentação estornada.');
       setSelectedTransaction(null);
       await fetchTransactions();
+      void fetchMonths();
     });
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] xl:h-[calc(100vh-80px)] overflow-hidden bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
+    <div className="min-h-[calc(100vh-64px)] bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
       {!isModalOpen && operation.error && <p role="alert" className="p-4 text-red-700">{operation.error}</p>}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto overflow-x-hidden p-4 md:p-10">
-        <div className="flex flex-col xl:flex-row justify-between xl:items-center mb-6 md:mb-10 gap-6">
-          <div className="flex items-start xl:items-center gap-4 xl:gap-6">
-            <div className="w-12 h-12 xl:w-16 xl:h-16 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-xl shadow-blue-200 dark:shadow-none">
+      <div className="min-w-0 px-4 pb-4 pt-2 md:px-10 md:pb-10 md:pt-4">
+        <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 md:mb-10 xl:flex xl:gap-4">
+          <div className="flex min-w-0 items-center gap-4 xl:mr-auto xl:gap-6">
+            <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-xl shadow-blue-200 dark:shadow-none sm:flex xl:h-16 xl:w-16">
               <i className="bi bi-clock-history text-2xl xl:text-3xl"></i>
             </div>
             <div>
-              <h1 className="text-2xl xl:text-4xl font-black text-slate-800 dark:text-slate-100 tracking-tight transition-colors">
+              <h1 className="text-lg font-black tracking-tight text-slate-800 transition-colors dark:text-slate-100 sm:text-2xl xl:text-4xl">
                 Movimentações
               </h1>
-              <p className="text-slate-500 dark:text-slate-400 font-medium text-sm xl:text-lg hidden sm:block">
-                Histórico completo de entradas e saídas de caixa.
-              </p>
             </div>
           </div>
 
-          <div className="flex gap-4">
-            <button
-              onClick={openNewTransaction}
-              disabled={operation.blocked}
-              className="flex items-center justify-center gap-2 xl:gap-3 bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 xl:px-8 xl:py-4 rounded-xl font-black uppercase tracking-widest text-xs shadow-xl shadow-blue-200 dark:shadow-none transition-all active:scale-95 w-full sm:w-auto"
-            >
-              <i className="bi bi-plus-lg text-sm xl:text-base" />
-              Novo Lançamento
-            </button>
+          <div className="col-span-2 row-start-2 w-full xl:w-96 xl:shrink-0">
+            <TransactionMonthSelector selected={selectedMonth} previous={previous} next={next} loading={monthsLoading} error={monthsError} onChange={changeMonth} onRetry={() => void fetchMonths()} />
           </div>
+          <button
+            onClick={openNewTransaction}
+            disabled={operation.blocked}
+            className="col-start-2 row-start-1 flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-3 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-200 transition-all hover:bg-blue-700 active:scale-95 dark:shadow-none sm:px-4"
+          >
+            <i className="bi bi-plus-lg text-sm" />
+            Novo Lançamento
+          </button>
         </div>
 
         <TransactionSummaryCards
@@ -256,7 +298,7 @@ export default function Transactions() {
           formatCurrency={formatCurrency}
         />
 
-        <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-slate-800 overflow-hidden transition-all flex-col flex h-full">
+        <div className="min-w-0 overflow-clip rounded-[2.5rem] border border-slate-100 bg-white shadow-2xl shadow-slate-200/50 transition-all dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
           <div className="p-6 border-b border-slate-50 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="relative flex-1 max-w-md">
               <i className="bi bi-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
@@ -289,37 +331,19 @@ export default function Transactions() {
             </div>
           </div>
 
-          <div className="px-6 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="px-6 pb-4">
             <select
               aria-label="Filtrar movimentações por categoria"
               value={categoryFilter}
               onChange={(event) => { setCategoryFilter(event.target.value); setPage(1); }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              className="w-full max-w-sm rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <option value="">Todas as categorias</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.parent_id ? `　${category.name}` : category.name}
+                  {category.parent_id ? `\u3000${category.name}` : category.name}
                 </option>
               ))}
-            </select>
-            <select
-              aria-label="Filtrar movimentações por forma de pagamento"
-              value={paymentFilter}
-              onChange={(event) => { setPaymentFilter(event.target.value); setPage(1); }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <option value="">Todas as formas de pagamento</option>
-              {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
-            </select>
-            <select
-              aria-label="Filtrar movimentações por conta ou caixa"
-              value={accountFilter}
-              onChange={(event) => { setAccountFilter(event.target.value); setPage(1); }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <option value="">Todas as contas e caixas</option>
-              {accounts.map((account) => <option key={account} value={account}>{account}</option>)}
             </select>
           </div>
 

@@ -40,6 +40,17 @@ const prepareFinancialTransactionCreatePayload = async (
 };
 
 export const transactionsAndRedeService = {
+  async getTransactionMonths(currentMonth: string): Promise<string[]> {
+    const { data, error } = await supabase.rpc('get_financial_transaction_months', {
+      p_current_month: `${currentMonth}-01`,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data) || data.some((month) => typeof month !== 'string')) {
+      throw new Error('Resposta inválida ao carregar os meses.');
+    }
+    return data;
+  },
+
   async getTransactions(startDate?: string, endDate?: string, categories?: FinancialCategory[]) {
     const transactionColumns = 'id,type,amount,date,description,payment_method,category_id,category_name,result_nature,purpose,transaction_time,account_id,counterparty,collaborator_id,collaborator_name,vehicle_id,due_date,due_day,is_recurring,installments_total,installment_number,origin,created_by,status,idempotency_key,payable_id,receivable_id,notes,created_at,updated_at';
     const transactions = await fetchAllFinancePages<FinancialTransaction>((from, to) => {
@@ -87,8 +98,8 @@ export const transactionsAndRedeService = {
 
   async getTransactionPage(filters: FinancialTransactionPageFilters, page: number): Promise<FinancialTransactionPage> {
     const { data, error } = await supabase.rpc('get_financial_transaction_page', {
-      p_start_date: null,
-      p_end_date: null,
+      p_start_date: filters.startDate || null,
+      p_end_date: filters.endDate || null,
       p_type: filters.type || 'all',
       p_category_id: filters.categoryId || null,
       p_payment_method: filters.paymentMethod || null,

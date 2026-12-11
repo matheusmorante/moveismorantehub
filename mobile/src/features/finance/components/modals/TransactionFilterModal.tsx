@@ -10,7 +10,7 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import { X, Check } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { flattenFormErrors, useZodForm } from '../../../../hooks/useZodForm';
 import { transactionFiltersFormSchema } from '../../../../../../shared-utils/financialFormSchemas';
 import {
@@ -27,16 +27,6 @@ interface Props {
   isDarkMode?: boolean;
 }
 
-const PAYMENT_METHODS = [
-  'PIX',
-  'Cartão de Crédito',
-  'Cartão de Débito',
-  'Boleto',
-  'Dinheiro',
-  'Transferência',
-];
-const ACCOUNTS = ['Caixa Geral', 'Banco do Brasil', 'Itaú', 'Bradesco', 'Outro'];
-
 export const TransactionFilterModal: React.FC<Props> = ({
   visible,
   onClose,
@@ -47,19 +37,15 @@ export const TransactionFilterModal: React.FC<Props> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [selectedCatId, setSelectedCatId] = useState<string>(currentFilters.categoryId || '');
-  const [selectedPayment, setSelectedPayment] = useState<string>(
-    currentFilters.paymentMethod || ''
-  );
-  const [selectedAccount, setSelectedAccount] = useState<string>(currentFilters.accountId || '');
   const [searchQuery, setSearchQuery] = useState<string>(currentFilters.searchQuery || '');
-  const form = useZodForm(transactionFiltersFormSchema, { ...currentFilters, categoryId: selectedCatId, paymentMethod: selectedPayment, accountId: selectedAccount, searchQuery });
+  const form = useZodForm(transactionFiltersFormSchema, { ...currentFilters, categoryId: selectedCatId, paymentMethod: undefined, accountId: undefined, searchQuery });
 
   const handleApply = () => {
     void form.validateAndRun({
       ...currentFilters,
       categoryId: selectedCatId || undefined,
-      paymentMethod: selectedPayment || undefined,
-      accountId: selectedAccount || undefined,
+      paymentMethod: undefined,
+      accountId: undefined,
       searchQuery: searchQuery || undefined,
     }, (values) => { onApplyFilters(values); onClose(); },
     (errors) => Alert.alert('Revise os filtros', Object.values(flattenFormErrors(errors))[0]));
@@ -67,8 +53,6 @@ export const TransactionFilterModal: React.FC<Props> = ({
 
   const handleClear = () => {
     setSelectedCatId('');
-    setSelectedPayment('');
-    setSelectedAccount('');
     setSearchQuery('');
     void form.validateAndRun({ type: currentFilters.type }, (values) => { onApplyFilters(values); onClose(); },
       (errors) => Alert.alert('Revise os filtros', Object.values(flattenFormErrors(errors))[0]));
@@ -131,43 +115,6 @@ export const TransactionFilterModal: React.FC<Props> = ({
               ))}
             </ScrollView>
 
-            {/* Forma de Pagamento */}
-            <Text style={[styles.sectionLabel, isDarkMode && styles.sectionLabelDark]}>
-              Forma de Pagamento
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-              {PAYMENT_METHODS.map((method) => (
-                <TouchableOpacity
-                  key={method}
-                  style={[styles.chip, selectedPayment === method && styles.chipActive]}
-                  onPress={() => setSelectedPayment(selectedPayment === method ? '' : method)}
-                >
-                  <Text
-                    style={[styles.chipText, selectedPayment === method && styles.chipTextActive]}
-                  >
-                    {method}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* Conta/Caixa */}
-            <Text style={[styles.sectionLabel, isDarkMode && styles.sectionLabelDark]}>
-              Conta / Caixa
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-              {ACCOUNTS.map((acc) => (
-                <TouchableOpacity
-                  key={acc}
-                  style={[styles.chip, selectedAccount === acc && styles.chipActive]}
-                  onPress={() => setSelectedAccount(selectedAccount === acc ? '' : acc)}
-                >
-                  <Text style={[styles.chipText, selectedAccount === acc && styles.chipTextActive]}>
-                    {acc}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
           </ScrollView>
 
           <View style={styles.footer}>

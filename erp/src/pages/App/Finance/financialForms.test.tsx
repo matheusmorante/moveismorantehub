@@ -7,9 +7,10 @@ import PayableModal from './Payables/PayableModal';
 import type { AccountPayable } from '../../types/finance.type';
 
 const mocks = vi.hoisted(() => ({
-  createTransaction: vi.fn(), createPayable: vi.fn(), createPayableId: vi.fn(), updatePayable: vi.fn(),
+  createTransaction: vi.fn(), createTransactionId: vi.fn(), createPayable: vi.fn(), createPayableId: vi.fn(), updatePayable: vi.fn(),
   bulkCreatePayables: vi.fn(), createRecurringPayableExpense: vi.fn(), settleAccount: vi.fn(), error: vi.fn(),
   getTransactionPage: vi.fn(),
+  getTransactionMonths: vi.fn(),
 }));
 vi.mock('@/pages/services/financeService', () => ({ financeService: {
   ...mocks,
@@ -29,10 +30,11 @@ vi.mock('react-toastify', () => ({ toast: { error: mocks.error, success: vi.fn()
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
-  for (const mock of [mocks.createTransaction, mocks.createPayable, mocks.createPayableId, mocks.updatePayable, mocks.bulkCreatePayables, mocks.createRecurringPayableExpense, mocks.settleAccount]) {
+  for (const mock of [mocks.createTransaction, mocks.createTransactionId, mocks.createPayable, mocks.createPayableId, mocks.updatePayable, mocks.bulkCreatePayables, mocks.createRecurringPayableExpense, mocks.settleAccount]) {
     mock.mockResolvedValue({});
   }
   mocks.getTransactionPage.mockResolvedValue({ rows: [], total_count: 0, income_total: 0, expense_total: 0 });
+  mocks.getTransactionMonths.mockResolvedValue([]);
 });
 
 async function fillPayable(view: ReturnType<typeof render>) {
@@ -51,19 +53,19 @@ describe('financial form resolver submits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Novo Lançamento' }));
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('Informe a descrição.'));
-    expect(mocks.createTransaction).not.toHaveBeenCalled();
+    expect(mocks.createTransactionId).not.toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText('Descrição'), { target: { value: ' Manual transaction ' } });
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Forma de pagamento' }), { target: { value: 'PIX' } });
     fireEvent.change(screen.getByDisplayValue('Selecione uma categoria'), { target: { value: 'category-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
-    await waitFor(() => expect(mocks.createTransaction).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(mocks.createTransactionId).toHaveBeenCalledWith(expect.objectContaining({
       description: 'Manual transaction', amount: 12, category_id: 'category-1',
       category_name: 'Expense category', type: 'expense', payment_method: 'PIX', purpose: 'BUSINESS',
     })));
   });
   it('shows uncertain transaction feedback inside the open modal and disables replay', async () => {
-    mocks.createTransaction.mockRejectedValueOnce({ uncertain: true });
+    mocks.createTransactionId.mockRejectedValueOnce({ uncertain: true });
     render(<Transactions />);
     fireEvent.click(screen.getByRole('button', { name: 'Novo Lançamento' }));
     fireEvent.change(screen.getByPlaceholderText('Descrição'), { target: { value: 'Test' } });

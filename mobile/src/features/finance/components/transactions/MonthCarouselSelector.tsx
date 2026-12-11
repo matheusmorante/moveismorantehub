@@ -1,134 +1,67 @@
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { financialMonthKey, financialMonthLabel } from '../../../../../../shared-utils/financialMonths';
 
 interface Props {
   selectedYear: number;
-  selectedMonth: number; // 1-12
+  selectedMonth: number;
+  previousMonth: string | null;
+  nextMonth: string | null;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   onMonthChange: (year: number, month: number) => void;
   isDarkMode?: boolean;
 }
 
-const MONTH_NAMES = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
-
 export const MonthCarouselSelector: React.FC<Props> = ({
-  selectedYear,
-  selectedMonth,
-  onMonthChange,
-  isDarkMode = false,
+  selectedYear, selectedMonth, previousMonth, nextMonth, loading, error, onRetry, onMonthChange, isDarkMode = false,
 }) => {
-  const getPrevMonthInfo = () => {
-    if (selectedMonth === 1) return { year: selectedYear - 1, month: 12 };
-    return { year: selectedYear, month: selectedMonth - 1 };
+  const select = (month: string) => {
+    const [year, number] = month.split('-').map(Number);
+    onMonthChange(year, number);
   };
-
-  const getNextMonthInfo = () => {
-    if (selectedMonth === 12) return { year: selectedYear + 1, month: 1 };
-    return { year: selectedYear, month: selectedMonth + 1 };
-  };
-
-  const prev = getPrevMonthInfo();
-  const next = getNextMonthInfo();
-
-  const handlePrev = () => onMonthChange(prev.year, prev.month);
-  const handleNext = () => onMonthChange(next.year, next.month);
-
-  const prevLabel = MONTH_NAMES[prev.month - 1];
-  const currentLabel = `${MONTH_NAMES[selectedMonth - 1].toUpperCase()} ${selectedYear}`;
-  const nextLabel = MONTH_NAMES[next.month - 1];
+  const displayLabel = (month: string) => financialMonthLabel(month).replace(' ', '\n');
+  const disabled = loading || error;
+  const iconColor = isDarkMode ? '#94a3b8' : '#64748b';
 
   return (
-    <View style={[styles.container, isDarkMode && styles.containerDark]}>
-      {/* Botão Mês Anterior */}
-      <TouchableOpacity style={styles.sideButton} onPress={handlePrev} activeOpacity={0.7}>
-        <ChevronLeft size={18} color={isDarkMode ? '#94a3b8' : '#64748b'} />
-        <Text style={[styles.sideText, isDarkMode && styles.sideTextDark]} numberOfLines={1}>
-          {prevLabel}
-        </Text>
-      </TouchableOpacity>
-
-      {/* Mês Selecionado (Destaque Central) */}
-      <View style={[styles.centerBadge, isDarkMode && styles.centerBadgeDark]}>
-        <Text style={[styles.centerText, isDarkMode && styles.centerTextDark]}>{currentLabel}</Text>
+    <View style={[styles.wrapper, isDarkMode && styles.containerDark]}>
+      <View style={styles.container}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mês anterior" disabled={!previousMonth || disabled} onPress={() => previousMonth && select(previousMonth)} style={[styles.arrow, (!previousMonth || disabled) && styles.disabled]}>
+          <ChevronLeft size={18} color={iconColor} />
+        </TouchableOpacity>
+        <View style={styles.side}>
+          {previousMonth && <TouchableOpacity accessibilityRole="button" accessibilityLabel={financialMonthLabel(previousMonth)} disabled={disabled} onPress={() => select(previousMonth)}><Text numberOfLines={2} style={[styles.sideText, isDarkMode && styles.sideTextDark]}>{displayLabel(previousMonth)}</Text></TouchableOpacity>}
+        </View>
+        <View style={[styles.centerBadge, isDarkMode && styles.centerBadgeDark]}>
+          <Text style={[styles.centerText, isDarkMode && styles.centerTextDark]} numberOfLines={2}>{displayLabel(financialMonthKey(selectedYear, selectedMonth))}</Text>
+        </View>
+        <View style={styles.side}>
+          {nextMonth && <TouchableOpacity accessibilityRole="button" accessibilityLabel={financialMonthLabel(nextMonth)} disabled={disabled} onPress={() => select(nextMonth)}><Text numberOfLines={2} style={[styles.sideText, isDarkMode && styles.sideTextDark]}>{displayLabel(nextMonth)}</Text></TouchableOpacity>}
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Próximo mês" disabled={!nextMonth || disabled} onPress={() => nextMonth && select(nextMonth)} style={[styles.arrow, (!nextMonth || disabled) && styles.disabled]}>
+          <ChevronRight size={18} color={iconColor} />
+        </TouchableOpacity>
       </View>
-
-      {/* Botão Próximo Mês */}
-      <TouchableOpacity style={styles.sideButton} onPress={handleNext} activeOpacity={0.7}>
-        <Text style={[styles.sideText, isDarkMode && styles.sideTextDark]} numberOfLines={1}>
-          {nextLabel}
-        </Text>
-        <ChevronRight size={18} color={isDarkMode ? '#94a3b8' : '#64748b'} />
-      </TouchableOpacity>
+      {error && <TouchableOpacity accessibilityRole="button" onPress={onRetry}><Text style={styles.error}>Não foi possível carregar os meses. Toque para tentar novamente.</Text></TouchableOpacity>}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  containerDark: {
-    backgroundColor: '#0f172a',
-    borderBottomColor: '#1e293b',
-  },
-  sideButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 2,
-    maxWidth: '30%',
-  },
-  sideText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#64748b',
-  },
-  sideTextDark: {
-    color: '#94a3b8',
-  },
-  centerBadge: {
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    elevation: 2,
-    shadowColor: '#3b82f6',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  centerBadgeDark: {
-    backgroundColor: '#2563eb',
-  },
-  centerText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  centerTextDark: {
-    color: '#ffffff',
-  },
+  wrapper: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, marginHorizontal: 12, marginVertical: 8 },
+  containerDark: { backgroundColor: '#0f172a', borderColor: '#334155' },
+  container: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
+  arrow: { padding: 6 },
+  disabled: { opacity: 0.3 },
+  side: { flex: 1, minWidth: 0, alignItems: 'center' },
+  sideText: { fontSize: 11, fontWeight: '500', color: '#64748b', textAlign: 'center', textTransform: 'lowercase' },
+  sideTextDark: { color: '#94a3b8' },
+  centerBadge: { flex: 1, minWidth: 0, backgroundColor: '#f1f5f9', paddingHorizontal: 4, paddingVertical: 8, borderRadius: 8 },
+  centerBadgeDark: { backgroundColor: '#1e293b' },
+  centerText: { color: '#0f172a', fontSize: 12, fontWeight: '700', textAlign: 'center', textTransform: 'lowercase' },
+  centerTextDark: { color: '#f8fafc' },
+  error: { color: '#be123c', fontSize: 12, paddingHorizontal: 12, paddingBottom: 8 },
 });

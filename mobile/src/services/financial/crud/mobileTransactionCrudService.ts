@@ -2,6 +2,17 @@ import { supabase } from '../../supabaseClient';
 import { FinancialCategory, FinancialTransaction, TransactionFilterOptions } from './mobileFinanceTypes';
 import { fetchFinancialCategories, determineResultNature } from './mobileCategoryService';
 
+export const fetchFinancialTransactionMonths = async (currentMonth: string): Promise<string[]> => {
+  const { data, error } = await supabase.rpc('get_financial_transaction_months', {
+    p_current_month: `${currentMonth}-01`,
+  });
+  if (error) throw error;
+  if (!Array.isArray(data) || data.some((month) => typeof month !== 'string')) {
+    throw new Error('Resposta inválida ao carregar os meses.');
+  }
+  return data;
+};
+
 export const fetchTransactionsForMonth = async (
   year: number,
   month: number,

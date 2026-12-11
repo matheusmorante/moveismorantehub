@@ -9,6 +9,8 @@ import type {
 export const FINANCE_LIST_PAGE_SIZE = 500;
 
 export interface FinancialTransactionPageFilters {
+  startDate?: string;
+  endDate?: string;
   type?: 'income' | 'expense' | 'all';
   categoryId?: string;
   paymentMethod?: string;
