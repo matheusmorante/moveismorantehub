@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Checagem dos marcadores de homologação na conclusão automática — 11/12](historico-correcoes-2026-12-11.md#checagem-dos-marcadores-de-homologação-na-conclusão-automática). A rotina verifica cada formato de teste conforme os marcadores presentes.
+
 - [Consultas dos seletores de produto e da busca de pedidos — 11/12](historico-correcoes-2026-12-11.md#consultas-dos-seletores-de-produto-e-da-busca-de-pedidos). Os seletores evitam consultas de dados de lixeira e a busca de pedidos reaproveita a normalização do texto.
 
 - [Leitura dos marcadores de teste nos pedidos — 11/12](historico-correcoes-2026-12-11.md#leitura-dos-marcadores-de-teste-nos-pedidos). A lista do ERP e do app e o sino do ERP consultam os metadados conforme a estrutura do registro.

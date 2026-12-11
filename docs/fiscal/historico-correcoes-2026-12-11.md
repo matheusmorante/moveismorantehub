@@ -27,3 +27,10 @@ O seletor de produto do ERP, usado também em entradas, solicitava elegibilidade
 - O filtro compartilhado de pedidos repetia a mesma normalização para cada termo. A migration do projeto operacional define a função na linha 18 e reutiliza a normalização na linha 32. [Migration](../../supabase/migrations/20261211140755_reuse_normalized_order_search_candidate.sql#L18)
 
 A revisão de código verificou os consumidores dos seletores e da lixeira. A comparação de leitura do filtro de pedidos encontrou zero diferenças em 1.800 casos, e três páginas do ERP e do app devolveram as mesmas respostas antes e depois da migration. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--dispensar-elegibilidade-da-lixeira-nos-seletores-de-produto-sce-420)
+
+## Checagem dos marcadores de homologação na conclusão automática
+
+O seletor da rotina recorrente chamava a checagem técnica para pedidos agendados. O pedido de homologação técnica passa pelo verificador legado quando é rascunho e está excluído. A outra checagem executa seus predicados quando o JSON traz `is_test` igual a `true`.
+
+- A função começa na linha 18. A guarda técnica está na linha 27, e a guarda do marcador está na linha 32. [Migration](../../supabase/migrations/20261211141432_short_circuit_order_homologation_checks.sql#L18)
+- A função instalada preservou as classificações em 1.200 pedidos existentes e 720 combinações somente leitura. A seleção do cron teve os mesmos 23 candidatos e respectivos prazos. O catálogo confirmou a assinatura, os atributos e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--checar-marcadores-de-homologação-sob-demanda-na-conclusão-automática-sce-422)
