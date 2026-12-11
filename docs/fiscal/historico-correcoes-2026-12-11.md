@@ -63,3 +63,10 @@ A consulta de indicadores calculava a data de entrega para pedidos concluídos. 
 
 - A definição da função começa na linha 20, a condição está na linha 122 e os contadores que leem a data estão nas linhas 200, 201 e 206. A chamada que trata datas legadas na linha 123 conserva o tratamento existente. [Migration operacional](../../supabase/migrations/20261211205737_skip_unused_dashboard_schedule_dates.sql#L20)
 - A leitura comparada devolveu o mesmo JSON nos recortes anual, mensal, semanal em UTC e futuro sem vendas. No anual, o plano passou de 1.193 para 22 conversões. O catálogo confirmou a definição, a assinatura, o modo de segurança e as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--converter-a-data-de-entrega-só-para-pedidos-agendados-no-dashboard-sce-432)
+
+## Seleção da página inicial de vendas
+
+A consulta de vendas decodificava os dados do pedido antes de verificar a exclusão e o tipo. As colunas já permitiam descartar 146 pedidos na amostra. A consulta aplica esses filtros antes de abrir o JSON e usa a leitura completa quando o registro legado precisa dela.
+
+- A função começa na linha 16. A guarda de exclusão está na linha 111, e a distinção entre os tipos de venda do ERP e do app está na linha 113. [Migration operacional](../../supabase/migrations/20261211211759_prune_default_order_list_payloads.sql#L16)
+- A comparação de leitura confirmou os mesmos IDs, ordem e totais em nove cenários e a mesma elegibilidade em 3.780 combinações. A função instalada devolveu os mesmos cinco resultados comparados depois da aplicação, e o catálogo confirmou as permissões. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#11122026--descartar-pedidos-antes-de-abrir-o-json-na-lista-inicial-de-vendas-sce-433)
