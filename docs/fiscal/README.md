@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Distâncias vazias no Dashboard — 12/12](historico-correcoes-2026-12-12.md#distâncias-vazias-no-dashboard). A agregação dispensa conversões de texto quando não há distância.
+
 - [Itens da Agenda e datas da Rota — 12/12](historico-correcoes-2026-12-12.md#itens-da-agenda-e-datas-da-rota). A seleção evita duplicar itens e calcula os contadores da Rota em uma passagem.
 
 - [Marcadores de teste na lista de pedidos — 12/12](historico-correcoes-2026-12-12.md#marcadores-de-teste-na-lista-de-pedidos). A lista do ERP e do app e o sino do ERP evitam repetir a verificação dos mesmos textos.
