@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Data sem filtro na Agenda — 12/12](historico-correcoes-2026-12-12.md#data-sem-filtro-na-agenda). A Agenda evita calcular datas que seus filtros não usam.
+
 - [Distâncias vazias no Dashboard — 12/12](historico-correcoes-2026-12-12.md#distâncias-vazias-no-dashboard). A agregação dispensa conversões de texto quando não há distância.
 
 - [Itens da Agenda e datas da Rota — 12/12](historico-correcoes-2026-12-12.md#itens-da-agenda-e-datas-da-rota). A seleção evita duplicar itens e calcula os contadores da Rota em uma passagem.
