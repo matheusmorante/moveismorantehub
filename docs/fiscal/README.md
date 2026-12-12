@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Prazos da conclusão automática — 12/12](historico-correcoes-2026-12-12.md#prazos-da-conclusão-automática). O seletor reutiliza as datas e exige prazo válido para cada operação da venda.
+
 - [Ordenação dos resumos de pedidos — 11/12](historico-correcoes-2026-12-11.md#ordenação-dos-resumos-de-pedidos). A lista de vendas e a Agenda ordenam os pedidos antes de montar o JSON final.
 
 - [Seleção da página inicial de vendas — 11/12](historico-correcoes-2026-12-11.md#seleção-da-página-inicial-de-vendas). O ERP e o app descartam pedidos pelo tipo e pelo estado de exclusão antes de decodificar o JSON.
