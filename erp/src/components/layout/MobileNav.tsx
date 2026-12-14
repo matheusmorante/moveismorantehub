@@ -1,13 +1,15 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logoMorante from '../../assets/brand-mark.svg';
-import { MenuKey } from '../../AppLayout';
+import type { MenuKey } from './types';
 import { mobileNavMenuItems as menuItems } from './mobileNavMenuItems';
 import { useAuth } from '../../context/AuthContext';
 import { canPerform } from '../../pages/utils/auth/permissionService';
 import { getProfileRoles } from '../../pages/utils/auth/accessRoles';
 import { canSeeFinanceModuleBeta, canUseFinanceModule } from '../../pages/utils/auth/permissionConfig';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import ReturnIcon from '../shared/ReturnIcon';
+import SidebarAccountActions from './SidebarAccountActions';
+import { isNavigationRouteActive } from './nav/navRouteMatch';
 import stockGuide from '../../../../shared-utils/stockGuide.json';
 
 interface MobileNavProps {
@@ -17,9 +19,37 @@ interface MobileNavProps {
   setActiveMenu: (menu: MenuKey) => void;
 }
 
+type MobileMenuEntry =
+  | { type: 'section'; key: string; label: string; links: any[] }
+  | { type: 'link'; key: string; link: any };
+
+function groupMobileMenuLinks(links: any[]): MobileMenuEntry[] {
+  const entries: MobileMenuEntry[] = [];
+  let currentSection: Extract<MobileMenuEntry, { type: 'section' }> | null = null;
+
+  links.forEach((link, index) => {
+    if (link.type === 'header') {
+      currentSection = {
+        type: 'section',
+        key: `section-${index}`,
+        label: link.label,
+        links: [],
+      };
+      entries.push(currentSection);
+      return;
+    }
+    if (currentSection) currentSection.links.push(link);
+    else entries.push({ type: 'link', key: link.to || `link-${index}`, link });
+  });
+
+  return entries;
+}
+
 const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProps) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   useBodyScrollLock(isOpen);
   const roles = profile ? getProfileRoles(profile) : [];
   const canViewDashboard = roles.some((role) => role === 'administrator' || role === 'manager');
@@ -33,6 +63,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
   ].some((action) => canPerform(action, roles));
   const canViewSuppliers = canPerform('viewSuppliers', roles);
   const canViewInboundFiscal = canPerform('viewInboundFiscal', roles);
+  const canViewFiscalOutbound = canPerform('viewFiscal', roles);
   const canViewStockOperations = [
     'viewStockMovements',
     'viewStockInventory',
@@ -57,7 +88,6 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
     'viewBudgets',
     'viewAssistanceOrders',
     'viewReturns',
-    'viewFiscal',
   ].some((action) => canPerform(action, roles));
   const canUseFinance = canUseFinanceModule(roles);
   const canSeeFinanceBeta = canSeeFinanceModuleBeta(roles);
@@ -76,7 +106,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
       case 'products':
         return canViewProducts || canViewProductSubmodules;
       case 'stock':
-        return canViewStock || canViewSuppliers || canViewInboundFiscal;
+        return canViewStock || canViewSuppliers || canViewInboundFiscal || canViewFiscalOutbound;
       case 'registrations':
         return canViewPeople;
       case 'salesOrder':
@@ -142,6 +172,63 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
     return action ? canPerform(action, roles) : true;
   };
 
+  const isCurrentLink = (to?: string) => {
+    if (!to) return false;
+    return isNavigationRouteActive(to, location.pathname, location.search);
+  };
+
+  useEffect(() => {
+    const activeSections = visibleMenuItems.flatMap((item) =>
+      groupMobileMenuLinks(item.links)
+        .filter((entry): entry is Extract<MobileMenuEntry, { type: 'section' }> => entry.type === 'section')
+        .filter((entry) => entry.links.some((link) => canSeeLink(link.to) && isCurrentLink(link.to)))
+        .map((entry) => `${item.key}-${entry.key}`)
+    );
+    if (!activeSections.length) return;
+    setExpandedSections((current) => {
+      const next = { ...current };
+      let changed = false;
+      activeSections.forEach((key) => {
+        if (next[key] !== true) {
+          next[key] = true;
+          changed = true;
+        }
+      });
+      return changed ? next : current;
+    });
+  }, [location.pathname, location.search, profile?.id]);
+
+  const renderMenuLink = (link: any) => {
+    const active = isCurrentLink(link.to);
+    return (
+      <button
+        key={link.to}
+        type="button"
+        aria-current={active ? 'page' : undefined}
+        onClick={() => handleLink(link.to as string)}
+        className={`w-full flex items-center gap-3 px-4 py-2.5 max-[480px]:px-3 max-[480px]:py-2 rounded-xl transition-all text-sm font-semibold text-left ${
+          active ? 'bg-blue-600 text-white' : 'text-slate-200 hover:bg-slate-700 hover:text-white'
+        }`}
+      >
+        <span className={link.shortLabel ? 'max-[480px]:hidden' : ''}>
+          {link.label}
+        </span>
+        {link.shortLabel && (
+          <span className="hidden max-[480px]:inline">{link.shortLabel}</span>
+        )}
+      </button>
+    );
+  };
+
+  const canViewMobileSection = (itemKey: MenuKey, label: string) => {
+    if (itemKey !== 'stock') return true;
+    if (label === 'OPERAÇÃO') return canViewStockOperations;
+    if (label === 'FISCAL') return canViewInboundFiscal || canViewFiscalOutbound;
+    if (label === 'COMPRAS') return canViewStockPurchases || canViewSuppliers;
+    if (label === 'IMPRESSÃO DE ETIQUETAS') return canViewStockLabels;
+    return true;
+  };
+
   if (!isOpen) return null;
 
   const toggle = (key: MenuKey) => setActiveMenu(activeMenu === key ? null : key);
@@ -152,34 +239,42 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[99999] flex flex-col min-[1600px]:hidden"
-      style={{
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        backgroundColor: 'rgba(15,23,42,0.75)',
-      }}
-    >
-      {/* Modal Fullscreen */}
-      <div className="flex flex-col h-full w-full bg-white dark:bg-slate-950 overflow-y-auto animate-slide-up">
-        {/* Header do Modal */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl shadow-sm">
+    <div className="fixed inset-0 z-[100000] flex md:hidden">
+      <button
+        type="button"
+        aria-label="Fechar menu de navegação"
+        onClick={onClose}
+        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+      />
+
+      {/* Drawer lateral com rolagem independente */}
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu de navegação"
+        className="relative flex h-dvh max-h-dvh w-[320px] max-w-full flex-col overflow-y-auto overscroll-contain bg-slate-800 text-white shadow-2xl animate-slide-right"
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
+      >
+        {/* Cabeçalho do menu */}
+        <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-slate-700 bg-slate-800/95 px-5 py-4 shadow-sm backdrop-blur-xl">
           <Link to="/" onClick={onClose} className="flex items-center gap-2.5 group">
             <img
               src={logoMorante}
               alt="ERP Móveis Morante"
-              className="h-10 lg:h-12 w-auto object-contain drop-shadow-sm group-hover:scale-105 transition-transform duration-300"
+              className="h-8 w-8 object-contain drop-shadow-sm group-hover:scale-105 transition-transform duration-300"
             />
-            <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 tracking-tight uppercase leading-none">
+            <h3 className="text-sm font-black text-white tracking-tight uppercase leading-none">
               ERP
             </h3>
           </Link>
 
           <button
+            type="button"
+            aria-label="Fechar menu de navegação"
             onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-500 transition-all active:scale-90"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
           >
-            <i className="bi bi-x-lg text-base"></i>
+            <i className="bi bi-x-lg text-xl" aria-hidden="true"></i>
           </button>
         </div>
 
@@ -189,7 +284,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
             {canViewDashboard && (
               <button
                 onClick={() => handleLink('/')}
-                className="flex items-center justify-center gap-2 px-3 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-500 text-white font-black text-xs shadow-md hover:from-blue-700 hover:to-blue-600 transition-all active:scale-95"
+                className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-3 text-xs font-black text-white shadow-md transition-all hover:bg-blue-500 active:scale-95"
               >
                 <i className="bi bi-grid-fill text-base"></i>
                 Dashboard
@@ -197,16 +292,16 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
             )}
             <button
               onClick={() => handleLink('/system-docs')}
-              className="flex items-center justify-center gap-2 px-3 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-black text-xs shadow-sm hover:bg-indigo-100 transition-all active:scale-95"
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-700 px-3 py-3 text-xs font-black text-slate-100 shadow-sm transition-all hover:bg-slate-600 active:scale-95"
             >
-              <i className="bi bi-book-half text-base text-indigo-500"></i>
+              <i className="bi bi-book-half text-base text-indigo-300"></i>
               Documentação
             </button>
           </div>
           {canViewCustomerSupport && (
             <button
               onClick={() => handleLink('/atendimento')}
-              className="flex items-center justify-center gap-2 px-3 py-3 rounded-2xl bg-emerald-500 text-white font-black text-xs shadow-md hover:bg-emerald-600 transition-all active:scale-95"
+              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-3 text-xs font-black text-white shadow-md transition-all hover:bg-emerald-500 active:scale-95"
             >
               <i className="bi bi-chat-dots-fill text-base"></i>
               Central de Atendimento
@@ -215,103 +310,103 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
         </div>
 
         {/* Seções de Menu */}
-        <nav className="flex flex-col gap-1 px-4 pt-4 pb-6">
+        <nav className="flex flex-col gap-1 px-4 pb-6 pt-4">
           {visibleMenuItems.map((item) => {
             const isLockedFinance = item.key === 'finance' && !canUseFinance;
             const isActive = !isLockedFinance && activeMenu === item.key;
             return (
               <div
                 key={item.key}
-                className="overflow-hidden border-b border-slate-100 dark:border-slate-800/50 last:border-b-0"
+                className="overflow-hidden border-b border-slate-700/70 last:border-b-0"
               >
                 {/* Cabeçalho da Seção */}
                 <button
                   type="button"
                   disabled={isLockedFinance}
                   aria-disabled={isLockedFinance}
+                  aria-expanded={!isLockedFinance && isActive}
+                  aria-controls={isActive ? `${item.key}-mobile-submenu` : undefined}
                   title={isLockedFinance ? 'Em beta: disponível somente para administradores.' : undefined}
                   onClick={() => {
                     if (!isLockedFinance) toggle(item.key);
                   }}
-                  className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all font-bold text-sm ${
+                  className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all duration-200 font-bold text-sm ${
                     isActive
-                      ? `${item.bg} ${item.color}`
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-200 hover:bg-slate-700'
                   } ${isLockedFinance ? 'cursor-not-allowed opacity-55' : ''}`}
                 >
                   <div className="flex items-center gap-3">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center ${isActive ? item.bg : 'bg-slate-100 dark:bg-slate-800'}`}
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center ${isActive ? 'bg-blue-500' : 'bg-slate-700'}`}
                     >
                       <i
-                        className={`bi ${item.icon} text-lg ${isActive ? item.color : 'text-slate-400 dark:text-slate-500'}`}
+                        className={`bi ${item.icon} text-lg ${isActive ? 'text-white' : 'text-slate-300'}`}
                       ></i>
                     </div>
                     <span>{item.label}</span>
                     {(item.beta || isLockedFinance) && (
-                      <span className="text-[7px] font-black bg-slate-100 dark:bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded-full tracking-tighter uppercase">
+                      <span className="text-[7px] font-black bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded-full tracking-tighter uppercase">
                         BETA
                       </span>
                     )}
                   </div>
                   {!isLockedFinance && (
                     <i
-                      className={`bi bi-chevron-down transition-transform duration-300 ${isActive ? 'rotate-180 ' + item.color : 'text-slate-400'}`}
+                      className={`bi bi-chevron-down transition-transform duration-200 ${isActive ? 'rotate-180 text-white' : 'text-slate-400'}`}
                     ></i>
                   )}
                 </button>
 
                 {/* Sub-links expandíveis */}
                 {isActive && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1 pt-2 pb-4 px-2">
-                    {item.links.map((link: any, idx: number) =>
-                      link.type === 'header' ? (
-                        (item.key === 'stock' &&
-                          ((link.label === 'OPERAÇÃO' && !canViewStockOperations) ||
-                            (link.label === 'FISCAL' && !canViewInboundFiscal) ||
-                            (link.label === 'COMPRAS' && !canViewStockPurchases && !canViewSuppliers) ||
-                            (link.label === 'IMPRESSÃO DE ETIQUETAS' && !canViewStockLabels))) ? null : (
-                          <div
-                            key={`header-${idx}`}
-                            className="md:col-span-2 px-4 pt-4 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500"
+                  <div id={`${item.key}-mobile-submenu`} className="space-y-1 px-2 pb-4 pt-2 animate-slide-up">
+                    {groupMobileMenuLinks(item.links).map((entry) => {
+                      if (entry.type === 'link') {
+                        return canSeeLink(entry.link.to) ? renderMenuLink(entry.link) : null;
+                      }
+
+                      if (!canViewMobileSection(item.key, entry.label)) return null;
+                      const sectionLinks = entry.links.filter((link) => canSeeLink(link.to));
+                      if (!sectionLinks.length) return null;
+                      const sectionId = `${item.key}-${entry.key}`;
+                      const expanded = expandedSections[sectionId] ?? true;
+                      const sectionIsActive = sectionLinks.some((link) => isCurrentLink(link.to));
+
+                      return (
+                        <div key={sectionId} className="w-full">
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={expanded ? `${sectionId}-links` : undefined}
+                            onClick={() => setExpandedSections((current) => ({ ...current, [sectionId]: !expanded }))}
+                            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider transition-colors duration-200 hover:bg-slate-700 ${sectionIsActive ? 'text-blue-300' : 'text-slate-400 hover:text-slate-200'}`}
                           >
-                            {link.label}
+                            <span>{entry.label}</span>
+                            <i className={`bi bi-chevron-down text-[9px] transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+                          </button>
+                          <div
+                            id={`${sectionId}-links`}
+                            aria-hidden={!expanded}
+                            className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+                            style={{ visibility: expanded ? 'visible' : 'hidden' }}
+                          >
+                            <div className="min-h-0 space-y-1 overflow-hidden border-l border-slate-600 pl-2">
+                              {sectionLinks.map(renderMenuLink)}
+                            </div>
                           </div>
-                        )
-                      ) : !canSeeLink(link.to) ? null : (
-                        <button
-                          key={link.to}
-                          onClick={() => handleLink(link.to as string)}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 max-[480px]:px-3 max-[480px]:py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-100 transition-all text-sm font-semibold text-left"
-                        >
-                          {link.to === '/returns' ? (
-                            <ReturnIcon className={`h-4 w-4 shrink-0 ${link.iconColor || 'text-orange-500'}`} />
-                          ) : link.to === '/assistance-orders' ? (
-                            <i className="bi bi-wrench-adjustable text-[15px] text-orange-500" aria-hidden="true" />
-                          ) : (
-                            <i className={`bi ${link.icon} text-base ${link.iconColor}`}></i>
-                          )}
-                          <span className={link.shortLabel ? 'max-[480px]:hidden' : ''}>
-                            {link.label}
-                          </span>
-                          {link.shortLabel && (
-                            <span className="hidden max-[480px]:inline">{link.shortLabel}</span>
-                          )}
-                          <i className="bi bi-chevron-right ml-auto text-slate-300 dark:text-slate-600 text-[10px] opacity-50"></i>
-                        </button>
-                      )
-                    )}
+                        </div>
+                      );
+                    })}
                     {item.key === 'stock' && (
                       <a
                         href={stockGuide.path}
                         target="_blank"
                         rel="noreferrer"
                         onClick={onClose}
-                        className="md:col-span-2 flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"
+                        className="md:col-span-2 flex w-full items-center rounded-xl px-4 py-2.5 text-left text-sm font-semibold text-slate-200 hover:bg-slate-700"
                       >
-                        <i className="bi bi-journal-bookmark-fill shrink-0 text-base text-emerald-600" aria-hidden="true" />
                         <span className="min-w-0 flex-1">{stockGuide.title}</span>
-                        <i className="bi bi-box-arrow-up-right shrink-0 text-xs text-slate-400" aria-hidden="true" />
                       </a>
                     )}
                   </div>
@@ -320,7 +415,11 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
             );
           })}
         </nav>
-      </div>
+
+        <footer className="sticky bottom-0 z-20 mt-auto shrink-0 border-t border-slate-700 bg-slate-800/95 px-4 py-2 backdrop-blur-xl">
+          <SidebarAccountActions mobileSidebar onNavigate={onClose} />
+        </footer>
+      </aside>
     </div>
   );
 };

@@ -1,9 +1,12 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useContext, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import logoMoranteMark from '../../assets/brand-mark.svg';
 import { MenuKey } from './types';
 import { useDesktopNavPermissions } from './hooks/useDesktopNavPermissions';
-import { navLinkClass } from './nav/navStyles';
+import SidebarAccountActions from './SidebarAccountActions';
+import SidebarNavTooltip, { SidebarNavTooltipContext } from './nav/SidebarNavTooltip';
+import { NavMenuPresentationContext } from './nav/NavMenuPresentationContext';
 import {
   ProductsNavMenu,
   StockNavMenu,
@@ -17,93 +20,195 @@ import {
 export interface DesktopNavProps {
   activeMenu: MenuKey;
   setActiveMenu: (menu: MenuKey) => void;
+  collapsed?: boolean;
+  compact?: boolean;
+  isMobile?: boolean;
+  onToggleSidebar?: () => void;
 }
 
-export const DesktopNav: React.FC<DesktopNavProps> = ({ activeMenu, setActiveMenu }) => {
+function isPathWithin(pathname: string, basePath: string): boolean {
+  return pathname === basePath || pathname.startsWith(`${basePath}/`);
+}
+
+function getRouteMenu(pathname: string, search: string): MenuKey {
+  if (pathname.startsWith('/finance')) return 'finance';
+  if (pathname === '/estoque/etiquetas' && new URLSearchParams(search).get('category') === 'logos') {
+    return 'marketing';
+  }
+  if (
+    pathname.startsWith('/marketing') ||
+    pathname === '/registrations/whatsapp-marketplace'
+  ) return 'marketing';
+  if (
+    ['/sales-order', '/budgets', '/assistance-orders', '/returns']
+      .some((path) => isPathWithin(pathname, path))
+  ) return 'salesOrder';
+  if (pathname.startsWith('/delivery-schedule') || pathname.startsWith('/logistics')) return 'logistics';
+  if (
+    pathname.startsWith('/estoque') ||
+    pathname.startsWith('/suppliers') ||
+    isPathWithin(pathname, '/fiscal-documents')
+  ) return 'stock';
+  if (
+    pathname.startsWith('/registrations/customers') ||
+    pathname.startsWith('/registrations/employees') ||
+    pathname.startsWith('/customers')
+  ) return 'registrations';
+  if (
+    pathname.startsWith('/products') ||
+    pathname.startsWith('/registrations/product-categories') ||
+    pathname.startsWith('/registrations/product-types') ||
+    pathname.startsWith('/registrations/variations')
+  ) return 'products';
+  return null;
+}
+
+interface SidebarShortcutProps {
+  to: string;
+  label: string;
+  icon: string;
+  collapsed: boolean;
+  active?: boolean;
+}
+
+const SidebarShortcut: React.FC<SidebarShortcutProps> = ({
+  to,
+  label,
+  icon,
+  collapsed,
+  active = false,
+}) => {
+  const tooltipId = useContext(SidebarNavTooltipContext);
+  return (
+    <Link
+      to={to}
+      aria-current={active ? 'page' : undefined}
+      aria-describedby={tooltipId}
+      className={`w-full flex items-center gap-3 rounded-lg py-2.5 text-sm font-semibold transition-colors ${
+        collapsed ? 'justify-center px-2' : 'justify-start px-3'
+      } ${active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-200 hover:bg-slate-700'}`}
+    >
+      <i className={`bi ${icon} shrink-0 text-base`} aria-hidden="true" />
+      <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
+    </Link>
+  );
+};
+
+export const DesktopNav: React.FC<DesktopNavProps> = ({
+  activeMenu,
+  setActiveMenu,
+  collapsed = false,
+  compact = false,
+  isMobile = false,
+  onToggleSidebar = () => undefined,
+}) => {
   const { profile } = useAuth();
+  const location = useLocation();
   const permissions = useDesktopNavPermissions(profile);
+  const activeRouteMenu = getRouteMenu(location.pathname, location.search);
+  const showCollapsedTooltips = collapsed && !isMobile;
+
+  useEffect(() => {
+    setActiveMenu(isMobile || !collapsed ? activeRouteMenu : null);
+  }, [activeRouteMenu, collapsed, isMobile, setActiveMenu]);
 
   return (
-    <nav className="hidden min-[1600px]:flex h-full items-center gap-2">
-      {/* 1. Dashboard Principal */}
-      {permissions.canViewDashboard && (
-        <Link to="/" className={navLinkClass}>
-          <i className="bi bi-grid-fill" />
-          Dashboard
+    <aside
+      aria-label="Navegação principal"
+      className={`sticky top-0 z-40 hidden h-dvh shrink-0 flex-col bg-slate-800 text-white shadow-xl transition-[width] duration-200 md:flex ${
+        collapsed ? 'w-[68px]' : 'w-64'
+      }`}
+    >
+      <div className={`flex h-16 shrink-0 items-center border-b border-slate-700 ${collapsed ? 'justify-between px-1' : 'justify-between px-4'}`}>
+        <Link to="/" className={`flex min-w-0 items-center text-white ${collapsed ? 'gap-0' : 'gap-2'}`} aria-label="Móveis Morante, início">
+          <img
+            src={logoMoranteMark}
+            alt=""
+            className={`shrink-0 object-contain ${collapsed ? 'h-6 w-6' : 'h-8 w-8'}`}
+          />
+          {!collapsed && <span className="text-sm font-black tracking-tight">ERP</span>}
         </Link>
-      )}
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label={collapsed ? 'Expandir menu de navegação' : 'Recolher menu de navegação'}
+          title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+          className={`flex shrink-0 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-slate-700 hover:text-white ${collapsed ? 'h-8 w-8' : 'h-10 w-10'}`}
+        >
+          <i className={`bi ${collapsed ? 'bi-list' : 'bi-chevron-left'} ${collapsed ? 'text-lg' : 'text-xl'}`} aria-hidden="true" />
+        </button>
+      </div>
 
-      {/* 2. Central de Atendimento Omnichannel */}
-      {permissions.canViewCustomerSupport && (
-        <Link to="/atendimento" className={navLinkClass}>
-          <i className="bi bi-chat-dots-fill text-emerald-500" />
-          Central de Atendimento
-        </Link>
-      )}
+      <NavMenuPresentationContext.Provider
+        value={{
+          sidebar: !isMobile,
+          collapsed: !isMobile && collapsed,
+          activeRouteMenu,
+          closeOnNavigation: !isMobile && collapsed,
+        }}
+      >
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 py-3">
+          {permissions.canViewDashboard && (
+            <SidebarNavTooltip label="Dashboard" collapsed={showCollapsedTooltips}>
+              <SidebarShortcut to="/" label="Dashboard" icon="bi-grid-fill" collapsed={collapsed} active={location.pathname === '/'} />
+            </SidebarNavTooltip>
+          )}
+          {permissions.canViewCustomerSupport && (
+            <SidebarNavTooltip label="Central de Atendimento" collapsed={showCollapsedTooltips}>
+              <SidebarShortcut
+                to="/atendimento"
+                label="Central de Atendimento"
+                icon="bi-chat-dots-fill"
+                collapsed={collapsed}
+                active={location.pathname.startsWith('/atendimento')}
+              />
+            </SidebarNavTooltip>
+          )}
 
-      {/* 3. Catálogo de Produtos e Integrações */}
-      {permissions.canViewProductMenu && (
-        <ProductsNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
+          <div className="space-y-1 pt-1">
+            {permissions.canViewProductMenu && (
+              <SidebarNavTooltip label="Produtos" collapsed={showCollapsedTooltips} disabled={activeMenu === 'products'}>
+                <ProductsNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {(permissions.canViewStock || permissions.canViewSuppliers || permissions.canViewInboundFiscal || permissions.canViewFiscalOutbound) && (
+              <SidebarNavTooltip label="Estoque" collapsed={showCollapsedTooltips} disabled={activeMenu === 'stock'}>
+                <StockNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {permissions.canViewPeople && (
+              <SidebarNavTooltip label="Pessoas" collapsed={showCollapsedTooltips} disabled={activeMenu === 'registrations'}>
+                <PeopleNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {permissions.canViewOrders && (
+              <SidebarNavTooltip label="Vendas" collapsed={showCollapsedTooltips} disabled={activeMenu === 'salesOrder'}>
+                <SalesNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {permissions.canViewLogistics && (
+              <SidebarNavTooltip label="Logística" collapsed={showCollapsedTooltips} disabled={activeMenu === 'logistics'}>
+                <LogisticsNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {(permissions.canViewMarketing || permissions.canViewStockLabels) && (
+              <SidebarNavTooltip label="Marketing" collapsed={showCollapsedTooltips} disabled={activeMenu === 'marketing'}>
+                <MarketingNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+            {(permissions.canUseFinance || permissions.canSeeFinanceBeta) && (
+              <SidebarNavTooltip label="Financeiro" collapsed={showCollapsedTooltips} disabled={activeMenu === 'finance'}>
+                <FinanceNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
+              </SidebarNavTooltip>
+            )}
+          </div>
+        </nav>
+      </NavMenuPresentationContext.Provider>
 
-      {/* 4. Gestão de Estoque e Suprimentos */}
-      {(permissions.canViewStock || permissions.canViewSuppliers || permissions.canViewInboundFiscal) && (
-        <StockNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-
-      {/* 5. Gestão de Pessoas (Clientes, Colaboradores, Serviços) */}
-      {permissions.canViewPeople && (
-        <PeopleNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-
-      {/* 6. Vendas (Pedidos, Orçamentos, Assistências, Devoluções e NF de saída) */}
-      {(permissions.canViewOrders || permissions.canViewFiscalOutbound) && (
-        <SalesNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-
-      {/* 7. Logística e Agendamentos */}
-      {permissions.canViewLogistics && (
-        <LogisticsNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-
-      {/* 8. Marketing e Redes */}
-      {(permissions.canViewMarketing || permissions.canViewStockLabels) && (
-        <MarketingNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-
-      {/* 9. Módulo Financeiro */}
-      {(permissions.canUseFinance || permissions.canSeeFinanceBeta) && (
-        <FinanceNavMenu
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          permissions={permissions}
-        />
-      )}
-    </nav>
+      <footer className={`shrink-0 border-t border-slate-700 ${collapsed ? 'px-2 py-2' : 'px-2 py-3'}`}>
+        <SidebarAccountActions collapsed={collapsed} compact={compact} />
+      </footer>
+    </aside>
   );
 };
 

@@ -1,5 +1,9 @@
 # Fonte do guia prático do estoque
 
+## Atualização de 13/12/2026 — navegação responsiva do ERP
+
+A página 2 explica onde encontrar **Estoque** na barra lateral responsiva do ERP e como expandir as seções existentes, como Operação, Compras, Fiscal e Etiquetas. A barra começa expandida em telas largas, recolhida por padrão entre 768 e 1279 px e abre como menu lateral pelo botão no canto superior esquerdo em celulares; no celular, escolha Estoque, expanda Operação, Fiscal, Compras ou Impressão de Etiquetas e selecione a página. O menu fecha ao escolher. A navegação do app permanece como já era: toque novamente em **Estoque** para voltar à lista.
+
 ## Atualização de 09/12/2026 — busca de produtos com até 20 resultados
 
 Nas páginas 8, 14, 18, 21 e 24, a busca de produtos no ERP e no app mostra até 20 resultados, e o nome completo pode ocupar mais de uma linha. Isso ajuda a distinguir produtos com nomes longos. A busca de fornecedores continua com seu limite próprio.

@@ -1,15 +1,15 @@
 import React from 'react';
 import type { NavMenuProps } from '../navTypes';
 import NavDropdown from '../NavDropdown';
-import DropdownGroup from '../DropdownGroup';
 import DropdownItem from '../DropdownItem';
+import { useNavMenuClose } from '../useNavMenuClose';
 
 export const PeopleNavMenu: React.FC<Required<NavMenuProps>> = ({
   activeMenu,
   setActiveMenu,
   permissions,
 }) => {
-  const close = () => setActiveMenu(null);
+  const close = useNavMenuClose(setActiveMenu);
 
   return (
     <NavDropdown
@@ -19,7 +19,6 @@ export const PeopleNavMenu: React.FC<Required<NavMenuProps>> = ({
       icon="bi bi-people-fill"
       label="Pessoas"
     >
-      <DropdownGroup title="Cadastros" />
       {permissions.canViewCustomers && (
         <DropdownItem
           to="/registrations/customers"

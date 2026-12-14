@@ -8,6 +8,7 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-indigo-500',
     bg: 'bg-indigo-50 dark:bg-indigo-900/20',
     links: [
+      { type: 'header', label: 'CATÁLOGO' },
       {
         to: '/products',
         icon: 'bi-list-ul',
@@ -32,6 +33,7 @@ export const mobileNavMenuItems: any[] = [
         iconColor: 'text-teal-500',
         label: 'Ambientes e Categorias',
       },
+      { type: 'header', label: 'INTEGRAÇÃO' },
       {
         to: '/products/reconciliation/suppliers',
         icon: 'bi-magic',
@@ -77,6 +79,13 @@ export const mobileNavMenuItems: any[] = [
         shortLabel: 'Recebimentos',
       },
       { type: 'header', label: 'FISCAL' },
+      {
+        type: 'link',
+        to: '/fiscal-documents',
+        icon: 'bi-receipt',
+        iconColor: 'text-emerald-500',
+        label: 'NF de saída',
+      },
       {
         type: 'link',
         to: '/estoque/notas-fiscais-entrada',
@@ -152,11 +161,12 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-blue-500',
     bg: 'bg-blue-50 dark:bg-blue-900/20',
     links: [
+      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/sales-order',
         icon: 'bi-receipt',
         iconColor: 'text-blue-500',
-        label: 'Pedidos de Venda',
+        label: 'Vendas',
       },
       {
         to: '/budgets',
@@ -176,13 +186,6 @@ export const mobileNavMenuItems: any[] = [
         iconColor: 'text-orange-500',
         label: 'Devoluções',
       },
-      {
-        type: 'link',
-        to: '/fiscal-documents',
-        icon: 'bi-receipt',
-        iconColor: 'text-emerald-500',
-        label: 'NF de saída',
-      },
     ],
   },
   {
@@ -192,6 +195,7 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-cyan-500',
     bg: 'bg-cyan-50 dark:bg-cyan-900/20',
     links: [
+      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/delivery-schedule',
         icon: 'bi-calendar-check-fill',
@@ -213,6 +217,7 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-amber-500',
     bg: 'bg-amber-50 dark:bg-amber-900/20',
     links: [
+      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/finance/transactions',
         icon: 'bi-arrow-left-right',
@@ -246,6 +251,7 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-pink-500',
     bg: 'bg-pink-50 dark:bg-pink-900/20',
     links: [
+      { type: 'header', label: 'CRIAÇÃO' },
       {
         to: '/marketing/site-elements',
         icon: 'bi-images',

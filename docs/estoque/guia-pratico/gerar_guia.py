@@ -438,7 +438,11 @@ para('Etapas em imagens: páginas 45 em diante. As telas mostram exemplos; os me
 c.linkRect('', 'p45', Rect=(M, quick_top - 113, W - M, quick_top - 82), relative=0, thickness=0)
 
 # 02 - Navegação e mapa
-y = base('Mapa do guia', 'Onde encontrar cada operação', 'No app, toque novamente em Estoque para voltar à lista. No ERP, abra Estoque pelo menu lateral.')
+y = base(
+    'Mapa do guia',
+    'Onde encontrar cada operação',
+    'Na web do ERP, abra Estoque na barra lateral e expanda a seção desejada, como Operação, Compras, Fiscal ou Etiquetas. Entre 768 e 1279 px, a barra começa recolhida; use o botão do topo para expandir. No celular, abra o menu pelo botão no canto superior esquerdo, escolha Estoque, expanda Operação, Fiscal, Compras ou Impressão de Etiquetas e escolha a página; o menu fecha. No app, toque novamente em Estoque para voltar à lista.',
+)
 xx, ww = M, TW
 yy = y
 for title, body in [

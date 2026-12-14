@@ -25,7 +25,19 @@ const severityBadge: Record<string, string> = {
   info: 'bg-blue-500',
 };
 
-const NotificationBell: React.FC = () => {
+interface NotificationBellProps {
+  inSidebar?: boolean;
+  collapsed?: boolean;
+  mobileSidebar?: boolean;
+  onNavigate?: () => void;
+}
+
+const NotificationBell: React.FC<NotificationBellProps> = ({
+  inSidebar = false,
+  collapsed = false,
+  mobileSidebar = false,
+  onNavigate,
+}) => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [, forceUpdate] = useState(0); // force re-render on read changes
@@ -68,9 +80,18 @@ const NotificationBell: React.FC = () => {
         navigate(notif.link);
       }
       setIsOpen(false);
+      onNavigate?.();
     },
-    [navigate]
+    [navigate, onNavigate]
   );
+
+  const panelPosition = !inSidebar
+    ? 'absolute top-full right-0 mt-2'
+    : mobileSidebar
+      ? 'absolute bottom-full left-0 mb-2'
+    : collapsed
+      ? 'absolute bottom-0 left-full ml-2'
+      : 'absolute bottom-full left-0 mb-2';
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -78,7 +99,11 @@ const NotificationBell: React.FC = () => {
       <button
         id="notification-bell-btn"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-all rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+        aria-label="Notificações"
+        className={`relative w-10 h-10 flex items-center justify-center transition-all rounded-xl ${inSidebar
+          ? 'text-slate-200 hover:bg-slate-700 hover:text-white'
+          : 'text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`}
         title="Notificações"
       >
         <i
@@ -95,7 +120,17 @@ const NotificationBell: React.FC = () => {
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute top-full right-0 mt-2 w-[360px] max-h-[520px] bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl z-[99999] flex flex-col overflow-hidden animate-slide-up">
+        <div
+          className={`${panelPosition} max-h-[520px] bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl z-[99999] flex flex-col overflow-hidden animate-slide-up`}
+          style={{
+            width: mobileSidebar
+              ? 'min(288px, calc(100vw - 48px))'
+              : inSidebar
+                ? 'min(360px, calc(100vw - 32px))'
+                : 360,
+            maxHeight: 'min(520px, calc(100dvh - 24px))',
+          }}
+        >
           {/* Header */}
           <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
             <div className="flex items-center gap-3">

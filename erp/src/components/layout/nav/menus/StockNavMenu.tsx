@@ -4,6 +4,7 @@ import NavDropdown from '../NavDropdown';
 import DropdownGroup from '../DropdownGroup';
 import DropdownSeparator from '../DropdownSeparator';
 import DropdownItem from '../DropdownItem';
+import { useNavMenuClose } from '../useNavMenuClose';
 import stockGuide from '../../../../../../shared-utils/stockGuide.json';
 
 export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
@@ -11,13 +12,13 @@ export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
   setActiveMenu,
   permissions,
 }) => {
-  const close = () => setActiveMenu(null);
+  const close = useNavMenuClose(setActiveMenu);
 
   const hasOperations =
     permissions.canViewStockMovements ||
     permissions.canViewStockInventory ||
     permissions.canViewStockReceipts;
-  const hasFiscal = permissions.canViewInboundFiscal;
+  const hasFiscal = permissions.canViewInboundFiscal || permissions.canViewFiscalOutbound;
   const hasPurchases = permissions.canViewStockPurchases || permissions.canViewSuppliers;
 
   return (
@@ -29,8 +30,7 @@ export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
       label="Estoque"
     >
       {hasOperations && (
-        <>
-          <DropdownGroup title="Operação" />
+        <DropdownGroup title="Operação" storageKey="erp-nav-stock-operation">
           {permissions.canViewStockMovements && (
             <DropdownItem
               to="/estoque/movimentacoes"
@@ -58,90 +58,96 @@ export const StockNavMenu: React.FC<Required<NavMenuProps>> = ({
               onClick={close}
             />
           )}
-        </>
+        </DropdownGroup>
       )}
 
       {hasFiscal && (
         <>
           {hasOperations && <DropdownSeparator />}
-          <DropdownGroup title="Fiscal" />
-          <DropdownItem
-            to="/estoque/notas-fiscais-entrada"
-            icon="bi-receipt-cutoff"
-            title="NF de entrada"
-            description="Notas recebidas e importadas"
-            onClick={close}
-          />
+          <DropdownGroup title="Fiscal" storageKey="erp-nav-stock-fiscal">
+            {permissions.canViewFiscalOutbound && (
+              <DropdownItem
+                to="/fiscal-documents"
+                icon="bi-receipt"
+                title="NF de saída"
+                description="Notas emitidas e pendências fiscais"
+                onClick={close}
+              />
+            )}
+            {permissions.canViewInboundFiscal && (
+              <DropdownItem
+                to="/estoque/notas-fiscais-entrada"
+                icon="bi-receipt-cutoff"
+                title="NF de entrada"
+                description="Notas recebidas e importadas"
+                onClick={close}
+              />
+            )}
+          </DropdownGroup>
         </>
       )}
 
       {hasPurchases && (
         <>
           {(hasOperations || hasFiscal) && <DropdownSeparator />}
-          <DropdownGroup title="Compras" />
-          {permissions.canViewStockPurchases && (
-            <DropdownItem
-              to="/estoque/pedidos-compra"
-              icon="bi-cart-fill"
-              title="Pedidos de compra"
-              description="Gestão de pedidos"
-              onClick={close}
-            />
-          )}
-          {permissions.canViewSuppliers && (
-            <DropdownItem
-              to="/estoque/fornecedores"
-              icon="bi-truck"
-              title="Fornecedores"
-              description="Cadastro e gestão"
-              onClick={close}
-            />
-          )}
+          <DropdownGroup title="Compras" storageKey="erp-nav-stock-purchases">
+            {permissions.canViewStockPurchases && (
+              <DropdownItem
+                to="/estoque/pedidos-compra"
+                icon="bi-cart-fill"
+                title="Pedidos de compra"
+                description="Gestão de pedidos"
+                onClick={close}
+              />
+            )}
+            {permissions.canViewSuppliers && (
+              <DropdownItem
+                to="/estoque/fornecedores"
+                icon="bi-truck"
+                title="Fornecedores"
+                description="Cadastro e gestão"
+                onClick={close}
+              />
+            )}
+          </DropdownGroup>
         </>
       )}
 
       {permissions.canViewStockLabels && (
         <>
           {(hasOperations || hasFiscal || hasPurchases) && <DropdownSeparator />}
-          <DropdownGroup title="Etiquetas" />
-          <DropdownItem
-            to="/estoque/etiquetas?category=identificacao"
-            icon="bi-upc-scan"
-            title="Identificação"
-            description="Códigos de barras e caixas"
-            onClick={close}
-          />
-          <DropdownItem
-            to="/estoque/etiquetas?category=precos"
-            icon="bi-tag-fill"
-            title="Preços"
-            description="Gôndolas e mostruários"
-            onClick={close}
-          />
+          <DropdownGroup title="Etiquetas" storageKey="erp-nav-stock-labels">
+            <DropdownItem
+              to="/estoque/etiquetas?category=identificacao"
+              icon="bi-upc-scan"
+              title="Identificação"
+              description="Códigos de barras e caixas"
+              onClick={close}
+            />
+            <DropdownItem
+              to="/estoque/etiquetas?category=precos"
+              icon="bi-tag-fill"
+              title="Preços"
+              description="Gôndolas e mostruários"
+              onClick={close}
+            />
+          </DropdownGroup>
         </>
       )}
 
       {(hasOperations || hasFiscal || hasPurchases || permissions.canViewStockLabels) && (
         <DropdownSeparator />
       )}
-      <DropdownGroup title="Ajuda" />
-      <a
-        href={stockGuide.path}
-        target="_blank"
-        rel="noreferrer"
-        role="menuitem"
-        className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
-      >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-          <i className="bi bi-journal-bookmark-fill" aria-hidden="true" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-xs font-bold text-slate-700 dark:text-slate-100">
-            {stockGuide.title}
-          </span>
-          <span className="block text-[10px] text-slate-400">Recebimentos, inventário e movimentações</span>
-        </span>
-      </a>
+      <DropdownGroup title="Ajuda" storageKey="erp-nav-stock-help">
+        <DropdownItem
+          href={stockGuide.path}
+          icon="bi-journal-bookmark-fill"
+          iconColor="text-emerald-500"
+          title={stockGuide.title}
+          description="Recebimentos, inventário e movimentações"
+          onClick={close}
+        />
+      </DropdownGroup>
     </NavDropdown>
   );
 };

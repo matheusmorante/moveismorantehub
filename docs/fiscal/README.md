@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [NF de saída no menu Fiscal — 13/12](historico-correcoes-2026-12-13.md#nf-de-saída-no-menu-fiscal). A navegação do ERP agrupa as NFs de saída e de entrada na seção Fiscal.
+
 - [Data sem filtro na Agenda — 12/12](historico-correcoes-2026-12-12.md#data-sem-filtro-na-agenda). A Agenda evita calcular datas que seus filtros não usam.
 
 - [Distâncias vazias no Dashboard — 12/12](historico-correcoes-2026-12-12.md#distâncias-vazias-no-dashboard). A agregação dispensa conversões de texto quando não há distância.

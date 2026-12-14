@@ -2,21 +2,20 @@ import React from 'react';
 import type { NavMenuProps } from '../navTypes';
 import NavDropdown from '../NavDropdown';
 import DropdownGroup from '../DropdownGroup';
-import DropdownSeparator from '../DropdownSeparator';
 import DropdownItem from '../DropdownItem';
+import { useNavMenuClose } from '../useNavMenuClose';
 
 export const SalesNavMenu: React.FC<Required<NavMenuProps>> = ({
   activeMenu,
   setActiveMenu,
   permissions,
 }) => {
-  const close = () => setActiveMenu(null);
+  const close = useNavMenuClose(setActiveMenu);
   const hasOperations =
     permissions.canViewOrdersList ||
     permissions.canViewBudgets ||
     permissions.canViewAssistanceOrders ||
     permissions.canViewReturns;
-  const hasFiscal = permissions.canViewFiscalOutbound;
 
   return (
     <NavDropdown
@@ -27,8 +26,7 @@ export const SalesNavMenu: React.FC<Required<NavMenuProps>> = ({
       label="Vendas"
     >
       {hasOperations && (
-        <>
-          <DropdownGroup title="Operação" />
+        <DropdownGroup title="Operação" storageKey="erp-nav-sales-operation">
           {permissions.canViewOrdersList && (
             <DropdownItem
               to="/sales-order"
@@ -67,21 +65,9 @@ export const SalesNavMenu: React.FC<Required<NavMenuProps>> = ({
               onClick={close}
             />
           )}
-        </>
+        </DropdownGroup>
       )}
 
-      {hasFiscal && (
-        <>
-          {hasOperations && <DropdownSeparator />}
-          <DropdownItem
-            to="/fiscal-documents"
-            icon="bi-receipt"
-            title="NF de saída"
-            description="Notas emitidas e pendências fiscais"
-            onClick={close}
-          />
-        </>
-      )}
     </NavDropdown>
   );
 };

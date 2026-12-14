@@ -4,13 +4,20 @@ import NavDropdown from '../NavDropdown';
 import DropdownGroup from '../DropdownGroup';
 import DropdownSeparator from '../DropdownSeparator';
 import DropdownItem from '../DropdownItem';
+import { useNavMenuClose } from '../useNavMenuClose';
 
 export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
   activeMenu,
   setActiveMenu,
   permissions,
 }) => {
-  const close = () => setActiveMenu(null);
+  const close = useNavMenuClose(setActiveMenu);
+  const hasCatalog =
+    permissions.canViewProducts ||
+    permissions.canManagePromotions ||
+    permissions.canViewProductCharacteristics ||
+    permissions.canViewProductCategories;
+  const hasIntegration = permissions.canViewProductReconciliation || permissions.canViewMetaCatalog;
 
   return (
     <NavDropdown
@@ -20,27 +27,26 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
       icon="bi bi-box-seam"
       label="Produtos"
     >
-      <DropdownGroup title="Catálogo" />
-      {permissions.canViewProducts && (
-        <DropdownItem
-          to="/products"
-          icon="bi-list-ul"
-          title="Cadastros"
-          description="Gerenciar Cadastros de Produtos"
-          onClick={close}
-        />
-      )}
-      {permissions.canManagePromotions && (
-        <DropdownItem
-          to="/products/campaigns"
-          icon="bi-megaphone-fill"
-          title="Campanhas"
-          description="Campanhas e descontos por período"
-          onClick={close}
-        />
-      )}
-      {(permissions.canViewProductCharacteristics || permissions.canViewProductCategories) && (
-        <>
+      {hasCatalog && (
+        <DropdownGroup title="Catálogo" storageKey="erp-nav-products-catalog">
+          {permissions.canViewProducts && (
+            <DropdownItem
+              to="/products"
+              icon="bi-list-ul"
+              title="Cadastros"
+              description="Gerenciar Cadastros de Produtos"
+              onClick={close}
+            />
+          )}
+          {permissions.canManagePromotions && (
+            <DropdownItem
+              to="/products/campaigns"
+              icon="bi-megaphone-fill"
+              title="Campanhas"
+              description="Campanhas e descontos por período"
+              onClick={close}
+            />
+          )}
           {permissions.canViewProductCharacteristics && (
             <DropdownItem
               to="/products/characteristics"
@@ -59,12 +65,11 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
               onClick={close}
             />
           )}
-        </>
+        </DropdownGroup>
       )}
-      {(permissions.canViewProductReconciliation || permissions.canViewMetaCatalog) && (
-        <>
-          <DropdownSeparator />
-          <DropdownGroup title="Integração" />
+      {hasCatalog && hasIntegration && <DropdownSeparator />}
+      {hasIntegration && (
+        <DropdownGroup title="Integração" storageKey="erp-nav-products-integration">
           {permissions.canViewProductReconciliation && (
             <DropdownItem
               to="/products/reconciliation/suppliers"
@@ -83,7 +88,7 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
               onClick={close}
             />
           )}
-        </>
+        </DropdownGroup>
       )}
     </NavDropdown>
   );
