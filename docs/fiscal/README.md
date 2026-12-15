@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Filtro de eventos da Agenda — 15/12](historico-correcoes-2026-12-15.md#filtro-de-eventos-da-agenda). O aplicativo deixa de consultar pedidos nesse filtro e mantém a leitura offline e a atualização na reconexão.
+
 - [Mapa de vendas no Dashboard — 15/12](historico-correcoes-2026-12-15.md#mapa-de-vendas-no-dashboard). A leitura preserva as informações usadas pelo mapa e interrompe consultas canceladas ou expiradas.
 
 - [Busca de produtos no pedido e nos vínculos de entrada — 14/12](historico-correcoes-2026-12-14.md#busca-de-produtos-no-pedido-e-nos-vínculos-de-entrada). O ERP e o app cancelam pesquisas superadas. O pedido evita consultar o catálogo completo para procurar kits legados quando não há composições ativas visíveis.

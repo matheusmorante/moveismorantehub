@@ -201,7 +201,11 @@ export const AgendaScreen: React.FC<Props> = ({
         </View>
       </View>
 
-      {showingOffline ? <Text style={styles.loadingText}>Sem conexão. Exibindo os pedidos salvos neste aparelho.</Text> : null}
+      {showingOffline ? <Text style={styles.loadingText}>
+        {activeFilter === 'events'
+          ? 'Sem conexão. Exibindo os eventos salvos neste aparelho.'
+          : 'Sem conexão. Exibindo os pedidos salvos neste aparelho.'}
+      </Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.loadingText}>{error}</Text> : null}
       {/* Lista da Agenda */}
       {loading ? (

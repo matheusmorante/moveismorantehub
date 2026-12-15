@@ -1,6 +1,7 @@
 import { supabase } from '../supabaseClient';
 import { offlineStorageService, generateUUID } from '../offline/offlineStorageService';
 import { connectivityService } from '../offline/connectivityService';
+import { withAbortTimeout } from '../../../../shared-utils/core/withAbortTimeout';
 
 export interface CalendarEvent {
   id: string;
@@ -114,30 +115,43 @@ export const syncPendingLocalCalendarEvents = async (
 };
 
 export const fetchCalendarEvents = async (
-  activeUserId?: string | null
+  activeUserId?: string | null,
+  options: { syncPending?: boolean; signal?: AbortSignal } = {},
 ): Promise<CalendarEventSummary[]> => {
+  const throwIfCancelled = () => {
+    if (options.signal?.aborted) throw new Error('Consulta de eventos cancelada.');
+  };
+  throwIfCancelled();
   const pendingBeforeSync = await getPendingLocalCalendarEvents();
+  throwIfCancelled();
 
-  if (connectivityService.connected && pendingBeforeSync.length > 0) {
+  if (connectivityService.connected && options.syncPending !== false && pendingBeforeSync.length > 0) {
     await syncPendingLocalCalendarEvents(activeUserId).catch(() => 0);
   }
 
+  throwIfCancelled();
   const remainingPending = await getPendingLocalCalendarEvents();
+  throwIfCancelled();
 
-  try {
-    // 1. Tentar ler do Supabase se existir a tabela calendar_events
-    const { data, error } = await supabase
-      .from('calendar_events')
-      .select('id, title, date, time_or_period')
-      .order('date', { ascending: true });
+  if (connectivityService.connected) {
+    try {
+      const request = supabase
+        .from('calendar_events')
+        .select('id, title, date, time_or_period')
+        .order('date', { ascending: true });
+      const { data, error } = await withAbortTimeout(request, 'mobile:eventos-agenda', 10_000, options.signal);
+      throwIfCancelled();
 
-    if (!error && data) {
-      // Alterações locais pendentes têm precedência sobre leitura remota para evitar perda de dados
-      const merged = mergeEventsById(remainingPending, data as CalendarEventSummary[]);
-      await offlineStorageService.cacheWorkingSet(LOCAL_EVENTS_CACHE_KEY, merged);
-      return merged;
+      if (!error && data) {
+        // Alterações locais pendentes têm precedência sobre a leitura remota.
+        const merged = mergeEventsById(remainingPending, data as CalendarEventSummary[]);
+        await offlineStorageService.cacheWorkingSet(LOCAL_EVENTS_CACHE_KEY, merged);
+        return merged;
+      }
+    } catch {
+      throwIfCancelled();
     }
-  } catch {}
+  }
 
   // 2. Fallback para cache offline local + pendentes (com precedência para pendentes)
   try {

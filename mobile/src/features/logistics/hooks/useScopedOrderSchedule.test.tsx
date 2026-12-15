@@ -53,8 +53,8 @@ vi.mock('../../../services/offline/orderSnapshotCache', () => ({ refreshOfflineO
 
 import { useScopedOrderSchedule } from './useScopedOrderSchedule';
 
-function ScheduleProbe() {
-  useScopedOrderSchedule('logistics', {}, 'logistics_orders');
+function ScheduleProbe({ eventsOnly = false }: { eventsOnly?: boolean }) {
+  useScopedOrderSchedule(eventsOnly ? 'agenda' : 'logistics', eventsOnly ? { kind: 'events' } : {}, 'logistics_orders');
   return null;
 }
 
@@ -91,6 +91,59 @@ afterEach(async () => {
 });
 
 describe('carregamento da agenda por escopo', () => {
+  it('dispensa pedidos e assinaturas no filtro de eventos e retoma ao voltar às operações', async () => {
+    await act(async () => { root.render(<ScheduleProbe eventsOnly />); });
+    expect(mocks.fetchSchedule).not.toHaveBeenCalled();
+    expect(mocks.getWorkingSet).not.toHaveBeenCalled();
+    expect(mocks.list).not.toHaveBeenCalled();
+    expect(mocks.realtimeListener).toBeUndefined();
+    expect(mocks.syncListener).toBeUndefined();
+
+    await act(async () => {
+      mocks.connected = false;
+      mocks.connectionListener?.(false);
+    });
+    await act(async () => {
+      mocks.connected = true;
+      mocks.connectionListener?.(true);
+    });
+    expect(mocks.fetchSchedule).not.toHaveBeenCalled();
+    expect(mocks.list).not.toHaveBeenCalled();
+
+    await act(async () => { root.render(<ScheduleProbe />); });
+    expect(mocks.fetchSchedule).toHaveBeenCalledOnce();
+    expect(mocks.realtimeListener).toBeTypeOf('function');
+    expect(mocks.syncListener).toBeTypeOf('function');
+  });
+
+  it('cancela a busca pendente e não processa pedidos após trocar para eventos', async () => {
+    let finish!: (rows: any[]) => void;
+    let requestSignal!: AbortSignal;
+    mocks.fetchSchedule.mockImplementationOnce((_client, _scope, _filters, _columns, signal) => {
+      requestSignal = signal;
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    await act(async () => { root.render(<ScheduleProbe />); });
+    expect(requestSignal.aborted).toBe(false);
+    await act(async () => { root.render(<ScheduleProbe eventsOnly />); });
+    expect(requestSignal.aborted).toBe(true);
+    expect(mocks.stopRealtime).toHaveBeenCalledOnce();
+    expect(mocks.stopSync).toHaveBeenCalledOnce();
+    await act(async () => { finish([{ id: 'antigo' }]); });
+    expect(mocks.overlay).not.toHaveBeenCalled();
+    expect(mocks.cacheWorkingSet).not.toHaveBeenCalled();
+  });
+
+  it('não grava resumos de uma busca cancelada durante a atualização do cache offline', async () => {
+    let finishSnapshot!: () => void;
+    mocks.refreshSnapshots.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSnapshot = resolve; }));
+    await act(async () => { root.render(<ScheduleProbe />); });
+    expect(mocks.refreshSnapshots).toHaveBeenCalledOnce();
+    await act(async () => { root.render(<ScheduleProbe eventsOnly />); });
+    await act(async () => { finishSnapshot(); });
+    expect(mocks.getWorkingSet).not.toHaveBeenCalled();
+    expect(mocks.cacheWorkingSet).not.toHaveBeenCalled();
+  });
   it('busca uma vez ao abrir e consulta novamente quando uma nova sincronização termina', async () => {
     await act(async () => { root.render(<ScheduleProbe />); });
     expect(mocks.fetchSchedule).toHaveBeenCalledTimes(1);

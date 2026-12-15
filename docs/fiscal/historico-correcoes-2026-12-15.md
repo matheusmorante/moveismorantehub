@@ -36,3 +36,35 @@ O teste remoto foi somente de leitura e não criou dados de teste. Não foi feit
 Uma verificação restrita de TypeScript informou 15 diagnósticos. Um está em um trecho não modificado de `fetchAllOrdersForDashboard` no mesmo arquivo. Os demais estão em dependências da consulta. Não houve diagnóstico nas linhas alteradas nesta revisão.
 
 Para reverter, restaurar a projeção integral `order_data` e os caminhos anteriores de cancelamento em `fetchGeoMapOrders`, `useDashboardQueries` e `fetchDashboardMetrics`. A alteração não depende de migration ou atualização OTA.
+
+## Filtro de eventos da Agenda
+
+### Problema e causa
+
+No aplicativo, o filtro **Eventos** exibia os eventos do calendário, mas também consultava pedidos e mantinha assinaturas de alterações e de sincronizações de pedidos. Uma leitura autenticada no Supabase operacional confirmou que a RPC de pedidos, com o escopo `agenda` e o filtro `events`, retorna IDs vazios, total zero e contadores vazios. Essas consultas e assinaturas não acrescentavam pedidos à tela nesse filtro.
+
+### Solução
+
+O aplicativo deixa de consultar pedidos, ler seus caches e registrar as duas assinaturas de pedidos enquanto o filtro de eventos estiver ativo. Ao retornar a outro filtro, o carregamento e as assinaturas normais são retomados. Respostas de pedidos canceladas ou substituídas não são usadas para atualizar os resumos depois da troca de filtro.
+
+Eventos são lidos do cache quando o aparelho está offline e atualizados ao mudar o estado da conexão. Na reconexão, a leitura inclui eventos locais pendentes sem iniciar uma segunda sincronização; a fila existente continua responsável por sincronizá-los. Uma leitura remota cancelada ou com mais de dez segundos é interrompida e, em caso de falha ou prazo, a consulta usa o cache. O carregamento da tela tem limite de 15 segundos e preserva os eventos já exibidos. Uma sincronização de escrita já iniciada não é interrompida pelo limite da leitura. A tela informa quando exibe eventos salvos no aparelho.
+
+A Agenda de eventos é própria do aplicativo. O cronograma de logística do ERP usa o escopo `erp_schedule` para entregas, retiradas e assistências e não tem o filtro de eventos alterado. Não houve migration, alteração de dados operacionais, permissões, regras fiscais ou transmissão à SEFAZ.
+
+### Arquivos e linhas
+
+- [Carregamento da Agenda](../../mobile/src/features/logistics/hooks/useScopedOrderSchedule.ts#L26), linhas 26, 35–41, 64, 72, 74, 93, 98–100, 105–107 e 109, dispensa pedidos e suas assinaturas no filtro e protege as etapas após cancelamento.
+- [Estado e atualização dos eventos](../../mobile/src/features/schedule/hooks/useAgendaData.ts#L13), linhas 1, 7–8 e 13–74, controla carregamento, reconexão, limite e cancelamento.
+- [Leitura de eventos](../../mobile/src/services/logistics/scheduleEventsService.ts#L117), linhas 4 e 117–154, evita leitura remota offline e trata prazo, cancelamento e eventos pendentes.
+- [Tela da Agenda](../../mobile/src/features/schedule/screens/AgendaScreen.tsx#L204), linhas 204–208, identifica os eventos locais quando não há conexão.
+- [Testes do carregamento de pedidos](../../mobile/src/features/logistics/hooks/useScopedOrderSchedule.test.tsx#L94), linhas 56–57 e 94–146, cobrem o filtro, a retomada dos demais filtros e o cancelamento.
+- [Testes da tela da Agenda](../../mobile/src/features/schedule/screens/AgendaScreen.test.tsx#L98), linhas 10–11, 21, 41–53, 78–79, 94, 98–146 e 183–188, cobrem atualização, prazo e reconexão.
+- [Testes da leitura de eventos](../../mobile/src/services/logistics/scheduleEventsService.test.ts#L1), linhas 1–108, cobrem cache offline, prazo, cancelamento, leitura remota e pendências na reconexão.
+- [Verificação remota somente leitura](../../erp/src/pages/utils/__tests__/agendaEventsScope.remote.test.ts#L1), linhas 1–31, confirma o resultado da RPC com o operador autorizado.
+- [Índice fiscal](README.md#referências-atuais) e [auditoria SCE-451](../auditorias/roadmap-otimizacao-consumo-supabase.md#15122026--evitar-consultas-de-pedidos-no-filtro-eventos-sce-451) registram a revisão.
+
+### Validação e limites
+
+Passaram 18 testes Vitest em três arquivos do aplicativo e o cenário existente de criação e sincronização de eventos offline em [offlineSyncAndModules.test.ts](../../mobile/src/services/offline/__tests__/offlineSyncAndModules.test.ts#L583). Também passou uma verificação autenticada somente leitura da RPC no Supabase. Não houve teste no aplicativo Android físico. Uma verificação restrita de TypeScript retornou 43 diagnósticos em dependências não alteradas e nenhum nos quatro arquivos de implementação modificados.
+
+A economia depende da frequência de uso do filtro e da quantidade de atualizações de pedidos. Ainda não foram medidas as diferenças de CPU, memória, disco ou transferência após a implantação. A alteração está somente no checkout e precisa de uma publicação OTA para chegar ao aplicativo instalado. Para reverter, restaurar os caminhos anteriores de carregamento, assinaturas e atualização de eventos nos arquivos relacionados acima.

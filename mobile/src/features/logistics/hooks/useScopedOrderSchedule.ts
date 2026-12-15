@@ -23,6 +23,7 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
   const lastLoadWasOffline = useRef(false);
   const filtersKey = JSON.stringify(filters);
   const dataKey = `${cacheKey}:${scope}:${filtersKey}`;
+  const onlyCalendarEvents = scope === 'agenda' && filters.kind === 'events';
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -31,6 +32,13 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
     const request = new AbortController(); controller.current = request;
     setLoading(true); setError('');
     try {
+      // O filtro de eventos usa calendar_events e o servidor não retorna pedidos.
+      if (onlyCalendarEvents) {
+        lastLoadedKey.current = dataKey;
+        lastLoadWasOffline.current = !connectivityService.connected;
+        setOrders([]); setCounts({}); setShowingOffline(!connectivityService.connected);
+        return;
+      }
       if (!connectivityService.connected) {
         const [cached, logistics, summaries, locals] = await Promise.all([
           offlineStorageService.getWorkingSet<any[]>(cacheKey).catch(() => null),
@@ -53,6 +61,7 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
       setShowingOffline(false);
       const rows = await fetchOrderScheduleRows(supabase, scope, JSON.parse(filtersKey), ORDER_SUMMARY_COLUMNS, request.signal,
         (summary) => { if (current === sequence.current && !request.signal.aborted) setCounts(summary); });
+      if (current !== sequence.current || request.signal.aborted) return;
       rows.forEach((row: any) => { row.order_data = { ...row.order_data, items: row.items || [] }; });
       const reconciled = await OrderRepository.overlayPendingLocalOrders(rows);
       if (current !== sequence.current || request.signal.aborted) return;
@@ -60,7 +69,9 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
       lastLoadWasOffline.current = false;
       setOrders(reconciled);
       await refreshOfflineOrderSnapshots(rows, request.signal).catch((cause) => console.warn('[Agenda] Detalhes offline não atualizados:', cause));
+      if (current !== sequence.current || request.signal.aborted) return;
       const cached = await offlineStorageService.getWorkingSet<any[]>(`${cacheKey}:summaries`).catch(() => null);
+      if (current !== sequence.current || request.signal.aborted) return;
       const byId = new Map((cached?.data || []).map((row: any) => [row.id, row]));
       reconciled.forEach((row: any) => byId.set(row.id, row));
       await offlineStorageService.cacheWorkingSet(`${cacheKey}:summaries`, [...byId.values()]).catch(() => {});
@@ -79,19 +90,23 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
     } finally {
       if (current === sequence.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [cacheKey, dataKey, enabled, filtersKey, scope]);
+  }, [cacheKey, dataKey, enabled, filtersKey, onlyCalendarEvents, scope]);
 
   useEffect(() => {
     if (!enabled) { lastLoadedKey.current = null; lastLoadWasOffline.current = false; setOrders([]); setCounts({}); setLoading(false); setRefreshing(false); return; }
     void reload();
-    const stopRealtime = subscribeToLogisticsChanges(() => void reload(), scope);
+    const stopRealtime = onlyCalendarEvents
+      ? () => {}
+      : subscribeToLogisticsChanges(() => void reload(), scope);
     let wasConnected = connectivityService.connected;
     const stopConnection = connectivityService.subscribe((connected) => {
       if (connected !== wasConnected) { wasConnected = connected; void reload(); }
     });
-    const stopSync = offlineSyncManager.subscribeToCompletedSync(() => void reload());
+    const stopSync = onlyCalendarEvents
+      ? () => {}
+      : offlineSyncManager.subscribeToCompletedSync(() => void reload());
     return () => { sequence.current += 1; controller.current?.abort(); stopRealtime(); stopConnection(); stopSync(); };
-  }, [enabled, reload, scope]);
+  }, [enabled, onlyCalendarEvents, reload, scope]);
   const onRefresh = useCallback(() => { setRefreshing(true); void reload(); }, [reload]);
   return { orders, counts, loading, refreshing, showingOffline, error, onRefresh, reload };
 }

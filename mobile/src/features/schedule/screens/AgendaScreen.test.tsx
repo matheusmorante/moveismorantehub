@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   fetchCalendarEvents: vi.fn(),
   reloadOrders: vi.fn(),
   refreshOrders: vi.fn(),
+  connected: true,
+  connectionListeners: new Set<(connected: boolean) => void>(),
 }));
 
 vi.mock('react-native', () => ({
@@ -16,7 +18,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   SectionList: ({ sections, refreshControl }: any) => React.createElement(
     'div',
-    null,
+    { 'data-refreshing': String(refreshControl.props.refreshing) },
     sections.flatMap((section: any) => section.data.map((item: any) => React.createElement('div', { key: item.id }, item.title))),
     React.createElement('button', { onClick: refreshControl.props.onRefresh }, 'Atualizar agenda'),
   ),
@@ -36,9 +38,19 @@ vi.mock('../components/CreateEventModal', () => ({
 vi.mock('../../../services/logistics/scheduleEventsService', () => ({
   fetchCalendarEvents: mocks.fetchCalendarEvents,
 }));
+vi.mock('../../../services/offline/connectivityService', () => ({
+  connectivityService: {
+    get connected() { return mocks.connected; },
+    subscribe: (listener: (connected: boolean) => void) => {
+      mocks.connectionListeners.add(listener);
+      listener(mocks.connected);
+      return () => { mocks.connectionListeners.delete(listener); };
+    },
+  },
+}));
 vi.mock('../../logistics/hooks/useScopedOrderSchedule', () => ({
   useScopedOrderSchedule: () => ({
-    orders: [], counts: {}, loading: false, refreshing: false, showingOffline: false, error: '',
+    orders: [], counts: {}, loading: false, refreshing: false, showingOffline: !mocks.connected, error: '',
     reload: mocks.reloadOrders, onRefresh: mocks.refreshOrders,
   }),
 }));
@@ -63,6 +75,8 @@ beforeEach(async () => {
   mocks.fetchCalendarEvents.mockReset().mockResolvedValue([{ id: 'old-event', title: 'Evento anterior', date: '2026-12-14' }]);
   mocks.reloadOrders.mockReset().mockResolvedValue(undefined);
   mocks.refreshOrders.mockReset();
+  mocks.connected = true;
+  mocks.connectionListeners.clear();
   container = document.createElement('div');
   document.body.appendChild(container);
   const { createRoot } = await import('react-dom/client');
@@ -77,9 +91,59 @@ afterEach(async () => {
   delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
   delete (globalThis as any).document;
   delete (globalThis as any).window;
+  vi.useRealTimers();
 });
 
 describe('atualização da Agenda após criar um evento', () => {
+  it('atualiza eventos com indicador próprio sem recarregar pedidos', async () => {
+    await click('Eventos');
+    let finish!: (rows: any[]) => void;
+    mocks.fetchCalendarEvents.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    await click('Atualizar agenda');
+    expect(mocks.refreshOrders).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-refreshing]')?.getAttribute('data-refreshing')).toBe('true');
+    await act(async () => { finish([{ id: 'fresh', title: 'Evento atualizado', date: '2026-12-14' }]); });
+    expect(container.textContent).toContain('Evento atualizado');
+    expect(container.querySelector('[data-refreshing]')?.getAttribute('data-refreshing')).toBe('false');
+  });
+
+  it('encerra o indicador de eventos após o tempo limite e preserva a lista', async () => {
+    await click('Eventos');
+    vi.useFakeTimers();
+    mocks.fetchCalendarEvents.mockReturnValueOnce(new Promise(() => {}));
+    await click('Atualizar agenda');
+    expect(container.querySelector('[data-refreshing]')?.getAttribute('data-refreshing')).toBe('true');
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(container.querySelector('[data-refreshing]')?.getAttribute('data-refreshing')).toBe('false');
+    expect(container.textContent).toContain('Evento anterior');
+  });
+
+  it('renova os eventos ao recuperar conexão e evita aplicar resposta antiga', async () => {
+    let finish!: (rows: any[]) => void;
+    mocks.fetchCalendarEvents.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    await click('Atualizar agenda');
+    const oldSignal = mocks.fetchCalendarEvents.mock.calls.at(-1)?.[1]?.signal as AbortSignal;
+    mocks.fetchCalendarEvents
+      .mockResolvedValueOnce([{ id: 'cached', title: 'Evento local', date: '2026-12-14' }])
+      .mockResolvedValueOnce([{ id: 'new', title: 'Evento novo', date: '2026-12-14' }]);
+    await act(async () => {
+      mocks.connected = false;
+      mocks.connectionListeners.forEach((listener) => listener(false));
+    });
+    expect(oldSignal.aborted).toBe(true);
+    expect(container.textContent).toContain('Evento local');
+    await act(async () => {
+      mocks.connected = true;
+      mocks.connectionListeners.forEach((listener) => listener(true));
+    });
+    expect(container.textContent).toContain('Evento novo');
+    expect(mocks.fetchCalendarEvents).toHaveBeenLastCalledWith(
+      undefined, expect.objectContaining({ syncPending: false, signal: expect.any(AbortSignal) }),
+    );
+    await act(async () => { finish([{ id: 'stale', title: 'Evento antigo', date: '2026-12-14' }]); });
+    expect(container.textContent).not.toContain('Evento antigo');
+    expect(container.textContent).toContain('Evento novo');
+  });
   it('atualiza os eventos exibidos sem recarregar os pedidos', async () => {
     expect(mocks.fetchCalendarEvents).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('Evento anterior');
@@ -116,6 +180,12 @@ describe('atualização da Agenda após criar um evento', () => {
     mocks.fetchCalendarEvents.mockClear();
     await click('Novo Evento');
     await click('Evento criado');
+    await act(async () => {
+      mocks.connected = false;
+      mocks.connectionListeners.forEach((listener) => listener(false));
+      mocks.connected = true;
+      mocks.connectionListeners.forEach((listener) => listener(true));
+    });
     expect(mocks.fetchCalendarEvents).not.toHaveBeenCalled();
     expect(mocks.reloadOrders).not.toHaveBeenCalled();
     expect(mocks.refreshOrders).not.toHaveBeenCalled();
