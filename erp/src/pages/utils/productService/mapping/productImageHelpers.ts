@@ -5,6 +5,7 @@ import {
 } from '../productImageLimits';
 import Product from '../../../types/product.type';
 export { parseVariationImages } from '../../../../../../shared-utils/productVariationImages';
+export { normalizeProductGalleryImages } from '../../../../../../shared-utils/productImageOrdering';
 
 export { getMaxParentProductImages, MAX_PARENT_PRODUCT_IMAGES, MAX_VARIATION_IMAGES };
 

@@ -7,6 +7,7 @@ import type { OpportunityOption } from '../../../hooks/useProductOpportunities';
 import {
   filterOpportunitiesForProductKind,
   findSalvadoOpportunity,
+  resolveCatalogOpportunitySeal,
 } from '../../../../../../../../shared-utils/productOpportunityRules';
 
 interface ProductKindSelectProps {
@@ -112,6 +113,7 @@ export const ProductOpportunityField: React.FC<ProductOpportunityFieldProps> = (
     filteredOpportunities.find((opp) => opp.id === formData.opportunityId) ||
     opportunities.find((opp) => opp.id === formData.opportunityId) ||
     null;
+  const selectedOpportunitySeal = resolveCatalogOpportunitySeal(selectedOpportunity);
 
   return (
     <div id="field-product-opportunity" className="md:col-span-2 w-full min-w-0">
@@ -142,14 +144,14 @@ export const ProductOpportunityField: React.FC<ProductOpportunityFieldProps> = (
             </option>
           ))}
         </select>
-        {selectedOpportunity?.image_url && (
+        {selectedOpportunity && selectedOpportunitySeal?.imagePath && (
           <div
             data-testid="product-opportunity-seal-preview"
             className="mt-1 flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900/60"
           >
             <img
-              src={selectedOpportunity.image_url}
-              alt={`Selo ${selectedOpportunity.name}`}
+              src={selectedOpportunitySeal.imagePath}
+              alt={`Selo ${selectedOpportunitySeal.alt || selectedOpportunity.name}`}
               className="h-8 w-auto max-w-[120px] object-contain"
             />
             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">

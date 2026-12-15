@@ -1,5 +1,14 @@
 import type { ProductWithImageReferences } from './productImageOperations';
 
+/**
+ * Normaliza a lista de URLs da galeria de um produto, removendo entradas vazias e preservando a ordem.
+ */
+export function normalizeProductGalleryImages(images: unknown): string[] {
+  return Array.isArray(images)
+    ? images.map((url) => String(url || '').trim()).filter(Boolean)
+    : [];
+}
+
 export function moveProductImage(images: string[], fromIndex: number, toIndex: number): string[] {
   if (
     fromIndex === toIndex ||

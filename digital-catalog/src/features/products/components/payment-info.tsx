@@ -1,8 +1,6 @@
 'use client';
 
 import { Info, CreditCard, AlertCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import {
   Dialog,
   DialogContent,
@@ -11,6 +9,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { formatCurrency } from '@/lib/utils';
+import { PromoDiscountBadgeRow } from './shared/PromoDiscountBadgeRow';
 
 interface PaymentInfoProps {
   price: number;
@@ -18,30 +17,20 @@ interface PaymentInfoProps {
   isSalvados?: boolean;
 }
 
+/**
+ * Displays the current price, promotional discount badge, 10x installment note, and payment terms dialog.
+ */
 export function PaymentInfo({ price, originalPrice, isSalvados = false }: PaymentInfoProps) {
   const installmentValue = price / 10;
 
   return (
     <div className="bg-gray-50/70 p-4 sm:p-5 rounded-2xl border border-gray-100 space-y-3">
-      {/* Preços */}
       <div className="space-y-1">
-        {originalPrice && originalPrice > price && (
-          <div className="flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground line-through">
-              {formatCurrency(originalPrice)}
-            </span>
-            <span
-              className={cn(
-                'shrink-0 whitespace-nowrap rounded border px-1 text-[9px] font-bold',
-                isSalvados
-                  ? 'border-orange-500 text-orange-500'
-                  : 'border-[#00A650] text-[#00A650]'
-              )}
-            >
-              {Math.floor(((originalPrice - price) / originalPrice) * 100)}% OFF
-            </span>
-          </div>
-        )}
+        <PromoDiscountBadgeRow
+          originalPrice={originalPrice}
+          currentPrice={price}
+          isSalvados={isSalvados}
+        />
         <div className="flex items-baseline gap-2">
           <p className="text-2xl sm:text-4xl font-black text-[#00A650] tracking-tight leading-none">
             {formatCurrency(price)}
@@ -49,7 +38,6 @@ export function PaymentInfo({ price, originalPrice, isSalvados = false }: Paymen
         </div>
       </div>
 
-      {/* Parcelamento */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-200/60">
         <div className="space-y-0.5">
           <p className="text-xs sm:text-base font-bold text-primary flex flex-wrap gap-x-1 items-center">

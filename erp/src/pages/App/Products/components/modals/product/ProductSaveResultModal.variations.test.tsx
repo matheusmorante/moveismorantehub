@@ -173,13 +173,13 @@ describe('ProductSaveResultModal - controles por variação e responsividade', (
 
   it('valida prontidão no Catálogo de forma independente para cada variação em produto normal', async () => {
     vi.mocked(technicalFieldService.fetchTechnicalFieldDefinitions).mockResolvedValue([
-      { name: 'Modelo/Linha', requiredCategoryIds: ['cat-cozinhas'] } as any,
+      { name: 'Acabamento', requiredCategoryIds: ['cat-cozinhas'] } as any,
     ]);
 
     const product = buildMultiVariationProduct({
       itemType: 'product',
       isCombo: false,
-      variableTechnicalFields: ['Modelo/Linha'],
+      variableTechnicalFields: ['Acabamento'],
       variations: [
         {
           id: 'var-preto',
@@ -190,7 +190,7 @@ describe('ProductSaveResultModal - controles por variação e responsividade', (
           unitPrice: 499,
           syncUnitPrice: false,
           images: ['https://example.com/preto.jpg'],
-          technicalValues: { 'Modelo/Linha': 'Vollare New' },
+          technicalValues: { Acabamento: 'Fosco' },
         },
         {
           id: 'var-freijo',
@@ -201,7 +201,7 @@ describe('ProductSaveResultModal - controles por variação e responsividade', (
           unitPrice: 499,
           syncUnitPrice: false,
           images: ['https://example.com/freijo.jpg'],
-          technicalValues: { 'Modelo/Linha': '' },
+          technicalValues: { Acabamento: '' },
         },
       ],
     });

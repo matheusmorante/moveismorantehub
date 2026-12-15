@@ -5,7 +5,7 @@ import ProductEcommerceTab from './ProductEcommerceTab';
 import { uploadOptimizedProductImage } from './images/productImageUpload';
 
 vi.mock('./images/SquareImageCropper', () => ({
-  SquareImageCropper: ({ imageUrl, onCancel, onConfirm }: any) => (
+  SquareImageCropper: ({ imageUrl, onConfirm }: any) => (
     <div role="dialog" data-testid="mock-cropper">
       <span>Cropping: {imageUrl}</span>
       <button
@@ -135,7 +135,7 @@ describe('ProductEcommerceTab image limits', () => {
     const photoImg = screen.getByAltText('Foto 1');
     const card = photoImg.closest('div.group');
     expect(card).toBeTruthy();
-    card && fireEvent.click(card);
+    if (card) fireEvent.click(card);
 
     expect(overlay?.className).toContain('pointer-events-auto');
     expect(overlay?.className).toContain('opacity-100');
@@ -175,6 +175,60 @@ describe('ProductEcommerceTab image limits', () => {
       expect(state.variations[0].images).toEqual(['photo-1-cropped.webp', 'other.jpg']);
       expect(state.variations[1].images).toEqual(['photo-2.jpg']);
       expect(onImagesSaved).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('não exibe botão de remover fundo no card da foto', () => {
+    renderTab(1, ['photo-1.jpg']);
+
+    expect(screen.queryByTitle('Remover fundo da foto')).toBeNull();
+    expect(screen.queryByLabelText(/Remover fundo da foto/i)).toBeNull();
+  });
+
+  it('exibe apenas o feixe de luz nos cards ao adicionar imagens, sem letras e sem barra', () => {
+    const { container } = render(
+      <ProductEcommerceTab
+        formData={{ images: [], variations: [] }}
+        setFormData={vi.fn()}
+        handleFileChange={vi.fn()}
+        removePhoto={vi.fn()}
+        isDraggingPhoto={2}
+      />
+    );
+
+    const placeholders = screen.getAllByRole('status');
+    expect(placeholders).toHaveLength(2);
+    expect(placeholders[0].getAttribute('aria-label')).toBe('Enviando foto 1');
+    expect(placeholders[1].getAttribute('aria-label')).toBe('Enviando foto 2');
+    expect(container.querySelectorAll('.product-photo-upload-beam')).toHaveLength(2);
+    expect(container.querySelector('.product-photo-upload-track')).toBeNull();
+    expect(screen.queryByText(/Enviando/i)).toBeNull();
+    expect(placeholders[0].textContent).toBe('');
+  });
+
+  it('exibe apenas o feixe sobre o card durante substituição da foto, sem letras e sem barra', async () => {
+    let resolveUpload!: (url: string) => void;
+    vi.mocked(uploadOptimizedProductImage).mockImplementation(
+      () => new Promise<string>((resolve) => { resolveUpload = resolve; })
+    );
+
+    const { container } = renderTab(1, ['photo-1.jpg']);
+    const replaceInput = container.querySelector('label[title="Substituir foto"] input[type="file"]');
+    expect(replaceInput).toBeTruthy();
+
+    fireEvent.change(replaceInput!, {
+      target: { files: [new File(['img'], 'nova.webp', { type: 'image/webp' })] },
+    });
+
+    const overlay = await screen.findByRole('status', { name: 'Substituindo foto 1' });
+    expect(overlay.querySelector('.product-photo-upload-beam--on-image')).toBeTruthy();
+    expect(container.querySelector('.product-photo-upload-track')).toBeNull();
+    expect(screen.queryByText(/Substituindo|Enviando/i)).toBeNull();
+    expect(overlay.textContent).toBe('');
+
+    resolveUpload('photo-1-replaced.webp');
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('status', { name: 'Substituindo foto 1' })).toBeNull();
     });
   });
 });

@@ -2,6 +2,7 @@ import type React from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronDown } from 'lucide-react-native';
 import type { MobileOpportunity } from '../../../services/catalog/mobileOpportunityService';
+import { resolveMobileOpportunitySealSource } from './opportunitySealAsset';
 import { styles } from './productFormBasicTab.styles';
 
 interface ProductFormOpportunitySectionProps {
@@ -30,6 +31,7 @@ export const ProductFormOpportunitySection: React.FC<ProductFormOpportunitySecti
       : selectedOpportunity
         ? selectedOpportunity.name
         : 'Nenhuma (Produto Convencional)';
+  const selectedSeal = resolveMobileOpportunitySealSource(selectedOpportunity);
 
   return (
     <View style={styles.field}>
@@ -58,13 +60,13 @@ export const ProductFormOpportunitySection: React.FC<ProductFormOpportunitySecti
         {!isDisabled && <ChevronDown size={16} color="#94a3b8" />}
       </TouchableOpacity>
 
-      {selectedOpportunity?.image_url ? (
+      {selectedOpportunity && selectedSeal ? (
         <View style={styles.opportunityPreviewRow}>
           <Image
-            source={{ uri: selectedOpportunity.image_url }}
+            source={selectedSeal.source}
             style={styles.opportunityPreviewImage}
             resizeMode="contain"
-            accessibilityLabel={`Selo ${selectedOpportunity.name}`}
+            accessibilityLabel={`Selo ${selectedSeal.alt}`}
           />
           <Text
             style={[styles.opportunityPreviewText, dark && styles.opportunityPreviewTextDark]}

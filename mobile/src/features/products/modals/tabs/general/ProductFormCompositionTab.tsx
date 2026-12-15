@@ -1,13 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-} from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { FormTextInput } from '../../../../../components/shared/FormTextInput';
-import { Plus, Minus, Trash2, Search, Info } from 'lucide-react-native';
+import { Plus, Search, Info } from 'lucide-react-native';
 import {
   searchMobileProductCompositionCandidates,
   type MobileProductCompositionCandidate,
@@ -20,6 +14,8 @@ import {
   hasProductAutocompleteTerm,
   productAutocompleteFormSchema,
 } from '../../../../../../../shared-utils/productAutocompleteFormSchema';
+import { compositionTabStyles as styles } from './composition/compositionTab.styles';
+import { CompositionItemCard } from './composition/CompositionItemCard';
 
 interface Props {
   formData: any;
@@ -99,7 +95,6 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
   }, [searchTerm, supplierId, formData.mainSupplierId, formData.supplierId, validateValues, searchAttempt]);
 
   const handleAddItem = (product: any) => {
-    // O ERP usa o nome da variação diretamente; ela já pode conter o nome pai.
     const description = product.variationName || product.name;
     const newItem = {
       productId: product.id,
@@ -230,11 +225,7 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
 
         {results.length > 0 && (
           <View style={[styles.resultsContainer, dark && styles.darkCard]}>
-            <ScrollView
-              style={styles.resultsList}
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-            >
+            <ScrollView style={styles.resultsList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
               {results.map((r, i) => (
                 <TouchableOpacity
                   key={`${r.id}-${r.variationId || 'base'}-${i}`}
@@ -278,68 +269,16 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
         </View>
       ) : (
         comboItems.map((item: any, idx: number) => (
-          <View key={idx} style={[styles.varItem, dark && styles.darkCard]}>
-            <View style={styles.varHeader}>
-              <View style={styles.varHeaderLeft}>
-                <Text style={[styles.varSku, dark && styles.lightText]}>
-                  {item.productCode || item.productId?.slice(0, 8)}
-                </Text>
-                <Text style={[styles.varAttr, dark && styles.dimText]}>
-                  {item.description || item.productName || 'Produto'}
-                </Text>
-                <Text style={[styles.varStock, dark && styles.dimText]}>
-                  Unit.: R$ {Number(item.unitPrice || 0).toFixed(2)} · Estoque:{' '}
-                  {Number(item.stock ?? 0)}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.varEdit}>
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.label, dark && styles.dimText]}>Quantidade</Text>
-                  <View style={styles.quantityControl}>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Diminuir quantidade"
-                      onPress={() => stepQuantity(idx, Number(item.quantity || 1) - 1)}
-                      style={styles.quantityButton}
-                    >
-                      <Minus size={14} color="#64748b" />
-                    </TouchableOpacity>
-                    <FormTextInput
-                      value={quantityInputs[idx] ?? String(item.quantity ?? 1)}
-                      onChangeText={(val) => handleUpdateQuantity(idx, val)}
-                      onBlur={() => commitQuantity(idx)}
-                      keyboardType="decimal-pad"
-                      style={[
-                        styles.input,
-                        styles.quantityInput,
-                        dark && styles.darkInput,
-                        dark && styles.lightText,
-                      ]}
-                    />
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Aumentar quantidade"
-                      onPress={() => stepQuantity(idx, Number(item.quantity || 1) + 1)}
-                      style={styles.quantityButton}
-                    >
-                      <Plus size={14} color="#64748b" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => handleRemove(idx)} style={styles.removeBtn}>
-                <Trash2 size={14} color="#ef4444" />
-                <Text style={styles.removeBtnText}>Remover Item</Text>
-              </TouchableOpacity>
-              <Text style={[styles.itemSubtotal, dark && styles.dimText]}>
-                Subtotal: R${' '}
-                {(Number(item.unitPrice || 0) * Math.max(1, Number(item.quantity || 1))).toFixed(2)}
-              </Text>
-            </View>
-          </View>
+          <CompositionItemCard
+            key={idx}
+            item={item}
+            dark={dark}
+            quantityText={quantityInputs[idx] ?? String(item.quantity ?? 1)}
+            onStepQuantity={(qty) => stepQuantity(idx, qty)}
+            onUpdateQuantity={(val) => handleUpdateQuantity(idx, val)}
+            onCommitQuantity={() => commitQuantity(idx)}
+            onRemove={() => handleRemove(idx)}
+          />
         ))
       )}
       {comboItems.length > 0 && (
@@ -355,127 +294,3 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: { gap: 12 },
-  card: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  darkCard: { backgroundColor: '#1e293b', borderColor: '#334155' },
-  cardTitle: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  toggleInfo: { flex: 1 },
-  toggleDesc: { fontSize: 11, color: '#64748b', fontWeight: '600', marginTop: 2 },
-  sectionTitle: { fontSize: 12, fontWeight: '900', color: '#0f172a', textTransform: 'uppercase' },
-  searchRow: { flexDirection: 'row', gap: 8 },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    height: 42,
-    gap: 8,
-  },
-  searchInput: { flex: 1, fontSize: 12, fontWeight: '700', color: '#0f172a' },
-  darkInput: { backgroundColor: '#0f172a', borderColor: '#334155' },
-  lightText: { color: '#f1f5f9' },
-  dimText: { color: '#94a3b8' },
-  infoText: { fontSize: 12, color: '#94a3b8', fontStyle: 'italic', paddingHorizontal: 4 },
-  errorText: { fontSize: 12, color: '#dc2626', fontWeight: '700', paddingHorizontal: 4 },
-  searchErrorRow: { gap: 6, paddingHorizontal: 4 },
-  retryButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-  retryButtonText: { color: '#2563eb', fontSize: 12, fontWeight: '800' },
-  resultsContainer: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    overflow: 'hidden',
-    marginTop: 4,
-  },
-  resultsList: { maxHeight: 288 },
-  resultItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  darkBorder: { borderBottomColor: '#334155' },
-  resultName: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
-  resultCode: { fontSize: 10, color: '#64748b' },
-  emptyBox: { padding: 20, borderRadius: 12, backgroundColor: '#f8fafc', alignItems: 'center' },
-  emptyText: { fontSize: 12, color: '#94a3b8', fontWeight: '700' },
-  varItem: {
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    backgroundColor: '#f8fafc',
-  },
-  varHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 8 },
-  varHeaderLeft: { flex: 1 },
-  varSku: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#0f172a',
-    fontVariant: ['tabular-nums'] as any,
-  },
-  varAttr: { fontSize: 11, color: '#64748b', fontWeight: '600' },
-  varStock: { fontSize: 10, color: '#64748b', fontWeight: '700', marginTop: 2 },
-  varEdit: { borderTopWidth: 1, borderTopColor: '#e2e8f0', padding: 12, gap: 10 },
-  row: { flexDirection: 'row', gap: 8 },
-  label: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#475569',
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  input: {
-    height: 42,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  quantityControl: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  quantityButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
-  },
-  quantityInput: { flex: 1, minWidth: 56, textAlign: 'center' },
-  removeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
-  removeBtnText: { fontSize: 12, fontWeight: '800', color: '#ef4444' },
-  itemSubtotal: { fontSize: 11, fontWeight: '800', color: '#64748b' },
-  totalBox: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 4,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  totalLabel: { color: '#047857', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  totalValue: { color: '#047857', fontSize: 16, fontWeight: '900' },
-});

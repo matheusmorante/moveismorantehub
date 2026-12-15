@@ -3,6 +3,7 @@ import { supabase } from '../../../../services/supabaseClient';
 export interface MobileOpportunity {
   id: string;
   name: string;
+  slug?: string | null;
   image_url?: string | null;
 }
 
@@ -10,7 +11,7 @@ export const fetchMobileOpportunities = async (): Promise<MobileOpportunity[]> =
   try {
     const { data, error } = await supabase
       .from('opportunities')
-      .select('id, name, image_url')
+      .select('id, name, slug, image_url')
       .eq('active', true)
       .order('name', { ascending: true });
 

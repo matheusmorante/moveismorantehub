@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import type { useLabelGridModelSession } from './useLabelGridModelSession';
 import { resolveLabelGridModelActiveValue } from './resolveLabelGridModelActiveValue';
+import {
+  applyLabelGridDragMove,
+  applyLabelGridFontResize,
+  applyLabelGridWidthResize,
+} from './interactions/labelGridModelPointerHandlers';
+import {
+  applyLabelGridStyleUpdate,
+  resolveLabelGridActiveBg,
+} from './interactions/labelGridModelStyleActions';
 
 type Session = ReturnType<typeof useLabelGridModelSession>;
 
@@ -23,7 +32,6 @@ export function useLabelGridModelInteractions(session: Session) {
   const [showColorPalette, setShowColorPalette] = useState(false);
   const [isPromoPreview, setIsPromoPreview] = useState(true);
 
-  // Fecha a paleta ao mudar de elemento
   useEffect(() => setShowColorPalette(false), [selectedElement]);
 
   const addExtraField = () => {
@@ -90,161 +98,38 @@ export function useLabelGridModelInteractions(session: Session) {
     if (!draggingElement && !resizingElement) return;
     const rect = previewRef?.getBoundingClientRect();
     if (!rect) return;
-    const targetX = e.clientX - rect.left;
-    const targetY = e.clientY - rect.top;
-    const newX = Math.max(0, Math.min(100, (targetX / rect.width) * 100));
-    const newY = Math.max(0, Math.min(100, (targetY / rect.height) * 100));
+    const newX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const newY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
 
     if (resizingElement && resizeSide) {
-      const deltaX = e.clientX - resizeStartPos.x;
-      const deltaY = e.clientY - resizeStartPos.y;
-      const previewW = rect.width;
-      const deltaPX = (deltaX / previewW) * 100;
-
       if (resizeSide === 'font') {
-        const newValue = Math.max(4, resizeStartValue + deltaY / 2);
-
-        if (resizingElement === 'name') {
-          if (isPromoPreview) {
-            session.setPromoNameFontSize(newValue);
-          } else {
-            session.setNameFontSize(newValue);
-          }
-        } else if (resizingElement === 'mainPrice') {
-          if (isPromoPreview) {
-            session.setPromoPriceFontSize(newValue);
-            session.setPromoFontSize(newValue);
-          } else {
-            session.setPriceFontSize(newValue);
-          }
-        } else if (resizingElement === 'oldPrice') {
-          session.setOldPriceFontSize(newValue);
-        } else if (resizingElement === 'priceSymbol') {
-          if (isPromoPreview) session.setPromoPriceSymbolFontSize(newValue);
-          else session.setPriceSymbolFontSize(newValue);
-        } else if (resizingElement === 'priceDecimals') {
-          if (isPromoPreview) session.setPromoPriceDecimalsFontSize(newValue);
-          else session.setPriceDecimalsFontSize(newValue);
-        } else if (resizingElement.startsWith('extra_')) {
-          const update = (prev: any[]) =>
-            prev.map((f) => (f.id === resizingElement ? { ...f, size: newValue } : f));
-          if (isPromoPreview) session.setExtraFieldsPromo(update);
-          else session.setExtraFields(update);
-        }
-      } else if (resizeSide === 'right' || resizeSide === 'left') {
-        const isLeft = resizeSide === 'left';
-        const FixedEdge = isLeft
-          ? resizeStartX + resizeStartWidth / 2
-          : resizeStartX - resizeStartWidth / 2;
-
-        const requestedWidth = isLeft ? resizeStartWidth - deltaPX : resizeStartWidth + deltaPX;
-        const maxPossibleWidth = isLeft ? FixedEdge : 100 - FixedEdge;
-
-        const newWidth = Math.max(5, Math.min(maxPossibleWidth, requestedWidth));
-        const newX = isLeft ? FixedEdge - newWidth / 2 : FixedEdge + newWidth / 2;
-
-        if (resizingElement === 'name') {
-          if (isPromoPreview) {
-            session.setPromoNameWidth(newWidth);
-            session.setPromoNamePos((p) => ({ ...p, x: newX }));
-          } else {
-            session.setNameWidth(newWidth);
-            session.setNamePos((p) => ({ ...p, x: newX }));
-          }
-        } else if (resizingElement === 'mainPrice') {
-          if (isPromoPreview) {
-            session.setPromoWidth(newWidth);
-            session.setPromoPos((p) => ({ ...p, x: newX }));
-          } else {
-            session.setPriceWidth(newWidth);
-            session.setPricePos((p) => ({ ...p, x: newX }));
-          }
-        } else if (resizingElement === 'oldPrice') {
-          session.setOldPriceWidth(newWidth);
-          session.setOldPricePos((p) => ({ ...p, x: newX }));
-        } else if (resizingElement.startsWith('extra_')) {
-          const update = (prev: any[]) =>
-            prev.map((f) => (f.id === resizingElement ? { ...f, width: newWidth, x: newX } : f));
-          if (isPromoPreview) session.setExtraFieldsPromo(update);
-          else session.setExtraFields(update);
-        }
+        const newValue = Math.max(4, resizeStartValue + (e.clientY - resizeStartPos.y) / 2);
+        applyLabelGridFontResize(resizingElement, newValue, isPromoPreview, session);
+      } else {
+        const deltaPX = ((e.clientX - resizeStartPos.x) / rect.width) * 100;
+        applyLabelGridWidthResize({
+          resizingElement,
+          resizeSide,
+          resizeStartX,
+          resizeStartWidth,
+          deltaPX,
+          isPromoPreview,
+          session,
+        });
       }
-    } else if (draggingElement) {
-      const snappedX = snapEnabled && Math.abs(newX - 50) < 3.5 ? 50 : newX;
-      const snappedY = snapEnabled && Math.abs(newY - 50) < 3.5 ? 50 : newY;
+      return;
+    }
 
-      setShowGuides({
-        h: snapEnabled && snappedX === 50,
-        v: snapEnabled && snappedY === 50,
+    if (draggingElement) {
+      applyLabelGridDragMove({
+        draggingElement,
+        newX,
+        newY,
+        snapEnabled,
+        isPromoPreview,
+        session,
+        setShowGuides,
       });
-
-      const getElemSize = () => {
-        if (draggingElement === 'name')
-          return {
-            w: isPromoPreview ? session.promoNameWidth : session.nameWidth,
-            h: isPromoPreview ? session.promoNameHeight : session.nameHeight,
-          };
-        if (draggingElement === 'mainPrice')
-          return {
-            w: isPromoPreview ? session.promoWidth : session.priceWidth,
-            h: isPromoPreview ? session.promoHeight : session.priceHeight,
-          };
-        if (draggingElement === 'oldPrice') return { w: session.oldPriceWidth, h: session.oldPriceHeight };
-        if (draggingElement === 'barcode') return { w: 80, h: 15 };
-        if (draggingElement?.startsWith('extra_')) {
-          const f = (isPromoPreview ? session.extraFieldsPromo : session.extraFields).find(
-            (field) => field.id === draggingElement
-          );
-          return { w: f?.width || 40, h: f?.height || 10 };
-        }
-        return { w: 10, h: 10 };
-      };
-
-      const size = getElemSize();
-      const minX = size.w / 2;
-      const maxX = 100 - size.w / 2;
-      const minY = size.h / 2;
-      const maxY = 100 - size.h / 2;
-
-      const finalX = Math.max(minX, Math.min(maxX, snappedX));
-      const finalY = Math.max(minY, Math.min(maxY, snappedY));
-
-      if (draggingElement === 'name') {
-        if (isPromoPreview) {
-          session.setPromoNamePos({ x: finalX, y: finalY });
-        } else {
-          session.setNamePos({ x: finalX, y: finalY });
-        }
-      } else if (draggingElement === 'mainPrice') {
-        if (isPromoPreview) {
-          session.setPromoPos({ x: finalX, y: finalY });
-        } else {
-          session.setPricePos({ x: finalX, y: finalY });
-        }
-      } else if (draggingElement === 'oldPrice') {
-        session.setOldPricePos({ x: finalX, y: finalY });
-      } else if (draggingElement === 'barcode') {
-        if (isPromoPreview) {
-          session.setPromoBarcodePos({ x: finalX, y: finalY });
-        } else {
-          session.setBarcodePos({ x: finalX, y: finalY });
-        }
-      } else if (draggingElement === 'priceSymbol') {
-        const sX = Math.max(5, Math.min(95, snappedX));
-        const sY = Math.max(5, Math.min(95, snappedY));
-        if (isPromoPreview) session.setPromoPriceSymbolPos({ x: sX, y: sY });
-        else session.setPriceSymbolPos({ x: sX, y: sY });
-      } else if (draggingElement === 'priceDecimals') {
-        const sX = Math.max(5, Math.min(95, snappedX));
-        const sY = Math.max(5, Math.min(95, snappedY));
-        if (isPromoPreview) session.setPromoPriceDecimalsPos({ x: sX, y: sY });
-        else session.setPriceDecimalsPos({ x: sX, y: sY });
-      } else if (draggingElement.startsWith('extra_')) {
-        const update = (prev: any[]) =>
-          prev.map((f) => (f.id === draggingElement ? { ...f, x: finalX, y: finalY } : f));
-        if (isPromoPreview) session.setExtraFieldsPromo(update);
-        else session.setExtraFields(update);
-      }
     }
   };
 
@@ -262,120 +147,18 @@ export function useLabelGridModelInteractions(session: Session) {
   }, [draggingElement, resizingElement]);
 
   const isInactive = !selectedElement;
-  const isText = selectedElement && selectedElement !== 'barcode';
-
-  const getActiveValue = () =>
-    resolveLabelGridModelActiveValue(selectedElement, isPromoPreview, session);
-
+  const isText = Boolean(selectedElement && selectedElement !== 'barcode');
+  const getActiveValue = () => resolveLabelGridModelActiveValue(selectedElement, isPromoPreview, session);
   const active = getActiveValue();
   const activeColor = isText ? active.color : '#ccc';
   const activeSize = isText ? active.font : 0;
   const activeBold = isText ? active.bold : false;
   const activeAlign = isText ? active.align : 'center';
   const activeVAlign = isText ? active.valign : 'middle';
+  const activeBg = resolveLabelGridActiveBg(selectedElement, isPromoPreview, session);
 
-  const activeBg = !selectedElement
-    ? session.bgColor
-    : selectedElement === 'name'
-      ? isPromoPreview
-        ? session.promoNameBgColor
-        : session.nameBgColor
-      : selectedElement === 'mainPrice'
-        ? isPromoPreview
-          ? session.promoBgColor
-          : session.priceBgColor
-        : selectedElement === 'oldPrice'
-          ? 'transparent'
-          : selectedElement === 'priceSymbol' || selectedElement === 'priceDecimals'
-            ? isPromoPreview
-              ? session.promoBgColor
-              : session.priceBgColor
-            : 'transparent';
-
-  const updateStyle = (key: string, val: any) => {
-    if (!selectedElement) {
-      if (key === 'bg') session.setBgColor(val);
-      return;
-    }
-    if (selectedElement === 'name') {
-      if (isPromoPreview) {
-        if (key === 'color') session.setPromoNameColor(val);
-        if (key === 'size') session.setPromoNameFontSize(val);
-        if (key === 'bold') session.setPromoNameBold(val);
-        if (key === 'align') session.setPromoNameAlign(val);
-        if (key === 'valign') session.setPromoNameVAlign(val);
-        if (key === 'bg') session.setPromoNameBgColor(val);
-      } else {
-        if (key === 'color') session.setNameColor(val);
-        if (key === 'size') session.setNameFontSize(val);
-        if (key === 'bold') session.setNameBold(val);
-        if (key === 'align') session.setNameAlign(val);
-        if (key === 'valign') session.setNameVAlign(val);
-        if (key === 'bg') session.setNameBgColor(val);
-      }
-    } else if (selectedElement === 'mainPrice') {
-      if (isPromoPreview) {
-        if (key === 'color') session.setPromoPriceColor(val);
-        if (key === 'size') {
-          session.setPromoPriceFontSize(val);
-          session.setPromoFontSize(val);
-        }
-        if (key === 'bold') session.setPromoPriceBold(val);
-        if (key === 'align') session.setPromoPriceAlign(val);
-        if (key === 'valign') session.setPromoPriceVAlign(val);
-        if (key === 'bg') session.setPromoBgColor(val);
-      } else {
-        if (key === 'color') session.setPriceColor(val);
-        if (key === 'size') session.setPriceFontSize(val);
-        if (key === 'bold') session.setPriceBold(val);
-        if (key === 'align') session.setPriceAlign(val);
-        if (key === 'valign') session.setPriceVAlign(val);
-        if (key === 'bg') session.setPriceBgColor(val);
-      }
-    } else if (selectedElement === 'oldPrice') {
-      if (key === 'color') session.setOldPriceColor(val);
-      if (key === 'size') session.setOldPriceFontSize(val);
-      if (key === 'bold') session.setOldPriceBold(val);
-      if (key === 'align') session.setOldPriceAlign(val);
-      if (key === 'valign') session.setOldPriceVAlign(val);
-    } else if (selectedElement === 'priceSymbol') {
-      if (isPromoPreview) {
-        if (key === 'color') session.setPromoPriceSymbolColor(val);
-        if (key === 'size') session.setPromoPriceSymbolFontSize(val);
-        if (key === 'bold') session.setPromoPriceSymbolBold(val);
-      } else {
-        if (key === 'color') session.setPriceSymbolColor(val);
-        if (key === 'size') session.setPriceSymbolFontSize(val);
-        if (key === 'bold') session.setPriceSymbolBold(val);
-      }
-      if (key === 'bg') session.setPriceBgColor(val);
-    } else if (selectedElement === 'priceDecimals') {
-      if (isPromoPreview) {
-        if (key === 'color') session.setPromoPriceDecimalsColor(val);
-        if (key === 'size') session.setPromoPriceDecimalsFontSize(val);
-        if (key === 'bold') session.setPromoPriceDecimalsBold(val);
-      } else {
-        if (key === 'color') session.setPriceDecimalsColor(val);
-        if (key === 'size') session.setPriceDecimalsFontSize(val);
-        if (key === 'bold') session.setPriceDecimalsBold(val);
-      }
-      if (key === 'bg') session.setPriceBgColor(val);
-    } else if (selectedElement?.toString().startsWith('extra_')) {
-      const update = (prev: any[]) =>
-        prev.map((f) => {
-          if (f.id === selectedElement) {
-            if (key === 'color') return { ...f, color: val };
-            if (key === 'size') return { ...f, size: val };
-            if (key === 'bold') return { ...f, bold: val };
-            if (key === 'text') return { ...f, text: val };
-            if (key === 'align') return { ...f, align: val };
-          }
-          return f;
-        });
-      if (isPromoPreview) session.setExtraFieldsPromo(update);
-      else session.setExtraFields(update);
-    }
-  };
+  const updateStyle = (key: string, val: any) =>
+    applyLabelGridStyleUpdate(selectedElement, isPromoPreview, session, key, val);
 
   const cycleAlign = () => {
     const next: Record<string, 'left' | 'center' | 'right'> = {

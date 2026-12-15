@@ -1,40 +1,20 @@
 import { Package } from 'lucide-react-native';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Linking,
-  Platform,
-  ScrollView,
-  StatusBar,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  isProductIdentificationLabelOnlyProfile,
-  isStockistOnlyProductProfile,
-  shouldHideProductCatalogPublicationStatus,
-} from '../../../../../shared-utils/productPermissions';
 import { useAuth } from '../../../contexts/AuthContext';
-import { WEB_URL } from '../../../services/supabaseClient';
 import { NativeCategoriesScreen } from '../categories';
 import { ProductsHeader } from '../components/ProductsHeader';
 import type { ProductListMode } from '../components/header/ProductsHeaderModeSelector';
 import { useMobileProducts } from '../hooks/useMobileProducts';
+import { useNativeProductsScreenActions } from '../hooks/useNativeProductsScreenActions';
 import { NativeMetaCatalogScreen } from './NativeMetaCatalogScreen';
 import { ProductModulesMenu } from './ProductModulesMenu';
 import { NativeProductListSection } from './NativeProductListSection';
 import { ProductScreenOverlays } from './ProductScreenOverlays';
-import {
-  canShowMobileLinkedProductOrders,
-  canShowMobileProductDeletionActions,
-  runMobileProductDeleteAction,
-  runMobileProductRestoreAction,
-} from '../domain/mobileProductCardRules';
-import { loadFullProductForForm } from './loadFullProductForForm';
-import { prepareMobileProductDuplicationDraft } from './prepareMobileProductDuplicationDraft';
+import { canShowMobileLinkedProductOrders } from '../domain/mobileProductCardRules';
+import { resolveNativeProductsPermissions } from '../domain/nativeProductsPermissions';
 import { styles } from './nativeProductsScreen.styles';
 
 interface Props {
@@ -43,47 +23,27 @@ interface Props {
   mode?: ProductListMode;
 }
 
-export const NativeProductsScreen: React.FC<Props> = ({
-  isDarkMode,
-  mode,
-}) => {
+/** Root products screen orchestrating mode selection, catalog list, categories, and overlays. */
+export const NativeProductsScreen: React.FC<Props> = ({ isDarkMode, mode }) => {
   const [screenMode, setScreenMode] = useState<ProductListMode>(mode ?? 'standard');
   const [selectedMode, setSelectedMode] = useState<ProductListMode | null>(mode ?? null);
   const [showMetaCatalog, setShowMetaCatalog] = useState(false);
   const [showAttributesModal, setShowAttributesModal] = useState(false);
   const { canUseProductPermission, canUsePermission, isAdmin, userProfile, loadingProfile } = useAuth();
-  const isStockistOnly = isStockistOnlyProductProfile(userProfile);
-  const canViewCatalog = canUseProductPermission('viewProducts');
-  const canEditProducts = canUseProductPermission('productConfig');
-  const canDeleteProducts = canUseProductPermission('deleteProducts');
-  const canDeleteProductsFromCardActions = canShowMobileProductDeletionActions({
-    canEditProducts,
-    canDeleteProducts,
-  });
-  const canViewCompositions = !isStockistOnly && canUseProductPermission('viewProductCompositions');
-  const canCreateComposition = canEditProducts && !isStockistOnly;
-  const canViewCategories = !isStockistOnly && canUseProductPermission('viewProductCategories');
-  const canViewCharacteristics = canUseProductPermission('viewProductCharacteristics');
-  const canViewMetaCatalog = canUsePermission('viewMetaCatalog', ['manager']);
-  const canViewWhatsAppMarketplace = canUsePermission('viewWhatsAppMarketplace', ['manager']);
-  const canPrintLabels = canUseProductPermission('printProductIdentificationLabels');
-  const userRoles = Array.isArray(userProfile?.roles) ? userProfile.roles : [userProfile?.role];
-  const isLabelOnlyProfile = isProductIdentificationLabelOnlyProfile(userRoles);
-  const hideCatalogPublicationStatus = shouldHideProductCatalogPublicationStatus(userProfile);
-  const canViewDetails =
-    !canEditProducts && !isLabelOnlyProfile && (canViewCatalog || canViewCompositions);
-  const availableModes = useMemo(() => {
-    const modes: ProductListMode[] = [];
-    if (canViewCatalog) modes.push('standard');
-    else if (canViewCompositions) modes.push('composition');
-    if (canViewCategories) modes.push('categories');
-    return modes;
-  }, [canViewCatalog, canViewCategories, canViewCompositions]);
-  const hasProductModules =
-    availableModes.length > 0 || canViewCharacteristics || canViewMetaCatalog;
-  const activeMode = availableModes.includes(screenMode)
+
+  const perms = useMemo(
+    () =>
+      resolveNativeProductsPermissions({
+        userProfile,
+        canUseProductPermission,
+        canUsePermission,
+      }),
+    [userProfile, canUseProductPermission, canUsePermission]
+  );
+
+  const activeMode = perms.availableModes.includes(screenMode)
     ? screenMode
-    : (availableModes[0] ?? screenMode);
+    : (perms.availableModes[0] ?? screenMode);
   const selectMode = (nextMode: ProductListMode) => {
     setScreenMode(nextMode);
     setSelectedMode(nextMode);
@@ -91,166 +51,39 @@ export const NativeProductsScreen: React.FC<Props> = ({
   const returnToMenu = () => setSelectedMode(null);
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
+
   const isProductListEnabled =
-    selectedMode !== null && activeMode !== 'categories' && availableModes.includes(activeMode);
+    selectedMode !== null && activeMode !== 'categories' && perms.availableModes.includes(activeMode);
   const productsHook = useMobileProducts(
     activeMode === 'composition' ? 'composition' : 'standard',
     isProductListEnabled,
-    canViewCompositions,
+    perms.canViewCompositions,
     isAdmin,
     !loadingProfile,
-    { includeTrashEligibility: canDeleteProductsFromCardActions && !isLabelOnlyProfile },
+    { includeTrashEligibility: perms.canDeleteProductsFromCardActions && !perms.isLabelOnlyProfile }
   );
+
   const canViewLinkedProductOrders = canShowMobileLinkedProductOrders({
-    canEditProducts,
-    isLabelOnlyProfile,
+    canEditProducts: perms.canEditProducts,
+    isLabelOnlyProfile: perms.isLabelOnlyProfile,
     showTrash: productsHook.showTrash,
   });
-  const handleRestoreProductFromTrash = useCallback(
-    (productId: string) => {
-      runMobileProductRestoreAction({
-        canDeleteProducts,
-        productId,
-        onRestore: productsHook.handleRestoreFromTrash,
-        onPermissionDenied: () =>
-          Alert.alert('Permissão insuficiente', 'Seu perfil não permite reativar produtos.'),
-      });
-    },
-    [canDeleteProducts, productsHook.handleRestoreFromTrash]
-  );
-  const handleDeleteProduct = useCallback(
-    (productId: string, isDraft = false) =>
-      runMobileProductDeleteAction({
-        canDeleteProducts:
-          canDeleteProductsFromCardActions && !productsHook.showTrash && !isLabelOnlyProfile,
-        productId,
-        isDraft,
-        onDelete: productsHook.handleDelete,
-        onPermissionDenied: () =>
-          Alert.alert(
-            'Permissão insuficiente',
-            isDraft
-              ? 'Seu perfil não permite descartar rascunhos.'
-              : 'Seu perfil não permite excluir ou desativar produtos.'
-          ),
-      }),
-    [
-      canDeleteProductsFromCardActions,
-      isLabelOnlyProfile,
-      productsHook.handleDelete,
-      productsHook.showTrash,
-    ]
-  );
-  const handleMoveProductToTrash = useCallback(
-    (productId: string) =>
-      runMobileProductDeleteAction({
-        canDeleteProducts:
-          canDeleteProductsFromCardActions && !productsHook.showTrash && !isLabelOnlyProfile,
-        productId,
-        isDraft: false,
-        onDelete: productsHook.handleMoveToTrash,
-        onPermissionDenied: () =>
-          Alert.alert(
-            'Permissão insuficiente',
-            'Seu perfil não permite mover produtos para a lixeira.'
-          ),
-      }),
-    [
-      canDeleteProductsFromCardActions,
-      isLabelOnlyProfile,
-      productsHook.handleMoveToTrash,
-      productsHook.showTrash,
-    ]
-  );
-  const [editingProduct, setEditingProduct] = useState<any | null>(null);
-  const [newProductInitialData, setNewProductInitialData] = useState<
-    Record<string, any> | undefined
-  >(undefined);
-  const [showFormModal, setShowFormModal] = useState(false);
-  const [ordersProduct, setOrdersProduct] = useState<any | null>(null);
-  const [detailsProduct, setDetailsProduct] = useState<any | null>(null);
-  const [loadingProductForEdit, setLoadingProductForEdit] = useState(false);
-  const [variationToMove, setVariationToMove] = useState<{
-    variation: any;
-    parentProduct: any;
-  } | null>(null);
-  const [variationToMerge, setVariationToMerge] = useState<{
-    variation: any;
-    parentProduct: any;
-  } | null>(null);
-  const [saveResultState, setSaveResultState] = useState<{
-    productId: string;
-    product: any | null;
-    loading: boolean;
-    error: string | null;
-  } | null>(null);
-  const autoSavedProductFormRef = useRef(false);
 
-  const openSaveResultForProduct = useCallback(
-    async (productId: string) => {
-      setSaveResultState({ productId, product: null, loading: true, error: null });
-      try {
-        const fullProduct = await loadFullProductForForm(
-          productId,
-          productsHook.showTestProducts,
-          'edicao'
-        );
-        setSaveResultState((current) =>
-          current?.productId === productId
-            ? { productId, product: fullProduct, loading: false, error: null }
-            : current
-        );
-      } catch (err: any) {
-        setSaveResultState((current) =>
-          current?.productId === productId
-            ? {
-                productId,
-                product: null,
-                loading: false,
-                error: err?.message || 'Não foi possível carregar o resumo do cadastro salvo.',
-              }
-            : current
-        );
-      }
-    },
-    [productsHook.showTestProducts]
-  );
-
-  const handleProductFormFinalized = useCallback(
-    ({ productId }: { productId: string }) => openSaveResultForProduct(productId),
-    [openSaveResultForProduct]
-  );
-
-  const handleSaveResultClose = useCallback(() => {
-    setSaveResultState(null);
-    void productsHook.refresh();
-  }, [productsHook.refresh]);
-
-  const handleProductFormSave = useCallback(
-    (productData: any) => {
-      autoSavedProductFormRef.current = false;
-      return productsHook.handleSave(productData);
-    },
-    [productsHook.handleSave]
-  );
-
-  const handleProductFormAutoSave = useCallback(
-    (productData: any) => {
-      autoSavedProductFormRef.current = true;
-      return productsHook.handleAutoSave(productData);
-    },
-    [productsHook.handleAutoSave]
-  );
-
-  const handleProductFormClose = useCallback(() => {
-    if (autoSavedProductFormRef.current) {
-      autoSavedProductFormRef.current = false;
-      void productsHook.refresh();
-    }
-    setShowFormModal(false);
-    setEditingProduct(null);
-    setNewProductInitialData(undefined);
-  }, [productsHook.refresh]);
+  const actions = useNativeProductsScreenActions({
+    canEditProducts: perms.canEditProducts,
+    canCreateComposition: perms.canCreateComposition,
+    canDeleteProducts: perms.canDeleteProducts,
+    canDeleteProductsFromCardActions: perms.canDeleteProductsFromCardActions,
+    isLabelOnlyProfile: perms.isLabelOnlyProfile,
+    showTrash: productsHook.showTrash,
+    showTestProducts: productsHook.showTestProducts,
+    refresh: productsHook.refresh,
+    handleRestoreFromTrash: productsHook.handleRestoreFromTrash,
+    handleDelete: productsHook.handleDelete,
+    handleMoveToTrash: productsHook.handleMoveToTrash,
+    handleSave: productsHook.handleSave,
+    handleAutoSave: productsHook.handleAutoSave,
+  });
 
   const topInset =
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0) + 8;
@@ -260,119 +93,38 @@ export const NativeProductsScreen: React.FC<Props> = ({
   }, [activeMode, screenMode]);
 
   useEffect(() => {
-    if (selectedMode !== null && !availableModes.includes(selectedMode)) {
+    if (selectedMode !== null && !perms.availableModes.includes(selectedMode)) {
       setSelectedMode(null);
     }
-  }, [availableModes, selectedMode]);
+  }, [perms.availableModes, selectedMode]);
 
   useEffect(() => {
-    if (!canDeleteProducts && productsHook.showTrash) productsHook.setShowTrash(false);
-  }, [canDeleteProducts, productsHook.showTrash, productsHook.setShowTrash]);
+    if (!perms.canDeleteProducts && productsHook.showTrash) productsHook.setShowTrash(false);
+  }, [perms.canDeleteProducts, productsHook.showTrash, productsHook.setShowTrash]);
 
   const handlePageChange = (page: number) => {
     productsHook.setCurrentPage(page);
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   };
 
-  const handleOpenNew = () => {
-    if (!canEditProducts) return;
-    autoSavedProductFormRef.current = false;
-    setEditingProduct(null);
-    setNewProductInitialData(undefined);
-    setShowFormModal(true);
-  };
-
-  const handleOpenEdit = async (prod: any) => {
-    if (!canEditProducts) return;
-    autoSavedProductFormRef.current = false;
-    setLoadingProductForEdit(true);
-    try {
-      const fullProduct = await loadFullProductForForm(
-        String(prod.id),
-        productsHook.showTestProducts,
-        'edicao'
-      );
-      const requestedVariationId = String(prod.selectedVariationId || '');
-      const selectedVariationExists = Boolean(
-        requestedVariationId &&
-          fullProduct.allVariations?.some(
-            (variation: any) => String(variation.id) === requestedVariationId
-          )
-      );
-      setEditingProduct(
-        selectedVariationExists
-          ? { ...fullProduct, selectedVariationId: requestedVariationId }
-          : fullProduct
-      );
-      setNewProductInitialData(undefined);
-      setShowFormModal(true);
-    } catch (error: any) {
-      Alert.alert(
-        'Não foi possível abrir o produto',
-        error?.message || 'Atualize a lista e tente novamente.'
-      );
-    } finally {
-      setLoadingProductForEdit(false);
-    }
-  };
-
-  const handleDuplicate = async (prod: any) => {
-    if (!canEditProducts) return;
-    setLoadingProductForEdit(true);
-    try {
-      const duplicateDraft = await prepareMobileProductDuplicationDraft(
-        String(prod.id),
-        productsHook.showTestProducts,
-        (error) => {
-          console.warn('[NativeProductsScreen] Não foi possível criar cópias independentes das fotos:', error);
-          Alert.alert('Fotos mantidas', 'Não foi possível copiar as fotos; as originais foram mantidas.');
-        }
-      );
-      setEditingProduct(duplicateDraft);
-      setNewProductInitialData(undefined);
-      setShowFormModal(true);
-    } catch (error: any) {
-      Alert.alert('Não foi possível duplicar', error?.message || 'Tente novamente.');
-    } finally {
-      setLoadingProductForEdit(false);
-    }
-  };
-
-  const handleOpenMetaCatalog = () => {
-    if (!canViewMetaCatalog) return;
-    setShowMetaCatalog(true);
-  };
-
-  const handleOpenMetaCatalogInErp = () => {
-    Linking.openURL(`${WEB_URL}/products/meta-catalog`).catch(() => {
-      Alert.alert('Não foi possível abrir o Catálogo Meta', 'Tente novamente mais tarde.');
-    });
-  };
-
-  const handleOpenWhatsAppMarketplace = () => {
-    Linking.openURL(`${WEB_URL}/registrations/whatsapp-marketplace`).catch(() => {
-      Alert.alert('Não foi possível abrir o Marketplace WhatsApp', 'Tente novamente mais tarde.');
-    });
-  };
-
   return (
     <View style={[styles.container, isDarkMode && styles.dark, { paddingTop: topInset }]}>
-      {showMetaCatalog && canViewMetaCatalog ? (
+      {showMetaCatalog && perms.canViewMetaCatalog ? (
         <NativeMetaCatalogScreen
           dark={isDarkMode}
           isAdmin={isAdmin}
           onBack={() => setShowMetaCatalog(false)}
-          onOpenErpPanel={handleOpenMetaCatalogInErp}
+          onOpenErpPanel={actions.handleOpenMetaCatalogInErp}
         />
-      ) : !hasProductModules ? (
+      ) : !perms.hasProductModules ? (
         <View style={styles.empty}>
           <Package size={40} color="#2563eb" />
           <Text style={[styles.emptyText, isDarkMode && styles.loading]}>
             Recursos de produtos disponíveis para este perfil
           </Text>
-          {canViewWhatsAppMarketplace && (
+          {perms.canViewWhatsAppMarketplace && (
             <TouchableOpacity
-              onPress={handleOpenWhatsAppMarketplace}
+              onPress={actions.handleOpenWhatsAppMarketplace}
               style={styles.retryButton}
               accessibilityRole="button"
             >
@@ -382,13 +134,13 @@ export const NativeProductsScreen: React.FC<Props> = ({
         </View>
       ) : selectedMode === null ? (
         <ProductModulesMenu
-          availableModes={availableModes}
+          availableModes={perms.availableModes}
           isDarkMode={isDarkMode}
           selectMode={selectMode}
-          canViewCharacteristics={canViewCharacteristics}
-          canViewMetaCatalog={canViewMetaCatalog}
+          canViewCharacteristics={perms.canViewCharacteristics}
+          canViewMetaCatalog={perms.canViewMetaCatalog}
           onOpenCharacteristics={() => setShowAttributesModal(true)}
-          onOpenMetaCatalog={handleOpenMetaCatalog}
+          onOpenMetaCatalog={() => { if (perms.canViewMetaCatalog) setShowMetaCatalog(true); }}
         />
       ) : activeMode === 'categories' ? (
         <View style={{ flex: 1, paddingHorizontal: 16 }}>
@@ -399,11 +151,11 @@ export const NativeProductsScreen: React.FC<Props> = ({
             search=""
             totalCount={0}
             onSearch={() => {}}
-            onNewProduct={handleOpenNew}
-            canCreateProduct={canEditProducts}
-            canCreateComposition={canCreateComposition}
-            canViewWhatsAppMarketplace={canViewWhatsAppMarketplace}
-            onOpenWhatsAppMarketplace={handleOpenWhatsAppMarketplace}
+            onNewProduct={actions.handleOpenNew}
+            canCreateProduct={perms.canEditProducts}
+            canCreateComposition={perms.canCreateComposition}
+            canViewWhatsAppMarketplace={perms.canViewWhatsAppMarketplace}
+            onOpenWhatsAppMarketplace={actions.handleOpenWhatsAppMarketplace}
             statusFilter="all"
             showDeactivated={false}
             onToggleDeactivated={() => {}}
@@ -416,105 +168,94 @@ export const NativeProductsScreen: React.FC<Props> = ({
           activeMode={activeMode}
           isDarkMode={isDarkMode}
           productsHook={productsHook}
-          canEditProducts={canEditProducts}
-          canCreateComposition={canCreateComposition}
-          canViewWhatsAppMarketplace={canViewWhatsAppMarketplace}
-          canDeleteProducts={canDeleteProducts}
-          canDeleteProductsFromCardActions={canDeleteProductsFromCardActions}
-          hideCatalogPublicationStatus={hideCatalogPublicationStatus}
-          canPrintLabels={canPrintLabels}
-          canViewDetails={canViewDetails}
+          canEditProducts={perms.canEditProducts}
+          canCreateComposition={perms.canCreateComposition}
+          canViewWhatsAppMarketplace={perms.canViewWhatsAppMarketplace}
+          canDeleteProducts={perms.canDeleteProducts}
+          canDeleteProductsFromCardActions={perms.canDeleteProductsFromCardActions}
+          hideCatalogPublicationStatus={perms.hideCatalogPublicationStatus}
+          canPrintLabels={perms.canPrintLabels}
+          canViewDetails={perms.canViewDetails}
           canViewLinkedProductOrders={canViewLinkedProductOrders}
-          isLabelOnlyProfile={isLabelOnlyProfile}
+          isLabelOnlyProfile={perms.isLabelOnlyProfile}
           onBack={returnToMenu}
-          onNewProduct={handleOpenNew}
-          onNewComposition={() => {
-            if (!canCreateComposition) return;
-            setEditingProduct(null);
-            setNewProductInitialData({ itemType: 'composition' });
-            setShowFormModal(true);
-          }}
-          onOpenWhatsAppMarketplace={handleOpenWhatsAppMarketplace}
-          onRestoreProductFromTrash={handleRestoreProductFromTrash}
-          onMoveProductToTrash={handleMoveProductToTrash}
-          onEditProduct={handleOpenEdit}
-          onDeleteProduct={handleDeleteProduct}
-          onDuplicateProduct={handleDuplicate}
-          onViewDetails={setDetailsProduct}
-          onShowOrders={setOrdersProduct}
-          onMoveVariation={(variation, parentProduct) =>
-            setVariationToMove({ variation, parentProduct })
-          }
-          onMergeVariation={(variation, parentProduct) =>
-            setVariationToMerge({ variation, parentProduct })
-          }
+          onNewProduct={actions.handleOpenNew}
+          onNewComposition={actions.handleOpenNewComposition}
+          onOpenWhatsAppMarketplace={actions.handleOpenWhatsAppMarketplace}
+          onRestoreProductFromTrash={actions.handleRestoreProductFromTrash}
+          onMoveProductToTrash={actions.handleMoveProductToTrash}
+          onEditProduct={actions.handleOpenEdit}
+          onDeleteProduct={actions.handleDeleteProduct}
+          onDuplicateProduct={actions.handleDuplicate}
+          onViewDetails={actions.setDetailsProduct}
+          onShowOrders={actions.setOrdersProduct}
+          onMoveVariation={(variation, parentProduct) => actions.setVariationToMove({ variation, parentProduct })}
+          onMergeVariation={(variation, parentProduct) => actions.setVariationToMerge({ variation, parentProduct })}
           onPageChange={handlePageChange}
         />
       )}
 
       <ProductScreenOverlays
         productForm={{
-          visible: showFormModal && canEditProducts,
-          product: editingProduct,
-          initialData: newProductInitialData,
+          visible: actions.showFormModal && perms.canEditProducts,
+          product: actions.editingProduct,
+          initialData: actions.newProductInitialData,
           dark: isDarkMode,
-          onClose: handleProductFormClose,
-          onSave: handleProductFormSave,
-          onFinalized: handleProductFormFinalized,
-          onAutoSave: handleProductFormAutoSave,
+          onClose: actions.handleProductFormClose,
+          onSave: actions.handleProductFormSave,
+          onFinalized: actions.handleProductFormFinalized,
+          onAutoSave: actions.handleProductFormAutoSave,
         }}
         saveResultModal={{
-          visible: Boolean(saveResultState),
-          product: saveResultState?.product || null,
-          loading: Boolean(saveResultState?.loading),
-          loadError: saveResultState?.error || null,
-          onRetryLoad: saveResultState?.productId
-            ? () => {
-                void openSaveResultForProduct(saveResultState.productId);
-              }
+          visible: Boolean(actions.saveResultState),
+          product: actions.saveResultState?.product || null,
+          loading: Boolean(actions.saveResultState?.loading),
+          loadError: actions.saveResultState?.error || null,
+          onRetryLoad: actions.saveResultState?.productId
+            ? () => { void actions.openSaveResultForProduct(actions.saveResultState!.productId); }
             : undefined,
           dark: isDarkMode,
           canPublishToCatalog:
-            canEditProducts && !isStockistOnly && !hideCatalogPublicationStatus,
+            perms.canEditProducts && !perms.isStockistOnly && !perms.hideCatalogPublicationStatus,
           onProductChanged: (updatedProduct) => {
-            setSaveResultState((current) =>
+            actions.setSaveResultState((current) =>
               current ? { ...current, product: updatedProduct } : current
             );
           },
-          onClose: handleSaveResultClose,
+          onClose: actions.handleSaveResultClose,
         }}
-        loadingProductForEdit={loadingProductForEdit}
+        loadingProductForEdit={actions.loadingProductForEdit}
         attributesManager={{
-          visible: showAttributesModal && canViewCharacteristics,
+          visible: showAttributesModal && perms.canViewCharacteristics,
           dark: isDarkMode,
           onClose: () => setShowAttributesModal(false),
         }}
         linkedOrders={{
-          visible: Boolean(ordersProduct) && canViewLinkedProductOrders,
+          visible: Boolean(actions.ordersProduct) && canViewLinkedProductOrders,
           dark: isDarkMode,
-          product: ordersProduct,
-          onClose: () => setOrdersProduct(null),
+          product: actions.ordersProduct,
+          onClose: () => actions.setOrdersProduct(null),
         }}
         productDetails={{
-          visible: Boolean(detailsProduct) && canViewDetails,
+          visible: Boolean(actions.detailsProduct) && perms.canViewDetails,
           dark: isDarkMode,
-          product: detailsProduct,
-          onClose: () => setDetailsProduct(null),
+          product: actions.detailsProduct,
+          onClose: () => actions.setDetailsProduct(null),
         }}
         moveVariation={{
-          visible: Boolean(variationToMove) && canEditProducts && !isLabelOnlyProfile,
+          visible: Boolean(actions.variationToMove) && perms.canEditProducts && !perms.isLabelOnlyProfile,
           dark: isDarkMode,
-          variation: variationToMove?.variation || null,
-          parentProduct: variationToMove?.parentProduct || null,
-          onClose: () => setVariationToMove(null),
+          variation: actions.variationToMove?.variation || null,
+          parentProduct: actions.variationToMove?.parentProduct || null,
+          onClose: () => actions.setVariationToMove(null),
           onMoved: productsHook.refresh,
         }}
         mergeVariation={{
-          visible: Boolean(variationToMerge) && canEditProducts && !isLabelOnlyProfile,
+          visible: Boolean(actions.variationToMerge) && perms.canEditProducts && !perms.isLabelOnlyProfile,
           dark: isDarkMode,
-          variation: variationToMerge?.variation || null,
-          parentProduct: variationToMerge?.parentProduct || null,
-          onClose: () => setVariationToMerge(null),
+          variation: actions.variationToMerge?.variation || null,
+          parentProduct: actions.variationToMerge?.parentProduct || null,
+          onClose: () => actions.setVariationToMerge(null),
           onMerged: productsHook.refresh,
         }}
       />

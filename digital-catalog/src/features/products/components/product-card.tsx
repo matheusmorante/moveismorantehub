@@ -1,17 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { CatalogProductImage } from '@/components/ui/CatalogProductImage';
-import { ShoppingCart, Pencil } from 'lucide-react';
-import { WhatsAppIcon } from '@/components/icons/whatsapp-icon';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { useCart } from '@/hooks/use-cart';
 import { useAuth } from '@/hooks/use-auth';
 import { useAdminMode } from '@/hooks/use-admin-mode';
-import { cn, formatCurrency } from '@/lib/utils';
+import { isCatalogAdminUser } from '@/lib/admin';
+import { cn } from '@/lib/utils';
 import { sendProductInterest } from '@/services/whatsapp';
 import { toast } from 'sonner';
 import { AdminProductModal } from '@/features/products/components/admin-product-modal';
@@ -22,6 +17,10 @@ import {
   productCardStyleClasses,
 } from '@/lib/product-card-style';
 import { resolveOpportunityVisualMeta } from '@/features/products/utils/opportunityDisplay';
+import { resolveProductPricing } from '@/features/products/utils/productPricing';
+import { ProductCardImage } from './card/ProductCardImage';
+import { ProductCardPricing } from './card/ProductCardPricing';
+import { ProductCardActions } from './card/ProductCardActions';
 
 interface ProductCardProps {
   product: {
@@ -51,29 +50,28 @@ interface ProductCardProps {
   style?: ProductCardStyle;
 }
 
+/**
+ * Product catalog grid card coordinating media preview, opportunity badge, pricing, and quick actions.
+ */
 export function ProductCard({ product, style = defaultProductCardStyle }: ProductCardProps) {
   const { addItem } = useCart();
   const { user } = useAuth();
   const { isAdminMode } = useAdminMode();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  const isAdmin = user?.email === 'matheusmorante002@gmail.com';
+  const showAdminEdit = isCatalogAdminUser(user?.email) && isAdminMode;
+  const { displayPrice, originalPrice } = resolveProductPricing(product.price, product.promo_price);
+  const opportunityVisual = resolveOpportunityVisualMeta(product.opportunity);
+  const isSalvados = opportunityVisual?.kind === 'salvados';
 
-  const hasRegisteredPromo = Number(product.promo_price) > 0 && Number(product.promo_price) < Number(product.price);
-  const displayPrice = hasRegisteredPromo ? Number(product.promo_price) : product.price;
-  const originalPrice = hasRegisteredPromo ? product.price : undefined;
-  const handleEditClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleEditClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     setIsEditModalOpen(true);
   };
 
-  const discount = originalPrice
-    ? Math.round(((originalPrice - displayPrice) / originalPrice) * 100)
-    : 0;
-
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const handleAddToCart = (event: React.MouseEvent) => {
+    event.preventDefault();
     addItem({
       id: product.id,
       name: product.name,
@@ -84,197 +82,57 @@ export function ProductCard({ product, style = defaultProductCardStyle }: Produc
     toast.success(`${product.name} adicionado ao carrinho!`);
   };
 
-  const handleWhatsApp = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const handleWhatsApp = (event: React.MouseEvent) => {
+    event.preventDefault();
     sendProductInterest(product.name);
   };
 
-  // Mapeamento dinâmico de estilo de borda
-  const getBorderStyleClass = (style?: string) => {
-    switch (style) {
-      case 'dashed':
-        return 'border-dashed border-2';
-      case 'dotted':
-        return 'border-dotted border-2';
-      case 'double':
-        return 'border-double border-4';
-      case 'solid':
-      default:
-        return 'border-solid border-2';
-    }
+  const handleTrackProductClick = () => {
+    void trackCatalogEvent('product_click', product.id);
   };
-
-  // Mapeamento dinâmico de animação
-  const getAnimationClass = (animation?: string) => {
-    switch (animation) {
-      case 'none':
-        return '';
-      case 'bounce':
-        return 'animate-bounce';
-      case 'subtle':
-        return '';
-      case 'highlighted':
-        return 'animate-pulse';
-      case 'pulse':
-      default:
-        return 'animate-pulse';
-    }
-  };
-
-  const opportunityVisual = resolveOpportunityVisualMeta(product.opportunity);
-  const isSalvados = opportunityVisual?.kind === 'salvados';
-
-  const borderClass = 'border-none shadow-xs hover:shadow-md';
 
   return (
     <Card
       className={cn(
-        'group min-w-0 overflow-hidden bg-white text-left transition-all duration-300 relative h-full flex flex-col',
-        borderClass,
+        'group min-w-0 overflow-hidden bg-white text-left transition-all duration-300 relative h-full flex flex-col border-none shadow-xs hover:shadow-md',
         productCardStyleClasses.border_radius[style.border_radius]
       )}
     >
-      <Link
-        href={`/produto/${product.slug}`}
-        className="block w-full min-w-0"
-        onClick={() => void trackCatalogEvent('product_click', product.id)}
-      >
-        <div className="relative aspect-[4/3] overflow-hidden bg-gray-50/30 p-3 sm:p-4">
-          <div className="relative w-full h-full">
-            <CatalogProductImage
-              src={product.image}
-              alt={product.name}
-              size="medium"
-              fill
-              className="object-contain"
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            />
-          </div>
-          {/* Botão de Edição Rápida para Admin */}
-          {isAdmin && isAdminMode && (
-            <button
-              onClick={handleEditClick}
-              className={cn(
-                'absolute right-2 bg-amber-500 text-white p-2 rounded-full shadow-lg hover:bg-amber-600 transition-all z-20 hover:scale-110 opacity-0 group-hover:opacity-100',
-                opportunityVisual?.badgeImage
-                  ? 'top-20'
-                  : opportunityVisual
-                    ? 'top-9'
-                    : 'top-2'
-              )}
-              title="Editar Produto"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </Link>
+      <ProductCardImage
+        productName={product.name}
+        productSlug={product.slug}
+        imageSrc={product.image}
+        opportunityVisual={opportunityVisual}
+        badgeAnimation={product.opportunity?.badge_animation || style.opportunity_emphasis}
+        showAdminEdit={showAdminEdit}
+        onProductClick={handleTrackProductClick}
+        onEditClick={handleEditClick}
+      />
 
-      {opportunityVisual &&
-        (opportunityVisual.badgeImage ? (
-          <Image
-            src={opportunityVisual.badgeImage.src}
-            alt={opportunityVisual.badgeImage.alt}
-            width={opportunityVisual.badgeImage.width}
-            height={opportunityVisual.badgeImage.height}
-            sizes="140px"
-            className="pointer-events-none absolute right-0 top-0 z-10 h-auto w-[40%] max-w-[140px]"
-          />
-        ) : (
-          <span
-            className={cn(
-              'pointer-events-none absolute right-0 top-0 z-10 max-w-full px-2 py-1 text-right text-[10px] font-black uppercase leading-tight tracking-normal bg-primary text-white',
-              getAnimationClass(product.opportunity?.badge_animation || style.opportunity_emphasis)
-            )}
-            style={
-              opportunityVisual.backgroundColor === 'inherit'
-                ? undefined
-                : { backgroundColor: opportunityVisual.backgroundColor }
-            }
-          >
-            {opportunityVisual.label}
-          </span>
-        ))}
-
-      {isAdmin && isAdminMode && (
+      {showAdminEdit && (
         <AdminProductModal
           productId={product.id}
           isOpen={isEditModalOpen}
           onOpenChange={setIsEditModalOpen}
-          onSuccess={() => window.location.reload()} // Atualiza para ver mudanças
+          onSuccess={() => window.location.reload()}
         />
       )}
 
-      <CardContent className="min-w-0 p-2 pb-1 flex-1 flex flex-col justify-between">
-        <Link
-          href={`/produto/${product.slug}`}
-          className="block min-w-0"
-          onClick={() => void trackCatalogEvent('product_click', product.id)}
-        >
-          <h3
-            className="w-full line-clamp-2 break-words font-bold text-black text-[14px] leading-snug transition-colors sm:text-[15px] lg:text-base [overflow-wrap:anywhere]"
-            aria-label={product.name}
-            title={product.name}
-          >
-            {product.name}
-          </h3>
-        </Link>
-        <div className="mt-1 space-y-0.5">
-          {hasRegisteredPromo && originalPrice ? (
-            <div className="flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground line-through">
-                {formatCurrency(originalPrice)}
-              </span>
-              <span
-                className={cn(
-                  'shrink-0 whitespace-nowrap rounded border px-1 text-[9px] font-bold',
-                  isSalvados
-                    ? 'border-orange-500 text-orange-500'
-                    : 'border-[#00A650] text-[#00A650]'
-                )}
-              >
-                {Math.floor(((originalPrice - displayPrice) / originalPrice) * 100)}% OFF
-              </span>
-            </div>
-          ) : null}
+      <ProductCardPricing
+        productName={product.name}
+        productSlug={product.slug}
+        displayPrice={displayPrice}
+        originalPrice={originalPrice}
+        isSalvados={isSalvados}
+        campaign={product.campaign}
+        onProductClick={handleTrackProductClick}
+      />
 
-          {product.campaign ? <span className="block truncate text-[9px] font-bold text-blue-600" title="Desconto informativo, sujeito às condições da campanha.">Campanha: {product.campaign.name} · {product.campaign.discount_percent}%</span> : null}
-
-          <div className="flex flex-col">
-            <span className="whitespace-nowrap text-lg font-bold leading-none text-[#00A650] sm:text-xl lg:text-2xl">
-              {formatCurrency(displayPrice)}
-            </span>
-          </div>
-          <p className="break-words pt-1 text-[10px] font-semibold leading-snug text-muted-foreground">
-            10x de{' '}
-            <span className="font-bold text-blue-600">{formatCurrency(displayPrice / 10)}</span> sem
-            juros no cartão
-          </p>
-        </div>
-      </CardContent>
-      <CardFooter className="min-w-0 p-2 pt-0 flex flex-col gap-1 border-t-0 bg-transparent mt-auto">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-8 w-full justify-center gap-1 whitespace-normal px-1 py-2 text-center text-[10px] leading-tight border-primary text-primary hover:bg-primary hover:text-white sm:gap-2"
-          onClick={handleAddToCart}
-        >
-          <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
-          Adicionar
-        </Button>
-        <Button
-          variant="default"
-          size="lg"
-          className={cn(
-            'h-auto min-h-10 w-full justify-center gap-1 whitespace-normal px-1 py-2 text-center text-[10px] leading-tight bg-[#25D366] hover:bg-[#128C7E] text-white border-none font-bold shadow-md hover:shadow-lg transition-all sm:gap-2 sm:text-xs',
-            productCardStyleClasses.button_style[style.button_style]
-          )}
-          onClick={handleWhatsApp}
-        >
-          <WhatsAppIcon className="h-4 w-4 shrink-0" />
-          Fazer Pedido
-        </Button>
-      </CardFooter>
+      <ProductCardActions
+        buttonStyle={style.button_style}
+        onAddToCart={handleAddToCart}
+        onWhatsAppOrder={handleWhatsApp}
+      />
     </Card>
   );
 }

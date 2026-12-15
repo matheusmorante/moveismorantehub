@@ -1,32 +1,19 @@
-import { useState, useEffect, useMemo, useRef, useCallback, type SetStateAction } from 'react';
+import { useState, useEffect, useMemo, useCallback, type SetStateAction } from 'react';
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import Order from '../../../../types/order.type';
 import {
   subscribeToOrderChanges,
   fetchOrdersPage,
 } from '../../../../utils/orderHistoryService';
-import { actionsMap, buttons } from '../../OrderActions/orderActionsConfig';
-import { persistOrderHistoryActionClick } from '../utils/orderHistoryActionTracking';
 import { shouldRetryOrderRead } from '../utils/orderHistoryQueryRetry';
-import { toast } from 'react-toastify';
 import { useWindowSize } from '../../../../../hooks/useWindowSize';
 import { createOrderHistoryOperations } from './useOrderHistoryOperations';
 import { useOrderHistorySelection } from './useOrderHistorySelection';
+import { useOrderHistoryActions } from './useOrderHistoryActions';
+import { useOrderHistoryReturnTransitions } from './useOrderHistoryReturnTransitions';
 import { fetchOrderFiscalBadgeStatuses } from '@/pages/utils/nfe/orderFiscalBadgeService';
-import { loadCompleteOrder } from '@/pages/utils/orderDetailsLoader';
 import type { OrderFiscalBadgeStatuses } from '@/pages/utils/nfe/orderFiscalBadgeRules';
-import { canCancelOrderDirectly } from '@/pages/utils/orderStatusTransitionRules';
 import { shouldClearQueryListSnapshot } from '@/pages/utils/shared/queryListSnapshot';
-import { isIdentifiedTestArtifact } from '../../../../../../../shared-utils/testing/testArtifactPolicy';
-import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
-import { withTimeout } from '../../../../../../../shared-utils/core/withTimeout';
-import { returnFulfillmentFormSchema, getReturnFulfillmentFormValues, ReturnFulfillmentUnconfirmedError, type ReturnFulfillmentValues,
-  returnCancellationFormSchema, getReturnCancellationFormValues, ReturnCancellationUnconfirmedError, type ReturnCancellationValues } from '../../../../../../../shared-utils/returnFormSchemas';
-import { confirmReturnOrderFulfillment, confirmReturnOrderCancellation } from '../../../../utils/orderMutation/orderUpdateService';
-import {
-  automaticallyTransmitReturnFiscalDocuments,
-  getAutomaticReturnFiscalEmissionNotice,
-} from '../../../FiscalDocuments/services/automaticReturnFiscalEmissionService';
 
 const CARD_VIEW_BREAKPOINT = 1024;
 const EMPTY_ORDERS: Order[] = [];
@@ -47,6 +34,7 @@ export const useOrderHistory = (filters?: any) => {
       return page === previous.page ? previous : { filterKey, page };
     });
   }, [filterKey]);
+
   const itemsPerPage = 15;
   const {
     selectedOrders,
@@ -59,35 +47,15 @@ export const useOrderHistory = (filters?: any) => {
     setCurrentPage(1);
     setSelectedOrders([]);
   }, [setCurrentPage, setSelectedOrders]);
+
   const [ordersSnapshotQueryKey, setOrdersSnapshotQueryKey] = useState<string | null>(null);
   const [totalDatabaseItems, setTotalDatabaseItems] = useState(0);
-  const [pendingReturnFulfillment, setPendingReturnFulfillment] = useState<Order | null>(null);
-  const returnFulfillmentForm = useZodForm(returnFulfillmentFormSchema, getReturnFulfillmentFormValues(pendingReturnFulfillment ?? {}));
-  const pendingReturnOwner = useRef(pendingReturnFulfillment);
-  pendingReturnOwner.current = pendingReturnFulfillment;
-  const returnTransitionInFlight = useRef(false);
-  const [returnTransitionBusy, setReturnTransitionBusy] = useState(false);
-  const blockedReturnTransitions = useRef(new Map<string, Error>());
-  const returnHistoryActive = useRef(true);
-  useEffect(() => { returnHistoryActive.current = true; return () => { returnHistoryActive.current = false; }; }, []);
-  const [pendingReturnCancellation, setPendingReturnCancellation] = useState<Order | null>(null);
-  const returnCancellationForm = useZodForm(returnCancellationFormSchema, getReturnCancellationFormValues(pendingReturnCancellation ?? {}));
-  const pendingReturnCancellationOwner = useRef(pendingReturnCancellation);
-  pendingReturnCancellationOwner.current = pendingReturnCancellation;
   const [fiscalBadgeStatusByOrderId, setFiscalBadgeStatusByOrderId] = useState<
     Partial<Record<string, OrderFiscalBadgeStatuses>>
   >({});
   const [fiscalBadgeLoadingByOrderId, setFiscalBadgeLoadingByOrderId] = useState<
     Partial<Record<string, boolean>>
   >({});
-  const fiscalBadgeRefreshVersionByOrderId = useRef<Record<string, number>>({});
-  const directSendActionsInFlight = useRef(new Set<string>());
-
-  const bumpFiscalBadgeRefreshVersion = (orderId: string) => {
-    const nextVersion = (fiscalBadgeRefreshVersionByOrderId.current[orderId] || 0) + 1;
-    fiscalBadgeRefreshVersionByOrderId.current[orderId] = nextVersion;
-    return nextVersion;
-  };
 
   const { width } = useWindowSize();
   const isMobile = width < CARD_VIEW_BREAKPOINT;
@@ -99,31 +67,7 @@ export const useOrderHistory = (filters?: any) => {
         Boolean((window as any).ReactNativeWebView)));
 
   const queryClient = useQueryClient();
-
-  const refresh = useCallback(() => {
-    return queryClient.invalidateQueries({ queryKey: ['orders'] });
-  }, [queryClient]);
-
-  const markFiscalDocumentAuthorized = (
-    orderId: string,
-    environment: 1 | 2,
-    documentId: string
-  ) => {
-    setFiscalBadgeStatusByOrderId((previous) => {
-      const current = previous[orderId] || {
-        production: 'not_issued' as const,
-        homologation: 'not_issued' as const,
-      };
-      return {
-        ...previous,
-        [orderId]:
-          environment === 2
-            ? { ...current, homologation: 'issued', homologationDocumentId: documentId }
-            : { ...current, production: 'issued', productionDocumentId: documentId },
-      };
-    });
-    setFiscalBadgeLoadingByOrderId((previous) => ({ ...previous, [orderId]: false }));
-  };
+  const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: ['orders'] }), [queryClient]);
 
   const {
     data: pageOrdersData,
@@ -134,9 +78,7 @@ export const useOrderHistory = (filters?: any) => {
     queryFn: async ({ signal }) => {
       const result = await fetchOrdersPage(currentPage, itemsPerPage, filters, { throwOnError: true, signal });
       const { orders: pageOrders, total } = result;
-      const orderIds = pageOrders
-        .map((order) => order.id)
-        .filter((id): id is string => Boolean(id));
+      const orderIds = pageOrders.map((order) => order.id).filter((id): id is string => Boolean(id));
       const fiscalStatuses: Record<string, OrderFiscalBadgeStatuses> = {};
       const badgeBatches = Array.from(
         { length: Math.ceil(orderIds.length / 30) },
@@ -145,20 +87,19 @@ export const useOrderHistory = (filters?: any) => {
       const badgeResults = await Promise.allSettled(
         badgeBatches.map((ids) => fetchOrderFiscalBadgeStatuses(ids))
       );
-      badgeResults.forEach((result) => {
-        if (result.status === 'fulfilled') Object.assign(fiscalStatuses, result.value);
+      badgeResults.forEach((res) => {
+        if (res.status === 'fulfilled') Object.assign(fiscalStatuses, res.value);
       });
-      if (badgeResults.some((result) => result.status === 'rejected')) {
-        console.error(
-          '[useOrderHistory] Não foi possível carregar o status fiscal dos pedidos.'
-        );
+      if (badgeResults.some((res) => res.status === 'rejected')) {
+        console.error('[useOrderHistory] Não foi possível carregar o status fiscal dos pedidos.');
       }
       return { orders: pageOrders, total, fiscalStatuses };
     },
     retry: shouldRetryOrderRead,
-    staleTime: 30 * 1000, // 30 segundos em memória
+    staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
   });
+
   const currentOrdersQueryKey = hashKey([filters, currentPage, itemsPerPage]);
   const failedWithoutCurrentData = shouldClearQueryListSnapshot(pageOrdersData, queryError);
   const snapshotMatchesCurrentQuery = ordersSnapshotQueryKey === currentOrdersQueryKey;
@@ -177,21 +118,12 @@ export const useOrderHistory = (filters?: any) => {
     } else if (queryLoading) {
       setLoading(true);
     } else if (failedWithoutCurrentData) {
-      // Não exiba a página anterior como se atendesse aos filtros atuais.
-      // Em falhas de refetch com cache, pageOrdersData continua preenchido
-      // e o ramo acima preserva a lista conhecida.
       setOrders([]);
       setTotalDatabaseItems(0);
       setFiscalBadgeStatusByOrderId({});
       setLoading(false);
     }
-  }, [
-    pageOrdersData,
-    queryLoading,
-    queryError,
-    failedWithoutCurrentData,
-    currentOrdersQueryKey,
-  ]);
+  }, [pageOrdersData, queryLoading, queryError, failedWithoutCurrentData, currentOrdersQueryKey]);
 
   useEffect(() => {
     const unsub = subscribeToOrderChanges(() => {
@@ -205,239 +137,42 @@ export const useOrderHistory = (filters?: any) => {
   }, [filterKey, setSelectedOrders]);
 
   const filteredOrders = ordersForCurrentQuery;
-
   const totalItems = failedWithoutCurrentData ? 0 : totalDatabaseItems || filteredOrders.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-
-  const handleAutomaticallyFulfilledOrder = useCallback(
-    async (order: Order) => {
-      const orderType = String(
-        order.orderType ||
-          (order as any).order_type ||
-          (order as any).order_data?.orderType ||
-          (order as any).order_data?.order_type ||
-          ''
-      ).toLowerCase();
-      if (orderType !== 'return' || !order.id || isIdentifiedTestArtifact(order)) return;
-
-      void refresh();
-      try {
-        const result = await automaticallyTransmitReturnFiscalDocuments(order.id);
-        const notice = getAutomaticReturnFiscalEmissionNotice(result);
-        if (notice) toast[notice.tone](notice.message);
-      } catch (error: unknown) {
-        console.error('Devolução concluída; emissão fiscal automática pendente:', error);
-        toast.warning(
-          'O recebimento da devolução comercial foi confirmado. A emissão fiscal precisa ser conferida na área fiscal.'
-        );
-      } finally {
-        void refresh();
-      }
-    },
-    [refresh]
-  );
-
 
   useEffect(() => {
     if (queryError) return;
     setCurrentPage((page) => Math.min(page, totalPages));
   }, [queryError, setCurrentPage, totalPages]);
 
-  const operations = useMemo(() => {
-    return createOrderHistoryOperations({
-      orders: ordersForCurrentQuery,
-      setOrders,
-      selectedOrders,
-      setSelectedOrders,
-      setLoading,
-      refresh,
-    });
-  }, [ordersForCurrentQuery, selectedOrders, refresh]);
+  const operations = useMemo(
+    () =>
+      createOrderHistoryOperations({
+        orders: ordersForCurrentQuery,
+        setOrders,
+        selectedOrders,
+        setSelectedOrders,
+        setLoading,
+        refresh,
+      }),
+    [ordersForCurrentQuery, selectedOrders, setSelectedOrders, refresh]
+  );
 
-  const handleStatusUpdate = async (
-    id: string,
-    newStatus: Order['status'],
-    options?: { productionConfirmed?: boolean; isCurrent?: () => boolean }
-  ): Promise<boolean> => {
-    const summary = ordersForCurrentQuery.find((order) => order.id === id);
-    if (!summary) return false;
-    let currentOrder: Order;
-    try { currentOrder = await loadCompleteOrder(summary); }
-    catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Não foi possível carregar o pedido.'); return false; }
-    if (options?.isCurrent?.() === false) return false;
-    if (currentOrder.orderType === 'return' && currentOrder.status === 'fulfilled' && newStatus === 'fulfilled') return false;
-    if (currentOrder.status === 'draft') {
-      toast.warning(
-        'Pedidos em rascunho devem ter seu cadastro finalizado através do formulário para serem agendados.'
-      );
-      return false;
-    }
-    if (currentOrder.status === 'cancelled' && newStatus !== 'cancelled') {
-      toast.warning(
-        'Pedido cancelado não pode ser reaberto. Duplique-o para criar uma nova venda.'
-      );
-      return false;
-    }
-    if (currentOrder.orderType === 'return' && currentOrder.status === 'scheduled' && newStatus === 'cancelled') {
-      pendingReturnOwner.current = null; setPendingReturnFulfillment(null);
-      pendingReturnCancellationOwner.current = currentOrder; setPendingReturnCancellation(currentOrder);
-      return false;
-    }
-    if (newStatus === 'cancelled' && !canCancelOrderDirectly(currentOrder)) {
-      toast.warning(
-        'A mercadoria já saiu para entrega ou foi retirada. Registre uma devolução para reverter a operação.'
-      );
-      return false;
-    }
-    if (
-      currentOrder.orderType === 'return' &&
-      currentOrder.status === 'fulfilled' &&
-      newStatus === 'cancelled'
-    ) {
-      toast.warning('Uma devolução concluída não pode ser cancelada ou desfeita.');
-      return false;
-    }
-    if (
-      currentOrder.orderType === 'return' &&
-      currentOrder.status === 'scheduled' &&
-      newStatus === 'fulfilled'
-    ) {
-      pendingReturnCancellationOwner.current = null; setPendingReturnCancellation(null);
-      pendingReturnOwner.current = currentOrder; setPendingReturnFulfillment(currentOrder);
-      return false;
-    }
-    if (newStatus !== 'cancelled') {
-      return await operations.commitStatusUpdate(currentOrder, newStatus, options);
-    }
+  const returnTransitions = useOrderHistoryReturnTransitions({
+    ordersForCurrentQuery,
+    setOrders,
+    refresh,
+  });
 
-    bumpFiscalBadgeRefreshVersion(id);
-    setFiscalBadgeLoadingByOrderId((previous) => ({ ...previous, [id]: true }));
-    try {
-      return await operations.commitStatusUpdate(currentOrder, newStatus, options);
-    } catch (error) {
-      console.error('[useOrderHistory] Erro inesperado ao cancelar o pedido.', error);
-      return false;
-    } finally {
-      setFiscalBadgeLoadingByOrderId((previous) => ({ ...previous, [id]: false }));
-    }
-  };
-
-  const confirmReturnFulfillment = async (input: ReturnFulfillmentValues, stillCurrent: () => boolean = () => true): Promise<boolean> => {
-    const order = pendingReturnOwner.current;
-    if (!order || returnTransitionInFlight.current) return false;
-    const blocked = blockedReturnTransitions.current.get(order.id || '');
-    if (blocked) throw blocked;
-    returnTransitionInFlight.current = true;
-    setReturnTransitionBusy(true);
-    let accepting = true;
-    const isCurrent = () => accepting && returnHistoryActive.current && pendingReturnOwner.current === order && stillCurrent();
-    try {
-      return await returnFulfillmentForm.validateAndRun(input, async (values) => {
-        if (!isCurrent()) return false;
-        const latest = ordersForCurrentQuery.find((item) => item.id === values.orderId);
-        if (latest && (latest.status !== 'scheduled' || (order.updatedAt && latest.updatedAt !== order.updatedAt))) throw new Error('A devolução comercial mudou. Atualize o histórico antes de confirmar o recebimento.');
-        const receipt = await withTimeout(confirmReturnOrderFulfillment(values, order, isCurrent), 35000, null, 'devolucao:aguardar-confirmacao-comercial');
-        if (!receipt) throw new ReturnFulfillmentUnconfirmedError();
-        if (!isCurrent()) throw Object.assign(new Error('O recebimento foi confirmado em outro contexto. Atualize o histórico da devolução comercial.'), { requiresRefresh: true });
-        const confirmedOrder = { ...order, ...receipt.order_data, id: receipt.id, updatedAt: receipt.updated_at };
-        setOrders((previous) => previous.map((item) => item.id === receipt.id ? { ...item, ...receipt.order_data, id: receipt.id, updatedAt: receipt.updated_at } : item));
-        toast.success(values.returnMethod === 'store_collection' ? 'Coleta da devolução comercial confirmada.' : 'Recebimento da devolução comercial confirmado.');
-        if (!isIdentifiedTestArtifact(confirmedOrder)) void handleAutomaticallyFulfilledOrder(confirmedOrder);
-        pendingReturnOwner.current = null;
-        setPendingReturnFulfillment(null);
-        return true;
-      }, (errors) => { throw new Error(Object.values(flattenFormErrors(errors))[0] || 'Confira a confirmação da devolução comercial.'); });
-    } catch (error) {
-      const cause = error as { uncertain?: boolean; requiresRefresh?: boolean; code?: string };
-      const failure = error instanceof Error ? error : Object.assign(new Error(cause?.code === '42501'
-        ? 'Você não tem permissão para confirmar o recebimento desta devolução comercial.'
-        : 'Não foi possível confirmar o recebimento da devolução comercial. Confira os dados e tente novamente.'), { cause: error });
-      if (cause?.uncertain || cause?.requiresRefresh) {
-        blockedReturnTransitions.current.set(order.id || '', failure);
-        if (returnHistoryActive.current && pendingReturnOwner.current !== order) toast.warning(cause.requiresRefresh
-          ? 'O recebimento de outra devolução comercial foi confirmado. Atualize o histórico e confira a emissão fiscal antes de repetir qualquer operação.'
-          : 'Não foi possível confirmar outra devolução comercial. Consulte o histórico antes de repetir.');
-      }
-      throw failure;
-    } finally { accepting = false; returnTransitionInFlight.current = false; if (returnHistoryActive.current) setReturnTransitionBusy(false); }
-  };
-
-  const confirmReturnCancellation = async (input: ReturnCancellationValues, stillCurrent: () => boolean = () => true): Promise<boolean> => {
-    const order = pendingReturnCancellationOwner.current;
-    if (!order || returnTransitionInFlight.current) return false;
-    const blocked = blockedReturnTransitions.current.get(order.id || '');
-    if (blocked) throw blocked;
-    returnTransitionInFlight.current = true;
-    setReturnTransitionBusy(true);
-    let accepting = true;
-    const isCurrent = () => accepting && returnHistoryActive.current && pendingReturnCancellationOwner.current === order && stillCurrent();
-    try {
-      return await returnCancellationForm.validateAndRun(input, async (values) => {
-        if (!isCurrent()) return false;
-        const latest = ordersForCurrentQuery.find((item) => item.id === values.orderId);
-        if (latest && (latest.status !== 'scheduled' || latest.updatedAt !== values.expectedUpdatedAt)) throw new Error('A devolução comercial mudou. Atualize o histórico antes de confirmar o cancelamento.');
-        const receipt = await withTimeout(confirmReturnOrderCancellation(values, order, isCurrent), 35000, null, 'devolucao:aguardar-cancelamento-comercial');
-        if (!receipt) throw new ReturnCancellationUnconfirmedError();
-        if (!isCurrent()) throw Object.assign(new Error('O cancelamento foi confirmado em outro contexto. Atualize o histórico da devolução comercial.'), { requiresRefresh: true });
-        setOrders((previous) => previous.map((item) => item.id === receipt.id ? { ...item, ...receipt.order_data, id: receipt.id, updatedAt: receipt.updated_at } : item));
-        toast.success('Cancelamento da devolução comercial confirmado.');
-        pendingReturnCancellationOwner.current = null;
-        setPendingReturnCancellation(null);
-        return true;
-      }, (errors) => { throw new Error(Object.values(flattenFormErrors(errors))[0] || 'Confira o cancelamento da devolução comercial.'); });
-    } catch (error) {
-      const cause = error as { uncertain?: boolean; requiresRefresh?: boolean; code?: string };
-      const failure = error instanceof Error ? error : Object.assign(new Error(cause?.code === '42501'
-        ? 'Você não tem permissão para cancelar esta devolução comercial.'
-        : 'Não foi possível cancelar a devolução comercial. Confira os dados e tente novamente.'), { cause: error });
-      if (cause?.uncertain || cause?.requiresRefresh) {
-        blockedReturnTransitions.current.set(order.id || '', failure);
-        if (returnHistoryActive.current && pendingReturnCancellationOwner.current !== order) toast.warning('O resultado do cancelamento de outra devolução comercial precisa ser conferido. Consulte o histórico antes de repetir.');
-      }
-      throw failure;
-    } finally { accepting = false; returnTransitionInFlight.current = false; if (returnHistoryActive.current) setReturnTransitionBusy(false); }
-  };
-
-  const handleAction = async (actionKey: string, order: Order) => {
-    // The fiscal modal is opened by the caller. Opening it is not a sale action to persist.
-    if (actionKey === 'issueNfe' || actionKey === 'ISSUE_NFE') return;
-    const directSendKey =
-      actionKey === 'sendCustomerOrderDirectApi' && order.id ? String(order.id) : null;
-    if (directSendKey && directSendActionsInFlight.current.has(directSendKey)) return;
-    if (directSendKey) directSendActionsInFlight.current.add(directSendKey);
-
-    try {
-      order = await loadCompleteOrder(order);
-      if (actionKey === 'retryOrderFiscalCancellation') {
-        await operations.retryFiscalCancellation(order);
-        return;
-      }
-      if (actionKey.startsWith('retryOrderFiscalCancellation:')) {
-        await operations.retryFiscalCancellation(order, actionKey.split(':')[1]);
-        return;
-      }
-
-      if (actionKey === 'undoReturn') {
-        pendingReturnOwner.current = null; setPendingReturnFulfillment(null);
-        pendingReturnCancellationOwner.current = order; setPendingReturnCancellation(order);
-        return;
-      }
-
-      const actionDef = buttons.find((b) => b.key === actionKey);
-      if (actionDef && order.id) {
-        sessionStorage.setItem('order', JSON.stringify(order));
-        const actionResult = actionsMap[actionDef.action](order);
-
-        // These actions open a new order; they do not change the source order.
-        if (actionKey === 'duplicateOrder' || actionKey === 'generateSaleFromBudget') return;
-
-        await persistOrderHistoryActionClick(actionKey, order.id, order, setOrders);
-        if (directSendKey) await actionResult;
-      }
-    } finally {
-      if (directSendKey) directSendActionsInFlight.current.delete(directSendKey);
-    }
-  };
+  const { markFiscalDocumentAuthorized, handleStatusUpdate, handleAction } = useOrderHistoryActions({
+    ordersForCurrentQuery,
+    setOrders,
+    operations,
+    openReturnFulfillment: returnTransitions.openReturnFulfillment,
+    openReturnCancellation: returnTransitions.openReturnCancellation,
+    setFiscalBadgeStatusByOrderId,
+    setFiscalBadgeLoadingByOrderId,
+  });
 
   return {
     orders: filteredOrders,
@@ -458,14 +193,14 @@ export const useOrderHistory = (filters?: any) => {
     handlePermanentDelete: operations.handlePermanentDelete,
     handleAction,
     handleStatusUpdate,
-    pendingReturnFulfillment,
-    returnFulfillmentBusy: returnTransitionBusy,
-    confirmReturnFulfillment,
-    cancelReturnFulfillment: () => { if (!returnTransitionInFlight.current) { pendingReturnOwner.current = null; setPendingReturnFulfillment(null); } },
-    pendingReturnCancellation,
-    returnCancellationBusy: returnTransitionBusy,
-    confirmReturnCancellation,
-    cancelReturnCancellation: () => { if (!returnTransitionInFlight.current) { pendingReturnCancellationOwner.current = null; setPendingReturnCancellation(null); } },
+    pendingReturnFulfillment: returnTransitions.pendingReturnFulfillment,
+    returnFulfillmentBusy: returnTransitions.returnFulfillmentBusy,
+    confirmReturnFulfillment: returnTransitions.confirmReturnFulfillment,
+    cancelReturnFulfillment: returnTransitions.cancelReturnFulfillment,
+    pendingReturnCancellation: returnTransitions.pendingReturnCancellation,
+    returnCancellationBusy: returnTransitions.returnCancellationBusy,
+    confirmReturnCancellation: returnTransitions.confirmReturnCancellation,
+    cancelReturnCancellation: returnTransitions.cancelReturnCancellation,
     selectedOrders,
     toggleSelection,
     selectAll: () => selectCurrentPage(filteredOrders),

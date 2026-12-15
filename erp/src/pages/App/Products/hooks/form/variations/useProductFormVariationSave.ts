@@ -4,6 +4,8 @@ import { toast } from 'react-toastify';
 import type { z } from 'zod';
 import { flattenFormErrors } from '@/hooks/useZodForm';
 import { saveVariation } from '@/pages/utils/productService/productService';
+import { normalizeProductGalleryImages } from '../../../../../../../../shared-utils/productImageOrdering';
+import { serializeProductFormForDirtyCheck } from '../../../utils/form/productFormDirtyCheck';
 import type Product from '@/pages/types/product.type';
 import type { Variation } from '@/pages/types/product.type';
 import type { createProductVariationFormSchema } from '../../../../../../../../shared-utils/productVariationValidation';
@@ -32,6 +34,10 @@ interface UseProductFormVariationSaveParams {
     React.SetStateAction<{ fieldKey: string; message: string } | null>
   >;
   draftSaveTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
+  syncedParentImagesKeyRef?: React.MutableRefObject<string | null>;
+  syncedInitialSnapshotRef?: React.MutableRefObject<string>;
+  initialFormDataRef?: React.MutableRefObject<string>;
+  hasChanged?: React.MutableRefObject<boolean>;
 }
 
 export const PRODUCT_FORM_ERROR_TOAST_OPTIONS = { autoClose: 8000 } as const;
@@ -46,6 +52,10 @@ export function useProductFormVariationSave({
   setEditingVariationId,
   setEditingVariationIssue,
   draftSaveTimerRef,
+  syncedParentImagesKeyRef,
+  syncedInitialSnapshotRef,
+  initialFormDataRef,
+  hasChanged,
 }: UseProductFormVariationSaveParams) {
   return useCallback(
     async (updatedVariation: Variation): Promise<boolean> => {
@@ -94,6 +104,9 @@ export function useProductFormVariationSave({
         draftSaveTimerRef.current = null;
 
         try {
+          let syncedParentGallery = false;
+          let currentImages: string[] = [];
+          let currentImagesKey = '[]';
           if (isDraftProduct) {
             const saved = await autoSaveDraft(next);
             if (!saved && getEnteredProductName(next)) return false;
@@ -101,12 +114,50 @@ export function useProductFormVariationSave({
             const productId = String(current.parentId || current.id || '');
             if (!productId)
               throw new Error('O produto precisa estar salvo antes de cadastrar a variação.');
-            await saveVariation(productId, updatedVar);
+            currentImages = normalizeProductGalleryImages(current.images);
+            currentImagesKey = JSON.stringify(currentImages);
+            syncedParentGallery = Boolean(
+              syncedParentImagesKeyRef &&
+              syncedParentImagesKeyRef.current !== null &&
+              syncedParentImagesKeyRef.current !== currentImagesKey
+            );
+            if (syncedParentGallery) {
+              await saveVariation(productId, updatedVar, { parentImages: currentImages });
+            } else {
+              await saveVariation(productId, updatedVar);
+            }
           }
           // O autosave pode ter confirmado uma nova identidade/versão enquanto
           // aguardávamos; mesclar a variação preserva essa confirmação e outros campos.
-          latestFormDataRef.current = mergeVariation(latestFormDataRef.current);
+          const mergedFormData = mergeVariation(latestFormDataRef.current);
+          latestFormDataRef.current = mergedFormData;
           setFormData(mergeVariation);
+          if (!isDraftProduct && syncedParentImagesKeyRef && syncedParentGallery) {
+            syncedParentImagesKeyRef.current = currentImagesKey;
+          }
+          if (!isDraftProduct && initialFormDataRef?.current) {
+            try {
+              const previousInitial = JSON.parse(initialFormDataRef.current) as Partial<Product>;
+              const nextInitial: Partial<Product> = {
+                ...previousInitial,
+                ...(syncedParentGallery ? { images: currentImages } : {}),
+                hasVariations: mergedFormData.hasVariations,
+                variations: mergedFormData.variations,
+              };
+              const nextInitialJson = JSON.stringify(nextInitial);
+              initialFormDataRef.current = nextInitialJson;
+              if (syncedInitialSnapshotRef) {
+                syncedInitialSnapshotRef.current = nextInitialJson;
+              }
+              if (hasChanged) {
+                hasChanged.current =
+                  serializeProductFormForDirtyCheck(mergedFormData) !==
+                  serializeProductFormForDirtyCheck(nextInitial);
+              }
+            } catch {
+              // Mantém estado de dirty-check anterior caso initialFormDataRef esteja inválido.
+            }
+          }
           pendingNewVariationIdRef.current = null;
           setEditingVariationId(null);
           setEditingVariationIssue?.(null);
@@ -135,6 +186,10 @@ export function useProductFormVariationSave({
       setEditingVariationId,
       setEditingVariationIssue,
       setFormData,
+      syncedParentImagesKeyRef,
+      syncedInitialSnapshotRef,
+      initialFormDataRef,
+      hasChanged,
       validateSavedVariation,
     ]
   );

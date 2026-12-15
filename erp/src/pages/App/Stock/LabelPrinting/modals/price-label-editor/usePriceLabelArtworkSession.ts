@@ -1,128 +1,66 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { toast } from 'react-toastify';
-import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
-import { labelPartialConfigFormSchema } from '../../../../../../../../shared-utils/labelDesignFormSchemas';
+import { useState, useEffect, useRef } from 'react';
+import { useZodForm } from '@/hooks/useZodForm';
 import {
   labelArtworkTitleFormSchema,
   labelArtworkExportFormSchema,
 } from '../../../../../../../../shared-utils/labelArtworkFormSchemas';
-import { withTimeout } from '../../../../../../../../shared-utils/core/withTimeout';
-import { buildPriceLabelAutoSaveConfig } from '../../services/priceLabelAutoSaveConfig';
 import { usePriceLabelArtworkQueries } from './usePriceLabelArtworkQueries';
 import { createPriceLabelArtworkActionHandlers } from './priceLabelArtworkActions';
-import type { LabelConfig } from '../../utils/LabelConstants';
-import type { Opportunity } from '../../types/PriceLabelArtEditorTypes';
+import type {
+  ArtworkSaveGuard,
+  UsePriceLabelArtworkSessionParams,
+} from './artwork-session/priceLabelArtworkSessionTypes';
+import { usePriceLabelArtworkAutoSave } from './artwork-session/usePriceLabelArtworkAutoSave';
 
-export interface ArtworkSaveGuard {
-  active: symbol | null;
-  error: Error | null;
-}
+export type { ArtworkSaveGuard, UsePriceLabelArtworkSessionParams };
 
-export interface UsePriceLabelArtworkSessionParams {
-  isOpen: boolean;
-  onClose: () => void;
-  config: LabelConfig;
-  onSaveConfig: (updatedConfig: Partial<LabelConfig>, stillCurrent?: () => boolean) => boolean | Promise<boolean>;
-  onArtConfigLoaded?: (artConfig: NonNullable<LabelConfig['artConfig']>, stillCurrent?: () => boolean) => void;
-  initialProduct?: {
-    name?: string;
-    price?: string;
-    promoPrice?: string;
-    sku?: string;
-    opportunities?: any;
-  };
-  saveGuard: ArtworkSaveGuard;
+export function usePriceLabelArtworkSession(params: UsePriceLabelArtworkSessionParams) {
+  const {
+    isOpen,
+    onClose,
+    config,
+    onSaveConfig,
+    onArtConfigLoaded,
+    initialProduct,
+    saveGuard,
+    getSnapshot,
+    applySnapshot,
+    lastQueuedSnapshotRef,
+    latestRequestedSnapshotRef,
+    saveQueueRef,
+    isArtConfigLoading,
+    setIsArtConfigLoading,
+    autoSaveStatus,
+    setAutoSaveStatus,
+    oppColorsMap,
+    setOppColorsMap,
+    selectedOppId,
+    setSelectedOppId,
+    setDbOpportunities,
+    setBgColor,
+    title,
+    setTitle,
+    showTitle,
+    normalPrice,
+    promoPrice,
+    showPromoPrice,
+    priceColor,
+    scaleTens,
+    scaleHundreds,
+    scaleThousands,
+    scaleTenThousands,
+    titlePos,
+    titleWidth,
+    promoPricePos,
+    dePricePorGroupPos,
+    dePricePorGroupRotation,
+    dePricePorGroupGap,
+    setSelectedElement,
+    setSelectedElements,
+    previewRef,
+    isTestValuesModalOpen,
+  } = params;
 
-  // Snapshot & state getters/setters
-  getSnapshot: () => Record<string, any>;
-  applySnapshot: (snapshot: Record<string, any>, isInit: boolean) => void;
-  lastQueuedSnapshotRef: React.MutableRefObject<string>;
-  latestRequestedSnapshotRef: React.MutableRefObject<string>;
-  saveQueueRef: React.MutableRefObject<Promise<unknown>>;
-  isArtConfigLoading: boolean;
-  setIsArtConfigLoading: (loading: boolean) => void;
-  autoSaveStatus: 'saved' | 'saving' | 'error';
-  setAutoSaveStatus: (status: 'saved' | 'saving' | 'error') => void;
-
-  oppColorsMap: Record<string, Record<string, string>>;
-  setOppColorsMap: React.Dispatch<React.SetStateAction<Record<string, Record<string, string>>>>;
-  selectedOppId: string;
-  setSelectedOppId: (id: string) => void;
-  dbOpportunities: Opportunity[];
-  setDbOpportunities: (opps: Opportunity[]) => void;
-  setBgColor: (color: string) => void;
-
-  title: string;
-  setTitle: (title: string) => void;
-  showTitle: boolean;
-  normalPrice: string;
-  promoPrice: string;
-  showPromoPrice: boolean;
-  priceColor: string;
-  scaleTens: number;
-  scaleHundreds: number;
-  scaleThousands: number;
-  scaleTenThousands: number;
-  titlePos: { x: number; y: number };
-  titleWidth: number;
-  promoPricePos: { x: number; y: number };
-  dePricePorGroupPos: { x: number; y: number };
-  dePricePorGroupRotation: number;
-  dePricePorGroupGap: number;
-
-  setSelectedElement: (el: any) => void;
-  setSelectedElements: (elements: Set<any>) => void;
-  previewRef: React.RefObject<HTMLDivElement | null>;
-  isTestValuesModalOpen: boolean;
-}
-
-export function usePriceLabelArtworkSession({
-  isOpen,
-  onClose,
-  config,
-  onSaveConfig,
-  onArtConfigLoaded,
-  initialProduct,
-  saveGuard,
-  getSnapshot,
-  applySnapshot,
-  lastQueuedSnapshotRef,
-  latestRequestedSnapshotRef,
-  saveQueueRef,
-  isArtConfigLoading,
-  setIsArtConfigLoading,
-  autoSaveStatus,
-  setAutoSaveStatus,
-  oppColorsMap,
-  setOppColorsMap,
-  selectedOppId,
-  setSelectedOppId,
-  dbOpportunities,
-  setDbOpportunities,
-  setBgColor,
-  title,
-  setTitle,
-  showTitle,
-  normalPrice,
-  promoPrice,
-  showPromoPrice,
-  priceColor,
-  scaleTens,
-  scaleHundreds,
-  scaleThousands,
-  scaleTenThousands,
-  titlePos,
-  titleWidth,
-  promoPricePos,
-  dePricePorGroupPos,
-  dePricePorGroupRotation,
-  dePricePorGroupGap,
-  setSelectedElement,
-  setSelectedElements,
-  previewRef,
-  isTestValuesModalOpen,
-}: UsePriceLabelArtworkSessionParams) {
-  const { validateAndRun: validateConfig } = useZodForm(labelPartialConfigFormSchema, {});
   const { validateAndRun: validateExport } = useZodForm(labelArtworkExportFormSchema, {
     layoutId: String(config.layoutId || 'preco_2x5_restored'),
     action: 'download',
@@ -199,243 +137,48 @@ export function usePriceLabelArtworkSession({
 
   historyEditingAllowed.current = !isArtConfigLoading && !artQueryError && !saveGuard.error && !actionBusy;
 
-  const queueAutoSave = useCallback(
-    (snapshot: Record<string, any>, serialized: string, force = false) => {
-      if (!active.current) return Promise.resolve();
-      if (saveGuard.error || saveFailure.current) return Promise.reject(saveGuard.error || saveFailure.current);
-      if (!force && serialized === lastQueuedSnapshotRef.current) return saveQueueRef.current;
-
-      const intent = structuredClone(
-        buildPriceLabelAutoSaveConfig({
-          artConfig: loadedArtConfig.current,
-          snapshot,
-          oppColorsMap,
-          selectedOppId,
-          title,
-          normalPrice,
-          promoPrice,
-          showPromoPrice,
-          priceColor,
-          showTitle,
-          scaleTens,
-          scaleHundreds,
-          scaleThousands,
-          scaleTenThousands,
-          titlePos,
-          titleWidth,
-          promoPricePos,
-          dePricePorGroupPos,
-          dePricePorGroupRotation,
-          dePricePorGroupGap,
-        })
-      );
-      lastQueuedSnapshotRef.current = serialized;
-      latestRequestedSnapshotRef.current = serialized;
-      setAutoSaveStatus('saving');
-
-      const operation = saveQueueRef.current
-        .catch(() => undefined)
-        .then(async () => {
-          if (!active.current) return;
-          if (saveGuard.error || saveFailure.current) throw saveGuard.error || saveFailure.current;
-          if (saveGuard.active && saveGuard.active !== sessionId.current) {
-            throw Object.assign(
-              new Error('Há uma gravação anterior sem confirmação. Recarregue antes de continuar.'),
-              { requiresRefresh: true }
-            );
-          }
-          saveGuard.active = sessionId.current;
-          try {
-            const saved = await validateConfig(
-              intent,
-              async (values) => {
-                if (!active.current) return false;
-                let acceptingConfirmation = true;
-                let confirmed: boolean;
-                try {
-                  confirmed = await withTimeout(
-                    Promise.resolve(
-                      onSaveConfig(values, () => active.current && acceptingConfirmation && !saveGuard.error)
-                    ),
-                    45000,
-                    false,
-                    'etiquetas:confirmar-arte-editor'
-                  );
-                } finally {
-                  acceptingConfirmation = false;
-                }
-                if (confirmed !== true) {
-                  throw Object.assign(
-                    new Error('A gravação da arte não foi confirmada. Recarregue a página antes de continuar.'),
-                    { uncertain: true }
-                  );
-                }
-                if (!active.current || saveGuard.error) {
-                  throw (
-                    saveGuard.error ||
-                    Object.assign(
-                      new Error('O editor mudou durante uma gravação. Recarregue antes de continuar.'),
-                      { requiresRefresh: true }
-                    )
-                  );
-                }
-                loadedArtConfig.current = values.artConfig;
-                return true;
-              },
-              (errors) => {
-                throw new Error(Object.values(flattenFormErrors(errors))[0]);
-              }
-            );
-            if (saved !== true) throw new Error('Não foi possível validar a etiqueta.');
-            confirmedSnapshot.current = serialized;
-            if (active.current && latestRequestedSnapshotRef.current === serialized) {
-              setSaveError('');
-              setAutoSaveStatus('saved');
-            }
-          } finally {
-            if (saveGuard.active === sessionId.current) saveGuard.active = null;
-          }
-        })
-        .catch((error) => {
-          const failure =
-            error instanceof Error
-              ? error
-              : Object.assign(new Error('Não foi possível salvar a arte. Tente novamente.'), { cause: error });
-          if (
-            (error as { uncertain?: boolean; requiresRefresh?: boolean })?.uncertain ||
-            (error as { requiresRefresh?: boolean })?.requiresRefresh
-          ) {
-            saveGuard.error = failure;
-          }
-          if (active.current) {
-            saveFailure.current = failure;
-            lastQueuedSnapshotRef.current = confirmedSnapshot.current;
-            setSaveError(failure.message);
-            setAutoSaveStatus('error');
-          }
-          throw failure;
-        });
-
-      saveQueueRef.current = operation;
-      return operation;
-    },
-    [
-      saveGuard,
-      validateConfig,
-      onSaveConfig,
-      oppColorsMap,
-      selectedOppId,
-      title,
-      normalPrice,
-      promoPrice,
-      showPromoPrice,
-      priceColor,
-      showTitle,
-      scaleTens,
-      scaleHundreds,
-      scaleThousands,
-      scaleTenThousands,
-      titlePos,
-      titleWidth,
-      promoPricePos,
-      dePricePorGroupPos,
-      dePricePorGroupRotation,
-      dePricePorGroupGap,
-      lastQueuedSnapshotRef,
-      latestRequestedSnapshotRef,
-      saveQueueRef,
-      setAutoSaveStatus,
-    ]
-  );
-
-  useEffect(() => {
-    if (!isOpen) {
-      lastQueuedSnapshotRef.current = '';
-      latestRequestedSnapshotRef.current = '';
-      setAutoSaveStatus('saved');
-      return;
-    }
-    if (isArtConfigLoading || artQueryError || saveGuard.error || saveFailure.current || isClosing) return;
-
-    const snapshot = getSnapshot();
-    const serialized = JSON.stringify(snapshot);
-    if (!lastQueuedSnapshotRef.current) {
-      lastQueuedSnapshotRef.current = serialized;
-      latestRequestedSnapshotRef.current = serialized;
-      confirmedSnapshot.current = serialized;
-      return;
-    }
-    if (serialized === lastQueuedSnapshotRef.current) return;
-
-    const timer = setTimeout(() => {
-      queueAutoSave(snapshot, serialized).catch(() => undefined);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [
+  const { handleBackToErp, retrySave } = usePriceLabelArtworkAutoSave({
     isOpen,
-    isArtConfigLoading,
-    artQueryError,
+    onClose,
+    onSaveConfig,
     saveGuard,
-    isClosing,
     getSnapshot,
-    queueAutoSave,
     lastQueuedSnapshotRef,
     latestRequestedSnapshotRef,
+    saveQueueRef,
+    isArtConfigLoading,
+    autoSaveStatus,
     setAutoSaveStatus,
-  ]);
-
-  const handleBackToErp = async () => {
-    if (closing.current || actionInFlight.current || isArtConfigLoading || artQueryError || saveGuard.error) return;
-    closing.current = true;
-    setIsClosing(true);
-    const snapshot = getSnapshot();
-    const serialized = JSON.stringify(snapshot);
-    try {
-      if (saveFailure.current) throw saveFailure.current;
-      if (serialized !== lastQueuedSnapshotRef.current || autoSaveStatus === 'saving') {
-        if (serialized !== lastQueuedSnapshotRef.current) queueAutoSave(snapshot, serialized);
-        const drained = await withTimeout(
-          saveQueueRef.current.then(() => true),
-          45000,
-          false,
-          'etiquetas:aguardar-saida-editor'
-        );
-        if (!drained) {
-          throw Object.assign(
-            new Error('A confirmação das alterações excedeu o prazo. Recarregue a página antes de continuar.'),
-            { uncertain: true }
-          );
-        }
-      }
-      if (active.current) onClose();
-    } catch (error) {
-      if ((error as { uncertain?: boolean })?.uncertain) {
-        saveGuard.error = error as Error;
-        saveFailure.current = error as Error;
-        if (active.current) {
-          setSaveError((error as Error).message);
-          setAutoSaveStatus('error');
-        }
-      }
-      toast.error('A alteração ainda não foi salva. Tente voltar novamente.');
-    } finally {
-      closing.current = false;
-      if (active.current) setIsClosing(false);
-    }
-  };
-
-  const retrySave = async () => {
-    if (saveGuard.error || isArtConfigLoading || artQueryError || closing.current || actionInFlight.current) return;
-    saveFailure.current = null;
-    setSaveError('');
-    lastQueuedSnapshotRef.current = confirmedSnapshot.current;
-    const snapshot = getSnapshot();
-    try {
-      await queueAutoSave(snapshot, JSON.stringify(snapshot), true);
-    } catch {
-      /* Visible owner error is set by the queue. */
-    }
-  };
+    oppColorsMap,
+    selectedOppId,
+    title,
+    normalPrice,
+    promoPrice,
+    showPromoPrice,
+    priceColor,
+    showTitle,
+    scaleTens,
+    scaleHundreds,
+    scaleThousands,
+    scaleTenThousands,
+    titlePos,
+    titleWidth,
+    promoPricePos,
+    dePricePorGroupPos,
+    dePricePorGroupRotation,
+    dePricePorGroupGap,
+    active,
+    sessionId,
+    confirmedSnapshot,
+    saveFailure,
+    loadedArtConfig,
+    closing,
+    actionInFlight,
+    isClosing,
+    setIsClosing,
+    artQueryError,
+    setSaveError,
+  });
 
   const { handleExport, handleRenameTitle } = createPriceLabelArtworkActionHandlers({
     active,

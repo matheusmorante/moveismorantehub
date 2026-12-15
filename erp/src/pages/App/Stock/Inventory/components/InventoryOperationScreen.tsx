@@ -1,27 +1,19 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type Product from '@/pages/types/product.type';
 import type { Variation } from '@/pages/types/product.type';
-import type { AuditItem } from '../types/inventoryAudit.types';
-import { InventoryOperationHeader } from './InventoryOperationHeader';
-import InventoryScannerModal, {
-  type InventoryScanFeedback,
-  type InventoryScanRead,
-} from './InventoryScannerModal';
-import { InventoryManualMode } from './InventoryManualMode';
-import { InventoryStagesView } from './InventoryStagesView';
-import { playInventoryCountBeep, prepareInventoryAudio } from './inventoryScanAudio';
-import type { InventoryScopeType } from '../types/inventoryScope.types';
-import ConfirmModal from '@/components/shared/ConfirmModal';
-import { matchScannedProductItem } from '@/pages/utils/shared/barcodeScannerUtils';
-import { getPhysicalInventoryScanId } from '../services/inventoryScanRules';
-import {
-  ensureOfflineInventoryCatalogSynced,
-  findOfflineInventoryMatch,
-} from '../services/offlineInventoryCatalog';
-import type { OfflineInventoryMatch } from '../types/offlineInventoryCatalog.types';
 import { sumInventoryCountedQuantities } from '../../../../../../../shared-utils/inventorySupplierStages';
-
-const SCAN_ERROR_FEEDBACK_COOLDOWN_MS = 10_000;
+import type { AuditItem } from '../types/inventoryAudit.types';
+import type { InventoryScopeType } from '../types/inventoryScope.types';
+import { InventoryManualMode } from './InventoryManualMode';
+import { InventoryOperationHeader } from './InventoryOperationHeader';
+import InventoryScannerModal from './InventoryScannerModal';
+import { InventoryStagesView } from './InventoryStagesView';
+import { InventoryOperationBottomBar } from './operation-screen/InventoryOperationBottomBar';
+import {
+  InventoryOperationConfirmDialogs,
+  InventoryStageActionsMenu,
+} from './operation-screen/InventoryOperationDialogsAndMenus';
+import { useInventoryOperationScanner } from './operation-screen/useInventoryOperationScanner';
 
 interface InventoryOperationScreenProps {
   readonly items: AuditItem[];
@@ -39,6 +31,7 @@ interface InventoryOperationScreenProps {
   readonly onClose?: () => void;
 }
 
+/** Tela operacional da auditoria de inventário (contagem manual, etapas por fornecedor e scanner). */
 export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> = ({
   items,
   hasStages,
@@ -54,8 +47,6 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
   onReview,
   onClose,
 }) => {
-  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
-  const [isScanProcessing, setIsScanProcessing] = useState(false);
   const [activeStage, setActiveStage] = useState<string | null>(null);
   const [isStageMenuOpen, setIsStageMenuOpen] = useState(false);
   const [isCancelStageConfirmOpen, setIsCancelStageConfirmOpen] = useState(false);
@@ -64,22 +55,25 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
   const [isCancellingInventory, setIsCancellingInventory] = useState(false);
   const [cancelInventoryError, setCancelInventoryError] = useState('');
   const [stageActionError, setStageActionError] = useState('');
-  const [lastRead, setLastRead] = useState<InventoryScanRead | null>(null);
-  const [scanFeedback, setScanFeedback] = useState<InventoryScanFeedback | null>(null);
 
-  // Filtramos os itens pelo fornecedor ativo, ou usamos todos se não tiver etapas
   const activeItems = useMemo(() => {
     if (!hasStages && scopeType !== 'general') return items;
     if (!activeStage) return scopeType === 'general' ? items : [];
     return items.filter((item) => (item.assignedSupplier || 'Sem fornecedor') === activeStage);
   }, [items, hasStages, scopeType, activeStage]);
+
   const supplierItems = useMemo(
     () => items.filter((item) => (item.assignedSupplier || 'Sem fornecedor') !== 'Sem fornecedor'),
     [items]
   );
+
   const scannerItems = hasStages
-    ? activeStage ? activeItems : []
-    : scopeType === 'general' && activeStage ? [] : items;
+    ? activeStage
+      ? activeItems
+      : []
+    : scopeType === 'general' && activeStage
+      ? []
+      : items;
 
   const isShowingStages = hasStages && !activeStage;
   const isSupplierSpecific = Boolean(hasStages && scopeType === 'supplier');
@@ -89,11 +83,15 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
   const countedQuantityTotal = sumInventoryCountedQuantities(countItems);
   const isCustom = scopeType === 'custom';
   const hasIncompleteItems = items.some((item) => !item.productId?.trim());
-
-  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recentErrorFeedbackAtRef = useRef(new Map<string, number>());
-  const activeScansRef = useRef(0);
   const isSupplierScanner = Boolean(hasStages && activeStage);
+
+  const scanner = useInventoryOperationScanner({
+    scannerItems,
+    supplierItems,
+    isSupplierScanner,
+    hasStages,
+    onIncrementScannedItem,
+  });
 
   useEffect(() => {
     if (!isSupplierSpecific || activeStage) return;
@@ -106,43 +104,13 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
     if (startedSuppliers.size === 1) setActiveStage([...startedSuppliers][0]);
   }, [items, isSupplierSpecific, activeStage]);
 
-  useEffect(
-    () => () => {
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    },
-    []
-  );
-
-  const openScanner = () => {
-    setLastRead(null);
-    setScanFeedback(null);
-    prepareInventoryAudio();
-    setIsQrScannerOpen(true);
-  };
-
-  const scannerButton = (!isShowingStages || isShowingSupplierSummary) && !(scopeType === 'general' && activeStage) ? (
-    <button
-      type="button"
-      onClick={openScanner}
-      className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700 active:scale-95"
-      title={activeStage ? `Escanear produtos de ${activeStage}` : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'}
-      aria-label={
-        activeStage ? 'Escanear fornecedor atual' : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'
-      }
-    >
-      <i className="bi bi-qr-code-scan text-lg" aria-hidden="true" />
-      {activeStage ? 'Escanear este fornecedor' : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'}
-    </button>
-  ) : null;
-
   const cancelActiveStage = async () => {
     if (!activeStage || !onResetSupplierStage || isCancellingStage) return;
-    const supplierName = activeStage;
     setIsCancellingStage(true);
     setStageActionError('');
     try {
-      await onResetSupplierStage(supplierName);
-      setIsQrScannerOpen(false);
+      await onResetSupplierStage(activeStage);
+      scanner.closeScanner();
       setActiveStage(null);
       setIsStageMenuOpen(false);
     } catch {
@@ -172,95 +140,19 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
     }
   };
 
-  const showErrorFeedback = (rawCode: string, title: string, detail?: string) => {
-    const feedbackKey = getPhysicalInventoryScanId(rawCode) || rawCode.trim();
-    const now = Date.now();
-    const lastShownAt = recentErrorFeedbackAtRef.current.get(feedbackKey);
-    if (lastShownAt !== undefined && now - lastShownAt < SCAN_ERROR_FEEDBACK_COOLDOWN_MS)
-      return;
-
-    for (const [key, shownAt] of recentErrorFeedbackAtRef.current) {
-      if (now - shownAt >= SCAN_ERROR_FEEDBACK_COOLDOWN_MS)
-        recentErrorFeedbackAtRef.current.delete(key);
-    }
-    recentErrorFeedbackAtRef.current.set(feedbackKey, now);
-    setLastRead(null);
-    setScanFeedback({ type: 'error', title, detail });
-    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = setTimeout(() => setScanFeedback(null), 2200);
-  };
-
-  const handleQrScan = async (rawCode: string) => {
-    let directScopedItem = scannerItems.find((candidate) =>
-      matchScannedProductItem(candidate, rawCode)
-    );
-    let directOtherItem =
-      !directScopedItem && isSupplierScanner
-        ? supplierItems.find((candidate) => matchScannedProductItem(candidate, rawCode))
-        : undefined;
-    if (!directScopedItem && !directOtherItem) {
-      try {
-        await ensureOfflineInventoryCatalogSynced();
-      } catch (error) {
-        console.warn('[Inventory] Índice offline indisponível; usando os itens da sessão:', error);
-      }
-    }
-    let catalogItem: OfflineInventoryMatch | null = null;
-    if (!directScopedItem && !directOtherItem) {
-      try {
-        catalogItem = await findOfflineInventoryMatch(rawCode);
-      } catch (error) {
-        console.warn('[Inventory] Falha ao consultar índice offline:', error);
-      }
-    }
-    if (catalogItem) {
-      const matchesCatalog = (candidate: AuditItem) =>
-        String(candidate.variationId || '') === catalogItem.variationId ||
-        (String(candidate.productId) === catalogItem.productId && !candidate.variationId);
-      directScopedItem = scannerItems.find(matchesCatalog);
-      if (!directScopedItem && isSupplierScanner)
-        directOtherItem = supplierItems.find(matchesCatalog);
-    }
-    const scopedItem = directScopedItem;
-
-    if (!scopedItem) {
-      const otherSupplierItem = directOtherItem;
-      if (otherSupplierItem) {
-        showErrorFeedback(
-          rawCode,
-          'Produto de outro fornecedor',
-          `Produto: ${otherSupplierItem.name} · Fornecedor: ${otherSupplierItem.assignedSupplier || 'Sem fornecedor'}. Nenhuma quantidade foi alterada. Volte à lista e inicie a etapa desse fornecedor.`
-        );
-        return;
-      }
-      showErrorFeedback(
-        rawCode,
-        hasStages
-          ? 'Produto não pertence às etapas deste inventário'
-          : 'Produto não pertence a este inventário'
-      );
-      return;
-    }
-
-    try {
-      const physicalLabelId = getPhysicalInventoryScanId(rawCode);
-      const nextCount = await onIncrementScannedItem(scopedItem.id, physicalLabelId);
-      if (nextCount === null) {
-        showErrorFeedback(rawCode, 'Unidade física já contabilizada', scopedItem.name);
-        return;
-      }
-      playInventoryCountBeep();
-      setLastRead({ item: scopedItem, quantity: nextCount });
-      setScanFeedback(null);
-      if (navigator.vibrate) navigator.vibrate(80);
-    } catch {
-      showErrorFeedback(
-        rawCode,
-        'Falha ao salvar a contagem local',
-        'Verifique o armazenamento do navegador antes de continuar.'
-      );
-    }
-  };
+  const scannerButton =
+    (!isShowingStages || isShowingSupplierSummary) && !(scopeType === 'general' && activeStage) ? (
+      <button
+        type="button"
+        onClick={scanner.openScanner}
+        className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700 active:scale-95"
+        title={activeStage ? `Escanear produtos de ${activeStage}` : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'}
+        aria-label={activeStage ? 'Escanear fornecedor atual' : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'}
+      >
+        <i className="bi bi-qr-code-scan text-lg" aria-hidden="true" />
+        {activeStage ? 'Escanear este fornecedor' : scopeType === 'general' ? 'Scanner Geral' : 'Escanear itens selecionados'}
+      </button>
+    ) : null;
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
@@ -272,73 +164,42 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
         countLabel="quantidades contadas"
         onClose={!isSupplierSpecific && !activeStage ? onClose : undefined}
         onRequestCancelInventory={
-          scopeType === 'full' && hasStages && activeStage && onResetSupplierStage
-            ? undefined
-            : requestCancelInventory
+          scopeType === 'full' && hasStages && activeStage && onResetSupplierStage ? undefined : requestCancelInventory
         }
       />
 
       <div className="flex-1 overflow-y-auto overscroll-contain p-4 md:p-6">
         <div className="max-w-5xl mx-auto space-y-6 h-full">
-          {!isShowingSupplierSummary && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex shrink-0 items-center justify-end gap-2">
-              {scannerButton}
-              {scopeType === 'full' && hasStages && activeStage && onResetSupplierStage && (
-                <div className="relative">
-                  {isStageMenuOpen && (
-                    <button
-                      type="button"
-                      aria-label="Fechar menu de etapa"
-                      className="fixed inset-0 z-40 cursor-default"
-                      onClick={() => setIsStageMenuOpen(false)}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Ações da etapa ${activeStage}`}
-                    aria-haspopup="menu"
-                    aria-expanded={isStageMenuOpen}
-                    onClick={() => setIsStageMenuOpen((open) => !open)}
-                    className="relative z-50 flex h-11 w-11 items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                  >
-                    <i className="bi bi-three-dots-vertical" aria-hidden="true" />
-                  </button>
-                  {isStageMenuOpen && (
-                    <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsStageMenuOpen(false);
-                          setStageActionError('');
-                          setIsCancelStageConfirmOpen(true);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                      >
-                        <i className="bi bi-x-circle" aria-hidden="true" />
-                        Cancelar etapa
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsStageMenuOpen(false);
-                          requestCancelInventory();
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                      >
-                        <i className="bi bi-trash3" aria-hidden="true" />
-                        Cancelar inventário
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+          {!isShowingSupplierSummary && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex shrink-0 items-center justify-end gap-2">
+                {scannerButton}
+                {scopeType === 'full' && hasStages && activeStage && onResetSupplierStage && (
+                  <InventoryStageActionsMenu
+                    activeStage={activeStage}
+                    isOpen={isStageMenuOpen}
+                    onToggle={() => setIsStageMenuOpen((open) => !open)}
+                    onClose={() => setIsStageMenuOpen(false)}
+                    onRequestCancelStage={() => {
+                      setIsStageMenuOpen(false);
+                      setStageActionError('');
+                      setIsCancelStageConfirmOpen(true);
+                    }}
+                    onRequestCancelInventory={() => {
+                      setIsStageMenuOpen(false);
+                      requestCancelInventory();
+                    }}
+                  />
+                )}
+              </div>
             </div>
-          </div>}
-          {stageActionError && <p role="alert" className="text-sm font-semibold text-rose-600 dark:text-rose-400">{stageActionError}</p>}
+          )}
+          {stageActionError && (
+            <p role="alert" className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+              {stageActionError}
+            </p>
+          )}
 
-          {/* Botão "Adicionar Item" acima da lista — apenas para inventário personalizado */}
           {isCustom && !isShowingStages && (
             <div className="flex justify-end">
               <button
@@ -358,10 +219,14 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
               variant={isShowingSupplierSummary ? 'summary' : isSupplierSpecific ? 'selection' : 'stages'}
               onSelectSupplier={isShowingSupplierSummary ? setActiveStage : undefined}
               summaryAction={isShowingSupplierSummary ? scannerButton : undefined}
-              onStartStage={isShowingStages ? async (supplierName) => {
-                await onStartSupplierStage(supplierName);
-                setActiveStage(supplierName);
-              } : undefined}
+              onStartStage={
+                isShowingStages
+                  ? async (supplierName) => {
+                      await onStartSupplierStage(supplierName);
+                      setActiveStage(supplierName);
+                    }
+                  : undefined
+              }
             />
           ) : (
             <InventoryManualMode
@@ -374,121 +239,44 @@ export const InventoryOperationScreen: React.FC<InventoryOperationScreenProps> =
         </div>
       </div>
 
-      {/* Bottom Bar: Revisar ou Voltar */}
-      <div className={`bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 px-4 py-2 shrink-0 ${isSupplierSpecific && !activeStage ? 'hidden sm:block' : ''}`}>
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            {!isSupplierSpecific && activeStage && (
-              <button
-                onClick={() => { setIsStageMenuOpen(false); setActiveStage(null); }}
-                className="text-sm font-bold text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2"
-              >
-                <i className="bi bi-arrow-left"></i>
-                Voltar
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={requestCancelInventory}
-              className="hidden sm:flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-            >
-              <i className="bi bi-x-circle" aria-hidden="true" />
-              Cancelar inventário
-            </button>
-          </div>
-
-          {(!isSupplierSpecific || Boolean(activeStage)) && (
-            <button
-              type="button"
-              onClick={onReview}
-              disabled={hasIncompleteItems}
-              title={hasIncompleteItems ? 'Selecione um produto para cada item antes de revisar o inventário.' : undefined}
-              className="bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-8 py-2 rounded-xl font-black shadow-sm transition-colors flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Revisar e Concluir
-              <i className="bi bi-arrow-right"></i>
-            </button>
-          )}
-        </div>
-      </div>
+      <InventoryOperationBottomBar
+        showSupplierSpecificEmptyFooter={Boolean(isSupplierSpecific && !activeStage)}
+        showBackButton={Boolean(!isSupplierSpecific && activeStage)}
+        showReviewButton={!isSupplierSpecific || Boolean(activeStage)}
+        hasIncompleteItems={hasIncompleteItems}
+        onBackStage={() => {
+          setIsStageMenuOpen(false);
+          setActiveStage(null);
+        }}
+        onRequestCancelInventory={requestCancelInventory}
+        onReview={onReview}
+      />
 
       <InventoryScannerModal
-        isOpen={isQrScannerOpen}
-        onClose={() => setIsQrScannerOpen(false)}
-        onScan={(code) => {
-          activeScansRef.current += 1;
-          setIsScanProcessing(true);
-          return handleQrScan(code).finally(() => {
-            activeScansRef.current = Math.max(0, activeScansRef.current - 1);
-            setIsScanProcessing(activeScansRef.current > 0);
-          });
-        }}
+        isOpen={scanner.isQrScannerOpen}
+        onClose={scanner.closeScanner}
+        onScan={scanner.handleScannerRead}
         title={isSupplierScanner ? 'Etapa iniciada' : scopeType === 'product' ? 'Produto selecionado' : 'Contagem geral'}
-        subtitle={
-          isSupplierScanner
-            ? `Fornecedor: ${activeStage}`
-            : scopeType === 'product'
-              ? inventoryName
-              : 'Aceita qualquer item deste inventário'
-        }
-        isScanProcessing={isScanProcessing}
+        subtitle={isSupplierScanner ? `Fornecedor: ${activeStage}` : scopeType === 'product' ? inventoryName : 'Aceita qualquer item deste inventário'}
+        isScanProcessing={scanner.isScanProcessing}
         isSupplierScanner={isSupplierScanner}
-        lastRead={lastRead}
-        scanFeedback={scanFeedback}
+        lastRead={scanner.lastRead}
+        scanFeedback={scanner.scanFeedback}
         countedQuantityTotal={countedQuantityTotal}
       />
 
-      <ConfirmModal
-        isOpen={isCancelStageConfirmOpen}
-        onClose={() => setIsCancelStageConfirmOpen(false)}
-        onConfirm={() => { void cancelActiveStage(); }}
-        title="Cancelar etapa do fornecedor?"
-        message={`A contagem de ${activeStage || 'este fornecedor'} será apagada e a etapa voltará para não iniciada. As outras etapas não serão alteradas.`}
-        confirmLabel={isCancellingStage ? 'Salvando...' : 'Cancelar etapa'}
-        type="danger"
+      <InventoryOperationConfirmDialogs
+        activeStage={activeStage}
+        isCancelStageConfirmOpen={isCancelStageConfirmOpen}
+        isCancellingStage={isCancellingStage}
+        onCloseCancelStage={() => setIsCancelStageConfirmOpen(false)}
+        onConfirmCancelStage={() => { void cancelActiveStage(); }}
+        isCancelInventoryConfirmOpen={isCancelInventoryConfirmOpen}
+        isCancellingInventory={isCancellingInventory}
+        cancelInventoryError={cancelInventoryError}
+        onCloseCancelInventory={() => setIsCancelInventoryConfirmOpen(false)}
+        onConfirmCancelInventory={() => { void cancelInventory(); }}
       />
-
-      {isCancelInventoryConfirmOpen && (
-        <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="cancel-inventory-title">
-          <button
-            type="button"
-            aria-label="Continuar contando"
-            className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
-            disabled={isCancellingInventory}
-            onClick={() => setIsCancelInventoryConfirmOpen(false)}
-          />
-          <div className="relative w-full max-w-md space-y-5 rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
-              <i className="bi bi-exclamation-triangle-fill text-2xl" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 id="cancel-inventory-title" className="text-xl font-black text-slate-900 dark:text-slate-100">Cancelar inventário?</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-                Toda a contagem será descartada e você voltará à lista de tipos de inventário.
-              </p>
-            </div>
-            {cancelInventoryError && <p role="alert" className="text-sm font-semibold text-rose-600 dark:text-rose-400">{cancelInventoryError}</p>}
-            <div className="flex gap-3">
-              <button
-                type="button"
-                disabled={isCancellingInventory}
-                onClick={() => setIsCancelInventoryConfirmOpen(false)}
-                className="flex-1 rounded-xl bg-slate-100 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                Continuar contando
-              </button>
-              <button
-                type="button"
-                disabled={isCancellingInventory}
-                onClick={() => void cancelInventory()}
-                className="flex-1 rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {isCancellingInventory ? 'Cancelando…' : 'Cancelar inventário'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

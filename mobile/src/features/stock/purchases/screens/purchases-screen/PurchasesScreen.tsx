@@ -1,29 +1,7 @@
-import React, { useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Eye, MoreVertical, Pencil, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react-native';
+import React from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, TouchableOpacity, View } from 'react-native';
+import { MoreVertical } from 'lucide-react-native';
 import { formatPurchaseNumber } from '../../../../../../../shared-utils/purchaseNumber';
-import { useAuth } from '../../../../../contexts/AuthContext';
-import { usePurchases } from '../../hooks/usePurchases';
-import {
-  cancelMobilePurchase,
-  deleteCancelledMobilePurchase,
-  discardMobilePurchaseDraft,
-  MobilePurchase,
-  PurchaseStatus,
-  updateMobilePurchase,
-} from '../../mobilePurchaseService';
 import { PurchaseFormModal } from '../../modals/PurchaseFormModal';
 import { PurchaseDetailsModal } from '../../modals/PurchaseDetailsModal';
 import { PurchaseConfirmationModal } from '../../modals/PurchaseConfirmationModal';
@@ -33,6 +11,8 @@ import { PurchasesListStates } from './PurchasesListStates';
 import { PurchasesScreenHeader } from './PurchasesScreenHeader';
 import { PurchaseSupplierFilterModal } from './PurchaseSupplierFilterModal';
 import { PurchaseStatusMenu } from './PurchaseStatusMenu';
+import { PurchaseActionsMenuModal } from './PurchaseActionsMenuModal';
+import { usePurchasesScreenState } from './usePurchasesScreenState';
 
 interface Props {
   isDarkMode: boolean;
@@ -40,164 +20,55 @@ interface Props {
   renderHeader: (rightAction?: React.ReactNode) => React.ReactElement;
 }
 
-type PurchaseConfirmation = {
-  action: 'cancel' | 'delete' | 'discardDraft';
-  purchase: MobilePurchase;
-} | null;
-
 export const PurchasesScreen: React.FC<Props> = ({ isDarkMode, renderHeader }) => {
-  const { canUsePermission } = useAuth();
-  const { width } = useWindowDimensions();
-  const menuAnchor = useRef<View>(null);
-  const [search, setSearch] = useState('');
-  const [supplierId, setSupplierId] = useState<string | undefined>();
-  const [supplierName, setSupplierName] = useState('Todos os fornecedores');
-  const [supplierModal, setSupplierModal] = useState(false);
-  const [formVisible, setFormVisible] = useState(false);
-  const [detailsVisible, setDetailsVisible] = useState(false);
-  const [selected, setSelected] = useState<MobilePurchase | null>(null);
-  const [purchaseConfirmation, setPurchaseConfirmation] = useState<PurchaseConfirmation>(null);
-  const [purchaseMenuPurchase, setPurchaseMenuPurchase] = useState<MobilePurchase | null>(null);
-  const [statusMenuPurchase, setStatusMenuPurchase] = useState<MobilePurchase | null>(null);
-  const [isConfirmingPurchaseAction, setIsConfirmingPurchaseAction] = useState(false);
-  const [purchaseConfirmationError, setPurchaseConfirmationError] = useState('');
-  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
-  const [headerMenuPosition, setHeaderMenuPosition] = useState({ top: 0, right: 16 });
-
-  const { purchases, loading, loadingMore, error, hasMore, loadMore, reload } = usePurchases({
-    supplierId,
+  const state = usePurchasesScreenState(isDarkMode);
+  const {
+    menuAnchor,
     search,
-  });
-  const canDeleteCancelled = canUsePermission('deleteStockPurchases', ['manager', 'stockist']);
-  const canDiscardDrafts = canDeleteCancelled;
-  const canEditPurchase = (purchase: MobilePurchase) =>
-    ['pending', 'ordered'].includes(purchase.status) && !purchase.stockProcessed;
-
-  const colors = {
-    bg: isDarkMode ? '#0f172a' : '#f8fafc',
-    surface: isDarkMode ? '#1e293b' : '#fff',
-    border: isDarkMode ? '#334155' : '#e2e8f0',
-    text: isDarkMode ? '#f8fafc' : '#0f172a',
-    muted: isDarkMode ? '#94a3b8' : '#64748b',
-  };
-
-  const openHeaderMenu = () => {
-    menuAnchor.current?.measureInWindow((x, y, anchorWidth, height) => {
-      setHeaderMenuPosition({ top: y + height + 4, right: Math.max(8, width - x - anchorWidth) });
-      setIsHeaderMenuOpen(true);
-    });
-  };
-
-  const handleStatusChange = async (
-    status: PurchaseStatus,
-    target: MobilePurchase | null = selected
-  ) => {
-    if (!target || status === 'draft') return;
-    if (status === 'pending' && target.status !== 'ordered') return;
-    if (status === 'cancelled') {
-      setPurchaseConfirmationError('');
-      setPurchaseConfirmation({ action: 'cancel', purchase: target });
-      return;
-    }
-    try {
-      await updateMobilePurchase(target.id, { status });
-      setDetailsVisible(false);
-      setSelected(null);
-      await reload();
-    } catch (cause: any) {
-      Alert.alert('Não foi possível alterar o status', cause?.message || 'Tente novamente.');
-    }
-  };
-
-  const closePurchaseConfirmation = () => {
-    if (isConfirmingPurchaseAction) return;
-    setPurchaseConfirmation(null);
-    setPurchaseConfirmationError('');
-  };
-
-  const confirmPurchaseAction = async () => {
-    const confirmation = purchaseConfirmation;
-    if (
-      !confirmation ||
-      isConfirmingPurchaseAction ||
-      (confirmation.action === 'delete' &&
-        (confirmation.purchase.status !== 'cancelled' || !canDeleteCancelled)) ||
-      (confirmation.action === 'discardDraft' &&
-        (confirmation.purchase.status !== 'draft' || !canDiscardDrafts)) ||
-      (confirmation.action === 'cancel' && confirmation.purchase.status === 'cancelled')
-    ) return;
-    setIsConfirmingPurchaseAction(true);
-    setPurchaseConfirmationError('');
-    try {
-      if (confirmation.action === 'discardDraft') {
-        await discardMobilePurchaseDraft(confirmation.purchase);
-      } else if (confirmation.action === 'delete') {
-        await deleteCancelledMobilePurchase(confirmation.purchase);
-      } else {
-        await cancelMobilePurchase(confirmation.purchase);
-      }
-      setPurchaseConfirmation(null);
-      setDetailsVisible(false);
-      setSelected((current) => current?.id === confirmation.purchase.id ? null : current);
-      void reload();
-    } catch (cause: any) {
-      const fallback = confirmation.action === 'discardDraft'
-        ? 'Não foi possível descartar o rascunho. Tente novamente.'
-        : confirmation.action === 'delete'
-          ? 'Não foi possível apagar o pedido. Tente novamente.'
-          : 'Não foi possível cancelar o pedido. Tente novamente.';
-      setPurchaseConfirmationError(cause?.message || fallback);
-    } finally {
-      setIsConfirmingPurchaseAction(false);
-    }
-  };
-
-  const handlePurchaseMenuAction = (
-    action: 'resume' | 'discardDraft' | 'edit' | 'returnPending' | 'details' | 'delete'
-  ) => {
-    const purchase = purchaseMenuPurchase;
-    if (!purchase) return;
-    setPurchaseMenuPurchase(null);
-
-    if (action === 'resume' && purchase.status === 'draft') {
-      setSelected(purchase);
-      setDetailsVisible(false);
-      setFormVisible(true);
-    } else if (action === 'discardDraft' && purchase.status === 'draft' && canDiscardDrafts) {
-      setPurchaseConfirmationError('');
-      setPurchaseConfirmation({ action: 'discardDraft', purchase });
-    } else if (action === 'edit' && canEditPurchase(purchase)) {
-      setSelected(purchase);
-      setDetailsVisible(false);
-      setFormVisible(true);
-    } else if (action === 'returnPending' && purchase.status === 'ordered') {
-      void handleStatusChange('pending', purchase);
-    } else if (action === 'details') {
-      setSelected(purchase);
-      setDetailsVisible(true);
-    } else if (action === 'delete' && purchase.status === 'cancelled' && canDeleteCancelled) {
-      setPurchaseConfirmationError('');
-      setPurchaseConfirmation({ action: 'delete', purchase });
-    }
-  };
-
-  const openPurchaseMenu = (purchase: MobilePurchase) => setPurchaseMenuPurchase(purchase);
-
-  const openStatusMenu = (purchase: MobilePurchase) => {
-    if (purchase.status === 'draft') return;
-    setStatusMenuPurchase(purchase);
-  };
-
-  const statusOptions: readonly PurchaseStatus[] = statusMenuPurchase?.status === 'pending'
-    ? ['pending', 'ordered', 'fulfilled', 'cancelled']
-    : ['ordered', 'fulfilled', 'cancelled'];
-
-  const selectPurchaseStatus = (status: PurchaseStatus) => {
-    const target = statusMenuPurchase;
-    setStatusMenuPurchase(null);
-    if (!target || target.status === status) return;
-    void handleStatusChange(status, target);
-  };
+    setSearch,
+    supplierId,
+    setSupplierId,
+    supplierName,
+    setSupplierName,
+    supplierModal,
+    setSupplierModal,
+    formVisible,
+    setFormVisible,
+    detailsVisible,
+    setDetailsVisible,
+    selected,
+    setSelected,
+    purchaseConfirmation,
+    purchaseMenuPurchase,
+    setPurchaseMenuPurchase,
+    statusMenuPurchase,
+    setStatusMenuPurchase,
+    isConfirmingPurchaseAction,
+    purchaseConfirmationError,
+    isHeaderMenuOpen,
+    setIsHeaderMenuOpen,
+    headerMenuPosition,
+    purchases,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    reload,
+    canDeleteCancelled,
+    canDiscardDrafts,
+    canEditPurchase,
+    colors,
+    openHeaderMenu,
+    handleStatusChange,
+    closePurchaseConfirmation,
+    confirmPurchaseAction,
+    handlePurchaseMenuAction,
+    openPurchaseMenu,
+    openStatusMenu,
+    statusOptions,
+    selectPurchaseStatus,
+  } = state;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -279,138 +150,26 @@ export const PurchasesScreen: React.FC<Props> = ({ isDarkMode, renderHeader }) =
           ) : null
         }
       />
-      <Modal
-        visible={isHeaderMenuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsHeaderMenuOpen(false)}
-      >
-        <View style={styles.menuOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setIsHeaderMenuOpen(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Fechar menu de pedidos de compra"
-          />
-          <View
-            style={[styles.headerMenu, isDarkMode && styles.headerMenuDark, headerMenuPosition]}
-          >
-            <TouchableOpacity
-              style={styles.headerMenuItem}
-              onPress={() => {
-                setIsHeaderMenuOpen(false);
-                setSelected(null);
-                setFormVisible(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Novo pedido"
-            >
-              <Plus size={17} color={isDarkMode ? '#93c5fd' : '#2563eb'} />
-              <Text style={[styles.headerMenuText, isDarkMode && styles.headerMenuTextDark]}>
-                Novo pedido
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-      <Modal
-        visible={Boolean(purchaseMenuPurchase)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPurchaseMenuPurchase(null)}
-      >
-        <View style={styles.purchaseMenuOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setPurchaseMenuPurchase(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Fechar opções do pedido"
-          />
-          <View style={[styles.purchaseMenuCard, isDarkMode && styles.headerMenuDark]}>
-            <View style={styles.purchaseMenuHeader}>
-              <Text style={[styles.purchaseMenuTitle, { color: colors.text }]}>
-                Pedido #{formatPurchaseNumber(purchaseMenuPurchase?.purchaseNumber) || purchaseMenuPurchase?.id.slice(0, 8).toUpperCase()}
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Fechar opções do pedido"
-                onPress={() => setPurchaseMenuPurchase(null)}
-                style={styles.purchaseMenuClose}
-              >
-                <X size={18} color={colors.muted} />
-              </TouchableOpacity>
-            </View>
-            {purchaseMenuPurchase?.status === 'draft' ? (
-              <>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Retomar cadastramento"
-                  onPress={() => handlePurchaseMenuAction('resume')}
-                  style={styles.purchaseMenuOption}
-                >
-                  <Play size={17} color="#2563eb" />
-                  <Text style={[styles.purchaseMenuOptionText, { color: colors.text }]}>Retomar cadastramento</Text>
-                </TouchableOpacity>
-                {canDiscardDrafts ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Descartar rascunho"
-                    onPress={() => handlePurchaseMenuAction('discardDraft')}
-                    style={styles.purchaseMenuOption}
-                  >
-                    <Trash2 size={17} color="#dc2626" />
-                    <Text style={[styles.purchaseMenuOptionText, { color: '#dc2626' }]}>Descartar rascunho</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </>
-            ) : null}
-            {purchaseMenuPurchase && canEditPurchase(purchaseMenuPurchase) ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Editar pedido"
-                onPress={() => handlePurchaseMenuAction('edit')}
-                style={styles.purchaseMenuOption}
-              >
-                <Pencil size={17} color={colors.muted} />
-                <Text style={[styles.purchaseMenuOptionText, { color: colors.text }]}>Editar pedido</Text>
-              </TouchableOpacity>
-            ) : null}
-            {purchaseMenuPurchase?.status === 'ordered' ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Voltar para Pendente"
-                onPress={() => handlePurchaseMenuAction('returnPending')}
-                style={styles.purchaseMenuOption}
-              >
-                <RotateCcw size={17} color={colors.muted} />
-                <Text style={[styles.purchaseMenuOptionText, { color: colors.text }]}>Voltar para Pendente</Text>
-              </TouchableOpacity>
-            ) : null}
-            {purchaseMenuPurchase?.status !== 'draft' ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Ver detalhes"
-                onPress={() => handlePurchaseMenuAction('details')}
-                style={styles.purchaseMenuOption}
-              >
-                <Eye size={17} color={colors.muted} />
-                <Text style={[styles.purchaseMenuOptionText, { color: colors.text }]}>Ver detalhes</Text>
-              </TouchableOpacity>
-            ) : null}
-            {purchaseMenuPurchase?.status === 'cancelled' && canDeleteCancelled ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Apagar pedido"
-                onPress={() => handlePurchaseMenuAction('delete')}
-                style={styles.purchaseMenuOption}
-              >
-                <Trash2 size={17} color="#dc2626" />
-                <Text style={[styles.purchaseMenuOptionText, { color: '#dc2626' }]}>Apagar pedido</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
+
+      <PurchaseActionsMenuModal
+        isDarkMode={isDarkMode}
+        colors={colors}
+        isHeaderMenuOpen={isHeaderMenuOpen}
+        headerMenuPosition={headerMenuPosition}
+        onCloseHeaderMenu={() => setIsHeaderMenuOpen(false)}
+        onCreatePurchase={() => {
+          setIsHeaderMenuOpen(false);
+          setSelected(null);
+          setFormVisible(true);
+        }}
+        purchaseMenuPurchase={purchaseMenuPurchase}
+        onClosePurchaseMenu={() => setPurchaseMenuPurchase(null)}
+        onPurchaseMenuAction={handlePurchaseMenuAction}
+        canDiscardDrafts={canDiscardDrafts}
+        canEditPurchase={canEditPurchase}
+        canDeleteCancelled={canDeleteCancelled}
+      />
+
       <PurchaseStatusMenu
         purchase={statusMenuPurchase}
         isDarkMode={isDarkMode}

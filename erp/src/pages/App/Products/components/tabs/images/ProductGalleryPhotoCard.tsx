@@ -7,7 +7,7 @@ interface ProductGalleryPhotoCardProps {
   isLinkedToVariation: boolean;
   isActive: boolean;
   isBusy: boolean;
-  processingMessage: string | null;
+  processingLabel: string | null;
   draggedIndex: number | null;
   onToggleActive: () => void;
   onClearActive: () => void;
@@ -16,13 +16,12 @@ interface ProductGalleryPhotoCardProps {
   onDragEnd: () => void;
   onOpenCrop: () => void;
   onReplaceFile: (file: File) => void;
-  onRemoveBackground: () => void;
   onDelete: () => void;
 }
 
 /**
  * Interactive gallery tile displaying a product photo with drag-to-reorder,
- * status badges, and hover/tap actions (crop, replace, background removal, delete).
+ * status badges, and hover/tap actions (crop, replace, delete).
  */
 export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = ({
   url,
@@ -31,7 +30,7 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
   isLinkedToVariation,
   isActive,
   isBusy,
-  processingMessage,
+  processingLabel,
   draggedIndex,
   onToggleActive,
   onClearActive,
@@ -40,7 +39,6 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
   onDragEnd,
   onOpenCrop,
   onReplaceFile,
-  onRemoveBackground,
   onDelete,
 }) => {
   const isCover = isSimpleProduct && index === 0;
@@ -114,18 +112,16 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
         </span>
       )}
 
-      {processingMessage && (
+      {processingLabel && (
         <div
           role="status"
-          aria-label={processingMessage}
-          className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-2 z-30 px-4 text-white"
+          aria-label={processingLabel}
+          className="absolute inset-0 z-30 overflow-hidden bg-slate-950/35"
         >
-          <div className="product-photo-upload-track">
-            <span className="product-photo-upload-band product-photo-upload-band--light" />
-          </div>
-          <span className="text-center text-[9px] font-black uppercase tracking-wider">
-            {processingMessage}
-          </span>
+          <span
+            className="product-photo-upload-beam product-photo-upload-beam--on-image"
+            aria-hidden="true"
+          />
         </div>
       )}
 
@@ -172,20 +168,6 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
               }}
             />
           </label>
-
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemoveBackground();
-            }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white p-2 rounded-xl transition-all shadow-md hover:scale-110 active:scale-95 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            title="Remover fundo da foto"
-            aria-label={`Remover fundo da foto ${index + 1}`}
-          >
-            <i className="bi bi-eraser-fill text-xs" aria-hidden="true" />
-          </button>
 
           <button
             type="button"

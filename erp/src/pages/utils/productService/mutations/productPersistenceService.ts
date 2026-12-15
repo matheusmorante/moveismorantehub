@@ -6,6 +6,10 @@ import { resolveUniqueSlug } from '../../shared/uniqueSlug';
 import { MAX_VARIATION_IMAGES } from '../mapping/productImageHelpers';
 import { mapToDB } from '../mapping/productMapper';
 import { generateUniqueCode, TABLE_NAME } from './productSkuService';
+import {
+  normalizeProductGalleryImages,
+  syncProductGalleryImages,
+} from './productGalleryPersistence';
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
 import {
   findNextAvailableVariationSku,
@@ -154,11 +158,7 @@ export const syncProductToSupabase = async (
       })(),
       (async () => {
         if (product.id && Array.isArray(product.images)) {
-          const { error: imageSyncError } = await supabase.rpc('replace_product_images', {
-            p_product_id: product.id,
-            p_image_urls: product.images,
-          });
-          if (imageSyncError) throw imageSyncError;
+          await syncProductGalleryImages(product.id, normalizeProductGalleryImages(product.images));
         }
       })(),
     ]);

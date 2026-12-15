@@ -1,6 +1,10 @@
 import { getOpportunityTitleColor } from '@/lib/product-card-style';
+import {
+  resolveCatalogOpportunitySeal,
+  type CatalogOpportunityKind,
+} from '../../../../../shared-utils/productOpportunityRules';
 
-export type OpportunityVisualKind = 'salvados' | 'liquidacao' | 'ultima_unidade' | 'custom';
+export type OpportunityVisualKind = CatalogOpportunityKind;
 
 export interface ProductOpportunityLike {
   name?: string | null;
@@ -32,66 +36,46 @@ export interface OpportunityVisualMeta {
 export function resolveOpportunityVisualMeta(
   opportunity?: ProductOpportunityLike | null
 ): OpportunityVisualMeta | null {
-  if (!opportunity) return null;
+  const seal = resolveCatalogOpportunitySeal(opportunity);
+  if (!seal) return null;
 
-  const rawName = (opportunity.name || '').trim();
-  const lowerName = rawName.toLowerCase();
-  const slug = (opportunity.slug || '').trim().toLowerCase();
+  const badgeImage: OpportunityBadgeImage | null =
+    seal.kind !== 'custom' && seal.imagePath && seal.width && seal.height
+      ? {
+          src: seal.imagePath,
+          alt: seal.alt,
+          width: seal.width,
+          height: seal.height,
+        }
+      : null;
 
-  if (slug === 'salvado' || lowerName.includes('salvado')) {
+  if (seal.kind === 'salvados') {
     return {
-      kind: 'salvados',
-      label: 'Queima dos Salvados',
-      badgeImage: {
-        src: '/images/queima-salvados-badge.png',
-        alt: 'Queima dos Salvados',
-        width: 1956,
-        height: 804,
-      },
+      kind: seal.kind,
+      label: seal.label,
+      badgeImage,
       backgroundColor: '#EA580C',
     };
   }
 
-  if (slug === 'liquidacao' || lowerName.includes('liquida')) {
+  if (seal.kind === 'liquidacao') {
     return {
-      kind: 'liquidacao',
-      label: 'Mega Liquidação',
-      badgeImage: {
-        src: '/images/mega-liquidacao-badge.png',
-        alt: 'Mega Liquidação',
-        width: 2164,
-        height: 727,
-      },
+      kind: seal.kind,
+      label: seal.label,
+      badgeImage,
       backgroundColor: '#FACC15',
     };
   }
 
-  if (slug === 'mostruario' || /últimas?\s+(?:unidades?|peças?)/i.test(rawName)) {
-    return {
-      kind: 'ultima_unidade',
-      label: 'Última Unidade',
-      badgeImage: {
-        src: '/images/ultima-unidade-badge.png',
-        alt: 'Última Unidade',
-        width: 2172,
-        height: 724,
-      },
-      backgroundColor: getOpportunityTitleColor({
-        name: rawName,
-        slug: opportunity.slug || undefined,
-        badge_color: opportunity.badge_color,
-      }),
-    };
-  }
-
+  const rawName = (opportunity?.name || '').trim();
   return {
-    kind: 'custom',
-    label: rawName,
-    badgeImage: null,
+    kind: seal.kind,
+    label: seal.label,
+    badgeImage,
     backgroundColor: getOpportunityTitleColor({
       name: rawName,
-      slug: opportunity.slug || undefined,
-      badge_color: opportunity.badge_color,
+      slug: opportunity?.slug || undefined,
+      badge_color: opportunity?.badge_color,
     }),
   };
 }

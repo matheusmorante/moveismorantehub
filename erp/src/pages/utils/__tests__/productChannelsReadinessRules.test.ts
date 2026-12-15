@@ -45,7 +45,7 @@ describe('buildProductChannelsReadinessSummary', () => {
           'Modelo/Linha': 'Vollare New',
           'Profundidade total': 52,
         },
-        variableTechnicalFields: ['Modelo/Linha'],
+        variableTechnicalFields: ['Acabamento'],
         variations: [
           {
             id: 'var-1',
@@ -54,7 +54,7 @@ describe('buildProductChannelsReadinessSummary', () => {
             unitPrice: 2474,
             syncUnitPrice: false,
             images: ['https://example.com/preto.jpg'],
-            technicalValues: { 'Modelo/Linha': 'Vollare New' },
+            technicalValues: { Acabamento: 'Fosco' },
           },
           {
             id: 'var-2',
@@ -63,12 +63,12 @@ describe('buildProductChannelsReadinessSummary', () => {
             unitPrice: 0,
             syncUnitPrice: false,
             images: [],
-            technicalValues: { 'Modelo/Linha': '' },
+            technicalValues: { Acabamento: '' },
           },
         ],
       },
       {
-        categoryRequirements: [{ name: 'Modelo/Linha', requiredCategoryIds: ['cat-cozinha'] }],
+        categoryRequirements: [{ name: 'Acabamento', requiredCategoryIds: ['cat-cozinha'] }],
         categoryRequirementsVerified: true,
       }
     );

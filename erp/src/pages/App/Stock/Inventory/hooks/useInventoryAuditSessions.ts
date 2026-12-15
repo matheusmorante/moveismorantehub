@@ -1,44 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { subscribeToInventoryMoveMutationCompletions } from '@/pages/utils/inventoryService';
 import {
-  deleteInventoryMove,
-  getNextInventoryCodes,
-  subscribeToInventoryMoveMutationCompletions,
-  reverseInventoryMove,
-  unreverseInventoryMove,
-} from '@/pages/utils/inventoryService';
-import { toast } from 'react-toastify';
-import type { InventoryAuditSession } from '../types/inventoryAudit.types';
-import { supabase } from '@/pages/utils/supabaseConfig';
-import { requestConfirmation } from '@/components/shared/confirmationService';
-import {
-  deleteWebInventoryDraft,
   listWebInventoryDrafts,
-  saveWebInventoryDraft,
   subscribeWebInventoryDrafts,
   type WebInventoryDraft,
 } from '../services/inventoryLocalDrafts';
-import { listReservedLocalInventoryCodes } from '../services/listReservedLocalInventoryCodes';
 import {
   fetchInventoryAuditSessionPage,
   mapWebInventoryDraftToSession,
   type InventoryAuditSessionPageEntry,
 } from '../services/inventoryAuditSessionQuery';
+import { repairDuplicateLocalInventoryDraftCodes } from './audit-sessions/repairLocalInventoryDraftCodes';
+import { useInventoryAuditActions } from './audit-sessions/useInventoryAuditActions';
 
 export const useInventoryAuditSessions = () => {
-  const [sessionEntries, setSessionEntries] = useState<readonly InventoryAuditSessionPageEntry[]>([]);
+  const [sessionEntries, setSessionEntries] = useState<readonly InventoryAuditSessionPageEntry[]>(
+    []
+  );
   const [totalItems, setTotalItems] = useState(0);
   const [reservedInventoryCodes, setReservedInventoryCodes] = useState<string[]>([]);
   const [localDrafts, setLocalDrafts] = useState<WebInventoryDraft[]>([]);
   const [localDraftsLoaded, setLocalDraftsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeSession, setActiveSession] = useState<InventoryAuditSession | null>(null);
-  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(
-    null
-  );
-  const [confirmAction, setConfirmAction] = useState<{
-    session: InventoryAuditSession;
-    type: 'reverse' | 'apply';
-  } | null>(null);
   const [periodDays, setPeriodDaysState] = useState(30);
   const [periodAnchorMs, setPeriodAnchorMs] = useState(() => Date.now());
   const [page, setPage] = useState(1);
@@ -46,6 +29,15 @@ export const useInventoryAuditSessions = () => {
   const repairingDraftCodes = useRef(false);
   const suppressInventoryRefresh = useRef(false);
   const suppressLocalDraftRefresh = useRef(false);
+
+  const triggerRefresh = () => setRefreshVersion((current) => current + 1);
+
+  const actions = useInventoryAuditActions({
+    suppressInventoryRefreshRef: suppressInventoryRefresh,
+    suppressLocalDraftRefreshRef: suppressLocalDraftRefresh,
+    setLocalDrafts,
+    onRefresh: triggerRefresh,
+  });
 
   const periodStart = useMemo(
     () =>
@@ -71,26 +63,6 @@ export const useInventoryAuditSessions = () => {
     [localDrafts]
   );
 
-  useEffect(() => {
-    if (!activeSession) return;
-    const handleClose = () => {
-      setActiveSession(null);
-      setMenuPos(null);
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleClose, true);
-    window.addEventListener('resize', handleClose);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleClose, true);
-      window.removeEventListener('resize', handleClose);
-    };
-  }, [activeSession]);
-
   useEffect(
     () =>
       subscribeToInventoryMoveMutationCompletions(() => {
@@ -104,89 +76,19 @@ export const useInventoryAuditSessions = () => {
   useEffect(() => {
     if (!localDraftsLoaded || !localDrafts.length || repairingDraftCodes.current) return;
     let cancelled = false;
+    repairingDraftCodes.current = true;
 
-    const repairDuplicateCodes = async () => {
-      repairingDraftCodes.current = true;
-      try {
-        const reservedCodes = new Set<string>();
-        reservedInventoryCodes.forEach((code) => {
-          const normalizedCode = String(code || '').trim();
-          if (normalizedCode) reservedCodes.add(normalizedCode);
-        });
-
-        localDrafts
-          .filter((draft) => draft.status === 'pending_sync')
-          .forEach((draft) => reservedCodes.add(draft.code));
-
-        const inProgressDrafts = localDrafts
-          .filter((draft) => draft.status === 'in_progress')
-          .sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime());
-
-        const draftsToRepair: WebInventoryDraft[] = [];
-        let repaired = false;
-        for (const draft of inProgressDrafts) {
-          const currentCode = draft.code.trim();
-          if (currentCode && !reservedCodes.has(currentCode)) {
-            reservedCodes.add(currentCode);
-            continue;
-          }
-          draftsToRepair.push(draft);
-        }
-
-        if (draftsToRepair.length) {
-          let allReservedCodes: string[] = [];
-          let canReserveRemotely = true;
-          try {
-            const localReservedCodes = await listReservedLocalInventoryCodes(draftsToRepair[0].id);
-            allReservedCodes = [...new Set([
-              ...localReservedCodes,
-              ...[...reservedCodes]
-                .map((code) => code.trim())
-                .filter((code) => /^\d{1,6}$/.test(code))
-                .map((code) => code.padStart(6, '0')),
-            ])];
-            canReserveRemotely = allReservedCodes.length <= 1000;
-          } catch {
-            canReserveRemotely = false;
-          }
-
-          for (let offset = 0; offset < draftsToRepair.length; offset += 1000) {
-            const batch = draftsToRepair.slice(offset, offset + 1000);
-            let nextCodes: string[];
-            try {
-              if (!canReserveRemotely) throw new Error('A reserva remota não está disponível.');
-              nextCodes = await getNextInventoryCodes(allReservedCodes, batch.length);
-            } catch {
-              nextCodes = batch.map((draft) => {
-                let localCode = `LOCAL-${draft.id.replace(/-/g, '')}`;
-                while (reservedCodes.has(localCode)) localCode += 'X';
-                reservedCodes.add(localCode);
-                return localCode;
-              });
-            }
-
-            for (const [index, draft] of batch.entries()) {
-              const nextCode = nextCodes[index];
-              await saveWebInventoryDraft({
-                ...draft,
-                code: nextCode,
-                updatedAt: new Date().toISOString(),
-              });
-              reservedCodes.add(nextCode);
-              repaired = true;
-            }
-          }
-        }
-
+    void repairDuplicateLocalInventoryDraftCodes(localDrafts, reservedInventoryCodes)
+      .then(async (repaired) => {
         if (repaired && !cancelled) setLocalDrafts(await listWebInventoryDrafts());
-      } catch (error) {
+      })
+      .catch((error) => {
         console.warn('Não foi possível corrigir códigos repetidos de inventário:', error);
-      } finally {
+      })
+      .finally(() => {
         repairingDraftCodes.current = false;
-      }
-    };
+      });
 
-    void repairDuplicateCodes();
     return () => {
       cancelled = true;
     };
@@ -252,7 +154,8 @@ export const useInventoryAuditSessions = () => {
         setTotalItems(result.totalItems);
         setReservedInventoryCodes((current) => {
           const next = [...result.reservedCodes];
-          return current.length === next.length && current.every((code, index) => code === next[index])
+          return current.length === next.length &&
+            current.every((code, index) => code === next[index])
             ? current
             : next;
         });
@@ -283,143 +186,7 @@ export const useInventoryAuditSessions = () => {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [
-    localDraftsLoaded,
-    localDraftsQueryKey,
-    page,
-    periodStart,
-    refreshVersion,
-  ]);
-
-  const handleOpenMenu = (
-    e: React.MouseEvent<HTMLButtonElement>,
-    session: InventoryAuditSession
-  ) => {
-    e.stopPropagation();
-    if (activeSession?.id === session.id) {
-      setActiveSession(null);
-      setMenuPos(null);
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < 180) {
-      setMenuPos({
-        bottom: window.innerHeight - rect.top + 4,
-        right: window.innerWidth - rect.right,
-      });
-    } else {
-      setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
-    }
-    setActiveSession(session);
-  };
-
-  const deleteDraft = async (session: InventoryAuditSession) => {
-    if (!await requestConfirmation({
-      title: 'Excluir contagem em andamento?',
-      message: `Deseja excluir a contagem #${session.inventoryCode}?`,
-      confirmLabel: 'Excluir contagem',
-      type: 'danger',
-    })) return;
-    let remoteMarkerDeleted = false;
-    let localDraftDeleted = false;
-    suppressInventoryRefresh.current = true;
-    suppressLocalDraftRefresh.current = true;
-    try {
-      if (session.markerMoveId) {
-        await deleteInventoryMove(session.markerMoveId, false, true);
-        remoteMarkerDeleted = true;
-      }
-      await deleteWebInventoryDraft(session.id);
-      localDraftDeleted = true;
-      setLocalDrafts(await listWebInventoryDrafts());
-      toast.success('Contagem em andamento excluída.');
-    } catch (error: unknown) {
-      console.error('Erro ao excluir contagem:', error);
-      toast.error('Não foi possível excluir a contagem.');
-    } finally {
-      suppressInventoryRefresh.current = false;
-      suppressLocalDraftRefresh.current = false;
-      if (remoteMarkerDeleted || localDraftDeleted) {
-        setRefreshVersion((current) => current + 1);
-      }
-      setActiveSession(null);
-      setMenuPos(null);
-    }
-  };
-
-  const handleToggleAdjustments = async () => {
-    if (!confirmAction) return;
-    const { session, type } = confirmAction;
-    let shouldRefreshSessions = false;
-    suppressInventoryRefresh.current = true;
-
-    try {
-      const { data: auditMoves, error: fetchError } = await supabase
-        .from('inventory_moves')
-        .select('id, observation, reason')
-        .or(`order_id.eq.${session.id},related_entity_id.eq.${session.id}`)
-        .like('label', 'Ajuste lançado pelo inventário #%');
-      if (fetchError) throw fetchError;
-      if (!auditMoves?.length) {
-        throw new Error(
-          `Nenhuma movimentação de ajuste foi encontrada para o inventário #${session.inventoryCode}.`
-        );
-      }
-      shouldRefreshSessions = true;
-
-      for (const move of auditMoves) {
-        let observationStatus = '';
-        try {
-          observationStatus = JSON.parse(move.observation || '{}').status || '';
-        } catch {
-          /* observation legacy */
-        }
-        const isReversed =
-          ['reversed', 'cancelled'].includes(observationStatus) ||
-          String(move.reason || '').startsWith('Estorno');
-        if (type === 'reverse' && !isReversed) {
-          await reverseInventoryMove(move.id!, 'Estorno de inventário');
-        } else if (type === 'apply' && isReversed) {
-          await unreverseInventoryMove(move.id!);
-        }
-      }
-
-      const { data: verifiedMoves, error: verifyError } = await supabase
-        .from('inventory_moves')
-        .select('observation, reason')
-        .or(`order_id.eq.${session.id},related_entity_id.eq.${session.id}`)
-        .like('label', 'Ajuste lançado pelo inventário #%');
-      if (verifyError) throw verifyError;
-      const allInExpectedState = (verifiedMoves || []).every((move) => {
-        let metaStatus = '';
-        try {
-          metaStatus = JSON.parse(move.observation || '{}').status || '';
-        } catch {
-          /* observation legacy */
-        }
-        const isReversed =
-          ['reversed', 'cancelled'].includes(metaStatus) ||
-          String(move.reason || '').startsWith('Estorno');
-        return type === 'reverse' ? isReversed : !isReversed;
-      });
-      if (!verifiedMoves?.length || !allInExpectedState) {
-        throw new Error('O status das movimentações não foi confirmado após a operação.');
-      }
-      toast.success(
-        type === 'reverse' ? 'Inventário estornado com sucesso!' : 'Ajustes aplicados com sucesso!'
-      );
-    } catch (error) {
-      console.error('Erro ao processar movimentações:', error);
-      toast.error('Ocorreu um erro ao processar sua solicitação.');
-    } finally {
-      suppressInventoryRefresh.current = false;
-      if (shouldRefreshSessions) {
-        setRefreshVersion((current) => current + 1);
-      }
-      setConfirmAction(null);
-    }
-  };
+  }, [localDraftsLoaded, localDraftsQueryKey, page, periodStart, refreshVersion]);
 
   const localDraftsById = useMemo(
     () => new Map(eligibleLocalDrafts.map((draft) => [draft.id, draft])),
@@ -456,16 +223,6 @@ export const useInventoryAuditSessions = () => {
     totalItems,
     itemsPerPage: 15,
     loading,
-    activeSession,
-    menuPos,
-    confirmAction,
-    setConfirmAction,
-    handleOpenMenu,
-    closeMenu: () => {
-      setActiveSession(null);
-      setMenuPos(null);
-    },
-    deleteDraft,
-    handleToggleAdjustments,
+    ...actions,
   };
 };

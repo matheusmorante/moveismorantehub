@@ -2,44 +2,26 @@ import type Product from '@/pages/types/product.type';
 import type { CharacteristicGroup as PersistedCharacteristicGroup } from '@/pages/types/variation.type';
 import {
   TechnicalFieldDefinition,
-  getApplicableTechnicalFields,
   groupTechnicalFields,
   mergeCharacteristicGroups,
-  isYesNoValueActive,
-  getCharacteristicDependencyState,
-  isTechnicalFieldVariable,
   resolveVariableTechnicalFieldNames,
 } from '@/pages/utils/technicalValuesService';
-import { isDependentCharacteristicVisible } from '../../../../../../../../../shared-utils/productCharacteristicDependencies';
-import {
-  getCharacteristicDependencies,
-} from '../../../../../../../../../shared-utils/characteristicDependencyRules';
-import { isCatalogNeverRequiredCharacteristicName } from '../../../../../../../../../shared-utils/catalogPublication/requiredCharacteristicPolicy';
-import {
-  isDresserOrWardrobeRequiredCharacteristic,
-  areTechnicalCharacteristicNamesEquivalent,
-} from '../../../../../../../../../shared-utils/productTechnicalFieldScope';
-import {
-  normalizeSearchTerm,
-  isOptionalFieldSelected,
-} from '../rules/technicalTabUtils';
-import {
-  getDisplayedOptionalFields,
-  getMatchingOptionalFields,
-  getMatchingTopicGroups,
-} from '../search/technicalSearchUtils';
-import {
-  SOFA_ONLY_DIMENSION_DEFAULTS,
-  SOFA_RETRACTABLE_FIELD,
-  isRetractableCharacteristic,
-  isOpenClosedSofaDepth,
-} from './sofaTechnicalConstants';
+import { normalizeSearchTerm } from '../rules/technicalTabUtils';
+import type { getMatchingTopicGroups } from '../search/technicalSearchUtils';
 import { createTechnicalFieldDependencyResolver } from './technicalFieldDependencyResolver';
 import { resolveTechnicalCategoryFields } from './technicalCategoryFieldResolver';
 import {
   buildMatchingProductGroupFields,
   buildProductCharacteristicGroupViews,
 } from './technicalFieldGroupBuilder';
+import {
+  buildApplicableTechnicalFieldSet,
+  createTechnicalFieldRequirementPredicates,
+} from './technicalFieldRequirementResolvers';
+import {
+  collectDependencyReferenceIds,
+  resolveOptionalAndMatchingTechnicalFields,
+} from './technicalFieldVisibilityBuilder';
 
 export interface UseTechnicalFieldApplicabilityParams {
   readonly allTechnicalFields: readonly TechnicalFieldDefinition[];
@@ -74,109 +56,27 @@ export const useTechnicalFieldApplicability = ({
     isCatalogRequiredForSelectedCategory,
   } = resolveTechnicalCategoryFields(allTechnicalFields, formData, categoryName);
 
-  const retractableField =
-    sofaTechnicalFields.find(
-      (field) => isRetractableCharacteristic(field.name) && field.active !== false
-    ) || (
-      allTechnicalFields.some((field) => isRetractableCharacteristic(field.name))
-        ? undefined
-        : SOFA_RETRACTABLE_FIELD
-    );
-
-  const retractableValue = Object.entries(formData.technicalValues || {}).find(([name]) =>
-    isRetractableCharacteristic(name)
-  )?.[1];
-  const isSofaRetractableActive =
-    isSofaCategorySelected && isYesNoValueActive(retractableValue);
-
-  const applicableFieldsForCategory = getApplicableTechnicalFields(
+  const {
+    applicableFieldsByName,
+    applicableFields,
+    categoryVisibleFields,
+    requiredFields,
+    catalogRequiredFields,
+    optionalFields,
+  } = buildApplicableTechnicalFieldSet({
+    allTechnicalFields,
     sofaTechnicalFields,
-    formData.categoryIds || [],
-    formData.technicalValues || {},
+    formData,
+    categoryName,
     manualFieldNames,
-    [categoryName]
-  );
-
-  const applicableFieldsByName = new Map<string, TechnicalFieldDefinition>(
-    applicableFieldsForCategory.map(
-      (field): [string, TechnicalFieldDefinition] => [
-        normalizeSearchTerm(field.name),
-        {
-          ...field,
-          isRequiredForCatalog: isCatalogRequiredForSelectedCategory(field),
-        },
-      ]
-    )
-  );
-
-  if (isSofaCategorySelected && retractableField) {
-    applicableFieldsByName.set(normalizeSearchTerm(retractableField.name), {
-      ...retractableField,
-      isRequired: false,
-      isRequiredForProductEntry: false,
-      isRequiredForCatalog: true,
-    });
-
-    if (isSofaRetractableActive) {
-      SOFA_ONLY_DIMENSION_DEFAULTS.filter((field) =>
-        isOpenClosedSofaDepth(field.name)
-      ).forEach((defaultField) => {
-        const registered = allTechnicalFields.find(
-          (candidate) =>
-            normalizeSearchTerm(candidate.name) === normalizeSearchTerm(defaultField.name)
-        );
-        if (registered && hasSelectedCategoryApplication(registered)) return;
-        const field =
-          sofaTechnicalFields.find(
-            (candidate) =>
-              normalizeSearchTerm(candidate.name) === normalizeSearchTerm(defaultField.name)
-          ) || defaultField;
-        applicableFieldsByName.set(normalizeSearchTerm(field.name), {
-          ...field,
-          isRequired: false,
-          isRequiredForProductEntry: false,
-          isRequiredForCatalog: true,
-        });
-      });
-    }
-  }
-
-  const applicableFields = Array.from(applicableFieldsByName.values()).map((field) => {
-    if (!isSofaCategorySelected || hasSelectedCategoryApplication(field)) return field;
-    if (isOpenClosedSofaDepth(field.name)) {
-      return {
-        ...field,
-        isRequired: false,
-        isRequiredForProductEntry: false,
-        isRequiredForCatalog: isSofaRetractableActive,
-      };
-    }
-    if (isRetractableCharacteristic(field.name)) {
-      return {
-        ...field,
-        isRequired: false,
-        isRequiredForProductEntry: false,
-        isRequiredForCatalog: true,
-      };
-    }
-    return field;
+    requiredFieldsOnly,
+    isSofaCategorySelected,
+    hasSelectedCategoryApplication,
+    isCatalogRequiredForSelectedCategory,
   });
-
-  const categoryVisibleFields = requiredFieldsOnly
-    ? applicableFields.filter((field) => field.isRequired || field.isRequiredForCatalog)
-    : applicableFields;
-
-  const requiredFields = categoryVisibleFields.filter((field) => field.isRequired);
-  const catalogRequiredFields = categoryVisibleFields.filter(
-    (field) => field.isRequiredForCatalog && !field.isRequired
-  );
-  const optionalFields = categoryVisibleFields.filter(
-    (field) => !field.groupId && !field.isRequired && !field.isRequiredForCatalog
-  );
 
   const normalizedSearchTerm = normalizeSearchTerm(characteristicSearchTerm);
   const normalizedDebouncedSearchTerm = normalizeSearchTerm(debouncedCharacteristicSearchTerm);
-
   const isMultiVariationProduct =
     Boolean(formData.hasVariations) || (formData.variations || []).length > 1;
   const technicalValues = formData.technicalValues || {};
@@ -186,127 +86,71 @@ export const useTechnicalFieldApplicability = ({
   );
   const selectedFieldIds = new Set(selectedCharacteristicIds);
   const activeFieldIds = new Set(activeCharacteristicIds ?? selectedCharacteristicIds);
-  const dependencyReferenceIds = new Set<string>();
 
-  const isFieldRequiredForProductEntry = (field: TechnicalFieldDefinition) => {
-    if (
-      isCatalogNeverRequiredCharacteristicName(field.name) &&
-      !(isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
-    ) return false;
-    const categoryField = applicableFieldsByName.get(normalizeSearchTerm(field.name));
-    const fieldRequiredForProduct = Array.isArray(field.categoryApplications)
-      ? field.isRequiredForProductEntry
-      : field.isRequired;
-    return Boolean(
-      fieldRequiredForProduct ||
-      field.isRequiredForProductEntry ||
-      categoryField?.isRequired ||
-      categoryField?.isRequiredForProductEntry ||
-      (isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
-    );
-  };
-  const isFieldRequiredForCatalog = (field: TechnicalFieldDefinition) => {
-    if (
-      isCatalogNeverRequiredCharacteristicName(field.name) &&
-      !(isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
-    ) return false;
-    const categoryField = applicableFieldsByName.get(normalizeSearchTerm(field.name));
-    return Boolean(
-      field.isRequiredForCatalog ||
-      isCatalogRequiredForSelectedCategory(field) ||
-      categoryField?.isRequiredForCatalog
-    );
-  };
-  const isFieldRequired = (field: TechnicalFieldDefinition) =>
-    isFieldRequiredForProductEntry(field) || isFieldRequiredForCatalog(field);
-  const isFieldRequiredForProductEntryLabel = (field: TechnicalFieldDefinition) => {
-    if (
-      isCatalogNeverRequiredCharacteristicName(field.name) &&
-      !(isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
-    ) return false;
-    return Boolean(
-      field.isRequiredForProductEntry ||
-      applicableFieldsByName.get(normalizeSearchTerm(field.name))?.isRequiredForProductEntry ||
-      (isDresserOrWardrobeCategorySelected && isDresserOrWardrobeRequiredCharacteristic(field.name))
-    );
-  };
+  const {
+    isFieldRequiredForProductEntry,
+    isFieldRequiredForCatalog,
+    isFieldRequired,
+    isFieldRequiredForProductEntryLabel,
+    hasStoredField,
+    isGloballySelected,
+  } = createTechnicalFieldRequirementPredicates({
+    formData,
+    technicalValues,
+    variableTechnicalFieldNames,
+    isDresserOrWardrobeCategorySelected,
+    applicableFieldsByName,
+    isCatalogRequiredForSelectedCategory,
+  });
 
-  const isDependencyReferenceGroupActive = (field: TechnicalFieldDefinition): boolean => {
-    const categoryField = applicableFieldsByName.get(normalizeSearchTerm(field.name));
-    if (!categoryField) return false;
-    return isFieldRequired(categoryField) || isFieldActive(field);
-  };
-
-  const isNotInformValue = (value: unknown) =>
-    typeof value === 'string' &&
-    ['não informar', 'nao informar', 'não se aplica', 'nao se aplica', 'n/a'].includes(
-      normalizeSearchTerm(value)
-    );
-  const hasStoredField = (field: TechnicalFieldDefinition) => {
-    const hasActiveValue = (values?: Record<string, unknown>) =>
-      Object.entries(values || {}).some(([name, value]) =>
-        areTechnicalCharacteristicNamesEquivalent(name, field.name) && !isNotInformValue(value)
-      );
-    return hasActiveValue(technicalValues) || (formData.variations || []).some(
-      (variation) =>
-        hasActiveValue(variation.technicalValues) ||
-        (variation.attributes || []).some((attribute) =>
-          areTechnicalCharacteristicNamesEquivalent(attribute.name, field.name) &&
-          !isNotInformValue(attribute.value)
-        )
-    ) || isTechnicalFieldVariable(field.name, variableTechnicalFieldNames);
-  };
   const isFieldSelected = (field: TechnicalFieldDefinition) =>
     selectedFieldIds.has(field.id) ||
     (!Array.isArray(formData.selectedCharacteristicIds) && hasStoredField(field));
   const isFieldActive = (field: TechnicalFieldDefinition) =>
     activeFieldIds.has(field.id) ||
     (!Array.isArray(formData.activeCharacteristicIds) && hasStoredField(field));
+
   const isFieldDependencySatisfied = createTechnicalFieldDependencyResolver({
     allTechnicalFields,
     formData,
     technicalValues,
     isMultiVariationProduct,
     variableTechnicalFieldNames,
-    isDependencyReferenceGroupActive,
+    isDependencyReferenceGroupActive: (field) => {
+      const categoryField = applicableFieldsByName.get(normalizeSearchTerm(field.name));
+      return categoryField ? isFieldRequired(categoryField) || isFieldActive(field) : false;
+    },
   });
-  const addDependencyReferences = (field: TechnicalFieldDefinition, visited = new Set<string>()) => {
-    if (visited.has(field.id)) return;
-    const nextVisited = new Set(visited).add(field.id);
-    for (const dependency of getCharacteristicDependencies(field)) {
-      const reference = allTechnicalFields.find((candidate) => candidate.id === dependency.referenceAttributeId);
-      if (!reference || !applicableFieldsByName.has(normalizeSearchTerm(reference.name))) continue;
-      dependencyReferenceIds.add(reference.id);
-      addDependencyReferences(reference, nextVisited);
-    }
-  };
-  applicableFields
-    .filter((field) => isFieldRequired(field) || (isFieldSelected(field) && isFieldActive(field)))
-    .forEach((field) => addDependencyReferences(field));
+
+  const dependencyReferenceIds = collectDependencyReferenceIds({
+    allTechnicalFields,
+    applicableFields,
+    applicableFieldsByName,
+    isFieldRequired,
+    isFieldSelected,
+    isFieldActive,
+  });
 
   const dependencyAwareFields = categoryVisibleFields.filter(
     (field) => isFieldDependencySatisfied(field).satisfied
   );
-  const dependencyReferenceFields = applicableFields.filter((field) =>
-    dependencyReferenceIds.has(field.id)
-  );
-  const dependencyVisibleReferenceFields = dependencyReferenceFields
-    .filter((field) => isFieldDependencySatisfied(field).satisfied)
+  const dependencyVisibleReferenceFields = applicableFields
+    .filter((field) => dependencyReferenceIds.has(field.id) && isFieldDependencySatisfied(field).satisfied)
     .map((field) => {
       const required = isFieldRequired(field);
-      const active = required || isFieldActive(field);
       return {
         ...field,
         isRequired: isFieldRequiredForProductEntry(field),
         isRequiredForCatalog: isFieldRequiredForCatalog(field),
         isRequiredForProductEntry: isFieldRequiredForProductEntryLabel(field),
-        characteristicActive: active,
+        characteristicActive: required || isFieldActive(field),
         characteristicToggleDisabled: required,
       };
     });
-  const dependencyVisibleRequiredFields = [
-    ...requiredFields.filter((field) => isFieldDependencySatisfied(field).satisfied),
-  ].filter((field, index, fields) => fields.findIndex((candidate) => candidate.id === field.id) === index);
+
+  const dependencyVisibleRequiredFields = requiredFields
+    .filter((field) => isFieldDependencySatisfied(field).satisfied)
+    .filter((field, index, fields) => fields.findIndex((candidate) => candidate.id === field.id) === index);
   const dependencyVisibleCatalogRequiredFields = catalogRequiredFields.filter(
     (field) => isFieldDependencySatisfied(field).satisfied
   );
@@ -317,6 +161,7 @@ export const useTechnicalFieldApplicability = ({
   const dependencyVisibleOptionalFields = optionalFields.filter(
     (field) => isFieldDependencySatisfied(field).satisfied
   );
+
   const groupViews = buildProductCharacteristicGroupViews({
     characteristicGroups,
     sofaTechnicalFields,
@@ -337,89 +182,12 @@ export const useTechnicalFieldApplicability = ({
   });
 
   const productGroupSections = groupViews.filter((group) => group.fields.length > 0);
-  const hasExplicitValue = (field: TechnicalFieldDefinition) => {
-    const entry = Object.entries(technicalValues).find(
-      ([name]) => areTechnicalCharacteristicNamesEquivalent(name, field.name)
-    );
-    if (!entry) return false;
-
-    const value = entry[1];
-    if (typeof value === 'string') {
-      const normalizedValue = normalizeSearchTerm(value);
-      if (!normalizedValue) {
-        // Campo opcional vazio é o marcador persistido do botão Global ligado.
-        return !field.isRequired && !field.isRequiredForCatalog;
-      }
-      return !['nao se aplica', 'n/a', 'nao informar'].includes(normalizedValue);
-    }
-    if (Array.isArray(value)) return value.length > 0;
-    return value !== undefined && value !== null;
-  };
-  const isGloballySelected = (field: TechnicalFieldDefinition) =>
-    hasExplicitValue(field) || isOptionalFieldSelected(field, formData, []);
-
-  const isOptionalFieldActive = (field: TechnicalFieldDefinition): boolean => {
-    const dependency = getCharacteristicDependencyState(field.name, technicalValues);
-    if (!dependency.isDependent) {
-      return (
-        isGloballySelected(field) ||
-        (isMultiVariationProduct &&
-          isTechnicalFieldVariable(field.name, variableTechnicalFieldNames))
-      );
-    }
-
-    const masterField = dependency.masterFieldLabel
-      ? allTechnicalFields.find(
-          (candidate) =>
-            areTechnicalCharacteristicNamesEquivalent(
-              candidate.name,
-              dependency.masterFieldLabel!
-            )
-        )
-      : undefined;
-    return isDependentCharacteristicVisible(dependency, {
-      masterFieldExists: Boolean(masterField),
-      masterIsVariable: isMultiVariationProduct && masterField
-        ? isTechnicalFieldVariable(masterField.name, variableTechnicalFieldNames)
-        : false,
-      masterIsSelected: masterField ? isGloballySelected(masterField) : false,
-    });
-  };
-
-  const filledOrManualOptionalFields = dependencyVisibleOptionalFields.filter((field) => {
-    return (isFieldSelected(field) && isFieldActive(field)) ||
-      manualFieldNames.includes(field.name) ||
-      isOptionalFieldActive(field);
-  });
-
-  const displayedOptionalFields = getDisplayedOptionalFields({
-    requiredFieldsOnly,
-    optionalFields: dependencyVisibleOptionalFields,
-    allTechnicalFields,
-    filledOrManualOptionalFields,
-    normalizedSearchTerm,
-  });
-
-  const matchingLegacyOptionalFields = getMatchingOptionalFields(
-    sofaTechnicalFields.filter((field) => !field.groupId),
-    [...dependencyVisibleRequiredFields, ...dependencyVisibleCatalogRequiredFields].filter((field) => !field.groupId),
-    displayedOptionalFields,
-    requiredFieldsOnly,
-    normalizedSearchTerm,
-    normalizedDebouncedSearchTerm,
-    5,
-    technicalValues,
-    [categoryName],
-    formData.categoryIds || []
-  );
-
-  // Busca oferece características individuais que ainda podem ser adicionadas.
   const matchingGroups: ReturnType<typeof getMatchingTopicGroups> = [];
-
   const canSearchProductGroups =
     !requiredFieldsOnly &&
     normalizedSearchTerm.length >= 3 &&
     normalizedSearchTerm === normalizedDebouncedSearchTerm;
+
   const { matchingProductGroups, matchingProductGroupFields } = buildMatchingProductGroupFields({
     groupViews,
     canSearchProductGroups,
@@ -434,22 +202,40 @@ export const useTechnicalFieldApplicability = ({
     isFieldSelected,
     isFieldActive,
   });
-  const matchingOptionalFields = matchingLegacyOptionalFields.slice(
-    0, Math.max(0, 5 - matchingProductGroupFields.length)
-  );
+
+  const { displayedOptionalFields, matchingOptionalFields } =
+    resolveOptionalAndMatchingTechnicalFields({
+      allTechnicalFields,
+      sofaTechnicalFields,
+      formData,
+      categoryName,
+      manualFieldNames,
+      requiredFieldsOnly,
+      technicalValues,
+      isMultiVariationProduct,
+      variableTechnicalFieldNames,
+      dependencyVisibleRequiredFields,
+      dependencyVisibleCatalogRequiredFields,
+      dependencyVisibleOptionalFields,
+      normalizedSearchTerm,
+      normalizedDebouncedSearchTerm,
+      matchingProductGroupFieldsCount: matchingProductGroupFields.length,
+      isFieldSelected,
+      isFieldActive,
+      isGloballySelected,
+    });
 
   const legacyVisibleFields = [
     ...dependencyAwareFields,
     ...dependencyVisibleRequiredFields,
     ...(!requiredFieldsOnly ? dependencyVisibleReferenceFields : []),
-  ].filter((field, index, fields) =>
-    !field.groupId && fields.findIndex((candidate) => candidate.id === field.id) === index
+  ].filter(
+    (field, index, fields) =>
+      !field.groupId && fields.findIndex((candidate) => candidate.id === field.id) === index
   );
   const visibleFields = [
     ...productGroupSections.flatMap((group) => group.fields),
-    ...(requiredFieldsOnly
-      ? legacyVisibleFields
-      : [...legacyVisibleFields, ...displayedOptionalFields]),
+    ...(requiredFieldsOnly ? legacyVisibleFields : [...legacyVisibleFields, ...displayedOptionalFields]),
   ].filter((field, index, fields) => fields.findIndex((candidate) => candidate.id === field.id) === index);
 
   const fieldGroups = requiredFieldsOnly

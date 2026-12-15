@@ -1,18 +1,14 @@
 import type React from 'react';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { compressImageToFile } from '@/pages/utils/images/imageUtils';
 import {
-  getMaxParentProductImages,
   MAX_PARENT_PRODUCT_IMAGES,
   MAX_VARIATION_IMAGES,
 } from '@/pages/utils/productService/productImageLimits';
-import { uploadFile } from '@/pages/utils/shared/storageService';
-import { createBackgroundRemovedPngFile } from '@/pages/utils/images/backgroundRemoval';
 import type Product from '../../../../types/product.type';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { imageFilesFormSchema } from '../../../../../../../shared-utils/fileFormSchemas';
-import { moveProductImageGlobally, replaceProductImage, replaceProductImageGlobally } from './images/productImageOrdering';
+import { moveProductImageGlobally, replaceProductImageGlobally } from './images/productImageOrdering';
 import { ProductGalleryPhotoCard } from './images/ProductGalleryPhotoCard';
 import { SquareImageCropper } from './images/SquareImageCropper';
 import { uploadOptimizedProductImage } from './images/productImageUpload';
@@ -48,7 +44,7 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
   isDraggingPhoto = 0,
 }) => {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [processingImage, setProcessingImage] = useState<{ index: number; message: string } | null>(null);
+  const [processingImage, setProcessingImage] = useState<{ index: number; label: string } | null>(null);
   const [croppingIndex, setCroppingIndex] = useState<number | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
   const replaceForm = useZodForm(imageFilesFormSchema, { files: [] });
@@ -64,7 +60,7 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
   ) => {
     return replaceForm.validateAndRun({ files: [file] }, async ({ files: [selectedFile] }) => {
       file = selectedFile;
-      setProcessingImage({ index, message: 'Substituindo...' });
+      setProcessingImage({ index, label: `Substituindo foto ${index + 1}` });
       try {
         const oldUrl = options?.originalUrl || (formData.images || [])[index];
         const newUrl = await uploadOptimizedProductImage(file);
@@ -83,24 +79,6 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
         setProcessingImage(null);
       }
     }, (errors) => toast.error(Object.values(flattenFormErrors(errors))[0]));
-  };
-
-  const handleRemoveBackground = async (index: number, imageUrl: string) => {
-    if (processingImage) return;
-    setActiveImageIndex(null);
-    setProcessingImage({ index, message: 'Removendo fundo...' });
-    try {
-      const file = await createBackgroundRemovedPngFile(imageUrl, `produto-${index + 1}`);
-      setProcessingImage({ index, message: 'Enviando imagem...' });
-      if (await handleReplacePhoto(index, file, { silentToast: true, originalUrl: imageUrl })) {
-        toast.success('Fundo removido e foto do produto atualizada!');
-      }
-    } catch (error: unknown) {
-      console.error('Erro ao remover fundo da foto:', error);
-      toast.error(error instanceof Error ? error.message : 'Não foi possível remover o fundo.');
-    } finally {
-      setProcessingImage(null);
-    }
   };
 
   const handleCropPhoto = async (file: File) => {
@@ -170,7 +148,7 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
                 )}
                 isActive={activeImageIndex === index}
                 isBusy={Boolean(processingImage)}
-                processingMessage={processingImage?.index === index ? processingImage.message : null}
+                processingLabel={processingImage?.index === index ? processingImage.label : null}
                 draggedIndex={draggedIndex}
                 onToggleActive={() => setActiveImageIndex((prev) => (prev === index ? null : index))}
                 onClearActive={() => setActiveImageIndex(null)}
@@ -183,7 +161,6 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
                 onDragEnd={() => setDraggedIndex(null)}
                 onOpenCrop={() => setCroppingIndex(index)}
                 onReplaceFile={(file) => handleReplacePhoto(index, file)}
-                onRemoveBackground={() => void handleRemoveBackground(index, url)}
                 onDelete={() => removePhoto(url)}
               />
             ))}
@@ -193,16 +170,9 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
                 key={`uploading-${index}`}
                 role="status"
                 aria-label={`Enviando foto ${index + 1}`}
-                className="aspect-square w-full rounded-none border-2 border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 flex flex-col items-center justify-center"
+                className="relative aspect-square w-full overflow-hidden rounded-none border-2 border-slate-200 bg-slate-200/75 dark:border-slate-800 dark:bg-slate-800/80"
               >
-                <div className="flex w-full flex-col gap-2 px-4" aria-hidden="true">
-                  <div className="product-photo-upload-track">
-                    <span className="product-photo-upload-band" />
-                  </div>
-                  <span className="text-center text-[9px] font-black uppercase tracking-wider text-purple-600">
-                    Enviando...
-                  </span>
-                </div>
+                <span className="product-photo-upload-beam" aria-hidden="true" />
               </div>
             ))}
             {currentCount < maxPhotos && (

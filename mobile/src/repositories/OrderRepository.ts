@@ -15,6 +15,9 @@ interface OrderRow {
   is_pending_local: number;
 }
 
+type LocalSnapshotState = Pick<LocalOrder, 'id' | 'orderData' | 'version' | 'updatedAt' | 'isPendingLocal'>;
+type LocalSnapshotRow = Pick<OrderRow, 'id' | 'order_data' | 'version' | 'updated_at' | 'is_pending_local'>;
+
 const parseOrderData = (value: string | Record<string, unknown>): Record<string, unknown> => {
   if (typeof value !== 'string') return value;
   try {
@@ -81,6 +84,43 @@ export const OrderRepository = {
     } catch (err) {
       console.warn('[OrderRepository] Falha ao listar pedidos locais:', err);
       return [];
+    }
+  },
+
+  /** Lê somente os pedidos envolvidos na atualização do cache offline. */
+  async listSnapshotStates(ids: readonly string[], signal?: AbortSignal): Promise<LocalSnapshotState[]> {
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length || signal?.aborted) return [];
+
+    try {
+      await this.init();
+      if (signal?.aborted) return [];
+      const db = await getSQLiteDatabase();
+      const states: LocalSnapshotState[] = [];
+      for (let offset = 0; offset < uniqueIds.length; offset += 100) {
+        if (signal?.aborted) return [];
+        const batch = uniqueIds.slice(offset, offset + 100);
+        const placeholders = batch.map(() => '?').join(',');
+        const rows = await db.getAllAsync<LocalSnapshotRow>(
+          `SELECT id, order_data, version, updated_at, is_pending_local FROM orders_local WHERE id IN (${placeholders})`,
+          batch
+        );
+        if (signal?.aborted) return [];
+        const selected = new Set(batch);
+        // O armazenamento de contingência pode não implementar o filtro IN.
+        if (rows.some((row) => !selected.has(row.id))) return this.list();
+        for (const row of rows) states.push({
+          id: row.id,
+          orderData: parseOrderData(row.order_data),
+          version: row.version,
+          updatedAt: row.updated_at,
+          isPendingLocal: Boolean(row.is_pending_local),
+        });
+      }
+      return states;
+    } catch {
+      // Uma falha na leitura otimizada conserva o comportamento anterior.
+      return signal?.aborted ? [] : this.list();
     }
   },
 

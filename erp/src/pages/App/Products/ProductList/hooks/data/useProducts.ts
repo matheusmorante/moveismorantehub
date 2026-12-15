@@ -2,45 +2,20 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Product from '../../../../../types/product.type';
 import type { ProductListFilters } from '../../types';
-import { fetchProductsPage, activateProduct } from '@/pages/utils/productService/productService';
-import { toast } from 'react-toastify';
+import { fetchProductsPage } from '@/pages/utils/productService/productService';
 import { flattenProductsForList } from '../../utils/catalog/productListTransformers';
 import { toggleProductSelection } from '../../utils/selection/productSelection';
-import { updateProductActivationState } from '../../utils/activation/productActivationState';
-import { updateProductCatalogState } from '../../utils/catalog/productCatalogState';
-import { persistAndInvalidateProductList } from './productQueryMutations';
 import { shouldClearQueryListSnapshot } from '@/pages/utils/shared/queryListSnapshot';
-import { validateErpActivationRequirements } from '../activation/useProductsActivationValidation';
-import { persistProductActiveState } from '../activation/useProductsActivePersistence';
 import { isTestProduct } from '@/pages/utils/hmlTestData';
 import { useAuth } from '@/context/AuthContext';
 import { canPerform } from '@/pages/utils/auth/permissionService';
 import { getProfileRoles } from '@/pages/utils/auth/accessRoles';
-import { fetchTechnicalFieldDefinitions } from '@/pages/App/Products/services/technicalFieldService';
-import { fetchCharacteristicGroups } from '@/pages/utils/characteristicGroupService';
-import { withTimeout } from '../../../../../../../../shared-utils/core/withTimeout';
-import { getProductCategoryIds } from '../../../../../../../../shared-utils/catalogPublication/catalogPublicationValidation';
-import { getProductCatalogMutationFailureNotice } from '../../../../../../../../shared-utils/productCatalogPermission';
 import {
   productListQueryFiltersFormSchema,
   type ProductListPageSize,
 } from '../../../../../../../../shared-utils/listingFormSchemas';
 import { useZodForm } from '@/hooks/useZodForm';
-import {
-  resolveCatalogEntities,
-  validateCatalogPublication,
-  persistCatalogStatus,
-} from '../actions/useProductsCatalogActions';
-import {
-  discardProductDraft,
-  deactivateSingleProduct,
-  deleteProductPermanently,
-  executeMoveProductToTrash,
-  executeRestoreProductFromTrash,
-  executeBulkTrash,
-  executeBulkRestore,
-  executeBulkPermanentDelete,
-} from '../actions/useProductsDeletionActions';
+import { useProductsListMutations } from '../actions/useProductsListMutations';
 
 const EMPTY_PRODUCTS: Product[] = [];
 
@@ -50,9 +25,6 @@ export const useProducts = (filters?: ProductListFilters) => {
     'deleteProducts',
     profile ? getProfileRoles(profile) : []
   );
-  // ═══════════════════════════════════════════════
-  // SERVER PAGINATION state (TanStack Query + Backend Supabase .range)
-  // ═══════════════════════════════════════════════
   const queryClient = useQueryClient();
   const [serverProducts, setServerProducts] = useState<Product[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
@@ -126,7 +98,7 @@ export const useProducts = (filters?: ProductListFilters) => {
         includeTrashEligibility: Boolean(trashEligibilityProfileId),
       });
     },
-    staleTime: 60 * 1000, // 1 minuto de cache fresco
+    staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
   });
   const failedWithoutCurrentData = shouldClearQueryListSnapshot(queryResult, queryError);
@@ -146,8 +118,6 @@ export const useProducts = (filters?: ProductListFilters) => {
       setServerSnapshotKey(querySnapshotKey);
       setServerSnapshotFiltersKey(queryFiltersKey);
     } else if (shouldClearQueryListSnapshot(queryResult, queryError)) {
-      // A cópia local serve para otimizações de mutação, mas não pode vazar
-      // resultados da chave anterior quando uma nova busca falha.
       setServerProducts([]);
       setServerTotal(0);
       setServerSnapshotKey(querySnapshotKey);
@@ -172,7 +142,6 @@ export const useProducts = (filters?: ProductListFilters) => {
     [filters?.showTrash]
   );
 
-  // Reset pagination and selection when filters change
   useEffect(() => {
     previousPageResetFiltersKey.current = pageResetFiltersKey;
     setCurrentPage(1);
@@ -195,15 +164,9 @@ export const useProducts = (filters?: ProductListFilters) => {
           return product;
         })
         .filter((product) => {
-          if (filters?.includeMergedVariations === true) {
-            return true;
-          }
-          if (product.isVariation) {
-            return !product.mergedToVariationId && !product.isMerged;
-          }
-          if (product.isParent) {
-            return !product.isMerged;
-          }
+          if (filters?.includeMergedVariations === true) return true;
+          if (product.isVariation) return !product.mergedToVariationId && !product.isMerged;
+          if (product.isParent) return !product.isMerged;
           return !product.mergedToVariationId && !product.isMerged;
         })
         .filter((product) => Boolean(filters?.showTestProducts) || !isTestProduct(product)),
@@ -224,83 +187,6 @@ export const useProducts = (filters?: ProductListFilters) => {
     [productsForCurrentQuery]
   );
 
-  // ─── Ações de exclusão e ativação ───────────────────
-  const handleDelete = async (id: string) => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite excluir ou desativar produtos.');
-      return;
-    }
-    const targetProduct = productsForCurrentQuery.find(
-      (p) => String(p.id) === String(id) || String((p as any).realId) === String(id)
-    );
-    const isDraft = Boolean(targetProduct?.isDraft) || targetProduct?.status === 'draft';
-
-    if (isDraft) {
-      await discardProductDraft(id, refresh);
-    } else {
-      await deactivateSingleProduct(id);
-    }
-  };
-
-  const handleRestore = async (id: string) => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite reativar produtos.');
-      return;
-    }
-    await executeRestoreProductFromTrash(id, refresh);
-  };
-
-  const handleMoveToTrash = async (product: Product) => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite mover produtos para a lixeira.');
-      return;
-    }
-    await executeMoveProductToTrash(product, refresh);
-  };
-
-  const handlePermanentDelete = async (id: string) => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite excluir produtos.');
-      return;
-    }
-    await deleteProductPermanently(id, refresh);
-  };
-
-  const handleBulkTrash = async () => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite excluir ou desativar produtos.');
-      return;
-    }
-    await executeBulkTrash(selectedProducts, setSelectedProducts, setMutationLoading);
-  };
-
-  const handleBulkRestore = async () => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite reativar produtos.');
-      return;
-    }
-    await executeBulkRestore(
-      selectedProducts,
-      removeRestoredProductsFromTrash,
-      setSelectedProducts,
-      setMutationLoading
-    );
-  };
-
-  const handleBulkPermanentDelete = async () => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite excluir produtos.');
-      return;
-    }
-    await executeBulkPermanentDelete(
-      selectedProducts,
-      refresh,
-      setSelectedProducts,
-      setMutationLoading
-    );
-  };
-
-  // ─── Seleção ───────────────────
   const toggleSelection = (id: string) => {
     setSelectedProducts((previous) => toggleProductSelection(previous, id, serverTransformed));
   };
@@ -308,7 +194,6 @@ export const useProducts = (filters?: ProductListFilters) => {
   const selectAll = () => {
     const allIdsOnPage = paginatedProducts.map((p) => p.id!).filter(Boolean);
     const allSelected = allIdsOnPage.every((id) => selectedProducts.includes(id));
-
     if (allSelected) {
       setSelectedProducts((prev) => prev.filter((id) => !allIdsOnPage.includes(id)));
     } else {
@@ -319,135 +204,17 @@ export const useProducts = (filters?: ProductListFilters) => {
 
   const clearSelection = () => setSelectedProducts([]);
 
-  // ─── Alternância de Ativo/Inativo ERP ───────────────────
-  const toggleActive = async (id: string, currentStatus: boolean) => {
-    if (!canDeleteProducts) {
-      toast.error('Seu perfil não permite excluir ou desativar produtos.');
-      return;
-    }
-    const newActive = !currentStatus;
-
-    if (newActive) {
-      const validation = validateErpActivationRequirements(
-        id,
-        productsForCurrentQuery,
-        productsForCurrentQuery
-      );
-      if (!validation.isValid) {
-        if (validation.errorMessage?.includes('rascunho')) {
-          toast.warning(validation.errorMessage);
-        } else {
-          toast.error(validation.errorMessage);
-        }
-        return;
-      }
-    }
-
-    // Atualização otimista
-    setServerProducts((previous) => updateProductActivationState(previous, id, newActive));
-
-    try {
-      await persistAndInvalidateProductList(
-        () =>
-          persistProductActiveState(id, newActive, productsForCurrentQuery, productsForCurrentQuery),
-        () => queryClient.invalidateQueries({ queryKey: ['products'] })
-      );
-      toast.success(`Produto ${newActive ? 'ativado' : 'desativado'} com sucesso!`);
-    } catch (error) {
-      console.error('Erro ao alterar status:', error);
-      toast.error('Erro ao alterar status do produto no banco.');
-      // Reverte em caso de erro
-      setServerProducts((previous) => updateProductActivationState(previous, id, currentStatus));
-    }
-  };
-
-  // ─── Catálogo Digital ───────────────────
-  const deactivateCatalog = async (id: string) => {
-    try {
-      const { parentProduct, variation, isVariation } = await resolveCatalogEntities(
-        id,
-        productsForCurrentQuery
-      );
-      const currentStatus = isVariation
-        ? variation.status || parentProduct?.status || 'hidden'
-        : parentProduct?.status || 'hidden';
-      const newStatus = currentStatus === 'published' ? 'hidden' : 'published';
-
-      if (newStatus === 'published') {
-        let categoryRequirements: Awaited<ReturnType<typeof fetchTechnicalFieldDefinitions>> | null;
-        let characteristicGroups: Awaited<ReturnType<typeof fetchCharacteristicGroups>>['groups'];
-        try {
-          const [requirementsResult, groupsResult] = await Promise.all([
-            withTimeout(
-              fetchTechnicalFieldDefinitions('product-form', {
-                categoryIds: getProductCategoryIds(parentProduct ?? {}),
-                forceRefresh: true,
-                requireCategoryLinks: true,
-                includeOptionValues: false,
-              }),
-              15000,
-              null,
-              'produto:verificar-requisitos-do-catalogo'
-            ),
-            withTimeout(
-              fetchCharacteristicGroups(),
-              15000,
-              null,
-              'produto:verificar-grupos-de-características'
-            ),
-          ]);
-          categoryRequirements = requirementsResult;
-          if (!categoryRequirements) throw new Error('Requisitos de categoria indisponíveis.');
-          if (!groupsResult) throw new Error('Grupos de características indisponíveis.');
-          characteristicGroups = groupsResult.groups;
-        } catch {
-          toast.error('Não foi possível verificar as características e grupos ativos do produto. O produto não foi publicado.');
-          return;
-        }
-
-        const validation = validateCatalogPublication(
-          parentProduct,
-          variation,
-          isVariation,
-          categoryRequirements,
-          { characteristicGroups }
-        );
-        if (!validation.isValid) {
-          const toastOptions = {
-            style: { whiteSpace: 'pre-line' as const },
-            autoClose: 7000,
-          };
-          if (validation.errorMessage?.includes('rascunho')) {
-            toast.warning(validation.errorMessage, toastOptions);
-          } else {
-            toast.error(validation.errorMessage, toastOptions);
-          }
-          return;
-        }
-      }
-
-      await persistAndInvalidateProductList(
-        () =>
-          persistCatalogStatus(id, newStatus, parentProduct, variation, productsForCurrentQuery),
-        () => queryClient.invalidateQueries({ queryKey: ['products'] })
-      );
-
-      setServerProducts((previous) => updateProductCatalogState(previous, id, newStatus));
-      if (isVariation) {
-        toast.success(
-          `Variação ${newStatus === 'published' ? 'publicada no Catálogo Digital.' : 'ocultada do Catálogo Digital.'}`
-        );
-      } else {
-        toast.success(
-          `Catálogo Digital: Produto ${newStatus === 'published' ? 'publicado' : 'ocultado'} com sucesso! 🚀`
-        );
-      }
-    } catch (error) {
-      console.error('Erro ao alternar catálogo:', error);
-      const failureNotice = getProductCatalogMutationFailureNotice(error);
-      toast.error(failureNotice.message);
-    }
-  };
+  const mutations = useProductsListMutations({
+    canDeleteProducts,
+    productsForCurrentQuery,
+    selectedProducts,
+    setSelectedProducts,
+    setServerProducts,
+    setMutationLoading,
+    removeRestoredProductsFromTrash,
+    refresh,
+    queryClient,
+  });
 
   return {
     products: productsForCurrentQuery,
@@ -462,19 +229,11 @@ export const useProducts = (filters?: ProductListFilters) => {
     error: queryError,
     isServerPagination: true,
     canDeleteProducts,
-    handleDelete,
-    handleRestore,
-    handleMoveToTrash,
-    handlePermanentDelete,
     selectedProducts,
     toggleSelection,
     selectAll,
     clearSelection,
-    handleBulkTrash,
-    handleBulkRestore,
-    handleBulkPermanentDelete,
-    toggleActive,
-    deactivateCatalog,
+    ...mutations,
     refresh,
   };
 };

@@ -1,41 +1,19 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  PanResponder,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Image as SvgImage, Rect } from 'react-native-svg';
 import { flattenFormErrors, useZodForm } from '../../../../hooks/useZodForm';
-import {
-  createCenteredMobileSquareSelection,
-  getPaddedImageRect,
-  mapMobileSquareSelectionToRasterCrop,
-  moveMobileSquareSelection,
-  resizeMobileSquareSelection,
-  type MobileCropRect,
-  type MobileSquareSelection,
-} from '../../domain/mobileProductImageCrop';
 import { uploadMobileProductPhoto } from '../../services/products/mobileProductPhotoService';
-import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
 import { squareImageCropFormSchema } from '../../../../../../shared-utils/fileFormSchemas';
 import {
   createProductImageCropSourceFormSchema,
   mobileProductPhotoUploadFormSchema,
   productImageReplacementFormSchema,
 } from '../../../../../../shared-utils/productImageFormSchemas';
-import {
-  deleteTemporaryProductPhotoUri,
-  prepareProductCropImageSource,
-  type PreparedProductCropImageSource,
-} from '../domain/productCropImageSource';
+import { deleteTemporaryProductPhotoUri } from '../domain/productCropImageSource';
+import { renderSquaredCropWebpBlob } from './crop/productSquareCropExecution';
+import { useProductSquareCropController } from './crop/useProductSquareCropController';
 import { ProductSquareCropControls } from './ProductSquareCropControls';
 import { ProductPhotoUploadProgressBand } from './ProductPhotoUploadProgressBand';
 import { styles } from './productSquareImageCropModal.styles';
@@ -49,12 +27,9 @@ interface Props {
   onConfirm: (newUrl: string) => void | Promise<void>;
 }
 
-function readImageDimensions(uri: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    Image.getSize(uri, (width, height) => resolve({ width, height }), reject);
-  });
-}
-
+/**
+ * Interactive 1:1 square image cropper modal with Zod-validated capture and upload flow.
+ */
 export const ProductSquareImageCropModal: React.FC<Props> = ({
   visible,
   imageUrl,
@@ -64,23 +39,13 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
   onConfirm,
 }) => {
   const insets = useSafeAreaInsets();
-  const [sourceUri, setSourceUri] = useState('');
-  const [sourceDimensions, setSourceDimensions] = useState({ width: 0, height: 0 });
-  const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const [selection, setSelection] = useState<MobileSquareSelection | null>(null);
-  const [paddingPercent, setPaddingPercent] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [rendererReady, setRendererReady] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [loadError, setLoadError] = useState('');
   const rendererRef = useRef<Svg>(null);
-  const selectionRef = useRef<MobileSquareSelection | null>(null);
-  const dragOriginRef = useRef<MobileSquareSelection | null>(null);
-  const sourceCleanupRef = useRef<PreparedProductCropImageSource['cleanup']>(undefined);
+  const crop = useProductSquareCropController(visible, imageUrl, applying);
 
   const cropForm = useZodForm(squareImageCropFormSchema, {
     image: imageUrl,
-    paddingPercent,
+    paddingPercent: crop.paddingPercent,
     displayWidth: 0,
     displayHeight: 0,
     sourceWidth: 0,
@@ -95,128 +60,8 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
   const uploadForm = useZodForm(mobileProductPhotoUploadFormSchema, { photos: [] });
   const replacementForm = useZodForm(productImageReplacementFormSchema, { oldUrl: '', newUrl: '' });
 
-  const stageRect = useMemo<MobileCropRect>(
-    () => ({ x: 0, y: 0, width: frame.width, height: frame.height }),
-    [frame.width, frame.height]
-  );
-  const imageRect = useMemo<MobileCropRect>(
-    () => getPaddedImageRect(frame.width, frame.height, sourceDimensions.width, sourceDimensions.height, paddingPercent),
-    [frame.width, frame.height, sourceDimensions.width, sourceDimensions.height, paddingPercent]
-  );
-
-  useEffect(() => {
-    if (!visible) return;
-    let active = true;
-    const loadController = new AbortController();
-    setLoading(true);
-    setLoadError('');
-    setSourceUri('');
-    setSourceDimensions({ width: 0, height: 0 });
-    setSelection(null);
-    setPaddingPercent(0);
-    setRendererReady(false);
-    selectionRef.current = null;
-    setFrame({ width: 0, height: 0 });
-
-    void (async () => {
-      let prepared: PreparedProductCropImageSource | null = null;
-      try {
-        prepared = await prepareProductCropImageSource(imageUrl, loadController.signal);
-        if (!active) {
-          await prepared.cleanup?.();
-          return;
-        }
-        sourceCleanupRef.current = prepared.cleanup;
-        setSourceUri(prepared.uri);
-        const dimensions = await withTimeout(
-          readImageDimensions(prepared.uri),
-          12_000,
-          null,
-          'Ler dimensões da foto'
-        );
-        if (!dimensions?.width || !dimensions.height) {
-          throw new Error('Não foi possível ler as dimensões desta foto.');
-        }
-        if (active) setSourceDimensions(dimensions);
-      } catch (error) {
-        if (active) setLoadError(error instanceof Error ? error.message : 'Não foi possível abrir a foto.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-
-    return () => {
-      active = false;
-      loadController.abort();
-      const cleanup = sourceCleanupRef.current;
-      sourceCleanupRef.current = undefined;
-      void Promise.resolve(cleanup?.()).catch(() => undefined);
-    };
-  }, [imageUrl, visible]);
-
-  useEffect(() => {
-    if (!stageRect.width || !stageRect.height) return;
-    const centered = createCenteredMobileSquareSelection(stageRect);
-    selectionRef.current = centered;
-    setSelection(centered);
-  }, [stageRect.width, stageRect.height, paddingPercent]);
-
-  useEffect(() => {
-    if (!visible || loading || !sourceUri || !sourceDimensions.width || rendererReady || loadError) return;
-    const timeout = setTimeout(() => {
-      setLoadError('Não foi possível renderizar a foto para o recorte. Tente abrir a imagem novamente.');
-    }, 12_000);
-    return () => clearTimeout(timeout);
-  }, [visible, loading, sourceUri, sourceDimensions.width, rendererReady, loadError]);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => Boolean(selectionRef.current),
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Boolean(selectionRef.current && (Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2)),
-        onPanResponderGrant: () => {
-          dragOriginRef.current = selectionRef.current;
-        },
-        onPanResponderMove: (_, gesture) => {
-          const origin = dragOriginRef.current;
-          if (!origin || applying) return;
-          const next = moveMobileSquareSelection(origin, gesture.dx, gesture.dy, stageRect);
-          selectionRef.current = next;
-          setSelection(next);
-        },
-        onPanResponderRelease: () => {
-          dragOriginRef.current = null;
-        },
-        onPanResponderTerminate: () => {
-          dragOriginRef.current = null;
-        },
-      }),
-    [applying, stageRect.x, stageRect.y, stageRect.width, stageRect.height]
-  );
-
-  const changeSelectionSize = (delta: number) => {
-    const current = selectionRef.current;
-    if (!current || applying) return;
-    const next = resizeMobileSquareSelection(current, delta, stageRect);
-    selectionRef.current = next;
-    setSelection(next);
-  };
-
-  const changePaddingPercent = (delta: number) => {
-    setPaddingPercent((current) => Math.max(0, Math.min(35, current + delta)));
-  };
-
-  const resetSelection = () => {
-    if (!stageRect.width || !stageRect.height || applying) return;
-    const centered = createCenteredMobileSquareSelection(stageRect);
-    selectionRef.current = centered;
-    setSelection(centered);
-  };
-
   const close = () => {
-    if (applying) return;
-    onCancel();
+    if (!applying) onCancel();
   };
 
   const showValidationError = (errors: unknown) => {
@@ -225,115 +70,47 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
   };
 
   const applyCrop = async () => {
-    if (!sourceUri || !selection || !rendererReady || applying || loadError) return;
+    if (!crop.sourceUri || !crop.selection || !crop.rendererReady || applying || crop.loadError) return;
     setApplying(true);
     let croppedSourceUri: string | undefined;
     try {
       if (availableImageUrls) {
-        const sourceIsCurrent = await sourceForm.validateAndRun(
-          { oldUrl: imageUrl },
-          (values) => values.oldUrl,
-          showValidationError
-        );
-        if (sourceIsCurrent === false) return;
+        const ok = await sourceForm.validateAndRun({ oldUrl: imageUrl }, (v) => v.oldUrl, showValidationError);
+        if (ok === false) return;
       }
 
       const cropResult = await cropForm.validateAndRun(
         {
-          image: sourceUri,
-          paddingPercent,
-          displayWidth: frame.width,
-          displayHeight: frame.height,
-          sourceWidth: sourceDimensions.width,
-          sourceHeight: sourceDimensions.height,
-          selection,
+          image: crop.sourceUri,
+          paddingPercent: crop.paddingPercent,
+          displayWidth: crop.frame.width,
+          displayHeight: crop.frame.height,
+          sourceWidth: crop.sourceDimensions.width,
+          sourceHeight: crop.sourceDimensions.height,
+          selection: crop.selection,
         },
         async (values) => {
           const renderer = rendererRef.current;
           if (!renderer) throw new Error('A prévia do recorte ainda não está pronta.');
-          const capturedImage = await withTimeout(
-            new Promise<string>((resolve, reject) => {
-              renderer.toDataURL((base64) => {
-                if (!base64) {
-                  reject(new Error('Não foi possível gerar o palco do recorte.'));
-                  return;
-                }
-                resolve(`data:image/png;base64,${base64.replace(/\s/g, '')}`);
-              });
-            }),
-            15_000,
-            null,
-            'Gerar palco do recorte'
-          );
-          if (!capturedImage) throw new Error('A geração do palco do recorte demorou demais. Tente novamente.');
-          const capturedDimensions = await withTimeout(
-            readImageDimensions(capturedImage),
-            12_000,
-            null,
-            'Ler dimensões do palco'
-          );
-          if (!capturedDimensions?.width || !capturedDimensions.height) {
-            throw new Error('Não foi possível ler a imagem preparada para o recorte.');
-          }
-          const crop = mapMobileSquareSelectionToRasterCrop(
-            values.selection,
-            { x: 0, y: 0, width: values.displayWidth, height: values.displayHeight },
-            capturedDimensions.width,
-            capturedDimensions.height
-          );
-          const rendered = await withTimeout(
-            ImageManipulator.manipulate(capturedImage)
-              .crop({ originX: crop.x, originY: crop.y, width: crop.width, height: crop.height })
-              .resize({ width: 1080, height: 1080 })
-              .renderAsync(),
-            20_000,
-            null,
-            'Preparar imagem quadrada'
-          );
-          if (!rendered) throw new Error('A preparação da imagem demorou demais. Tente novamente.');
-          if (rendered.width !== 1080 || rendered.height !== 1080) {
-            throw new Error('A imagem preparada não ficou no formato quadrado esperado.');
-          }
-          let file: Blob | null = null;
-          const compressionQualities = [0.95, 0.85, 0.75, 0.65, 0.55];
-          for (const [index, compress] of compressionQualities.entries()) {
-            const result = await withTimeout(
-              rendered.saveAsync({ format: SaveFormat.WEBP, compress }),
-              15_000,
-              null,
-              'Salvar foto recortada'
-            );
-            if (!result?.uri) throw new Error('Não foi possível salvar a foto recortada.');
-            let keepForDerivativeGeneration = false;
-            try {
-              const response = await withTimeout(fetch(result.uri), 12_000, null, 'Ler foto recortada');
-              if (!response?.ok) throw new Error('Não foi possível preparar a foto recortada para envio.');
-              file = await withTimeout(response.blob(), 12_000, null, 'Preparar foto recortada');
-              if (!file || file.size === 0) throw new Error('A foto recortada ficou vazia. Tente novamente.');
-              if (file.size <= 0.3 * 1024 * 1024 || index === compressionQualities.length - 1) {
-                croppedSourceUri = result.uri;
-                keepForDerivativeGeneration = true;
-              }
-            } finally {
-              if (!keepForDerivativeGeneration) await deleteTemporaryProductPhotoUri(result.uri);
-            }
-            if (file.size <= 0.3 * 1024 * 1024) break;
-          }
-          if (!file) throw new Error('Não foi possível preparar a foto recortada para envio.');
+          const rendered = await renderSquaredCropWebpBlob({
+            renderer,
+            selection: values.selection,
+            displayWidth: values.displayWidth,
+            displayHeight: values.displayHeight,
+          });
+          croppedSourceUri = rendered.croppedSourceUri;
 
           const uploadedUrl = await uploadForm.validateAndRun(
             {
               photos: [{
-                file,
+                file: rendered.file,
                 name: `produto-recortado-${Date.now()}.webp`,
                 contentType: 'image/webp',
                 sourceUri: croppedSourceUri,
               }],
             },
-            async ({ photos }) => {
-              const photo = photos[0];
-              return uploadMobileProductPhoto(photo.file, photo.name, photo.contentType, photo.sourceUri);
-            },
+            async ({ photos: [photo] }) =>
+              uploadMobileProductPhoto(photo.file, photo.name, photo.contentType, photo.sourceUri),
             showValidationError
           );
           if (uploadedUrl === false) return false;
@@ -346,12 +123,8 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
           if (validUrl === false) return false;
 
           if (availableImageUrls) {
-            const sourceIsStillCurrent = await sourceForm.validateAndRun(
-              { oldUrl: imageUrl },
-              (values) => values.oldUrl,
-              showValidationError
-            );
-            if (sourceIsStillCurrent === false) return false;
+            const stillCurrent = await sourceForm.validateAndRun({ oldUrl: imageUrl }, (v) => v.oldUrl, showValidationError);
+            if (stillCurrent === false) return false;
           }
 
           await onConfirm(validUrl);
@@ -368,14 +141,11 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
     }
   };
 
+  const applyDisabled = crop.loading || !crop.rendererReady || Boolean(crop.loadError) || !crop.selection || applying;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <View
-        style={[
-          styles.overlay,
-          { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) },
-        ]}
-      >
+      <View style={[styles.overlay, { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) }]}>
         <View style={[styles.card, dark && styles.darkCard]}>
           <View style={styles.header}>
             <View style={styles.headerCopy}>
@@ -384,119 +154,68 @@ export const ProductSquareImageCropModal: React.FC<Props> = ({
                 Arraste o quadrado e ajuste o tamanho antes de salvar.
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={close}
-              disabled={applying}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar recorte"
-              style={styles.closeButton}
-            >
+            <TouchableOpacity onPress={close} disabled={applying} accessibilityRole="button" accessibilityLabel="Fechar recorte" style={styles.closeButton}>
               <X size={20} color={dark ? '#cbd5e1' : '#475569'} />
             </TouchableOpacity>
           </View>
 
-          {loading ? (
+          {crop.loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator color="#2563eb" />
               <Text style={[styles.helper, dark && styles.dimText]}>Carregando foto…</Text>
             </View>
-          ) : loadError ? (
+          ) : crop.loadError ? (
             <View style={styles.loadingBox}>
-              <Text style={[styles.errorText, dark && styles.errorTextDark]}>{loadError}</Text>
+              <Text style={[styles.errorText, dark && styles.errorTextDark]}>{crop.loadError}</Text>
             </View>
           ) : (
             <>
               <View
-                onLayout={(event) =>
-                  setFrame({
-                    width: event.nativeEvent.layout.width,
-                    height: event.nativeEvent.layout.height,
-                  })
-                }
+                onLayout={(event) => crop.setFrame({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
                 style={styles.preview}
               >
-                {sourceUri && imageRect.width > 0 && imageRect.height > 0 ? (
-                  <Svg
-                    ref={rendererRef}
-                    width={frame.width}
-                    height={frame.height}
-                    viewBox={`0 0 ${frame.width} ${frame.height}`}
-                    style={styles.stage}
-                  >
-                    <Rect x={0} y={0} width={frame.width} height={frame.height} fill="#ffffff" />
-                    <SvgImage
-                      href={sourceUri}
-                      x={imageRect.x}
-                      y={imageRect.y}
-                      width={imageRect.width}
-                      height={imageRect.height}
-                      preserveAspectRatio="xMidYMid meet"
-                      onLoad={() => setRendererReady(true)}
-                    />
+                {crop.sourceUri && crop.imageRect.width > 0 && crop.imageRect.height > 0 ? (
+                  <Svg ref={rendererRef} width={crop.frame.width} height={crop.frame.height} viewBox={`0 0 ${crop.frame.width} ${crop.frame.height}`} style={styles.stage}>
+                    <Rect x={0} y={0} width={crop.frame.width} height={crop.frame.height} fill="#ffffff" />
+                    <SvgImage href={crop.sourceUri} x={crop.imageRect.x} y={crop.imageRect.y} width={crop.imageRect.width} height={crop.imageRect.height} preserveAspectRatio="xMidYMid meet" onLoad={() => crop.setRendererReady(true)} />
                   </Svg>
                 ) : null}
-                {selection ? (
-                  <View
-                    {...panResponder.panHandlers}
-                    style={[
-                      styles.selection,
-                      {
-                        left: selection.x,
-                        top: selection.y,
-                        width: selection.size,
-                        height: selection.size,
-                      },
-                    ]}
-                  >
+                {crop.selection ? (
+                  <View {...crop.panResponder.panHandlers} style={[styles.selection, { left: crop.selection.x, top: crop.selection.y, width: crop.selection.size, height: crop.selection.size }]}>
                     <View style={styles.ruleVertical} pointerEvents="none" />
                     <View style={styles.ruleHorizontal} pointerEvents="none" />
                     <Text style={styles.selectionHint} pointerEvents="none">MOVER</Text>
                   </View>
                 ) : null}
-                {!rendererReady ? (
+                {!crop.rendererReady ? (
                   <View pointerEvents="none" style={styles.rendererLoading}>
                     <ActivityIndicator color="#2563eb" />
                     <Text style={styles.helper}>Preparando prévia…</Text>
                   </View>
                 ) : null}
                 {applying ? (
-                  <View
-                    pointerEvents="none"
-                    style={styles.uploadProgressOverlay}
-                    accessibilityLabel="Preparando e enviando foto recortada"
-                  >
+                  <View pointerEvents="none" style={styles.uploadProgressOverlay} accessibilityRole="progressbar" accessibilityLabel="Preparando e enviando foto recortada">
                     <ProductPhotoUploadProgressBand onImage />
-                    <Text style={styles.uploadProgressText}>Preparando e enviando…</Text>
                   </View>
                 ) : null}
               </View>
               <ProductSquareCropControls
                 dark={dark}
-                selectionSize={selection?.size ?? null}
-                paddingPercent={paddingPercent}
+                selectionSize={crop.selection?.size ?? null}
+                paddingPercent={crop.paddingPercent}
                 applying={applying}
-                onResizeSelection={changeSelectionSize}
-                onChangePadding={changePaddingPercent}
-                onCenterSelection={resetSelection}
+                onResizeSelection={crop.changeSelectionSize}
+                onChangePadding={crop.changePaddingPercent}
+                onCenterSelection={crop.resetSelection}
               />
             </>
           )}
 
           <View style={styles.footer}>
-            <TouchableOpacity
-              onPress={close}
-              disabled={applying}
-              style={[styles.footerButton, styles.cancelButton, dark && styles.darkCancelButton]}
-            >
+            <TouchableOpacity onPress={close} disabled={applying} style={[styles.footerButton, styles.cancelButton, dark && styles.darkCancelButton]}>
               <Text style={[styles.cancelText, dark && styles.lightText]}>Cancelar</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => void applyCrop()}
-              disabled={loading || !rendererReady || Boolean(loadError) || !selection || applying}
-              accessibilityRole="button"
-              accessibilityLabel="Aplicar recorte da foto"
-              style={[styles.footerButton, styles.applyButton, (loading || !rendererReady || Boolean(loadError) || !selection || applying) && styles.disabledButton]}
-            >
+            <TouchableOpacity onPress={() => void applyCrop()} disabled={applyDisabled} accessibilityRole="button" accessibilityLabel="Aplicar recorte da foto" style={[styles.footerButton, styles.applyButton, applyDisabled && styles.disabledButton]}>
               <Text style={styles.applyText}>{applying ? 'Processando…' : 'Aplicar recorte'}</Text>
             </TouchableOpacity>
           </View>

@@ -1,50 +1,23 @@
 import React, { useRef } from 'react';
 import { usePriceLabelFonts } from '../hooks/price-label/usePriceLabelFonts';
 import { usePriceLabelCanvasScale } from '../hooks/price-label/usePriceLabelCanvasScale';
-import type { PriceLabelLayerKey } from '../types/PriceLabelArtEditorTypes';
-import type { PriceLabelArtData } from '../types/PriceLabelArtData';
-import { PriceLabelArtTransformHandles } from './PriceLabelArtTransformHandles';
 import { PriceLabelDealPriceGroup } from './PriceLabelDealPriceGroup';
 import { PriceLabelTitleLayer } from './PriceLabelTitleLayer';
+import { PriceLabelArtCanvasStage } from './price-label-art/PriceLabelArtCanvasStage';
+import { PriceLabelMainPriceLayer } from './price-label-art/PriceLabelMainPriceLayer';
+import { PriceLabelTextElementLayer } from './price-label-art/PriceLabelTextElementLayer';
+import {
+  BASE_ART_HEIGHT,
+  BASE_ART_WIDTH,
+  CSS_DPI,
+  RENDER_DPI,
+  getOpaqueBackgroundColor,
+  mmToPx,
+  type PriceLabelArtRendererProps,
+} from './price-label-art/priceLabelArtGeometry';
 
 export type { PriceLabelArtData } from '../types/PriceLabelArtData';
-
-type InteractivePriceLabelLayer = Exclude<PriceLabelLayerKey, null>;
-
-export interface PriceLabelArtRendererProps {
-  data: PriceLabelArtData;
-  mode?: 'edit' | 'view';
-  selectedElement?: PriceLabelLayerKey;
-  selectedElements?: Set<PriceLabelLayerKey>;
-  onSelectElement?: (element: InteractivePriceLabelLayer, e: React.MouseEvent) => void;
-  startDragging?: (layer: InteractivePriceLabelLayer, e: React.MouseEvent | React.TouchEvent) => void;
-  startResizing?: (layer: InteractivePriceLabelLayer, e: React.MouseEvent | React.TouchEvent) => void;
-  startRotating?: (layer: InteractivePriceLabelLayer, e: React.MouseEvent | React.TouchEvent) => void;
-  showSafetyMargin?: boolean;
-  activeGuideX?: number | null;
-  activeGuideY?: number | null;
-  className?: string;
-  style?: React.CSSProperties;
-  containerRefOut?: React.RefObject<HTMLDivElement>;
-  onTitleWidthChange?: (width: number) => void;
-}
-
-export const BASE_ART_WIDTH = 840;
-export const BASE_ART_HEIGHT = 480;
-export const RENDER_DPI = 300;
-const CSS_DPI = 96;
-const MM_PER_INCH = 25.4;
-
-export const mmToPx = (millimeters: number, dpi = RENDER_DPI) => (millimeters * dpi) / MM_PER_INCH;
-
-const getOpaqueBackgroundColor = (color?: string) => {
-  const normalized = color?.trim().toLowerCase();
-  const rgba = normalized?.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
-  if (!normalized || normalized === 'transparent' || (rgba && Number(rgba[1]) === 0)) {
-    return '#ffffff';
-  }
-  return color;
-};
+export { BASE_ART_HEIGHT, BASE_ART_WIDTH, RENDER_DPI, mmToPx, type PriceLabelArtRendererProps };
 
 export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
   data,
@@ -78,13 +51,7 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
     currencyFontFamily,
     currencyPos,
     currencyRotation,
-    promoPrice,
     showPromoPrice = true,
-    priceScale,
-    priceColor,
-    promoPriceFontFamily,
-    promoPricePos,
-    promoPriceRotation,
     centsText,
     showCents = true,
     centsFontSize,
@@ -100,19 +67,9 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
     installmentsPos = { x: 0, y: 0 },
     installmentsRotation = 0,
     bgColor,
-    showPromoPriceThousands,
-    showPromoPriceHundreds,
-    showPromoPriceTens,
-    scaleThousands = 80,
-    scaleHundreds = 100,
-    scaleTens = 120,
-    testMilharStr,
-    testCentenaStr,
-    testDezenaStr,
     selectedMagnitude = 'hundreds',
   } = data;
 
-  // Dimensões do Canvas em 300 DPI baseado no tamanho real em mm
   const canvasWidth =
     artWidthMm && artHeightMm ? Math.round(mmToPx(artWidthMm, RENDER_DPI)) : BASE_ART_WIDTH;
   const canvasHeight =
@@ -127,8 +84,7 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
         )
       : scale;
 
-  // Arte de preço nunca deve usar transparência: ela seria composta com o
-  // fundo do modal no editor e com o da folha na impressão.
+  // Arte de preço nunca deve usar transparência para não compor com o fundo do modal/folha.
   const effectiveBgColor = getOpaqueBackgroundColor(bgColor);
 
   const content = (
@@ -150,7 +106,6 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
         pointerEvents: isEdit ? 'auto' : 'none',
       }}
     >
-      {/* GUIA DE MARGEM DE SEGURANÇA DA IMPRESSÃO (EDITOR) */}
       {isEdit && showSafetyMargin && (
         <div
           data-hide-export="true"
@@ -158,7 +113,6 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
         />
       )}
 
-      {/* LINHAS GUIA MAGNÉTICAS DE ALINHAMENTO (EDITOR) */}
       {isEdit && activeGuideX !== null && (
         <div
           data-hide-export="true"
@@ -197,281 +151,111 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
         startResizing={startResizing}
         startRotating={startRotating}
       />
-      {/* 5. SÍMBOLO DA MOEDA "R$" */}
+
       {showCurrency && (
-        <div
-          onMouseDown={
-            isEdit && startDragging ? (e) => startDragging('currencySymbol', e) : undefined
-          }
-          onTouchStart={
-            isEdit && startDragging ? (e) => startDragging('currencySymbol', e) : undefined
-          }
-          onClick={
-            isEdit && onSelectElement ? (e) => onSelectElement('currencySymbol', e) : undefined
-          }
-          style={{
-            color: currencyColor,
-            fontSize: `${currencyFontSize}px`,
-            fontFamily: currencyFontFamily,
+        <PriceLabelTextElementLayer
+          layer="currencySymbol"
+          badgeLabel="SÍMBOLO MOEDA"
+          text={currencySymbol}
+          color={currencyColor}
+          fontSize={currencyFontSize}
+          fontFamily={currencyFontFamily}
+          positionStyle={{
             top: `calc(50% + ${currencyPos.y}px)`,
             left: `calc(50% + ${currencyPos.x}px)`,
             transform: `translate(-50%, -50%) rotate(${currencyRotation}deg)`,
-            cursor: isEdit ? 'move' : 'default',
-            zIndex: selectedElements.has('currencySymbol') ? 50 : 25,
           }}
-          className={`absolute w-max font-black leading-none px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap ${
-            isEdit && selectedElements.has('currencySymbol')
-              ? 'ring-1 ring-blue-500 border border-blue-500 bg-blue-500/10 rounded-none'
-              : 'border border-transparent'
-          }`}
-        >
-          {isEdit && selectedElement === 'currencySymbol' && (
-            <div className="absolute -top-5 left-0 px-1.5 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase tracking-wider rounded-sm shadow-xs pointer-events-none z-40 whitespace-nowrap">
-              SÍMBOLO MOEDA
-            </div>
-          )}
-
-          <span>{currencySymbol}</span>
-          {isEdit && selectedElement === 'currencySymbol' && (
-            <PriceLabelArtTransformHandles
-              layer="currencySymbol"
-              startResizing={startResizing}
-              startRotating={startRotating}
-            />
-          )}
-        </div>
+          containerClassName="absolute w-max font-black leading-none px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap"
+          zIndexSelected={50}
+          zIndexDefault={25}
+          isEdit={isEdit}
+          selectedElement={selectedElement}
+          selectedElements={selectedElements}
+          onSelectElement={onSelectElement}
+          startDragging={startDragging}
+          startResizing={startResizing}
+          startRotating={startRotating}
+        />
       )}
 
-      {/* 6. PREÇO PRINCIPAL */}
       {showPromoPrice && (
-        <div
-          onMouseDown={isEdit && startDragging ? (e) => startDragging('promoPrice', e) : undefined}
-          onTouchStart={isEdit && startDragging ? (e) => startDragging('promoPrice', e) : undefined}
-          onClick={isEdit && onSelectElement ? (e) => onSelectElement('promoPrice', e) : undefined}
-          style={{
-            color: priceColor,
-            fontFamily: promoPriceFontFamily,
-            top: `calc(50% + ${promoPricePos.y}px)`,
-            left: `calc(50% + ${promoPricePos.x}px)`,
-            transform: `translate(-50%, -50%) rotate(${promoPriceRotation}deg)`,
-            cursor: isEdit ? 'move' : 'default',
-            zIndex: selectedElements.has('promoPrice') ? 30 : 10,
-          }}
-          className={`absolute top-1/2 left-1/2 w-max grid place-items-center px-1 py-1 select-none transition-transform duration-75 whitespace-nowrap ${
-            isEdit && selectedElements.has('promoPrice')
-              ? 'ring-1 ring-blue-500 border border-blue-500 bg-blue-500/10 rounded-none'
-              : 'border border-transparent'
-          }`}
-        >
-          {isEdit && selectedElement === 'promoPrice' && (
-            <div className="absolute -top-6 left-0 px-1.5 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase tracking-wider rounded-sm shadow-xs pointer-events-none z-40 whitespace-nowrap">
-              PREÇO PRINCIPAL
-            </div>
-          )}
-
-          {isEdit ? (
-            <>
-              {/* Visualização de Design Sobreposta (Editor) */}
-              {showPromoPriceThousands && (
-                <span
-                  style={{ fontSize: `${scaleThousands}px`, gridArea: '1 / 1' }}
-                  className="font-black tracking-tighter drop-shadow-md leading-none select-none z-10 opacity-90"
-                >
-                  {testMilharStr || '1.399'}
-                </span>
-              )}
-              {showPromoPriceHundreds && (
-                <span
-                  style={{ fontSize: `${scaleHundreds}px`, gridArea: '1 / 1' }}
-                  className="font-black tracking-tighter drop-shadow-md leading-none select-none z-20 opacity-95"
-                >
-                  {testCentenaStr || '399'}
-                </span>
-              )}
-              {showPromoPriceTens && (
-                <span
-                  style={{ fontSize: `${scaleTens}px`, gridArea: '1 / 1' }}
-                  className="font-black tracking-tighter drop-shadow-md leading-none select-none z-30"
-                >
-                  {testDezenaStr || '39'}
-                </span>
-              )}
-            </>
-          ) : (
-            /* Visualização Real do Produto (Impressão) */
-            <span
-              style={{ fontSize: `${priceScale}px`, gridArea: '1 / 1' }}
-              className="font-black tracking-tighter drop-shadow-md leading-none select-none z-30"
-            >
-              {promoPrice}
-            </span>
-          )}
-
-          {isEdit && selectedElement === 'promoPrice' && (
-            <PriceLabelArtTransformHandles
-              layer="promoPrice"
-              startResizing={startResizing}
-              startRotating={startRotating}
-              resizeTitle="Arraste para redimensionar escala do preço"
-              resizeClassName="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-white border-2 border-blue-600 rounded-none cursor-se-resize z-40 shadow-xs hover:scale-125"
-            />
-          )}
-        </div>
+        <PriceLabelMainPriceLayer
+          data={data}
+          isEdit={isEdit}
+          selectedElement={selectedElement}
+          selectedElements={selectedElements}
+          onSelectElement={onSelectElement}
+          startDragging={startDragging}
+          startResizing={startResizing}
+          startRotating={startRotating}
+        />
       )}
 
-      {/* 7. CENTAVOS ",00" */}
       {showCents && (
-        <div
-          onMouseDown={isEdit && startDragging ? (e) => startDragging('cents', e) : undefined}
-          onTouchStart={isEdit && startDragging ? (e) => startDragging('cents', e) : undefined}
-          onClick={isEdit && onSelectElement ? (e) => onSelectElement('cents', e) : undefined}
-          style={{
-            color: centsColor,
-            fontSize: `${centsFontSize}px`,
-            fontFamily: centsFontFamily,
+        <PriceLabelTextElementLayer
+          layer="cents"
+          badgeLabel={`CENTAVOS (${selectedMagnitude.toUpperCase()})`}
+          text={centsText}
+          color={centsColor}
+          fontSize={centsFontSize}
+          fontFamily={centsFontFamily}
+          positionStyle={{
             top: `calc(50% + ${centsPos.y}px)`,
             left: `calc(50% + ${centsPos.x}px)`,
             transform: `translate(-50%, -50%) rotate(${centsRotation}deg)`,
-            cursor: isEdit ? 'move' : 'default',
-            zIndex: selectedElements.has('cents') ? 50 : 25,
           }}
-          className={`absolute w-max font-black leading-none px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap ${
-            isEdit && selectedElements.has('cents')
-              ? 'ring-1 ring-blue-500 border border-blue-500 bg-blue-500/10 rounded-none'
-              : 'border border-transparent'
-          }`}
-        >
-          {isEdit && selectedElement === 'cents' && (
-            <div className="absolute -top-5 left-0 px-1.5 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase tracking-wider rounded-sm shadow-xs pointer-events-none z-40 whitespace-nowrap">
-              CENTAVOS ({selectedMagnitude.toUpperCase()})
-            </div>
-          )}
-
-          <span>{centsText}</span>
-          {isEdit && selectedElement === 'cents' && (
-            <PriceLabelArtTransformHandles
-              layer="cents"
-              startResizing={startResizing}
-              startRotating={startRotating}
-            />
-          )}
-        </div>
+          containerClassName="absolute w-max font-black leading-none px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap"
+          zIndexSelected={50}
+          zIndexDefault={25}
+          isEdit={isEdit}
+          selectedElement={selectedElement}
+          selectedElements={selectedElements}
+          onSelectElement={onSelectElement}
+          startDragging={startDragging}
+          startResizing={startResizing}
+          startRotating={startRotating}
+        />
       )}
 
-      {/* 8. PARCELAMENTO */}
       {showInstallments && installments && (
-        <div
-          onMouseDown={
-            isEdit && startDragging ? (e) => startDragging('installments', e) : undefined
-          }
-          onTouchStart={
-            isEdit && startDragging ? (e) => startDragging('installments', e) : undefined
-          }
-          onClick={
-            isEdit && onSelectElement ? (e) => onSelectElement('installments', e) : undefined
-          }
-          style={{
-            color: installmentsColor,
-            fontSize: `${installmentsFontSize}px`,
-            fontFamily: installmentsFontFamily,
+        <PriceLabelTextElementLayer
+          layer="installments"
+          badgeLabel="PARCELAMENTO"
+          text={installments}
+          color={installmentsColor}
+          fontSize={installmentsFontSize}
+          fontFamily={installmentsFontFamily}
+          positionStyle={{
             transform: `translate(calc(-50% + ${installmentsPos.x}px), ${installmentsPos.y}px) rotate(${installmentsRotation}deg)`,
-            cursor: isEdit ? 'move' : 'default',
-            zIndex: selectedElements.has('installments') ? 30 : 10,
           }}
-          className={`absolute bottom-3 sm:bottom-5 left-1/2 w-max max-w-[90%] inline-flex items-center justify-center font-black uppercase tracking-tight text-center leading-tight px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap ${
-            isEdit && selectedElements.has('installments')
-              ? 'ring-1 ring-blue-500 border border-blue-500 bg-blue-500/10 rounded-none'
-              : 'border border-transparent'
-          }`}
-        >
-          {isEdit && selectedElement === 'installments' && (
-            <div className="absolute -top-5 left-0 px-1.5 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase tracking-wider rounded-sm shadow-xs pointer-events-none z-40 whitespace-nowrap">
-              PARCELAMENTO
-            </div>
-          )}
-
-          <span>{installments}</span>
-          {isEdit && selectedElement === 'installments' && (
-            <PriceLabelArtTransformHandles
-              layer="installments"
-              startResizing={startResizing}
-              startRotating={startRotating}
-            />
-          )}
-        </div>
+          containerClassName="absolute bottom-3 sm:bottom-5 left-1/2 w-max max-w-[90%] inline-flex items-center justify-center font-black uppercase tracking-tight text-center leading-tight px-0.5 py-0.5 select-none transition-shadow whitespace-nowrap"
+          zIndexSelected={30}
+          zIndexDefault={10}
+          isEdit={isEdit}
+          selectedElement={selectedElement}
+          selectedElements={selectedElements}
+          onSelectElement={onSelectElement}
+          startDragging={startDragging}
+          startResizing={startResizing}
+          startRotating={startRotating}
+        />
       )}
     </div>
   );
 
-  if (isEdit) {
-    return (
-      <div
-        ref={containerRef}
-        style={{
-          ...style,
-          background: effectiveBgColor,
-          backgroundColor: effectiveBgColor,
-          borderRadius: '24px',
-          width: '100%',
-          maxWidth: '100%',
-          aspectRatio:
-            artWidthMm && artHeightMm && artWidthMm >= artHeightMm
-              ? `${artWidthMm} / ${artHeightMm}`
-              : '1.75 / 1',
-          boxSizing: 'border-box',
-          padding: 0,
-          margin: '0 auto',
-          opacity: 1,
-          isolation: 'isolate',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (onSelectElement) onSelectElement('background', e);
-        }}
-        className={`w-full rounded-3xl shadow-2xl relative select-none transition-all duration-200 cursor-pointer overflow-hidden ${
-          selectedElement === 'background' ? 'ring-2 ring-blue-500 shadow-blue-500/20' : ''
-        } ${className}`}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'block',
-            width: '100%',
-            height: '100%',
-            background: effectiveBgColor,
-            backgroundColor: effectiveBgColor,
-            borderRadius: 'inherit',
-            zIndex: 0,
-            opacity: 1,
-            overflow: 'hidden',
-            pointerEvents: 'none',
-          }}
-        />
-        {content}
-      </div>
-    );
-  }
-
   return (
-    <div
-      ref={containerRef}
-      style={{
-        ...style,
-        background: effectiveBgColor,
-        backgroundColor: effectiveBgColor,
-        position: 'absolute',
-        inset: 0,
-        overflow: 'hidden',
-        boxSizing: 'border-box',
-        padding: 0,
-        margin: 0,
-      }}
+    <PriceLabelArtCanvasStage
+      containerRef={containerRef}
+      isEdit={isEdit}
+      selectedElement={selectedElement}
+      onSelectElement={onSelectElement}
+      effectiveBgColor={effectiveBgColor}
+      artWidthMm={artWidthMm}
+      artHeightMm={artHeightMm}
       className={className}
+      style={style}
     >
       {content}
-    </div>
+    </PriceLabelArtCanvasStage>
   );
 };

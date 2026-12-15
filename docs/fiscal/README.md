@@ -6,6 +6,22 @@
 
 ## Referências atuais
 
+- [Verificação local dos snapshots de pedidos — 15/12](historico-correcoes-2026-12-15.md#verificação-local-dos-snapshots-de-pedidos). O aplicativo consulta somente os IDs necessários para decidir quais pedidos precisa atualizar no cache.
+
+- [Modularização estrutural de consultas de NF de entrada e mais nove módulos — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-de-consultas-de-nf-de-entrada-e-mais-nove-módulos). Fatiamento de `inboundQueriesService.ts` (`queries/inboundDateFilterBounds.ts`, `queries/inboundQueryRowMapper.ts`) e mais 9 módulos entre 466 e 472 linhas em 38 arquivos (`<= 293` linhas), preservando busca global por chave de 44 dígitos, reconciliação multi-fonte e proibição de CC-e.
+
+- [Modularização estrutural do modal de exportação fiscal e módulos ERP/mobile/catálogo — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-do-modal-de-exportação-fiscal-e-módulos-erpmobilecatálogo). Fatiamento de `FiscalExportModal.tsx` (`fiscal-export/`) e mais 9 módulos entre 473 e 492 linhas (`<= 273` linhas), preservando `fiscalExportFormSchema`, finalidade contabilidade, ambientes e proibição de CC-e.
+
+- [Modularização estrutural do painel NCM, cadastro rápido e módulos ERP e mobile — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-do-painel-ncm-cadastro-rápido-e-módulos-erp-e-mobile). Separação de `NcmManagementPanel.tsx` (`ncm-panel/useNcmCatalogActions.ts`, `useNcmDetailsActions.ts`), `QuickRegisterVariationModal.tsx` e mais 8 módulos em subpastas (`<= 296` linhas), mantendo schemas RHF+Zod, paginação fixa (15), `tpAmb` e proibição de CC-e.
+
+- [Modularização estrutural de apresentação de falhas fiscais, formulário de produto e serviços de catálogo — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-de-apresentação-de-falhas-fiscais-formulário-de-produto-e-serviços-de-catálogo). Fatiamento de `fiscalIssuePresentation.ts`, `QRScannerModal.tsx` e mais 8 módulos em subpastas (`<= 288` linhas), preservando precedência de matchers fiscais, RHF+Zod e proibição de CC-e.
+
+- [Snapshots offline de pedidos — 15/12](historico-correcoes-2026-12-15.md#snapshots-offline-de-pedidos). O aplicativo preserva o JSON completo do pedido e evita transferir colunas que não são gravadas no cache local.
+
+- [Modularização estrutural de configurações fiscais, DANFE NFC-e A4, item NF-e e auditoria — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-de-configurações-fiscais-danfe-nfc-e-a4-item-nf-e-e-auditoria). Organização em subpastas abaixo de 300 linhas preservando validações XML/QR, CFOP/CSOSN e diagnóstico read-only.
+
+- [Modularização estrutural DANFE NFC-e A4, aba fiscal mobile e consulta de entrada — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-de-estilos-danfe-aba-fiscal-mobile-e-consulta-de-entrada). Fatiamento em submódulos abaixo de 300 linhas mantendo CSS, RHF/Zod e contratos de consulta inalterados.
+
 - [Filtro de eventos da Agenda — 15/12](historico-correcoes-2026-12-15.md#filtro-de-eventos-da-agenda). O aplicativo deixa de consultar pedidos nesse filtro e mantém a leitura offline e a atualização na reconexão.
 
 - [Mapa de vendas no Dashboard — 15/12](historico-correcoes-2026-12-15.md#mapa-de-vendas-no-dashboard). A leitura preserva as informações usadas pelo mapa e interrompe consultas canceladas ou expiradas.

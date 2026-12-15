@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Check, X } from 'lucide-react-native';
 import { MobileOpportunity } from '../../services/catalog/mobileOpportunityService';
+import { resolveMobileOpportunitySealSource } from '../tabs/general/opportunitySealAsset';
 
 interface OpportunitySelectModalProps {
   visible: boolean;
@@ -66,6 +67,7 @@ export const OpportunitySelectModal: React.FC<OpportunitySelectModalProps> = ({
 
             {opportunities.map((opp) => {
               const isSelected = selectedOpportunityId === opp.id;
+              const oppSeal = resolveMobileOpportunitySealSource(opp);
               return (
                 <TouchableOpacity
                   key={opp.id}
@@ -82,11 +84,12 @@ export const OpportunitySelectModal: React.FC<OpportunitySelectModalProps> = ({
                   ]}
                 >
                   <View style={styles.modalItemLabel}>
-                    {opp.image_url ? (
+                    {oppSeal ? (
                       <Image
-                        source={{ uri: opp.image_url }}
+                        source={oppSeal.source}
                         style={styles.modalItemBadge}
                         resizeMode="contain"
+                        accessibilityLabel={`Selo ${oppSeal.alt}`}
                       />
                     ) : null}
                     <Text

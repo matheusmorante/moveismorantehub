@@ -2,7 +2,7 @@ import { useZodForm } from '../../../hooks/useZodForm';
 import { createMobileProductFormSchema } from '../../../../../shared-utils/mobileProductFormSchema';
 import { type MobileProductSaveAcknowledgement } from '../../../../../shared-utils/mobileProductSaveAcknowledgement';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -16,20 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './productFormScreen.styles';
 import { useProductFormPermissions } from '../hooks/useProductFormPermissions';
 import { useMobileProductJevClassification } from '../hooks/useMobileProductJevClassification';
-import {
-  applyInitialMobileProductCode,
-  hydrateExistingMobileProductFormData,
-} from '../domain/mobileProductFormHydration';
-import { isMobileProductDescriptionTabDisabled } from '../domain/mobileProductFormErrorNavigation';
-import {
-  buildProductChannelsReadinessSummary,
-} from '../../../../../shared-utils/productChannelsReadinessRules';
-import {
-  createMobileProductDraftSaveQueue,
-  type MobileProductDraftSaveEntry,
-} from '../domain/mobileProductDraftSaveQueue';
-import { syncMobileVariationsWithParent } from '../domain/productVariationParentSync';
-import { resolveMobileProductFinalPurchasePrice } from '../domain/productPurchasePrice';
+import { buildProductChannelsReadinessSummary } from '../../../../../shared-utils/productChannelsReadinessRules';
 import { ProductFormReadinessChecklist } from './ProductFormReadinessChecklist';
 import { ProductFormHeader } from './ProductFormHeader';
 import { ProductFormTabNavigation } from './ProductFormTabNavigation';
@@ -37,17 +24,12 @@ import { ProductFormStepFooter } from './ProductFormStepFooter';
 import { ProductFormTabContent } from './ProductFormTabContent';
 import { useProductFormValidationFeedback } from './useProductFormValidationFeedback';
 import { useProductFormSwipeNavigation } from './useProductFormSwipeNavigation';
-import {
-  createMobileProductOperationUuid,
-  useMobileProductDraftAutoSave,
-} from './useMobileProductDraftAutoSave';
+import { useMobileProductDraftAutoSave } from './form/useMobileProductDraftAutoSave';
 import { useMobileProductSubmitFlow } from './useMobileProductSubmitFlow';
-import { TABS, type TabId } from './productFormTabs';
-import { INITIAL_FORM } from './productFormInitialState';
-import { getNextSequentialProductCode } from '../services/products/mobileProductCodeService';
-import { fetchMobileProductFiscalDefaults } from '../services/mobileProductFiscalService';
+import { useMobileProductFormInitialization } from './form/useMobileProductFormInitialization';
+import { useMobileProductFormTabs } from './form/useMobileProductFormTabs';
+import { type TabId } from './productFormTabs';
 
-// ─── Props ───────────────────────────────────────────────────────────────────
 interface Props {
   visible: boolean;
   product?: any | null;
@@ -62,7 +44,7 @@ interface Props {
   onAutoSave?: (data: any) => Promise<MobileProductSaveAcknowledgement>;
 }
 
-// ─── Componente ──────────────────────────────────────────────────────────────
+/** Fullscreen mobile product creation and edition form. */
 export const ProductFormScreen: React.FC<Props> = ({
   visible,
   product,
@@ -84,202 +66,24 @@ export const ProductFormScreen: React.FC<Props> = ({
   } = useProductFormPermissions();
   const [activeTab, setActiveTab] = useState<TabId>('geral');
   const [channelsModalOpen, setChannelsModalOpen] = useState(false);
-  const [formData, setFormDataRaw] = useState<any>(INITIAL_FORM);
-  const [saving, setSaving] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [autoSaveError, setAutoSaveError] = useState('');
-  const {
-    nameError,
-    setNameError,
-    categoryError,
-    setCategoryError,
-    costPriceError,
-    setCostPriceError,
-    unitPriceError,
-    setUnitPriceError,
-    supplierError,
-    setSupplierError,
-    descriptionTechnicalValidationError,
-    setDescriptionTechnicalValidationError,
-    variationValidationTarget,
-    ncmError,
-    clearVariationValidationTarget,
-    resetFieldValidationErrors,
-    presentValidationErrors,
-  } = useProductFormValidationFeedback({ setActiveTab, setAutoSaveError });
-  const tabScrollRef = useRef<ScrollView>(null);
-  const dirtyRef = useRef(false);
-  const saveOperationIdRef = useRef<string | null>(null);
-  const saveRequestedAtRef = useRef<string | null>(null);
-  const clientProductIdRef = useRef<string | null>(null);
-  const clientProductCodeRef = useRef<string | null>(null);
-  const serverProductIdRef = useRef<string | null>(null);
-  const serverProductVersionRef = useRef<string | null>(null);
-  const formDataRef = useRef(formData);
-  formDataRef.current = formData;
-  const formRevisionRef = useRef(0);
-  const persistedRevisionRef = useRef(0);
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoSavePausedRef = useRef(false);
-  const autoSaveRunnerRef = useRef<
-    (entry: MobileProductDraftSaveEntry<any>) => Promise<boolean>
-  >(async () => false);
-  const autoSaveQueueRef = useRef<ReturnType<typeof createMobileProductDraftSaveQueue<any>> | null>(null);
-  const unconfirmedAutoSaveRef = useRef<{
-    entry: MobileProductDraftSaveEntry<any>;
-    payload: any;
-  } | null>(null);
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    setChannelsModalOpen(false);
-    resetFieldValidationErrors();
-  }, [visible, product?.id, resetFieldValidationErrors]);
+  const validationFeedback = useProductFormValidationFeedback({ setActiveTab, setAutoSaveError });
+  const init = useMobileProductFormInitialization({
+    visible,
+    product,
+    initialData,
+    setActiveTab,
+    resetFieldValidationErrors: validationFeedback.resetFieldValidationErrors,
+    setChannelsModalOpen,
+    setAutoSaveStatus,
+    setAutoSaveError,
+  });
 
-  const categoryIds: string[] =
-    Array.isArray(formData.categoryIds) && formData.categoryIds.length
-      ? formData.categoryIds
-      : formData.categoryId
-        ? [formData.categoryId]
-        : [];
-  const hasCategory = categoryIds.length > 0;
-  const hasProductName = String(formData.name || '').trim().length >= 2;
-
-  const isTabDisabled = (tabId: TabId) => {
-    if (tabId === 'technical') return !hasCategory;
-    if (tabId === 'description')
-      return isMobileProductDescriptionTabDisabled({
-        hasCategory,
-        hasProductName,
-        hasTechnicalValidationError: descriptionTechnicalValidationError,
-      });
-    return false;
-  };
-
-  const visibleTabs = TABS.filter(
-    (tab) => !tab.condition || tab.condition(formData, isStockistOnly)
-  );
-  const enabledTabs = visibleTabs.filter((tab) => !isTabDisabled(tab.id));
-
-  useEffect(() => {
-    if (isTabDisabled(activeTab)) setActiveTab('geral');
-    else if (!visibleTabs.some((tab) => tab.id === activeTab)) setActiveTab('geral');
-  }, [
-    activeTab,
-    formData.itemType,
-    hasCategory,
-    hasProductName,
-    descriptionTechnicalValidationError,
-    isStockistOnly,
-  ]);
-
-  // Wrapper estável para setFormData (aceita função ou objeto)
-  const setFormData = useCallback((fn: any) => {
-    dirtyRef.current = true;
-    saveOperationIdRef.current = null;
-    saveRequestedAtRef.current = null;
-    formRevisionRef.current += 1;
-    setAutoSaveStatus('idle');
-    setAutoSaveError('');
-    setFormDataRaw((prev: any) => {
-      const next = typeof fn === 'function' ? fn(prev) : { ...prev, ...fn };
-      const variations = syncMobileVariationsWithParent(next.variations, next, prev);
-      return variations === next.variations ? next : { ...next, variations };
-    });
-  }, []);
-
-  const handleCategoryNamesResolved = useCallback((resolvedIds: string[], names: string[]) => {
-    setFormDataRaw((previous: any) => {
-      const previousIds: string[] =
-        Array.isArray(previous.categoryIds) && previous.categoryIds.length > 0
-          ? previous.categoryIds
-          : previous.categoryId
-            ? [previous.categoryId]
-            : [];
-      if (previousIds.join('|') !== resolvedIds.join('|')) return previous;
-      const previousNames = Array.isArray(previous.categoryNames) ? previous.categoryNames : [];
-      if (previousNames.join('|') === names.join('|')) return previous;
-      return { ...previous, categoryNames: names };
-    });
-  }, []);
-
+  const { formData, setFormData, setFormDataRaw, saving, setSaving } = init;
   const jev = useMobileProductJevClassification(formData, setFormData, visible);
-
-  // Preenche o formulário ao abrir (edição) ou limpa (criação)
-  useEffect(() => {
-    if (!visible) return;
-    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-    autoSaveTimerRef.current = null;
-    autoSaveQueueRef.current?.clearQueued();
-    unconfirmedAutoSaveRef.current = null;
-    formRevisionRef.current = 0;
-    persistedRevisionRef.current = 0;
-    autoSavePausedRef.current = false;
-    setAutoSaveStatus('idle');
-    setAutoSaveError('');
-    saveOperationIdRef.current = null;
-    saveRequestedAtRef.current = null;
-    clientProductIdRef.current = product?.id ? null : createMobileProductOperationUuid();
-    serverProductIdRef.current = product?.id ? String(product.id) : null;
-    serverProductVersionRef.current = product?.updated_at || product?.updatedAt || null;
-    clientProductCodeRef.current = null;
-    dirtyRef.current = false;
-    if (product) {
-      setFormDataRaw(hydrateExistingMobileProductFormData(product));
-    } else {
-      const initialProductFormData = {
-        ...INITIAL_FORM,
-        ...(product && !product.id ? product : {}),
-        ...(initialData || {}),
-      };
-      const initialFormData = applyInitialMobileProductCode(
-        initialProductFormData,
-        String(initialProductFormData.code || '')
-      );
-      initialFormData.finalPurchasePrice = resolveMobileProductFinalPurchasePrice(initialFormData);
-      initialFormData.variations = syncMobileVariationsWithParent(
-        initialFormData.variations,
-        initialFormData
-      );
-      setFormDataRaw(initialFormData);
-      void (async () => {
-        try {
-          const defaults = await fetchMobileProductFiscalDefaults();
-          setFormDataRaw((prev: any) =>
-            Object.keys(prev.fiscal || {}).length > 0
-              ? prev
-              : {
-                  ...prev,
-                  fiscal: {
-                    ncm: defaults?.ncm || '',
-                    cest: defaults?.cest || '',
-                    cst: prev.itemType === 'service' ? defaults?.cst || '103' : '103',
-                    cfop: prev.itemType === 'service' ? '5933' : defaults?.cfop || '5102',
-                    origem: defaults?.origem || '0',
-                    icmsPercent: defaults?.icmsPercent ?? 0,
-                    pisCst: defaults?.pisCst || '99',
-                    cofinsCst: defaults?.cofinsCst || '99',
-                  },
-                }
-          );
-        } catch (error) {
-          console.warn('[ProductFormScreen] Não foi possível carregar padrões fiscais:', error);
-        }
-      })();
-      getNextSequentialProductCode()
-        .then((nextCode) => {
-          setFormDataRaw((prev: any) => {
-            const productCode = String(prev.code || nextCode);
-            clientProductCodeRef.current = productCode;
-            return applyInitialMobileProductCode(prev, productCode);
-          });
-        })
-        .catch((err) => {
-          console.warn('[ProductFormScreen] Erro ao obter próximo código:', err);
-        });
-    }
-    setActiveTab(product?.selectedVariationId ? 'variacoes' : 'geral');
-  }, [visible, product, initialData]);
 
   const existingProductImageCount = Array.isArray(product?.images) ? product.images.length : 0;
   const draftForm = useZodForm(createMobileProductFormSchema({
@@ -297,41 +101,37 @@ export const ProductFormScreen: React.FC<Props> = ({
     requireInboundCostPrice: showInboundCostPrice,
   }), formData);
 
-  const {
-    canAutoSaveDraft,
-    prepareSavePayload,
-    flushDraftAutoSave,
-    handleRequestClose,
-  } = useMobileProductDraftAutoSave({
-    visible,
-    saving,
-    product,
-    formData,
-    setFormDataRaw,
-    enableDraftAutoSave,
-    onAutoSave,
-    onClose,
-    autoSaveError,
-    setAutoSaveStatus,
-    setAutoSaveError,
-    draftFormEnqueueAndRun: draftForm.enqueueAndRun,
-    presentValidationErrors,
-    dirtyRef,
-    saveOperationIdRef,
-    saveRequestedAtRef,
-    clientProductIdRef,
-    clientProductCodeRef,
-    serverProductIdRef,
-    serverProductVersionRef,
-    formDataRef,
-    formRevisionRef,
-    persistedRevisionRef,
-    autoSaveTimerRef,
-    autoSavePausedRef,
-    autoSaveRunnerRef,
-    autoSaveQueueRef,
-    unconfirmedAutoSaveRef,
-  });
+  const { canAutoSaveDraft, prepareSavePayload, flushDraftAutoSave, handleRequestClose } =
+    useMobileProductDraftAutoSave({
+      visible,
+      saving,
+      product,
+      formData,
+      setFormDataRaw,
+      enableDraftAutoSave,
+      onAutoSave,
+      onClose,
+      autoSaveError,
+      setAutoSaveStatus,
+      setAutoSaveError,
+      draftFormEnqueueAndRun: draftForm.enqueueAndRun,
+      presentValidationErrors: validationFeedback.presentValidationErrors,
+      dirtyRef: init.dirtyRef,
+      saveOperationIdRef: init.saveOperationIdRef,
+      saveRequestedAtRef: init.saveRequestedAtRef,
+      clientProductIdRef: init.clientProductIdRef,
+      clientProductCodeRef: init.clientProductCodeRef,
+      serverProductIdRef: init.serverProductIdRef,
+      serverProductVersionRef: init.serverProductVersionRef,
+      formDataRef: init.formDataRef,
+      formRevisionRef: init.formRevisionRef,
+      persistedRevisionRef: init.persistedRevisionRef,
+      autoSaveTimerRef: init.autoSaveTimerRef,
+      autoSavePausedRef: init.autoSavePausedRef,
+      autoSaveRunnerRef: init.autoSaveRunnerRef,
+      autoSaveQueueRef: init.autoSaveQueueRef,
+      unconfirmedAutoSaveRef: init.unconfirmedAutoSaveRef,
+    });
 
   const { handleSubmit } = useMobileProductSubmitFlow({
     saving,
@@ -343,56 +143,46 @@ export const ProductFormScreen: React.FC<Props> = ({
     canAutoSaveDraft,
     flushDraftAutoSave,
     prepareSavePayload,
-    presentValidationErrors,
+    presentValidationErrors: validationFeedback.presentValidationErrors,
     onSave,
     onFinalized,
     onClose,
-    setNameError,
-    setCategoryError,
-    setCostPriceError,
-    setUnitPriceError,
-    setSupplierError,
-    setDescriptionTechnicalValidationError,
+    setNameError: validationFeedback.setNameError,
+    setCategoryError: validationFeedback.setCategoryError,
+    setCostPriceError: validationFeedback.setCostPriceError,
+    setUnitPriceError: validationFeedback.setUnitPriceError,
+    setSupplierError: validationFeedback.setSupplierError,
+    setDescriptionTechnicalValidationError: validationFeedback.setDescriptionTechnicalValidationError,
     setAutoSaveStatus,
     setAutoSaveError,
-    saveOperationIdRef,
-    saveRequestedAtRef,
-    serverProductIdRef,
-    dirtyRef,
-    formDataRef,
-    formRevisionRef,
-    persistedRevisionRef,
-    autoSavePausedRef,
-    unconfirmedAutoSaveRef,
+    saveOperationIdRef: init.saveOperationIdRef,
+    saveRequestedAtRef: init.saveRequestedAtRef,
+    serverProductIdRef: init.serverProductIdRef,
+    dirtyRef: init.dirtyRef,
+    formDataRef: init.formDataRef,
+    formRevisionRef: init.formRevisionRef,
+    persistedRevisionRef: init.persistedRevisionRef,
+    autoSavePausedRef: init.autoSavePausedRef,
+    unconfirmedAutoSaveRef: init.unconfirmedAutoSaveRef,
   });
 
-  const handleTabChange = (tabId: TabId) => {
-    if (isTabDisabled(tabId)) return;
-    setActiveTab(tabId);
-    const idx = visibleTabs.findIndex((t) => t.id === tabId);
-    if (idx >= 0) {
-      tabScrollRef.current?.scrollTo({ x: idx * 90, animated: true });
-    }
-  };
+  const tabs = useMobileProductFormTabs({
+    activeTab,
+    setActiveTab,
+    formData,
+    isStockistOnly,
+    descriptionTechnicalValidationError: validationFeedback.descriptionTechnicalValidationError,
+  });
 
   const { handleTouchStart, handleTouchEnd } = useProductFormSwipeNavigation({
     activeTab,
-    enabledTabs,
-    onTabChange: handleTabChange,
+    enabledTabs: tabs.enabledTabs,
+    onTabChange: tabs.handleTabChange,
   });
 
-  const activeStepIndex = enabledTabs.findIndex((tab) => tab.id === activeTab);
-  const isLastStep = activeStepIndex < 0 || activeStepIndex === enabledTabs.length - 1;
   const isDraftProduct =
     !product?.id ||
-    Boolean(
-      formData.isDraft || product?.is_draft || product?.isDraft || product?.status === 'draft'
-    );
-  const handleNextStep = () => {
-    const nextTab = enabledTabs[activeStepIndex + 1];
-    if (nextTab) handleTabChange(nextTab.id);
-  };
-
+    Boolean(formData.isDraft || product?.is_draft || product?.isDraft || product?.status === 'draft');
   const varCount = Array.isArray(formData.variations) ? formData.variations.length : 0;
   const photoCount = Array.isArray(formData.images) ? formData.images.length : 0;
   const isService = formData.itemType === 'service' || formData.item_type === 'service';
@@ -401,29 +191,13 @@ export const ProductFormScreen: React.FC<Props> = ({
     isStockistOnly,
     hideCatalogPublicationStatus,
   });
-  const showChannelsButton =
-    channelsSummary.showErpChannel || channelsSummary.showCatalogChannel;
+  const showChannelsButton = channelsSummary.showErpChannel || channelsSummary.showCatalogChannel;
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={handleRequestClose}
-    >
-      <View
-        style={[
-          styles.safeArea,
-          dark && styles.darkBg,
-          { paddingTop: insets.top, paddingBottom: insets.bottom },
-        ]}
-      >
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={handleRequestClose}>
+      <View style={[styles.safeArea, dark && styles.darkBg, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={0}
-        >
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
           <ProductFormHeader
             dark={dark}
             isExistingProduct={Boolean(product?.id)}
@@ -443,28 +217,22 @@ export const ProductFormScreen: React.FC<Props> = ({
               isStockistOnly={isStockistOnly}
               hideCatalogPublicationStatus={hideCatalogPublicationStatus}
               dark={dark}
-              enabledTabs={enabledTabs}
+              enabledTabs={tabs.enabledTabs}
               onClose={() => setChannelsModalOpen(false)}
               onSelectTab={(targetTab) => {
                 setChannelsModalOpen(false);
-                handleTabChange(targetTab);
+                tabs.handleTabChange(targetTab);
               }}
             />
           ) : null}
 
-          {/* ── Tabs Scrolláveis ── */}
           <View style={[styles.tabsContainer, dark && styles.darkTabsContainer]}>
-            <ScrollView
-              ref={tabScrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.tabsContent}
-            >
+            <ScrollView ref={tabs.tabScrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
               <ProductFormTabNavigation
-                tabs={visibleTabs}
+                tabs={tabs.visibleTabs}
                 activeTab={activeTab}
-                isTabDisabled={isTabDisabled}
-                onTabChange={handleTabChange}
+                isTabDisabled={tabs.isTabDisabled}
+                onTabChange={tabs.handleTabChange}
                 dark={dark}
                 variationCount={varCount}
                 photoCount={photoCount}
@@ -472,14 +240,7 @@ export const ProductFormScreen: React.FC<Props> = ({
             </ScrollView>
           </View>
 
-          {/* ── Conteúdo da Aba ── */}
-          <ScrollView
-            style={styles.body}
-            contentContainerStyle={styles.bodyContent}
-            keyboardShouldPersistTaps="handled"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
             <ProductFormTabContent
               activeTab={activeTab}
               formData={formData}
@@ -490,38 +251,27 @@ export const ProductFormScreen: React.FC<Props> = ({
               canManageCategories={canManageCategories}
               canConfigureProductTaxes={canConfigureProductTaxes}
               showInboundCostPrice={showInboundCostPrice}
-              nameError={nameError}
-              setNameError={setNameError}
-              categoryError={categoryError}
-              setCategoryError={setCategoryError}
-              costPriceError={costPriceError}
-              setCostPriceError={setCostPriceError}
-              unitPriceError={unitPriceError}
-              setUnitPriceError={setUnitPriceError}
-              supplierError={supplierError}
-              setSupplierError={setSupplierError}
-              ncmError={ncmError}
-              variationValidationTarget={variationValidationTarget}
-              clearVariationValidationTarget={clearVariationValidationTarget}
-              handleCategoryNamesResolved={handleCategoryNamesResolved}
+              nameError={validationFeedback.nameError}
+              setNameError={validationFeedback.setNameError}
+              categoryError={validationFeedback.categoryError}
+              setCategoryError={validationFeedback.setCategoryError}
+              costPriceError={validationFeedback.costPriceError}
+              setCostPriceError={validationFeedback.setCostPriceError}
+              unitPriceError={validationFeedback.unitPriceError}
+              setUnitPriceError={validationFeedback.setUnitPriceError}
+              supplierError={validationFeedback.supplierError}
+              setSupplierError={validationFeedback.setSupplierError}
+              ncmError={validationFeedback.ncmError}
+              variationValidationTarget={validationFeedback.variationValidationTarget}
+              clearVariationValidationTarget={validationFeedback.clearVariationValidationTarget}
+              handleCategoryNamesResolved={init.handleCategoryNamesResolved}
               jev={jev}
             />
           </ScrollView>
 
           {autoSaveStatus !== 'idle' && (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                styles.autoSaveStatus,
-                autoSaveStatus === 'error' && styles.autoSaveStatusError,
-                dark && autoSaveStatus !== 'error' && styles.autoSaveStatusDark,
-              ]}
-            >
-              {autoSaveStatus === 'saving'
-                ? 'Salvando rascunho…'
-                : autoSaveStatus === 'saved'
-                  ? 'Rascunho salvo'
-                  : autoSaveError || 'Não foi possível salvar o rascunho.'}
+            <Text accessibilityLiveRegion="polite" style={[styles.autoSaveStatus, autoSaveStatus === 'error' && styles.autoSaveStatusError, dark && autoSaveStatus !== 'error' && styles.autoSaveStatusDark]}>
+              {autoSaveStatus === 'saving' ? 'Salvando rascunho…' : autoSaveStatus === 'saved' ? 'Rascunho salvo' : autoSaveError || 'Não foi possível salvar o rascunho.'}
             </Text>
           )}
 
@@ -532,8 +282,8 @@ export const ProductFormScreen: React.FC<Props> = ({
             saving={saving}
             autoSaveStatus={autoSaveStatus}
             handleRequestClose={handleRequestClose}
-            isLastStep={isLastStep}
-            handleNextStep={handleNextStep}
+            isLastStep={tabs.isLastStep}
+            handleNextStep={tabs.handleNextStep}
             product={product}
           />
         </KeyboardAvoidingView>
