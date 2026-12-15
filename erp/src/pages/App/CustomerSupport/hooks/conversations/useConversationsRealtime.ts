@@ -7,6 +7,10 @@ export function useConversationsRealtime(onTriggerReload: () => void) {
     let channelGeneration = 0;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    // A leitura de recuperação já ocorre quando a aba volta a ficar visível.
+    const reloadWhenVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') onTriggerReload();
+    };
 
     const setupChannel = () => {
       if (!active) return;
@@ -21,14 +25,14 @@ export function useConversationsRealtime(onTriggerReload: () => void) {
           { event: '*', schema: 'public', table: 'whatsapp_conversations' },
           () => {
             if (!isCurrent()) return;
-            onTriggerReload();
+            reloadWhenVisible();
           }
         )
         .subscribe((status) => {
           if (!isCurrent()) return;
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = null;
-          if (status === 'SUBSCRIBED') onTriggerReload();
+          if (status === 'SUBSCRIBED') reloadWhenVisible();
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             reconnectTimer = setTimeout(setupChannel, 3000);
           }

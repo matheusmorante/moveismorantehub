@@ -97,3 +97,62 @@ describe.each(cases)('Ciclo de vida Realtime: $name', ({ delay, useHook }) => {
     expect(mocks.channel).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Atualização da lista de conversas por visibilidade', () => {
+  it('recupera ao voltar à aba as alterações e a reconexão ocorridas enquanto estava oculta', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const { result } = renderHook(() => useCustomerSupportConversations({}));
+      await act(async () => {});
+      mocks.fetchConversations.mockClear();
+      mocks.fetchConversationCounts.mockClear();
+
+      visibility.mockReturnValue('hidden');
+      await act(async () => {
+        mocks.channels[0].event?.({});
+        mocks.channels[0].status?.('CHANNEL_ERROR');
+        await vi.advanceTimersByTimeAsync(3000);
+        mocks.channels[1].status?.('SUBSCRIBED');
+        mocks.channels[1].event?.({});
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(mocks.fetchConversations).not.toHaveBeenCalled();
+      expect(mocks.fetchConversationCounts).not.toHaveBeenCalled();
+
+      const updated = { id: 'atualizada', unreadCount: 1 } as WhatsAppConversation;
+      mocks.fetchConversations.mockResolvedValueOnce({ conversations: [updated], totalCount: 1 });
+      visibility.mockReturnValue('visible');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(mocks.fetchConversations).toHaveBeenCalledTimes(1);
+      expect(mocks.fetchConversationCounts).toHaveBeenCalledTimes(1);
+      expect(result.current.conversations).toEqual([updated]);
+
+      mocks.fetchConversations.mockClear();
+      await act(async () => { mocks.channels[1].event?.({}); });
+      expect(mocks.fetchConversations).toHaveBeenCalledTimes(1);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it('mantém a atualização na reconexão e a conferência periódica com a aba visível', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      renderHook(() => useCustomerSupportConversations({}));
+      await act(async () => {});
+      mocks.fetchConversations.mockClear();
+
+      await act(async () => {
+        mocks.channels[0].status?.('TIMED_OUT');
+        await vi.advanceTimersByTimeAsync(3000);
+        mocks.channels[1].status?.('SUBSCRIBED');
+      });
+      expect(mocks.fetchConversations).toHaveBeenCalledTimes(1);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(27_000); });
+      expect(mocks.fetchConversations).toHaveBeenCalledTimes(2);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+});
