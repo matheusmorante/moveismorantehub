@@ -4,6 +4,10 @@ import {
   checkCurrentUserHasPassword,
   createCurrentUserPassword,
 } from '../../services/auth/authPasswordSetup';
+import {
+  clearCachedPasswordStatus,
+  resolveCachedPasswordStatus,
+} from '../../../../shared-utils/auth/passwordCredentialCache';
 
 export type PasswordCredentialStatus = 'idle' | 'checking' | 'required' | 'configured' | 'error';
 
@@ -28,10 +32,12 @@ export const usePasswordCredentialState = () => {
   const beginPasswordRecovery = () => setPasswordRecoveryInProgress(true);
   const endPasswordRecovery = () => setPasswordRecoveryInProgress(false);
 
-  const refreshPasswordCredentialStatus = async () => {
+  const refreshPasswordCredentialStatus = async (userId?: string) => {
     setPasswordCredentialStatus('checking');
     try {
-      const hasPassword = await withPasswordCheckTimeout(checkCurrentUserHasPassword(supabase));
+      const hasPassword = await resolveCachedPasswordStatus(userId, () =>
+        withPasswordCheckTimeout(checkCurrentUserHasPassword(supabase))
+      );
       setPasswordCredentialStatus(hasPassword ? 'configured' : 'required');
       return hasPassword;
     } catch (error) {
@@ -48,7 +54,8 @@ export const usePasswordCredentialState = () => {
     }
   };
 
-  const resetPasswordCredentialState = () => {
+  const resetPasswordCredentialState = (userId?: string) => {
+    if (userId) clearCachedPasswordStatus(userId);
     setPasswordCredentialStatus('idle');
     setPasswordRecoveryInProgress(false);
   };

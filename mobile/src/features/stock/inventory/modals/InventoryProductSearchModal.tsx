@@ -20,7 +20,7 @@ export interface SearchableProduct {
   active?: boolean;
 }
 
-export type ProductSearchProvider = (query: string) => Promise<SearchableProduct[]>;
+export type ProductSearchProvider = (query: string, signal?: AbortSignal) => Promise<SearchableProduct[]>;
 
 export interface InventoryProductSearchModalProps {
   isDarkMode: boolean;

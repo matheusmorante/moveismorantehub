@@ -1,12 +1,28 @@
 # Documentação fiscal: índice e vigência
 
-**Reconciliado com o checkout em 02/12/2026.** A consulta oficial foi restrita às regras e fontes registradas em cada revisão. Use este índice para diferenciar as regras/documentos vigentes dos snapshots históricos. Relatórios datados continuam disponíveis para preservar evidências, mas não substituem o estado atual do código.
+**Reconciliado com o checkout em 14/12/2026.** A consulta oficial foi restrita às regras e fontes registradas em cada revisão. Use este índice para diferenciar as regras/documentos vigentes dos snapshots históricos. Relatórios datados continuam disponíveis para preservar evidências, mas não substituem o estado atual do código.
 
 > **Regra obrigatória do produto: não existe CC-e no MoranteHub.** Não criar nem restaurar carta de correção, inclusive botão, formulário, modal, rota ou tela de histórico. As correções seguem por **cancelamento fiscal ou estorno fiscal direto da NF**, conforme a elegibilidade vigente. A circulação da mercadoria também não autoriza oferecer CC-e; seus critérios de elegibilidade continuam nas regras vigentes. Referências antigas a CC-e são exclusivamente técnicas/de auditoria e não autorizam implementar essa funcionalidade. Ver [política vigente](historico-correcoes-2026-10-16.md#política-de-produto--cc-e-ausente-do-sistema), [reforço de 17/10](historico-correcoes-2026-10-17.md#política-de-produto--reforço-da-proibição-de-cc-e) e [FISCAL-016](invariantes-arquiteturais.md).
 
 ## Referências atuais
 
+- [Busca de produtos no pedido e nos vínculos de entrada — 14/12](historico-correcoes-2026-12-14.md#busca-de-produtos-no-pedido-e-nos-vínculos-de-entrada). O ERP e o app cancelam pesquisas superadas. O pedido evita consultar o catálogo completo para procurar kits legados quando não há composições ativas visíveis.
+
+- [Criação de evento na Agenda — 14/12](historico-correcoes-2026-12-14.md#criação-de-evento-na-agenda). O aplicativo atualiza somente o calendário após criar um evento; as demais atualizações de pedidos permanecem ativas.
+
+- [Atualização da Agenda no aplicativo — 14/12](historico-correcoes-2026-12-14.md#atualização-da-agenda-no-aplicativo). A tela consulta os pedidos ao abrir e volta a consultar quando uma nova sincronização termina.
+
+- [Data ausente na lista de vendas — 14/12](historico-correcoes-2026-12-14.md#data-ausente-na-lista-de-vendas). O seletor reutiliza a data de criação sem pesquisar um formato de data inexistente.
+
+- [Datas e filtros de montagem na Logística — 14/12](historico-correcoes-2026-12-14.md#datas-e-filtros-de-montagem-na-logística). Pedidos com data única dispensam o processamento de alternativas. Os filtros da Agenda e das montagens evitam classificações e buscas desnecessárias.
+
+- [Contagem dos rascunhos no sino — 14/12](historico-correcoes-2026-12-14.md#contagem-dos-rascunhos-no-sino). Um índice parcial identifica candidatos antes das regras de exclusão e da leitura dos marcadores de teste.
+
 - [NF de saída no menu Fiscal — 13/12](historico-correcoes-2026-12-13.md#nf-de-saída-no-menu-fiscal). A navegação do ERP agrupa as NFs de saída e de entrada na seção Fiscal.
+
+- [Elegibilidade da Lixeira em lote — 14/12](historico-correcoes-2026-12-14.md#elegibilidade-da-lixeira-em-lote). A consulta mantém os bloqueios por histórico, inclusive de NF-e de entrada, em uma verificação por lote compartilhada por ERP e app.
+
+- [Busca vazia nos contadores de montagens — 12/12](historico-correcoes-2026-12-12.md#busca-vazia-nos-contadores-de-montagens). O ERP e o app dispensam a construção do texto de busca quando não há termo.
 
 - [Data sem filtro na Agenda — 12/12](historico-correcoes-2026-12-12.md#data-sem-filtro-na-agenda). A Agenda evita calcular datas que seus filtros não usam.
 

@@ -97,8 +97,16 @@ export interface ProductToolResponse<T = any> {
   code?: string;
 }
 
-export const PRODUCT_DETAIL_COLUMNS =
-  'id,code,sku,name,title,marketplace_title,description,category,category_id,brand,line,condition,unit_price,price,promo_price,cost_price,freight_cost,stock,min_stock,unit,active,deleted,item_type,is_draft,status,product_kind,is_salvado,width,height,depth,weight,pkg_width,pkg_height,pkg_depth,extra_dimensions,material,colors,main_differential,not_included,images,product_variations(id,product_id,sku,name,unit_price,price,promo_price,cost_price,stock,active,attributes,images,height,width,depth,weight),product_categories(category_id,categories(name)),product_images(image_url,is_main),technical_specs,fiscal';
+export const productDetailColumns = (allowCost: boolean) => {
+  const cost = allowCost ? ',cost_price' : '';
+  return [
+    'id,code,name,marketplace_title,description,category,category_id,brand,line,condition',
+    `unit_price,price,promo_price${cost},freight_cost,stock,min_stock,unit,active,deleted,item_type,is_draft,status,product_kind,is_salvado`,
+    'width,height,depth,pkg_width,pkg_height,pkg_depth,extra_dimensions,material,colors,main_differential,not_included,images',
+    `product_variations(id,product_id,sku,name,price,promo_price${cost},stock,active,attributes,image_url,height,width,depth,use_parent_name,use_parent_price,use_parent_promo_price)`,
+    'product_categories(category_id,categories(name)),product_images(image_url,is_main),technical_specs,fiscal',
+  ].join(',');
+};
 
 // Sanitizadores para garantia absoluta de omissão de IDs do banco
 

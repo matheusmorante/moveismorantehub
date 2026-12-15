@@ -4,9 +4,13 @@ const SkeletonBox = ({ className = '' }: { className?: string }) => (
   <div className={`animate-pulse bg-slate-100 dark:bg-slate-800 rounded-2xl ${className}`} />
 );
 
-export const KpiSkeleton = () => (
-  <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-    {Array.from({ length: 4 }).map((_, i) => (
+export const KpiSkeleton = ({ showDailyRevenue = false }: { showDailyRevenue?: boolean }) => (
+  <div
+    className={`grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 ${
+      showDailyRevenue ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4'
+    }`}
+  >
+    {Array.from({ length: showDailyRevenue ? 5 : 4 }).map((_, i) => (
       <div
         key={i}
         className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-5 space-y-3"

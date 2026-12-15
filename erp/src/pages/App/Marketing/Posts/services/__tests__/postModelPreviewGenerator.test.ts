@@ -74,6 +74,13 @@ describe('Pipeline de Geração de Preview de Modelos de Posts', () => {
       expect(rules.strictlyProhibitedTerms).toContain('Liquidação');
     });
 
+    it('se MEGA LIQUIDAÇÃO: usa LIQUIDAÇÃO e proíbe Queima dos Salvados e Última unidade', () => {
+      const rules = resolveOpportunityRules('Mega Liquidação');
+      expect(rules.normalized).toBe('LIQUIDACAO');
+      expect(rules.strictlyProhibitedTerms).toContain('Queima dos Salvados');
+      expect(rules.strictlyProhibitedTerms).toContain('Última unidade');
+    });
+
     it('se sem oportunidade: não aplica nenhum selo', () => {
       const rules = resolveOpportunityRules('');
       expect(rules.normalized).toBe('SEM_OPORTUNIDADE');

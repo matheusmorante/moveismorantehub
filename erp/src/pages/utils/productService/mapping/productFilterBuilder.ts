@@ -1,5 +1,6 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
 import {
+  buildProductAutocompleteFilters,
   buildProductParentSearchFilter,
   buildProductSearchTerms,
   buildProductVariationSearchFilter,
@@ -51,8 +52,13 @@ export interface ProductPaginationOptions {
 export const applyProductFiltersAndSort = async (
   query: any,
   options?: ProductQueryFilterOptions,
-  pagination?: ProductPaginationOptions
+  pagination?: ProductPaginationOptions,
+  signal?: AbortSignal,
 ): Promise<any> => {
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
+  };
+  throwIfAborted();
   let q = query;
   if (options?.showTrash) {
     q = q
@@ -106,24 +112,28 @@ export const applyProductFiltersAndSort = async (
 
   // Filtro de busca textual — busca pelo nome do produto (name) na tabela de produtos e variações utilizando índices GIN trigram
   if (options?.search) {
-    const { searchTerms, wordTerms } = buildProductSearchTerms(options.search);
-    if (searchTerms.length > 0) {
-
-      // Specific searches can use the compact index lookup. When many variations
-      // match, filter through the relationship before pagination instead of truncating IDs.
+    const terms = buildProductSearchTerms(options.search);
+    const { searchTerms, wordTerms } = terms;
+    const filters = searchTerms.length && options.searchVariationsAsEmbed
+      ? buildProductAutocompleteFilters(terms) : undefined;
+    if (filters?.useEmbed) {
+      q = q.or(filters.variations, { referencedTable: 'search_variations' }).or(filters.parents);
+    } else if (searchTerms.length > 0) {
       const { data: matchedVariations, error: variationSearchError } = await withAbortTimeout(
           supabase
             .from('product_variations')
             .select('product_id')
-            .or(buildProductVariationSearchFilter(searchTerms))
+            .or(filters?.variations ?? buildProductVariationSearchFilter(searchTerms))
             .limit(PRODUCT_VARIATION_SEARCH_MATCH_LIMIT + 1),
           'products:variation-search',
+          undefined,
+          signal,
         );
+      throwIfAborted();
       if (variationSearchError) throw variationSearchError;
       if ((matchedVariations?.length ?? 0) > PRODUCT_VARIATION_SEARCH_MATCH_LIMIT) {
-        if (!options.searchVariationsAsEmbed) throw createProductVariationSearchTooBroadError();
-        q = q.or(buildProductVariationSearchFilter(searchTerms), { referencedTable: 'search_variations' });
-        q = q.or(`${buildProductParentSearchFilter({ searchTerms, wordTerms })},search_variations.not.is.null`);
+        if (!filters) throw createProductVariationSearchTooBroadError();
+        q = q.or(filters.variations, { referencedTable: 'search_variations' }).or(filters.parents);
       } else {
         const variationParentIds: string[] = Array.from(
           new Set((matchedVariations || []).map((v) => v.product_id).filter(Boolean))
@@ -181,5 +191,6 @@ export const applyProductFiltersAndSort = async (
     q = q.range(pagination.from, pagination.to);
   }
 
-  return await withAbortTimeout(q, 'products:page');
+  throwIfAborted();
+  return await withAbortTimeout(q, 'products:page', undefined, signal);
 };

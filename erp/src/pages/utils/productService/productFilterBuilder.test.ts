@@ -11,6 +11,44 @@ import { PRODUCT_LIST_PRODUCT_ITEM_TYPE_FILTER } from '../../../../../shared-uti
 import { PRODUCT_LIST_DRAFT_FILTER } from '../../../../../shared-utils/productListDraftFilters';
 
 describe('productFilterBuilder', () => {
+  it('cancela a busca de variações e não inicia a página após o cancelamento', async () => {
+    const controller = new AbortController();
+    let completeVariation!: (value: { data: any[]; error: null }) => void;
+    let variationSignal: AbortSignal | undefined;
+    const variationRequest = new Promise<{ data: any[]; error: null }>((resolve) => { completeVariation = resolve; });
+    const variationQuery: any = {
+      select: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn((signal: AbortSignal) => { variationSignal = signal; return variationRequest; }),
+    };
+    mocks.from.mockReturnValueOnce(variationQuery);
+    const productQuery: any = { eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis() };
+    const request = applyProductFiltersAndSort(productQuery, { search: 'mesa' }, undefined, controller.signal);
+
+    controller.abort();
+    expect(variationSignal?.aborted).toBe(true);
+    completeVariation({ data: [{ product_id: 'product-1' }], error: null });
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    expect(productQuery.or).not.toHaveBeenCalled();
+  });
+
+  it('propaga o cancelamento à consulta paginada de produtos', async () => {
+    const controller = new AbortController();
+    let productSignal: AbortSignal | undefined;
+    let completePage!: (value: { data: any[]; error: null }) => void;
+    const page = new Promise<{ data: any[]; error: null }>((resolve) => { completePage = resolve; });
+    const productQuery: any = {
+      eq: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn((signal: AbortSignal) => { productSignal = signal; return page; }),
+    };
+    const request = applyProductFiltersAndSort(productQuery, {}, undefined, controller.signal);
+    controller.abort();
+    expect(productSignal?.aborted).toBe(true);
+    completePage({ data: [], error: null });
+    await request;
+  });
+
   it('aborta a consulta paginada e propaga timeout ao chamador', async () => {
     vi.useFakeTimers();
     let receivedSignal: AbortSignal | undefined;
@@ -170,7 +208,7 @@ describe('productFilterBuilder', () => {
     );
     expect(
       productQuery.or.mock.invocationCallOrder.some(
-        (callOrder) => callOrder < productQuery.range.mock.invocationCallOrder[0]
+        (callOrder: number) => callOrder < productQuery.range.mock.invocationCallOrder[0]
       )
     ).toBe(true);
   });
@@ -312,15 +350,6 @@ describe('productFilterBuilder', () => {
 
   it('filtra produtos e variações no servidor antes da paginação no autocomplete', async () => {
     mocks.from.mockClear();
-    const variationQuery: any = {
-      select: vi.fn().mockReturnThis(),
-      or: vi.fn().mockReturnThis(),
-      limit: vi.fn(async () => ({
-        data: Array.from({ length: 101 }, (_, index) => ({ product_id: `parent-${index}` })),
-        error: null,
-      })),
-    };
-    mocks.from.mockReturnValue(variationQuery);
     const productQuery: any = {
       eq: vi.fn().mockReturnThis(),
       or: vi.fn().mockReturnThis(),
@@ -334,7 +363,7 @@ describe('productFilterBuilder', () => {
       searchVariationsAsEmbed: true,
     }, { orderColumn: 'created_at', ascending: false, from: 0, to: 24 });
 
-    expect(mocks.from).toHaveBeenCalledWith('product_variations');
+    expect(mocks.from).not.toHaveBeenCalled();
     expect(productQuery.or).toHaveBeenCalledWith(
       expect.stringContaining('sku.imatch.'),
       { referencedTable: 'search_variations' },

@@ -2,7 +2,7 @@ import { calculateCompositionAvailability } from '../../../../../../shared-utils
 import { withAbortTimeout } from '../../../../../../shared-utils/core/withAbortTimeout';
 import { supabase } from '../../../../services/supabaseClient';
 
-export const applyMobileCompositionAvailability = async (products: any[]) => {
+export const applyMobileCompositionAvailability = async (products: any[], signal?: AbortSignal) => {
   const compositions = products.filter((product) => product.itemType === 'composition');
   if (!compositions.length) return products;
 
@@ -35,8 +35,11 @@ export const applyMobileCompositionAvailability = async (products: any[]) => {
       .from('products')
       .select('id, stock, product_variations(id, stock)')
       .in('id', componentIds),
-    'mobile:saldo-produtos-compostos'
+    'mobile:saldo-produtos-compostos',
+    undefined,
+    signal,
   ).then((result) => ({ result })).catch(() => null);
+  if (signal?.aborted) throw new Error('Consulta de saldo cancelada.');
   if (!lookup || lookup.result.error) {
     console.warn('[MobileProductService] Não foi possível consultar o estoque atual dos componentes.');
     return unavailable();

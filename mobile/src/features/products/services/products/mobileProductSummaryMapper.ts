@@ -24,6 +24,7 @@ export const mapMobileProductSummaries = (
       let variations = getMobileProductVariationRecords(product, includeMerged).map(
         (variation: any, variationIndex: number) => ({
           id: variation.id,
+          name: variation.name,
           sku: resolveProductVariationSku(variation.sku, parentCode, variationIndex),
           active: variation.active !== false,
           stock: Number(variation.stock ?? 0),
@@ -39,6 +40,7 @@ export const mapMobileProductSummaries = (
         variations = [
           {
             id: `virtual-${String(product.id || parentCode)}`,
+            name: product.name,
             sku: `${parentCode}-01`,
             active: Boolean(product.active),
             stock: Number(product.stock ?? 0),
@@ -80,6 +82,7 @@ export const mapMobileProductSummaries = (
         variations,
         allVariations: variations.map((variation: any) => ({
           id: variation.id,
+          name: variation.name,
           sku: variation.sku,
           stock: variation.stock,
         })),

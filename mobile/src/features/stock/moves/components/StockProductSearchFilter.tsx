@@ -9,7 +9,13 @@ import {
 } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { searchProducts } from '../../../../services/stockService';
+import { useZodForm } from '../../../../hooks/useZodForm';
+import { hasProductAutocompleteTerm, productAutocompleteFormSchema } from '../../../../../../shared-utils/productAutocompleteFormSchema';
 import type { StockProductSelection } from '../domain/stockMoveTypes';
+
+const searchOptions = {
+  parentsOnly: false, variationsOnly: true, includeDeactivated: false, excludeCombos: false,
+};
 
 interface Props {
   isDarkMode: boolean;
@@ -28,28 +34,42 @@ export const StockProductSearchFilter: React.FC<Props> = ({
   const [suggestions, setSuggestions] = useState<StockProductSelection[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const { validateValues } = useZodForm(productAutocompleteFormSchema, { ...searchOptions, query: '' });
 
   useEffect(() => {
-    if (searchQuery.length < 2) {
-      setSuggestions([]);
+    setSuggestions([]);
+    setSearchError('');
+    if (!showSuggestions || selectedProductName || !hasProductAutocompleteTerm(searchQuery)) {
       setIsSearching(false);
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
+    setIsSearching(true);
     const timer = setTimeout(async () => {
-      setIsSearching(true);
       try {
-        const results = await searchProducts(searchQuery);
-        setSuggestions(results);
-      } catch (e) {
-        console.error('Error fetching suggestions', e);
+        const values = await validateValues({ ...searchOptions, query: searchQuery });
+        if (signal.aborted) return;
+        if (!values) {
+          setSearchError('Confira o texto da busca.');
+          return;
+        }
+        const results = await searchProducts(values.query, { signal });
+        if (!signal.aborted) setSuggestions(results);
+      } catch {
+        if (!signal.aborted) setSearchError('Não foi possível buscar produtos. Tente novamente.');
       } finally {
-        setIsSearching(false);
+        if (!signal.aborted) setIsSearching(false);
       }
     }, 450);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, selectedProductName, showSuggestions, validateValues]);
 
   const handleSelect = (item: StockProductSelection) => {
     onSelectProduct(item);
@@ -87,10 +107,10 @@ export const StockProductSearchFilter: React.FC<Props> = ({
           value={searchQuery}
           onChangeText={(text) => {
             setSearchQuery(text);
-            setShowSuggestions(text.length >= 2);
+            setShowSuggestions(hasProductAutocompleteTerm(text));
           }}
           onFocus={() => {
-            if (searchQuery.length >= 2) setShowSuggestions(true);
+            if (hasProductAutocompleteTerm(searchQuery)) setShowSuggestions(true);
           }}
         />
       </View>
@@ -117,7 +137,7 @@ export const StockProductSearchFilter: React.FC<Props> = ({
             ))
           ) : (
             <Text style={[styles.noResults, isDarkMode && styles.textMuted]}>
-              Nenhum produto encontrado
+              {searchError || 'Nenhum produto encontrado'}
             </Text>
           )}
         </View>

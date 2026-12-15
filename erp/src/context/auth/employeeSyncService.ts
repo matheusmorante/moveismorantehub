@@ -11,6 +11,58 @@ export interface SyncEmployeeParams {
 }
 
 const employeeSyncsInFlight = new Map<string, Promise<void>>();
+const EMPLOYEE_SYNC_CACHE_PREFIX = 'mh_employee_synced_v1:';
+const EMPLOYEE_SYNC_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const employeeSyncMemoryCache = new Map<string, { empName: string; expiresAt: number }>();
+
+const getCachedEmployeeSyncName = (email: string): string | null => {
+  const now = Date.now();
+  const mem = employeeSyncMemoryCache.get(email);
+  if (mem) {
+    if (mem.expiresAt > now) return mem.empName;
+    employeeSyncMemoryCache.delete(email);
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage?.getItem(`${EMPLOYEE_SYNC_CACHE_PREFIX}${email}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { empName?: string; expiresAt?: number };
+    if (typeof parsed?.empName === 'string' && typeof parsed?.expiresAt === 'number' && parsed.expiresAt > now) {
+      employeeSyncMemoryCache.set(email, { empName: parsed.empName, expiresAt: parsed.expiresAt });
+      return parsed.empName;
+    }
+    window.localStorage?.removeItem(`${EMPLOYEE_SYNC_CACHE_PREFIX}${email}`);
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+};
+
+const markEmployeeSynced = (email: string, empName: string): void => {
+  const entry = { empName, expiresAt: Date.now() + EMPLOYEE_SYNC_CACHE_TTL_MS };
+  employeeSyncMemoryCache.set(email, entry);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage?.setItem(`${EMPLOYEE_SYNC_CACHE_PREFIX}${email}`, JSON.stringify(entry));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const clearEmployeeSyncCache = (userEmail?: string): void => {
+  if (!userEmail) {
+    employeeSyncMemoryCache.clear();
+    return;
+  }
+  const normalized = userEmail.trim().toLowerCase();
+  employeeSyncMemoryCache.delete(normalized);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage?.removeItem(`${EMPLOYEE_SYNC_CACHE_PREFIX}${normalized}`);
+  } catch {
+    // Ignore storage errors
+  }
+};
 
 /**
  * Garante que o usuário autenticado sincronize seu registro de colaborador
@@ -19,6 +71,16 @@ const employeeSyncsInFlight = new Map<string, Promise<void>>();
 export async function syncEmployeeRecord(params: SyncEmployeeParams): Promise<void> {
   const normalizedEmail = params.userEmail.trim().toLowerCase();
   if (!normalizedEmail || !params.profileData) return;
+
+  const expectedEmpName =
+    params.googleName ||
+    params.profileData?.full_name ||
+    normalizedEmail.split('@')[0] ||
+    (params.isMaster ? 'Matheus Morante' : 'Colaborador');
+  const cachedEmpName = getCachedEmployeeSyncName(normalizedEmail);
+  if (cachedEmpName !== null && (!params.googleName || cachedEmpName === expectedEmpName)) {
+    return;
+  }
 
   const inFlight = employeeSyncsInFlight.get(normalizedEmail);
   if (inFlight) return inFlight;
@@ -78,13 +140,16 @@ async function syncEmployeeRecordOnce({
         googleName &&
         (!primaryEmp.full_name || primaryEmp.full_name === userEmail.split('@')[0])
       ) {
-        await supabaseClient
+        const { error: updateErr } = await supabaseClient
           .from('people')
           .update({
             full_name: empName,
             updated_at: new Date().toISOString(),
           })
           .eq('id', primaryEmp.id);
+        if (!updateErr) markEmployeeSynced(userEmail, empName);
+      } else {
+        markEmployeeSynced(userEmail, String(primaryEmp.full_name || empName));
       }
     } else {
       // Nenhum colaborador usa esse e-mail: cria exatamente 1 colaborador inicial
@@ -99,7 +164,7 @@ async function syncEmployeeRecordOnce({
           ? profileData.roles
           : [defaultRole];
 
-      await supabaseClient.from('people').insert([
+      const { error: insertErr } = await supabaseClient.from('people').insert([
         {
           person_type: 'employees',
           person_type_pf_pj: 'PF',
@@ -122,6 +187,7 @@ async function syncEmployeeRecordOnce({
           updated_at: new Date().toISOString(),
         },
       ]);
+      if (!insertErr) markEmployeeSynced(userEmail, empName);
     }
   } catch (empErr) {
     console.warn('[Auth] Aviso ao sincronizar colaborador para usuário:', empErr);

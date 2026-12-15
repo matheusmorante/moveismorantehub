@@ -45,11 +45,8 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
   const navigate = useNavigate();
 
   useEffect(() => {
-    const unsub = subscribeToNotifications((notifs) => {
-      setNotifications(notifs);
-    });
-    return () => unsub?.();
-  }, []);
+    return subscribeToNotifications(setNotifications, { reuseOnReopen: mobileSidebar });
+  }, [mobileSidebar]);
 
   // Close on outside click
   useEffect(() => {

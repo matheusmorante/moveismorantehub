@@ -337,7 +337,6 @@ export const ManualStockAdjustmentModal: React.FC<ManualStockAdjustmentModalProp
                 filterCombosOnServer
                 allowedProductKinds={['normal']}
                 includeTrashEligibility={false}
-                maxSuggestions={20}
                 disabled={!supplier || saving}
                 placeholder={supplier ? 'Buscar produto do fornecedor...' : 'Selecione um fornecedor primeiro'}
                 className="w-full"

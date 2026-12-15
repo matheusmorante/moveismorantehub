@@ -1,4 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
+import { withAbortTimeout } from '../../../../shared-utils/core/withAbortTimeout';
 import { TABLE_NAME } from '@/pages/utils/productService/mutations/productSkuService';
 import { mapFromDB } from '@/pages/utils/productService/mapping/productMapper';
 import Product from '@/pages/types/product.type';
@@ -22,7 +23,7 @@ import {
   type AgentPermissionContext,
 } from '../../../../shared-utils/agentPermissionGuard';
 import {
-  PRODUCT_DETAIL_COLUMNS,
+  productDetailColumns,
   sanitizeProductDetailForAgent,
   sanitizeProductSummaryForAgent,
   type ProductDetailForAgent,
@@ -63,7 +64,7 @@ export const productAgentTools = {
           ? false
           : canAgentViewProductCost(permissionContext);
       const summaryColumns =
-        `id,code,sku,name,title,description,category,brand,line,condition,unit_price,price,promo_price,${allowCost ? 'cost_price,' : ''}stock,unit,active,deleted,item_type,is_draft,status,product_variations(sku,name)`;
+        `id,code,name,title:marketplace_title,description,category,brand,line,condition,unit_price,price,promo_price,${allowCost ? 'cost_price,' : ''}stock,unit,active,deleted,item_type,is_draft,status,product_variations(sku,name)`;
 
       let query = supabase
         .from(TABLE_NAME)
@@ -80,11 +81,11 @@ export const productAgentTools = {
 
       if (searchTerm) {
         let matchedParentIds: string[] = [];
-        const { data: matchedVars, error: variationError } = await supabase
+        const { data: matchedVars, error: variationError } = await withAbortTimeout(supabase
           .from('product_variations')
           .select('product_id')
           .or(buildPostgrestAccentInsensitiveOrFilter(['name', 'sku'], searchTerm))
-          .limit(51);
+          .limit(51), 'agent:buscar-variacoes');
         if (variationError) {
           return {
             success: false,
@@ -110,7 +111,7 @@ export const productAgentTools = {
 
       query = query.order('created_at', { ascending: false }).limit(limit);
 
-      const { data, count, error } = await query;
+      const { data, count, error } = await withAbortTimeout(query, 'agent:buscar-produtos');
       if (error) {
         return {
           success: false,
@@ -177,19 +178,26 @@ export const productAgentTools = {
     }
 
     try {
-      let { data, error } = await supabase
+      const allowCost = permissionContext === undefined
+        ? canAgentViewProductCost()
+        : permissionContext === null
+          ? false
+          : canAgentViewProductCost(permissionContext);
+      const columns = productDetailColumns(allowCost);
+      const lookup = (column: 'code' | 'id', value: string) => withAbortTimeout(supabase
         .from(TABLE_NAME)
-        .select(PRODUCT_DETAIL_COLUMNS)
+        .select(columns)
         .eq('deleted', false)
-        .or(`code.eq.${rawTarget},sku.eq.${rawTarget}`)
-        .maybeSingle();
+        .eq(column, value)
+        .maybeSingle(), 'agent:ficha-produto');
+      let { data, error } = await lookup('code', rawTarget);
 
       if (!data && !error) {
-        const { data: varData, error: variationError } = await supabase
+        const { data: varData, error: variationError } = await withAbortTimeout(supabase
           .from('product_variations')
           .select('product_id')
           .eq('sku', rawTarget)
-          .maybeSingle();
+          .maybeSingle(), 'agent:buscar-sku');
         if (variationError) {
           return {
             success: false,
@@ -202,11 +210,7 @@ export const productAgentTools = {
         }
 
         if (varData?.product_id) {
-          const { data: parentData, error: parentError } = await supabase
-            .from(TABLE_NAME)
-            .select(PRODUCT_DETAIL_COLUMNS)
-            .eq('id', varData.product_id)
-            .maybeSingle();
+          const { data: parentData, error: parentError } = await lookup('id', varData.product_id);
 
           data = parentData;
           error = parentError;
@@ -215,12 +219,7 @@ export const productAgentTools = {
 
       if (!data && !error && /^\d{1,5}$/.test(rawTarget)) {
         const paddedCode = rawTarget.padStart(6, '0');
-        const { data: fallbackData, error: fallbackError } = await supabase
-          .from(TABLE_NAME)
-          .select(PRODUCT_DETAIL_COLUMNS)
-          .eq('deleted', false)
-          .eq('code', paddedCode)
-          .maybeSingle();
+        const { data: fallbackData, error: fallbackError } = await lookup('code', paddedCode);
 
         data = fallbackData;
         error = fallbackError;
@@ -246,11 +245,6 @@ export const productAgentTools = {
       }
 
       const product = mapFromDB(data);
-      const allowCost = permissionContext === undefined
-        ? canAgentViewProductCost()
-        : permissionContext === null
-          ? false
-          : canAgentViewProductCost(permissionContext);
       const sanitized = sanitizeProductDetailForAgent(product, allowCost);
 
       return {

@@ -1,6 +1,7 @@
 import { supabase } from '../../supabaseClient';
 import { buildNormalizedWordsRegex, buildPostgrestAccentInsensitiveOrFilter } from '../../../../../shared-utils/core/searchText';
 import { buildProductSearchTerms } from '../../../../../shared-utils/productListSearch';
+import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 import {
   inboundInvoiceCatalogSearchFormSchema,
   inboundInvoiceProductParentSearchFormSchema,
@@ -30,7 +31,8 @@ export const searchInboundInvoiceProducts = async (
   searchTerm: string,
   supplierId: string,
   excludedLinks: Array<{ productId: string; variationId?: string }> = [],
-  itemType?: 'composition'
+  itemType?: 'composition',
+  signal?: AbortSignal,
 ) => {
   const values = inboundInvoiceProductSearchFormSchema.parse({
     query: searchTerm,
@@ -41,11 +43,15 @@ export const searchInboundInvoiceProducts = async (
   const excluded = new Set(
     values.excludedLinks.map((link) => `${link.productId}:${link.variationId || ''}`)
   );
+  // A janela de pais preserva a ordenação anterior após descartar variações
+  // inativas, mescladas e vínculos já usados na nota. Exibir só cinco sugestões.
   const result = await fetchMobileProductsPage(
     1,
-    INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT + excluded.size,
+    20 + excluded.size,
     {
       search: values.query,
+      autocomplete: true,
+      signal,
       supplierId: values.supplierId,
       statusFilter: 'active',
       itemType: values.itemType,
@@ -258,12 +264,12 @@ export const fetchInboundInvoiceProductDetails = async (
   return result;
 };
 
-export const searchInboundInvoiceProductParents = async (searchTerm: string, supplierId: string) => {
+export const searchInboundInvoiceProductParents = async (searchTerm: string, supplierId: string, signal?: AbortSignal) => {
   const { query: term, supplierId: ownerId } = inboundInvoiceProductParentSearchFormSchema.parse({
     query: searchTerm,
     supplierId,
   });
-  const { data, error } = await supabase
+  const request = supabase
     .from('products')
     .select('id, name, code, product_variations(id)')
     .eq('deleted', false)
@@ -274,6 +280,7 @@ export const searchInboundInvoiceProductParents = async (searchTerm: string, sup
     .or(buildPostgrestAccentInsensitiveOrFilter(['name', 'code'], term))
     .order('name')
     .limit(INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT);
+  const { data, error } = await withAbortTimeout(request, 'mobile:buscar-produto-pai', undefined, signal);
   if (error) throw error;
   return data || [];
 };

@@ -17,6 +17,7 @@ import { useZodForm } from '../../../../../hooks/useZodForm';
 import { resolveProductAutocompleteDisplayPrice } from '../../../../../../../shared-utils/productAutocompleteDisplayPrice';
 import {
   PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS,
+  hasProductAutocompleteTerm,
   productAutocompleteFormSchema,
 } from '../../../../../../../shared-utils/productAutocompleteFormSchema';
 
@@ -51,17 +52,17 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
   const comboItems = Array.isArray(formData.comboItems) ? formData.comboItems : [];
 
   useEffect(() => {
-    if (searchTerm.trim().length < 3) {
-      setResults([]);
-      setSearchError(false);
+    setResults([]);
+    setSearchError(false);
+    if (!hasProductAutocompleteTerm(searchTerm)) {
       setSearching(false);
       return;
     }
 
     let current = true;
+    const controller = new AbortController();
+    setSearching(true);
     const search = async () => {
-      setSearching(true);
-      setSearchError(false);
       try {
         const selectedSupplierId = supplierId || formData.mainSupplierId || formData.supplierId || undefined;
         const query = await validateValues({
@@ -74,14 +75,14 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
         });
         if (!current) return;
         if (!query) {
-          setResults([]);
+          setSearchError(true);
           return;
         }
-        const candidates = await searchMobileProductCompositionCandidates(query.query, query.supplierId);
+        const candidates = await searchMobileProductCompositionCandidates(query.query, query.supplierId, controller.signal);
         if (current) setResults(candidates);
       } catch (e) {
-        console.warn('[ProductFormCompositionTab] Falha ao buscar componentes:', e);
         if (current) {
+          console.warn('[ProductFormCompositionTab] Falha ao buscar componentes:', e);
           setResults([]);
           setSearchError(true);
         }
@@ -92,6 +93,7 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
     const to = setTimeout(search, PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS);
     return () => {
       current = false;
+      controller.abort();
       clearTimeout(to);
     };
   }, [searchTerm, supplierId, formData.mainSupplierId, formData.supplierId, validateValues, searchAttempt]);
@@ -215,12 +217,12 @@ export const ProductFormCompositionTab: React.FC<Props> = ({
             </TouchableOpacity>
           </View>
         )}
-        {!searching && !searchError && searchTerm.trim().length > 0 && searchTerm.trim().length < 3 && (
+        {!searching && !searchError && searchTerm.trim().length > 0 && !hasProductAutocompleteTerm(searchTerm) && (
           <Text style={[styles.infoText, dark && styles.dimText]}>
             Digite pelo menos três caracteres para buscar.
           </Text>
         )}
-        {!searching && !searchError && searchTerm.trim().length >= 3 && results.length === 0 && (
+        {!searching && !searchError && hasProductAutocompleteTerm(searchTerm) && results.length === 0 && (
           <Text style={[styles.infoText, dark && styles.dimText]}>
             Nenhum produto encontrado para esta busca.
           </Text>

@@ -171,17 +171,6 @@ export default function ProfileDropdown({
                   <i className="bi bi-bank2 text-lg"></i>
                   Financeiro e Rede
                 </Link>
-
-                <a
-                  href="https://drive.google.com/file/d/1UfEAzpIbgAYA6hG-fx7w7Ja73uXEVE74/view?usp=sharing"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={closeProfileMenu}
-                  className="flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500 hover:text-white transition-all shadow-sm group"
-                >
-                  <i className="bi bi-android2 text-blue-400"></i>
-                  <span>Baixar App Android</span>
-                </a>
               </>
             )}
           </div>

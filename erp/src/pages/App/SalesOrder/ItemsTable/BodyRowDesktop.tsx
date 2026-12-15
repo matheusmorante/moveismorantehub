@@ -291,7 +291,6 @@ export const BodyRowDesktop: React.FC<BodyRowViewProps> = ({
               onSelect={(p, v) => onSelectProduct(idx, p, v)}
               autoFocus={autoFocusDescription}
               onBlur={onDescriptionBlur}
-              maxSuggestions={20}
               productsOnly
               includeCompositions={!isReturn}
               includeTrashEligibility={false}

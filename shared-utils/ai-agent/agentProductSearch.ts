@@ -3,10 +3,9 @@ import { normalizeSearchTerm } from '../productText';
 
 const PRODUCT_SEARCH_COLUMNS = [
   'name',
-  'title',
+  'marketplace_title',
   'description',
   'code',
-  'sku',
   'brand',
   'line',
   'category',
@@ -40,7 +39,7 @@ export const hasSinkBaseCabinetIntent = (value: string): boolean => {
 export const buildAgentProductSearchFilter = (
   value: string,
   variationParentIds: readonly string[] = [],
-  columns: { search: readonly string[]; name: readonly string[] } = { search: PRODUCT_SEARCH_COLUMNS, name: ['name', 'title'] }
+  columns: { search: readonly string[]; name: readonly string[] } = { search: PRODUCT_SEARCH_COLUMNS, name: ['name', 'marketplace_title'] }
 ): string => {
   const search = normalizeAgentProductSearchTerm(value);
   if (!search) return '';

@@ -5,6 +5,7 @@ import { buildNormalizedWordsRegex, matchesSearchText } from '../../../../shared
 import { withAbortTimeout } from '../../../../shared-utils/core/withAbortTimeout';
 import { isProductComposition } from '../../../../shared-utils/productCompositionRequirements';
 import { isTestProduct } from '../../../../shared-utils/isTestProduct';
+import { hasProductAutocompleteTerm, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../../../../shared-utils/productAutocompleteFormSchema';
 import { fetchMobileProductsPage } from '../../features/products/services/products/mobileProductFetchService';
 import { supabase } from '../supabaseClient';
 
@@ -61,15 +62,17 @@ export const searchManualAdjustmentSuppliers = async (
 export const searchManualAdjustmentProducts = async (
   query: string,
   supplierId: string,
+  signal?: AbortSignal,
 ): Promise<ManualAdjustmentProductOption[]> => {
   const term = query.trim();
-  if (term.length < 3 || !supplierId) return [];
+  if (!hasProductAutocompleteTerm(term) || !supplierId) return [];
 
   // Variações vêm embutidas na linha do produto; a busca remota limita os pais
   // primeiro, e este overfetch permite filtrar os nomes/SKUs das variações antes
-  // de devolver no máximo vinte sugestões.
+  // de devolver no máximo cinco sugestões.
   const { data } = await fetchMobileProductsPage(1, 25, {
     search: term,
+    signal,
     supplierId,
     statusFilter: 'active',
     itemType: 'standard',
@@ -125,7 +128,7 @@ export const searchManualAdjustmentProducts = async (
           stock: Number(variation.stock ?? 0),
         }));
     })
-    .slice(0, 20);
+    .slice(0, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS);
 };
 
 export const fetchManualAdjustmentCurrentStock = async (

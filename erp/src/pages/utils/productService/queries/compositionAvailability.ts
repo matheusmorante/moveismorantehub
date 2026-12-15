@@ -83,7 +83,7 @@ const calculateItemsAvailability = (
 };
 
 /** Saldo de um produto composto é a quantidade de kits montáveis com o estoque atual dos componentes. */
-export const applyCompositionAvailability = async (products: Product[]): Promise<Product[]> => {
+export const applyCompositionAvailability = async (products: Product[], signal?: AbortSignal): Promise<Product[]> => {
   const compositions = products.filter((product) => product.itemType === 'composition');
   if (!compositions.length) return products;
 
@@ -99,7 +99,9 @@ export const applyCompositionAvailability = async (products: Product[]): Promise
         .from(TABLE_NAME)
         .select('id, stock, product_variations(id, stock)')
         .in('id', componentIds),
-      'catalogo:saldo-produtos-compostos'
+      'catalogo:saldo-produtos-compostos',
+      undefined,
+      signal,
     );
     data = (result.data as ComponentStockRow[] | null) ?? null;
     queryError = result.error ?? null;
@@ -107,6 +109,7 @@ export const applyCompositionAvailability = async (products: Product[]): Promise
     queryError = error;
   }
 
+  if (signal?.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
   if (queryError) {
     console.warn(
       '[ProductService] Não foi possível consultar o estoque atual dos componentes.',

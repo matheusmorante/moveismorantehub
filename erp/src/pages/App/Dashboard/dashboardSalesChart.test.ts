@@ -69,6 +69,7 @@ describe('agregação do gráfico do dashboard', () => {
 
   it.each([
     ['today', new Date(2026, 10, 1), new Date(2026, 10, 1, 23, 59, 59)],
+    ['last_7_days', new Date(2026, 9, 27), new Date(2026, 10, 2, 23, 59, 59)],
     ['custom', new Date(2026, 9, 30), new Date(2026, 10, 2, 23, 59, 59)],
     ['year', new Date(2026, 0, 1), new Date(2026, 10, 2, 23, 59, 59)],
     ['last_semester', new Date(2026, 4, 2), new Date(2026, 10, 2, 23, 59, 59)],

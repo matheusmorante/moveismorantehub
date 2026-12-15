@@ -53,6 +53,175 @@ export function resolveConfiguredBadgeAssetUrl(model: any): string | null {
   return rawUrl ? normalizeConfiguredAssetUrl(rawUrl) : null;
 }
 
+export interface ResolvedOpportunityBadge {
+  name: string;
+  url: string;
+  fallbackUrl?: string;
+  opportunityId: string;
+  opportunityName: string;
+}
+
+/**
+ * Extracts normalized opportunity ID, name and object metadata from a product payload.
+ */
+export function extractProductOpportunityIdentity(
+  product?: any | null,
+  fallbackOpportunityName?: string
+): { oppId: string | null; oppName: string; oppObj: any | null } {
+  const oppObj = typeof product?.opportunity === 'object' ? product.opportunity : null;
+  const oppId =
+    product?.opportunity_id ??
+    product?.opportunityId ??
+    oppObj?.id ??
+    (typeof product?.opportunity === 'string' && product.opportunity.trim()
+      ? product.opportunity.trim()
+      : null) ??
+    (product?.opportunityName?.trim() ? 'opp-by-name' : null);
+
+  const oppName =
+    product?.opportunityName ||
+    oppObj?.name ||
+    fallbackOpportunityName ||
+    (typeof product?.opportunity === 'string' ? product.opportunity : '') ||
+    '';
+
+  return { oppId, oppName, oppObj };
+}
+
+function getModelTimestamp(model: any): number {
+  return new Date(
+    model?.updatedAt || model?.updated_at || model?.createdAt || model?.created_at || 0
+  ).getTime();
+}
+
+function resolveLegacyAndOfficialBadgeUrl(
+  rawUrl: string | null,
+  isQueimaSalvados: boolean,
+  isMegaLiquidacao: boolean,
+  requireModelPresence: boolean
+): string | null {
+  if (
+    isQueimaSalvados &&
+    (rawUrl
+      ? rawUrl.includes('1787790409290.png') || rawUrl.includes('1787790000192.png')
+      : true)
+  ) {
+    return OFFICIAL_QUEIMA_BADGE_URL;
+  }
+
+  if (
+    isMegaLiquidacao &&
+    ((rawUrl && rawUrl.includes('344ad767-a385-4854-8042-52c2623f4aef-1787791058007.png')) ||
+      (!rawUrl && requireModelPresence))
+  ) {
+    return OFFICIAL_LIQUIDACAO_BADGE_URL;
+  }
+
+  return rawUrl;
+}
+
+/**
+ * Resolves the official BADGE asset for a product's opportunity using campaign/library models,
+ * optionally falling back to opportunity image_url or generated SVG seal for UI copy previews.
+ */
+export function resolveOpportunityBadgeVisual(params: {
+  product?: any | null;
+  candidateModels?: any[];
+  fallbackUrlOverride?: string | null;
+  fallbackOpportunityName?: string;
+  allowVisualFallback?: boolean;
+}): ResolvedOpportunityBadge | null {
+  const {
+    product,
+    candidateModels = [],
+    fallbackUrlOverride = null,
+    fallbackOpportunityName,
+    allowVisualFallback = false,
+  } = params;
+
+  const { oppId, oppName, oppObj } = extractProductOpportunityIdentity(
+    product,
+    fallbackOpportunityName
+  );
+  if (!oppId) return null;
+
+  const resolvedOppName = oppName || 'Oportunidade';
+  const matchingBadgeModels = candidateModels.filter(
+    (m: any) =>
+      (m.elementType === 'BADGE' || m.element_type === 'BADGE') &&
+      ((oppId && (m.opportunityId === oppId || m.opportunity_id === oppId)) ||
+        (oppName && m.name && m.name.toLowerCase().includes(oppName.toLowerCase())))
+  );
+
+  const sortedBadgeModels = [...matchingBadgeModels].sort((a: any, b: any) => {
+    const urlA = resolveConfiguredBadgeAssetUrl(a);
+    const urlB = resolveConfiguredBadgeAssetUrl(b);
+    if (urlA && !urlB) return -1;
+    if (!urlA && urlB) return 1;
+    return getModelTimestamp(b) - getModelTimestamp(a);
+  });
+
+  const exactBadgeModel = sortedBadgeModels[0] || null;
+  const isQueimaSalvados = /queima|salvad/i.test(`${resolvedOppName} ${oppId}`);
+  const isMegaLiquidacao =
+    /mega[\s-]*liquida|liquida[çc][ãa]o|344ad767-a385-4854-8042-52c2623f4aef/i.test(
+      `${resolvedOppName} ${oppId}`
+    );
+
+  if (!exactBadgeModel && !allowVisualFallback) {
+    return null;
+  }
+
+  let badgeUrl = exactBadgeModel
+    ? resolveConfiguredBadgeAssetUrl(exactBadgeModel)
+    : fallbackUrlOverride;
+
+  badgeUrl = resolveLegacyAndOfficialBadgeUrl(
+    badgeUrl,
+    isQueimaSalvados,
+    isMegaLiquidacao,
+    Boolean(exactBadgeModel)
+  );
+
+  if (!badgeUrl) {
+    badgeUrl = product?.opportunityImageUrl || oppObj?.image_url || null;
+  }
+
+  const sealFallbackUrl = allowVisualFallback
+    ? isQueimaSalvados
+      ? OFFICIAL_QUEIMA_BADGE_URL
+      : isMegaLiquidacao
+        ? OFFICIAL_LIQUIDACAO_BADGE_URL
+        : createOpportunitySealImage({
+            id: String(oppId),
+            name: resolvedOppName,
+            slug: oppObj?.slug,
+            badge_color: oppObj?.badge_color,
+            border_color: oppObj?.border_color,
+          })
+    : null;
+
+  if (!badgeUrl) {
+    badgeUrl = sealFallbackUrl;
+  }
+
+  if (!badgeUrl) return null;
+
+  return {
+    name:
+      exactBadgeModel?.name ||
+      (isQueimaSalvados
+        ? 'Selo Queima dos Salvados'
+        : isMegaLiquidacao
+          ? 'Selo Mega Liquidação'
+          : 'Selo de Oportunidade'),
+    url: badgeUrl,
+    fallbackUrl: sealFallbackUrl && sealFallbackUrl !== badgeUrl ? sealFallbackUrl : undefined,
+    opportunityId: String(oppId),
+    opportunityName: resolvedOppName,
+  };
+}
+
 export function resolveOfficialAssets(params: {
   product?: any | null;
   activeModels?: any[];
@@ -75,84 +244,22 @@ export function resolveOfficialAssets(params: {
     );
   }
 
-  // 2. Resolver BADGE oficial (SOMENTE se o produto tiver oportunidade correspondente)
-  let badge: ResolvedOfficialAssets['badge'] = null;
-  const oppId =
-    product?.opportunity_id ??
-    product?.opportunityId ??
-    (typeof product?.opportunity === 'object' ? product?.opportunity?.id : null) ??
-    (typeof product?.opportunity === 'string' && product.opportunity.trim()
-      ? product.opportunity.trim()
-      : null) ??
-    (product?.opportunityName?.trim() ? 'opp-by-name' : null);
+  // 2. Resolver BADGE oficial (SOMENTE se o produto tiver modelo BADGE correspondente na campanha/biblioteca)
+  const resolvedBadge = resolveOpportunityBadgeVisual({
+    product,
+    candidateModels,
+    allowVisualFallback: false,
+  });
 
-  if (oppId) {
-    const oppName =
-      product?.opportunityName ||
-      (typeof product?.opportunity === 'object' ? product?.opportunity?.name : null) ||
-      (typeof product?.opportunity === 'string' ? product.opportunity : null) ||
-      'Oportunidade';
-
-    // 1. Tentar obter do modelo BADGE configurado da campanha / biblioteca de elementos.
-    // Prioriza modelos que possuem asset real configurado (generatedAssetUrl ou anexo) e mais recente.
-    const matchingBadgeModels = candidateModels.filter(
-      (m: any) =>
-        (m.elementType === 'BADGE' || m.element_type === 'BADGE') &&
-        ((oppId && (m.opportunityId === oppId || m.opportunity_id === oppId)) ||
-          (oppName && m.name && m.name.toLowerCase().includes(oppName.toLowerCase())))
-    );
-
-    const sortedBadgeModels = [...matchingBadgeModels].sort((a: any, b: any) => {
-      const urlA = resolveConfiguredBadgeAssetUrl(a);
-      const urlB = resolveConfiguredBadgeAssetUrl(b);
-      if (urlA && !urlB) return -1;
-      if (!urlA && urlB) return 1;
-      const dateA = new Date(
-        a.updatedAt || a.updated_at || a.createdAt || a.created_at || 0
-      ).getTime();
-      const dateB = new Date(
-        b.updatedAt || b.updated_at || b.createdAt || b.created_at || 0
-      ).getTime();
-      return dateB - dateA;
-    });
-
-    const exactBadgeModel = sortedBadgeModels[0] || null;
-    const isQueimaSalvados = /queima|salvad/i.test(`${oppName} ${oppId}`);
-
-    if (exactBadgeModel) {
-      let badgeUrl = resolveConfiguredBadgeAssetUrl(exactBadgeModel);
-
-      // Se o asset for a imagem antiga retangular sem fogo ou nulo para Queima dos Salvados:
-      if (
-        isQueimaSalvados &&
-        (!badgeUrl ||
-          badgeUrl.includes('1787790409290.png') ||
-          badgeUrl.includes('1787790000192.png'))
-      ) {
-        badgeUrl = OFFICIAL_QUEIMA_BADGE_URL;
+  const badge: ResolvedOfficialAssets['badge'] = resolvedBadge
+    ? {
+        name: resolvedBadge.name,
+        url: resolvedBadge.url,
+        role: 'OFFICIAL_ASSET',
+        opportunityId: resolvedBadge.opportunityId,
+        opportunityName: resolvedBadge.opportunityName,
       }
-
-      // Se ainda não houver asset no modelo, usa o asset da oportunidade do produto (sem forçar imagem legada)
-      if (!badgeUrl) {
-        badgeUrl =
-          product?.opportunityImageUrl ||
-          (typeof product?.opportunity === 'object' ? product?.opportunity?.image_url : null) ||
-          null;
-      }
-
-      if (badgeUrl) {
-        badge = {
-          name:
-            exactBadgeModel.name ||
-            (isQueimaSalvados ? 'Selo Queima dos Salvados' : 'Selo de Oportunidade'),
-          url: badgeUrl,
-          role: 'OFFICIAL_ASSET',
-          opportunityId: oppId,
-          opportunityName: oppName,
-        };
-      }
-    }
-  }
+    : null;
 
   return {
     logo: {

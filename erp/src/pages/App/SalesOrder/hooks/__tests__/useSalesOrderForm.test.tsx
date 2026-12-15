@@ -738,5 +738,32 @@ describe('vinculação de cliente e toggle de usar mesmo endereço (useCustomerA
     });
     expect(result.current.state.shipping.useCustomerAddress).toBe(true);
   });
+
+  it('mantém trava contra autosave mesmo após re-renderizações durante a submissão', async () => {
+    vi.useFakeTimers();
+    let finishSave!: (id: string) => void;
+    mocks.save.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => { fill(result.current); });
+
+    let pendingComplete!: Promise<unknown>;
+    await act(async () => {
+      pendingComplete = result.current.actions.handleCompleteOrder();
+    });
+    expect(result.current.state.isSaving).toBe(true);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+
+    // Simula alteração/re-renderização enquanto a submissão ainda aguarda resposta do banco
+    act(() => { result.current.actions.setObservation('Editando durante envio'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishSave('pedido-finalizado');
+      await pendingComplete;
+    });
+    expect(result.current.state.isSaving).toBe(false);
+  });
 });
 

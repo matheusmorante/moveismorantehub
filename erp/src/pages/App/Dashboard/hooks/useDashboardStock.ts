@@ -66,8 +66,8 @@ export const useDashboardStock = (): StockData => {
     enabled,
     queryFn: ({ signal }) => fetchDashboardStock(signal),
     staleTime: 30_000,
-    refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
   useEffect(() => {

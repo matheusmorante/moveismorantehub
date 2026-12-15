@@ -89,10 +89,7 @@ export function useScopedOrderSchedule(scope: OrderScheduleScope, filters: Recor
     const stopConnection = connectivityService.subscribe((connected) => {
       if (connected !== wasConnected) { wasConnected = connected; void reload(); }
     });
-    let lastSync: string | undefined;
-    const stopSync = offlineSyncManager.subscribe((summary) => {
-      if (summary.lastSyncAt && summary.lastSyncAt !== lastSync) { lastSync = summary.lastSyncAt; void reload(); }
-    });
+    const stopSync = offlineSyncManager.subscribeToCompletedSync(() => void reload());
     return () => { sequence.current += 1; controller.current?.abort(); stopRealtime(); stopConnection(); stopSync(); };
   }, [enabled, reload, scope]);
   const onRefresh = useCallback(() => { setRefreshing(true); void reload(); }, [reload]);

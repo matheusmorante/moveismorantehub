@@ -143,8 +143,11 @@ export const useOrderFormSubmission = ({
           const orderData = data as unknown as Order;
           setErrors({});
           if (orderData.is_test !== true) {
-            const currentIdx = await ensureOrderCode();
-            if (!currentIdx) return false;
+            const currentIdx = (await ensureOrderCode()) || latestState.current.orderIndex;
+            if (!currentIdx) {
+              toast.error('Não foi possível gerar o código do pedido. Tente salvar novamente.');
+              return false;
+            }
             orderData.orderIndex = currentIdx;
             orderData.orderNumber = currentIdx;
           }
@@ -248,9 +251,13 @@ export const useOrderFormSubmission = ({
             return false;
           }
           if (orderData.is_test !== true) {
-            if (!currentIdx) return false;
-            orderData.orderIndex = currentIdx;
-            orderData.orderNumber = currentIdx;
+            const resolvedIdx = currentIdx || latestState.current.orderIndex;
+            if (!resolvedIdx) {
+              toast.error('Não foi possível gerar o código do pedido. Tente finalizar novamente.');
+              return false;
+            }
+            orderData.orderIndex = resolvedIdx;
+            orderData.orderNumber = resolvedIdx;
           }
           if (!orderData.id && latestState.current.currentOrderId) {
             orderData.id = latestState.current.currentOrderId;

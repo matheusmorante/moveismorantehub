@@ -1,4 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
+import { PRODUCT_VARIATION_FILTER_EMBED } from '../../../../../../shared-utils/productListSearch';
 import type Product from '../../../types/product.type';
 import { getProductSalesStats, searchHistoricalItems } from './productAnalyticsQueryService';
 import { applyCompositionAvailability } from './compositionAvailability';
@@ -95,7 +96,8 @@ const resolvePageProjection = (
 
 const fetchProductsBatchMetadata = async (
   productUuids: string[],
-  includeTrashEligibility: boolean
+  includeTrashEligibility: boolean,
+  signal?: AbortSignal,
 ): Promise<{
   eligibilityMap: Map<string, TrashEligibilityEntry>;
   campaignByProduct: Map<string, ActiveCampaignPriceRow>;
@@ -113,7 +115,9 @@ const fetchProductsBatchMetadata = async (
     includeTrashEligibility
       ? withAbortTimeout(
           supabase.rpc('get_products_trash_eligibility', { p_product_ids: productUuids }),
-          'products:trash-eligibility'
+          'products:trash-eligibility',
+          undefined,
+          signal,
         )
       : Promise.resolve({ data: [] as TrashEligibilityRow[], error: null }),
     withAbortTimeout(
@@ -121,7 +125,9 @@ const fetchProductsBatchMetadata = async (
         .from('active_campaign_prices')
         .select('product_id, variation_id, promotion_id, promotion_name, promotion_discount_percent')
         .in('product_id', productUuids),
-      'products:active-campaign-prices'
+      'products:active-campaign-prices',
+      undefined,
+      signal,
     ),
   ]);
 
@@ -215,6 +221,7 @@ export const fetchProductsPage = async (
     productProjection?: 'componentAutocomplete' | 'salesOrderAutocomplete';
     includeCompositions?: boolean;
     searchVariationsAsEmbed?: boolean;
+    signal?: AbortSignal;
   } = {}
 ): Promise<{ data: Product[]; total: number }> => {
   try {
@@ -229,7 +236,7 @@ export const fetchProductsPage = async (
     const projection = resolvePageProjection(requestOptions.productProjection);
 
     const baseQuery = supabase.from(TABLE_NAME).select(
-      searchVariationsAsEmbed ? `${projection},search_variations:product_variations(id)` : projection,
+      searchVariationsAsEmbed ? `${projection},${PRODUCT_VARIATION_FILTER_EMBED}` : projection,
       requestOptions.includeTotal === false ? {} : { count: 'exact' }
     );
 
@@ -249,7 +256,9 @@ export const fetchProductsPage = async (
       ascending,
       from,
       to,
-    });
+    }, requestOptions.signal);
+
+    if (requestOptions.signal?.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
 
     if (error) {
       console.error('[ProductService] Erro na paginação do BD:', error);
@@ -260,7 +269,9 @@ export const fetchProductsPage = async (
     const rows = (data || []) as RawProductRow[];
     const productUuids = rows.map((row) => row.id).filter(isUuid);
     const { eligibilityMap, campaignByProduct, campaignByVariation } =
-      await fetchProductsBatchMetadata(productUuids, requestOptions.includeTrashEligibility !== false);
+      await fetchProductsBatchMetadata(productUuids, requestOptions.includeTrashEligibility !== false, requestOptions.signal);
+
+    if (requestOptions.signal?.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
 
     const mapped: Product[] = rows.map((row, idx) => {
       const baseProduct = isComponentAutocomplete
@@ -278,11 +289,11 @@ export const fetchProductsPage = async (
       data:
         isComponentAutocomplete || isSalesOrderAutocomplete
           ? mapped
-          : await applyCompositionAvailability(mapped),
+          : await applyCompositionAvailability(mapped, requestOptions.signal),
       total: count ?? 0,
     };
   } catch (error) {
-    console.error('[ProductService] Exceção em fetchProductsPage:', error);
+    if (!requestOptions.signal?.aborted) console.error('[ProductService] Exceção em fetchProductsPage:', error);
     if (requestOptions.throwOnError) throw error;
     return { data: [], total: 0 };
   }

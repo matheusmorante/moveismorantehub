@@ -60,9 +60,12 @@ describe('inbound invoice catalog lookup', () => {
 
     expect(mocks.fetchMobileProductsPage).toHaveBeenCalledWith(
       1,
-      6,
+      21,
       expect.objectContaining({
         search: 'guarda roupa',
+        autocomplete: true,
+        includeTotal: false,
+        includeTrashEligibility: false,
         supplierId: SUPPLIER_ID,
         statusFilter: 'active',
         includeMerged: false,

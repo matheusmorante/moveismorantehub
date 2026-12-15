@@ -3,7 +3,7 @@ import Product from '../../types/product.type';
 import { getSettings, subscribeToSettings } from '@/pages/utils/settingsService';
 import { isIdentifiedTestArtifact } from '../../../../../shared-utils/testing/testArtifactPolicy';
 import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
-import { subscribeToOrderChanges } from '../orderSyncQueries/sharedOrdersRealtime';
+import { subscribeToOrderChanges, subscribeToOrderSignals } from '../orderSyncQueries/sharedOrdersRealtime';
 
 export type NotificationSeverity = 'critical' | 'warning' | 'info';
 export type NotificationCategory = 'stock' | 'order' | 'system' | 'match';
@@ -29,6 +29,9 @@ type MatchNotificationSummary = {
 };
 
 const READ_KEY = 'pdv_notifications_read';
+const SNAPSHOT_FRESH_MS = 30_000;
+const FOCUS_REFRESH_COOLDOWN_MS = 60_000;
+const RECONNECT_BATCH_WINDOW_MS = 10_000;
 
 const getReadIds = (): Set<string> => {
   try {
@@ -256,6 +259,8 @@ let notificationGeneration = 0;
 let notificationFetchedAt = 0;
 let notificationSessionInvalidated = false;
 let notificationStop: (() => void) | null = null;
+let idleReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+let hasPendingNotificationChanges: (() => boolean) | null = null;
 let notificationNeedsRefresh = false;
 let notificationSubscriberNeedsRetry = false;
 let notificationAbortController: AbortController | null = null;
@@ -461,7 +466,31 @@ const fetchAndNotify = async (refreshProducts = true, refreshOrders = true, refr
   return notificationRequest;
 };
 
-export const subscribeToNotifications = (callback: (notifications: AppNotification[]) => void) => {
+// A closed drawer can reuse a recent snapshot only while its invalidation
+// listeners are alive. The first change while idle discards it without a read.
+const releaseIfIdle = () => {
+  if (notificationSubscribers.size) return false;
+  if (idleReleaseTimer !== null) clearTimeout(idleReleaseTimer);
+  idleReleaseTimer = null;
+  notificationStop?.();
+  notificationStop = null;
+  hasPendingNotificationChanges = null;
+  invalidateNotificationWork();
+  notificationSnapshot = [];
+  notificationFetchedAt = 0;
+  return true;
+};
+
+export const subscribeToNotifications = (
+  callback: (notifications: AppNotification[]) => void,
+  { reuseOnReopen = false }: { reuseOnReopen?: boolean } = {},
+) => {
+  if (idleReleaseTimer !== null) {
+    clearTimeout(idleReleaseTimer);
+    idleReleaseTimer = null;
+    // Background tabs can defer the expiry timer.
+    if (Date.now() - notificationFetchedAt >= SNAPSHOT_FRESH_MS) releaseIfIdle();
+  }
   notificationSubscribers.add(callback);
   if (!notificationStop) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -470,17 +499,29 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     let scheduledProductRefresh = false;
     let scheduledOrderRefresh = false;
     let scheduledMatchRefresh = false;
+    let pendingBackgroundProductRefresh = false;
+    let pendingBackgroundOrderRefresh = false;
+    let pendingBackgroundMatchRefresh = false;
+    let hasUndeliveredOrderChange = false;
+    let channelReady = false;
+    const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const runRefresh = (forceFull = false) => {
       timer = undefined;
       reconnectRefreshScheduled = false;
-      if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
+      if (stopped || releaseIfIdle() || notificationSessionInvalidated) return;
       const refreshProducts = forceFull || scheduledProductRefresh;
       const refreshOrders = forceFull || scheduledOrderRefresh;
       const refreshMatches = forceFull || scheduledMatchRefresh;
       scheduledProductRefresh = false;
       scheduledOrderRefresh = false;
       scheduledMatchRefresh = false;
+      if (isTabHidden()) {
+        pendingBackgroundProductRefresh ||= refreshProducts;
+        pendingBackgroundOrderRefresh ||= refreshOrders;
+        pendingBackgroundMatchRefresh ||= refreshMatches;
+        return;
+      }
       if (notificationRequest) {
         notificationNeedsRefresh = true;
         notificationNeedsProductRefresh ||= refreshProducts;
@@ -490,7 +531,17 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     };
 
     const refresh = (refreshProducts = true, refreshOrders = true, refreshMatches = false) => {
-      if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
+      if (stopped || releaseIfIdle() || notificationSessionInvalidated) return;
+      if (isTabHidden()) {
+        pendingBackgroundProductRefresh ||= refreshProducts;
+        pendingBackgroundOrderRefresh ||= refreshOrders;
+        pendingBackgroundMatchRefresh ||= refreshMatches;
+        if (timer) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        return;
+      }
       scheduledProductRefresh ||= refreshProducts;
       scheduledOrderRefresh ||= refreshOrders;
       scheduledMatchRefresh ||= refreshMatches;
@@ -499,11 +550,11 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     };
 
     const refreshAfterReconnect = (delayMs = 750) => {
-      if (stopped || !notificationSubscribers.size || notificationSessionInvalidated) return;
+      if (stopped || releaseIfIdle() || notificationSessionInvalidated) return;
       const now = Date.now();
       if (notificationReconnectBatchUntil <= now) {
         notificationReconnectBatchStartedAt = now;
-        notificationReconnectBatchUntil = now + 3_500;
+        notificationReconnectBatchUntil = now + RECONNECT_BATCH_WINDOW_MS;
       }
 
       const batchStartedAt = notificationReconnectBatchStartedAt;
@@ -514,6 +565,12 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
         notificationLastAttemptIncludesProducts && notificationLastAttemptIncludesOrders && notificationLastAttemptIncludesMatches &&
         notificationLastAttemptStartedAt >= batchStartedAt;
       if (requestAlreadyCoversReconnect || successfulAttemptAlreadyCoversReconnect) return;
+      if (isTabHidden()) {
+        pendingBackgroundProductRefresh = true;
+        pendingBackgroundOrderRefresh = true;
+        pendingBackgroundMatchRefresh = true;
+        return;
+      }
       if (reconnectRefreshScheduled) return;
       reconnectRefreshScheduled = true;
       if (timer) {
@@ -525,16 +582,38 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       timer = setTimeout(() => runRefresh(true), delayMs);
     };
 
-    const focus = () => { if (document.visibilityState === 'visible') refresh(true, true, true); };
+    const focus = () => {
+      if (stopped || notificationSessionInvalidated) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const hasPendingBackground =
+        pendingBackgroundProductRefresh ||
+        pendingBackgroundOrderRefresh ||
+        pendingBackgroundMatchRefresh;
+      if (hasPendingBackground) {
+        const refreshProducts = pendingBackgroundProductRefresh;
+        const refreshOrders = pendingBackgroundOrderRefresh;
+        const refreshMatches = pendingBackgroundMatchRefresh;
+        pendingBackgroundProductRefresh = false;
+        pendingBackgroundOrderRefresh = false;
+        pendingBackgroundMatchRefresh = false;
+        refresh(refreshProducts, refreshOrders, refreshMatches);
+        return;
+      }
+      if (!notificationFetchedAt || Date.now() - notificationFetchedAt >= FOCUS_REFRESH_COOLDOWN_MS) {
+        refresh(true, true, true);
+      }
+    };
     let hasSubscribedOnce = false;
     let hadIssueBeforeFirstSubscription = false;
-    const channel = supabase.channel('notification-snapshot-updates')
+    // A quick remount can overlap the previous channel's asynchronous removal.
+    const channel = supabase.channel(`notification-snapshot-updates-${notificationGeneration}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh(true, false))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, () => refresh(true, false))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false, true))
       .subscribe((status) => {
         if (stopped) return;
         if (status === 'SUBSCRIBED') {
+          channelReady = true;
           if (!hasSubscribedOnce) {
             hasSubscribedOnce = true;
             if (hadIssueBeforeFirstSubscription) refreshAfterReconnect(3_250);
@@ -545,6 +624,8 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
         }
 
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          channelReady = false;
+          if (releaseIfIdle()) return;
           hadIssueBeforeFirstSubscription = true;
         }
       });
@@ -554,18 +635,38 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       if (key !== conditionKey) { conditionKey = key; refresh(true, false); }
     });
     const stopOrders = subscribeToOrderChanges((event) => {
+      hasUndeliveredOrderChange = false;
       if (event?.reason === 'reconnected') refreshAfterReconnect();
       else refresh(false, true);
     });
-    const auth = supabase.auth.onAuthStateChange((event) => {
+    // The shared order service batches reads for three seconds. Observe its
+    // immediate signals too, so an idle drawer never reuses a stale snapshot
+    // while that batch is still waiting.
+    const stopOrderSignals = subscribeToOrderSignals((signal) => {
+      if (stopped || signal === 'subscribed') return;
+      if (releaseIfIdle()) return;
+      hasUndeliveredOrderChange = true;
+    });
+    const auth = supabase.auth.onAuthStateChange((event, session) => {
+      if (stopped) return;
+      // A new session can start while the drawer has no subscribers.
+      if (event === 'INITIAL_SESSION' && session?.user && notificationSessionInvalidated) {
+        notificationSessionInvalidated = false;
+        refresh(true, true, true);
+        return;
+      }
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
         notificationSessionInvalidated = event === 'SIGNED_OUT';
+        if (releaseIfIdle()) return;
         if (timer) clearTimeout(timer);
         timer = undefined;
         reconnectRefreshScheduled = false;
         scheduledProductRefresh = false;
         scheduledOrderRefresh = false;
         scheduledMatchRefresh = false;
+        pendingBackgroundProductRefresh = false;
+        pendingBackgroundOrderRefresh = false;
+        pendingBackgroundMatchRefresh = false;
         invalidateNotificationWork();
         notificationSnapshot = []; notificationFetchedAt = 0;
         publishNotifications(); if (event === 'SIGNED_IN') refresh(true, true, true);
@@ -573,6 +674,10 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     });
     document.addEventListener('visibilitychange', focus);
     window.addEventListener('focus', focus);
+    hasPendingNotificationChanges = () =>
+      !channelReady || hasUndeliveredOrderChange || Boolean(timer) || reconnectRefreshScheduled ||
+      scheduledProductRefresh || scheduledOrderRefresh || scheduledMatchRefresh ||
+      pendingBackgroundProductRefresh || pendingBackgroundOrderRefresh || pendingBackgroundMatchRefresh;
     notificationStop = () => {
       stopped = true;
       if (timer) clearTimeout(timer);
@@ -581,13 +686,16 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
       scheduledProductRefresh = false;
       scheduledOrderRefresh = false;
       scheduledMatchRefresh = false;
-      stopSettings(); stopOrders(); auth.data.subscription.unsubscribe(); void supabase.removeChannel(channel);
+      pendingBackgroundProductRefresh = false;
+      pendingBackgroundOrderRefresh = false;
+      pendingBackgroundMatchRefresh = false;
+      stopSettings(); stopOrders(); stopOrderSignals(); auth.data.subscription.unsubscribe(); void supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', focus);
       window.removeEventListener('focus', focus);
     };
   }
   if (notificationFetchedAt) publishNotifications();
-  if (!notificationFetchedAt || Date.now() - notificationFetchedAt > 30_000) {
+  if (!notificationFetchedAt || Date.now() - notificationFetchedAt >= SNAPSHOT_FRESH_MS) {
     if (notificationRequest && notificationRequestIncludesProducts && notificationRequestIncludesOrders) {
       // Share a full read already in flight; retry it if it fails.
       notificationSubscriberNeedsRetry = true;
@@ -596,10 +704,14 @@ export const subscribeToNotifications = (callback: (notifications: AppNotificati
     }
   }
   return () => {
-    notificationSubscribers.delete(callback);
-    if (!notificationSubscribers.size) {
-      notificationStop?.(); notificationStop = null;
-      invalidateNotificationWork(); notificationSnapshot = []; notificationFetchedAt = 0;
+    if (!notificationSubscribers.delete(callback) || notificationSubscribers.size) return;
+    const age = Date.now() - notificationFetchedAt;
+    if (reuseOnReopen && notificationLastAttemptSucceeded && !notificationMatchRowsStale &&
+        hasPendingNotificationChanges && !hasPendingNotificationChanges() &&
+        !notificationRequest && age >= 0 && age < SNAPSHOT_FRESH_MS) {
+      idleReleaseTimer = setTimeout(releaseIfIdle, SNAPSHOT_FRESH_MS - age);
+      return;
     }
+    releaseIfIdle();
   };
 };

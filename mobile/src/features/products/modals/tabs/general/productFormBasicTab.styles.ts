@@ -188,11 +188,32 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#ffffff',
   },
+  selectBoxDisabled: {
+    opacity: 0.7,
+  },
   selectBoxText: {
     fontSize: 13,
     fontWeight: '600',
     color: '#1e293b',
     flex: 1,
+  },
+  opportunityPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  opportunityPreviewImage: {
+    width: 96,
+    height: 32,
+  },
+  opportunityPreviewText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  opportunityPreviewTextDark: {
+    color: '#cbd5e1',
   },
   textarea: {
     minHeight: 88,

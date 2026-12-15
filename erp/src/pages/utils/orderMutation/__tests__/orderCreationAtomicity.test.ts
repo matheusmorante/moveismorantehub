@@ -57,6 +57,7 @@ vi.mock('../orderStatusWorkflowService', () => ({ recordOrderStatusHistory: mock
 
 import { executeSaveOrder } from '../orderCreationService';
 import { executeUpdateOrder } from '../orderUpdateService';
+import { assertOrderHasNoCompositionLines, clearVerifiedCompositionProductCache } from '../orderCompositionRules';
 import { setPersistedOrderDataSnapshot } from '../../orderMapper';
 import { bindTestArtifactContext, clearTestArtifactContext } from '../../../../../../shared-utils/testing/testArtifactContext';
 import { registerOrderTestArtifactGuardCases } from './orderTestArtifactGuardCases';
@@ -96,6 +97,7 @@ const statementTimeout = { code: '57014', message: 'canceling statement due to s
 describe('cadastro de pedido com estoque atômico', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearVerifiedCompositionProductCache();
     mocks.from.mockReset();
     mocks.from.mockImplementation((table: string) => {
       if (table !== 'products') throw new Error(`Unexpected table: ${table}`);
@@ -701,5 +703,88 @@ describe('cadastro de pedido com estoque atômico', () => {
       executeUpdateOrder('pedido-1', invalidTimeRangeSale as any, async () => scheduledSale as any)
     ).rejects.toThrow('O horário final deve ser posterior ao horário inicial.');
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('recupera rascunho já persistido quando a criação colide na chave de idempotência', async () => {
+    const draftOrder = { ...scheduledSale, status: 'draft', orderIndex: 123 };
+    const orderQuery: any = {
+      select: vi.fn(() => orderQuery),
+      eq: vi.fn(() => orderQuery),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { id: '550e8400-e29b-41d4-a716-446655440010', status: 'draft', order_type: 'sale', order_index: 123 },
+        error: null,
+      }),
+    };
+    mocks.from.mockImplementation((table: string) =>
+      table === 'orders'
+        ? orderQuery
+        : { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) }
+    );
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0001', message: 'Identificador do pedido já utilizado com conteúdo diferente' },
+    });
+    const updateOrder = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      executeSaveOrder(draftOrder as any, updateOrder, {
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440010',
+      })
+    ).resolves.toBe('550e8400-e29b-41d4-a716-446655440010');
+
+    expect(updateOrder).toHaveBeenCalledWith(
+      '550e8400-e29b-41d4-a716-446655440010',
+      expect.objectContaining({ id: '550e8400-e29b-41d4-a716-446655440010', status: 'draft' })
+    );
+  });
+
+  it('informa quando a chave de idempotência já pertence a pedido finalizado sem duplicar', async () => {
+    const orderQuery: any = {
+      select: vi.fn(() => orderQuery),
+      eq: vi.fn(() => orderQuery),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { id: '550e8400-e29b-41d4-a716-446655440010', status: 'scheduled', order_type: 'sale', order_index: 13702 },
+        error: null,
+      }),
+    };
+    mocks.from.mockImplementation((table: string) =>
+      table === 'orders'
+        ? orderQuery
+        : { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) }
+    );
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0001', message: 'Identificador do pedido já utilizado com conteúdo diferente' },
+    });
+    const updateOrder = vi.fn();
+
+    await expect(
+      executeSaveOrder({ ...scheduledSale, orderIndex: 13702 } as any, updateOrder, {
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440010',
+      })
+    ).rejects.toThrow('O pedido #13702 já foi salvo anteriormente');
+
+    expect(updateOrder).not.toHaveBeenCalled();
+  });
+
+  it('rejeita item composto inline sem consultar banco e reutiliza validação em cache curto', async () => {
+    await expect(
+      assertOrderHasNoCompositionLines({
+        orderType: 'sale',
+        items: [{ description: 'Conjunto Quarto', itemType: 'composition' } as any],
+      })
+    ).rejects.toThrow('serve apenas para selecionar os componentes');
+    expect(mocks.from).not.toHaveBeenCalled();
+
+    const productId = '11111111-1111-4111-8111-111111111111';
+    mocks.from.mockReturnValue({
+      select: () => ({
+        in: () => Promise.resolve({ data: [{ id: productId, name: 'Mesa', item_type: 'product' }], error: null }),
+      }),
+    });
+
+    await assertOrderHasNoCompositionLines({ orderType: 'sale', items: [{ productId } as any] });
+    await assertOrderHasNoCompositionLines({ orderType: 'sale', items: [{ productId } as any] });
+    expect(mocks.from).toHaveBeenCalledTimes(1);
   });
 });

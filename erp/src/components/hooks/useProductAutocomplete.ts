@@ -5,6 +5,7 @@ import { useZodForm, flattenFormErrors } from '@/hooks/useZodForm';
 import {
   PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS,
   PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS,
+  hasProductAutocompleteTerm,
   productAutocompleteFormSchema,
 } from '../../../../shared-utils/productAutocompleteFormSchema';
 import { withTimeout } from '../../../../shared-utils/core/withTimeout';
@@ -87,9 +88,9 @@ export function useProductAutocomplete({
     isSelected,
   ]);
   const latest = useRef({ context, localProducts }); latest.current = { context, localProducts };
-  const { enqueueAndRun } = useZodForm(productAutocompleteFormSchema, { query, supplierId, parentsOnly, variationsOnly, includeDeactivated, excludeCombos, compositionsOnly, allowedProductKinds: allowedProductKinds ? [...allowedProductKinds] : undefined });
+  const { validateValues } = useZodForm(productAutocompleteFormSchema, { query, supplierId, parentsOnly, variationsOnly, includeDeactivated, excludeCombos, compositionsOnly, allowedProductKinds: allowedProductKinds ? [...allowedProductKinds] : undefined });
   const setQuery = (next: string) => {
-    generation.current += 1; changeQuery(next); setSuggestions([]); setSearchError(''); setIsLoading(next.trim().length >= 3 && !disabled && !isSelected);
+    generation.current += 1; changeQuery(next); setSuggestions([]); setSearchError(''); setIsLoading(hasProductAutocompleteTerm(next) && !disabled && !isSelected);
   };
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -98,69 +99,68 @@ export function useProductAutocomplete({
   }, [value]);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const canSearch = showSuggestions && !disabled && !isSelected && hasProductAutocompleteTerm(query);
 
   useEffect(() => {
+    if (!canSearch) return;
     const handleProductUpdated = () => { generation.current += 1; setSuggestions([]); setRefreshKey((k) => k + 1); };
     if (typeof window !== 'undefined') {
       window.addEventListener('product-updated', handleProductUpdated);
       return () => window.removeEventListener('product-updated', handleProductUpdated);
     }
-  }, []);
+  }, [canSearch]);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
     setSuggestions([]); setSearchError('');
-    setIsLoading(!disabled && !isSelected && query.trim().length >= 3);
+    setIsLoading(canSearch);
+    if (!canSearch) return;
+    let active = true;
+    const productController = new AbortController();
+    const compositionController = new AbortController();
 
     const fetchSuggestions = async () => {
-      if (disabled || isSelected || query.trim().length < 3) {
-        if (active) {
-          setSuggestions([]);
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      if (active) setIsLoading(true);
       try {
-        await enqueueAndRun({ query, supplierId, parentsOnly, variationsOnly, includeDeactivated, excludeCombos, compositionsOnly, allowedProductKinds: allowedProductKinds ? [...allowedProductKinds] : undefined }, async (values) => {
-        if (!active) return;
-        const { query: trimmed, supplierId: parsedSupplierId, parentsOnly, variationsOnly, includeDeactivated, excludeCombos, compositionsOnly, allowedProductKinds } = values;
+        const values = await validateValues(
+          { query, supplierId, parentsOnly, variationsOnly, includeDeactivated, excludeCombos, compositionsOnly, allowedProductKinds: allowedProductKinds ? [...allowedProductKinds] : undefined },
+          (errors) => { if (active) setSearchError(Object.values(flattenFormErrors(errors))[0] || 'Confira os dados da busca.'); }
+        );
+        if (!active || values === false) return;
+        const { query: trimmed, supplierId: parsedSupplierId } = values;
         const words = trimmed.split(/\s+/).filter((w) => w.length > 0);
         const productSearch = localProducts !== undefined
           ? Promise.resolve(localProducts)
           : withTimeout(fetchAllProductSearchResults(
               trimmed,
               parsedSupplierId,
-              includeDeactivated,
+              values.includeDeactivated,
+              // O limite remoto conta pais. Variações, vínculos e origens de estoque
+              // podem desqualificar candidatos antes das cinco sugestões visíveis.
               25 + (excludedProductLinks?.length || 0),
-              compositionsOnly ? 'composition' : undefined,
+              values.compositionsOnly ? 'composition' : undefined,
               includeTrashEligibility,
               filterCombosOnServer,
               compactComponentProjection,
               compactSalesOrderProjection,
               includeCompositions,
-            ), 10000, null, 'autocomplete:produtos');
+              productController.signal,
+            ), 10000, null, 'autocomplete:produtos').then((result) => {
+              if (result === null) productController.abort();
+              return result;
+            });
         const compositionSearch = includeCompositions
           ? withTimeout(
-              fetchCompositionAutocompleteResults(trimmed),
+              fetchCompositionAutocompleteResults(trimmed, compositionController.signal),
               10000,
               null,
               'autocomplete:produtos-compostos'
             )
-              .then((data) => data === null
-                ? { data: [] as Product[], error: new Error('A busca de produtos compostos excedeu o tempo limite.') }
-                : { data, error: null })
+              .then((data) => {
+                if (data === null) {
+                  compositionController.abort();
+                  return { data: [] as Product[], error: new Error('A busca de produtos compostos excedeu o tempo limite.') };
+                }
+                return { data, error: null };
+              })
               .catch((error) => ({ data: [] as Product[], error }))
           : Promise.resolve({ data: [] as Product[], error: null });
         const [productsData, compositionResult] = await Promise.all([
@@ -198,8 +198,9 @@ export function useProductAutocomplete({
         const searchNormNameWords = words.map(normalizeProductSearchSeparators);
 
         combinedProducts.forEach((p: Product) => {
+          if (items.length >= PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS) return;
           const itemType = p.itemType || (p as any).item_type || 'product';
-          if (compositionsOnly && itemType !== 'composition') return;
+          if (values.compositionsOnly && itemType !== 'composition') return;
           const isComposition =
             itemType === 'composition' ||
             Boolean((p as any).isComposition || p.isCombo || (p as any).is_combo);
@@ -207,10 +208,10 @@ export function useProductAutocomplete({
 
           const productKind = getProductKind(p);
           const isSalvado = productKind === 'salvado';
-          if (allowedProductKinds && !allowedProductKinds.includes(productKind)) return;
+          if (values.allowedProductKinds && !values.allowedProductKinds.includes(productKind)) return;
 
           if (
-            excludeCombos &&
+            values.excludeCombos &&
             (p.isCombo ||
               (p as any).itemType === 'combo' ||
               (p as any).item_type === 'combo' ||
@@ -231,11 +232,11 @@ export function useProductAutocomplete({
           }
 
           const variations = p.variations || [];
-          const parentIsSelectable = allowedProductKinds
+          const parentIsSelectable = values.allowedProductKinds
             ? isSalvado || p.active !== false
-            : includeDeactivated || p.active !== false;
+            : values.includeDeactivated || p.active !== false;
 
-          if (parentsOnly) {
+          if (values.parentsOnly) {
             if (!parentIsSelectable) return;
             const baseName = (p.name || p.title || '').trim();
             const normalizedBaseName = normalizeProductSearchSeparators(baseName);
@@ -248,9 +249,10 @@ export function useProductAutocomplete({
             if (matchesAll && !isAlreadyLinked(p.id!)) items.push({ product: p });
           } else if (variations.length > 0) {
             variations.forEach((v) => {
-              const variationIsSelectable = allowedProductKinds
+              if (items.length >= PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS) return;
+              const variationIsSelectable = values.allowedProductKinds
                 ? isSalvado || v.active !== false
-                : includeDeactivated || v.active !== false;
+                : values.includeDeactivated || v.active !== false;
               if (
                 variationIsSelectable &&
                 !v.mergedToVariationId &&
@@ -273,7 +275,7 @@ export function useProductAutocomplete({
                 }
               }
             });
-          } else if (!variationsOnly) {
+          } else if (!values.variationsOnly) {
             const baseName = (p.name || p.title || '').trim();
             if (parentIsSelectable) {
               const matchesAll = searchNormWords.every(
@@ -292,10 +294,10 @@ export function useProductAutocomplete({
               ? 'Não foi possível buscar produtos compostos agora. Os demais produtos continuam disponíveis.'
               : ''
           );
-          setSuggestions(items.slice(0, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS));
+          setSuggestions(items);
         }
-        }, (errors) => { if (active) setSearchError(Object.values(flattenFormErrors(errors))[0] || 'Confira os dados da busca.'); });
       } catch {
+        compositionController.abort();
         if (active) setSearchError('Não foi possível buscar produtos. Consulte novamente.');
       } finally {
         if (active) {
@@ -308,6 +310,8 @@ export function useProductAutocomplete({
     return () => {
       active = false;
       clearTimeout(timeoutId);
+      productController.abort();
+      compositionController.abort();
     };
   }, [
     query,
@@ -327,9 +331,8 @@ export function useProductAutocomplete({
     excludedProductLinks,
     localProducts,
     refreshKey,
-    disabled,
-    isSelected,
-    enqueueAndRun,
+    canSearch,
+    validateValues,
   ]);
 
   const handleQueryChange = (val: string) => {

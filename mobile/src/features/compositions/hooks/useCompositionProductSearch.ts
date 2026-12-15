@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react';
 import { fetchMobileProductsPage } from '../../products/services/products/mobileProductFetchService';
+import { matchingCompositionVariations } from '../../products/services/compositions/mobileProductCompositionService';
 import { submittedSearchFormSchema } from '../../../../../shared-utils/lookupFormSchemas';
 import { useZodForm } from '../../../hooks/useZodForm';
+import {
+  hasProductAutocompleteTerm,
+  PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS,
+  PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS,
+} from '../../../../../shared-utils/productAutocompleteFormSchema';
 
 /**
  * Hook de busca debounced de produtos e variações para seleção na composição móvel.
@@ -17,21 +23,28 @@ export function useCompositionProductSearch(visible: boolean) {
   });
 
   useEffect(() => {
-    if (!visible || searchTerm.trim().length < 2) {
-      setResults([]);
+    setResults([]);
+    if (!visible || !hasProductAutocompleteTerm(searchTerm)) {
       setSearching(false);
       setSearchError(false);
       return;
     }
     let current = true;
+    const controller = new AbortController();
     setSearching(true);
     setSearchError(false);
     const timer = setTimeout(async () => {
       try {
         const values = await validateSearch({ search: searchTerm });
-        if (!values || !current) return;
-        const result = await fetchMobileProductsPage(1, 5, {
+        if (!current) return;
+        if (!values) {
+          setSearchError(true);
+          return;
+        }
+        const result = await fetchMobileProductsPage(1, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS, {
           search: values.search,
+          autocomplete: true,
+          signal: controller.signal,
           itemType: 'standard',
           statusFilter: 'active',
           includeDeactivated: false,
@@ -46,7 +59,7 @@ export function useCompositionProductSearch(visible: boolean) {
               (variation: any) => variation.active !== false && !variation.merged_to_variation_id
             );
             return variations.length
-              ? variations.map((variation: any) => ({
+              ? matchingCompositionVariations(product, variations, values.search).map((variation: any) => ({
                   ...product,
                   variation,
                   variationName: variation.name,
@@ -55,7 +68,7 @@ export function useCompositionProductSearch(visible: boolean) {
                   variationStock: variation.stock,
                 }))
               : [product];
-          })
+          }).slice(0, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS)
         );
       } catch {
         if (current) {
@@ -65,9 +78,10 @@ export function useCompositionProductSearch(visible: boolean) {
       } finally {
         if (current) setSearching(false);
       }
-    }, 300);
+    }, PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS);
     return () => {
       current = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [visible, searchTerm, validateSearch]);

@@ -350,4 +350,49 @@ describe('ProductGeneralTab product name field', () => {
     expect(categoryUpdateCall).toBeTruthy();
     vi.useRealTimers();
   });
+
+  it('lista Mega Liquidação e Última Unidade para convencional e exibe o selo vinculado quando selecionado', () => {
+    mockUseProductOpportunities.mockReturnValueOnce({
+      opportunities: [
+        {
+          id: '344ad767-a385-4854-8042-52c2623f4aef',
+          name: 'Mega Liquidação',
+          image_url:
+            'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/mega-liquidacao-oficial.png',
+        },
+        {
+          id: '9d8bedae-b366-4f8c-ac49-74b85b882bde',
+          name: 'Queima dos Salvados',
+        },
+        {
+          id: '8c15c9fa-f98c-49f1-8116-220c1374c567',
+          name: 'Última Unidade',
+        },
+      ],
+    } as any);
+
+    const { container } = render(
+      <ProductGeneralTab
+        onOpenCategorySearch={vi.fn()}
+        isService={false}
+        formData={{
+          name: 'Mesa Capri',
+          productKind: 'normal',
+          opportunityId: '344ad767-a385-4854-8042-52c2623f4aef',
+        }}
+        setFormData={vi.fn()}
+        availableCategories={[]}
+      />
+    );
+
+    const select = container.querySelector('#field-product-opportunity-select') as HTMLSelectElement;
+    const optionTexts = Array.from(select.options).map((opt) => opt.text);
+    expect(optionTexts).toEqual(['', 'Mega Liquidação', 'Última Unidade']);
+
+    const sealPreview = container.querySelector('[data-testid="product-opportunity-seal-preview"]');
+    expect(sealPreview).toBeTruthy();
+    const img = sealPreview?.querySelector('img');
+    expect(img?.getAttribute('src')).toContain('mega-liquidacao-oficial.png');
+    expect(sealPreview?.textContent).toContain('Mega Liquidação');
+  });
 });

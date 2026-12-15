@@ -3,10 +3,11 @@ import type Product from '@/pages/types/product.type';
 import { isNonConventionalProduct } from '@/pages/utils/productService/productKindRules';
 import { clearProductValidationField } from './productCategoryEnvironment';
 
-interface OpportunityOption {
-  readonly id: string;
-  readonly name: string;
-}
+import type { OpportunityOption } from '../../../hooks/useProductOpportunities';
+import {
+  filterOpportunitiesForProductKind,
+  findSalvadoOpportunity,
+} from '../../../../../../../../shared-utils/productOpportunityRules';
 
 interface ProductKindSelectProps {
   readonly formData: Partial<Product>;
@@ -32,7 +33,7 @@ export const ProductKindField: React.FC<ProductKindSelectProps> = ({
       return;
     }
 
-    const salvadoOpp = opportunities.find((entry) => entry.name.toLowerCase().includes('salvado'));
+    const salvadoOpp = findSalvadoOpportunity(opportunities);
     setFormData((prev) => {
       const condition = productKind === 'salvado' ? 'salvado' : productKind === 'usado' ? 'usado' : 'novo';
       const next: Partial<Product> = { ...prev, productKind, condition };
@@ -106,11 +107,11 @@ export const ProductOpportunityField: React.FC<ProductOpportunityFieldProps> = (
   setValidationErrors,
 }) => {
   const isSalvado = formData.productKind === 'salvado';
-  const filteredOpportunities = opportunities.filter((opp) =>
-    formData.productKind === 'normal' || !formData.productKind
-      ? !opp.name.toLowerCase().includes('salvado')
-      : true,
-  );
+  const filteredOpportunities = filterOpportunitiesForProductKind(opportunities, formData.productKind);
+  const selectedOpportunity =
+    filteredOpportunities.find((opp) => opp.id === formData.opportunityId) ||
+    opportunities.find((opp) => opp.id === formData.opportunityId) ||
+    null;
 
   return (
     <div id="field-product-opportunity" className="md:col-span-2 w-full min-w-0">
@@ -141,6 +142,21 @@ export const ProductOpportunityField: React.FC<ProductOpportunityFieldProps> = (
             </option>
           ))}
         </select>
+        {selectedOpportunity?.image_url && (
+          <div
+            data-testid="product-opportunity-seal-preview"
+            className="mt-1 flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900/60"
+          >
+            <img
+              src={selectedOpportunity.image_url}
+              alt={`Selo ${selectedOpportunity.name}`}
+              className="h-8 w-auto max-w-[120px] object-contain"
+            />
+            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              Selo vinculado: {selectedOpportunity.name}
+            </span>
+          </div>
+        )}
         {!isService && !formData.productKind && (
           <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
             Selecione primeiro a origem do estoque.

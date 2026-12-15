@@ -12,6 +12,7 @@ vi.mock('./selectors/productAutocompleteUtils', () => ({
   getVariationDisplayName: (product: any, variation: any) =>
     variation?.name || product.name || product.title || '',
   normalizeProductSearch: (text: string) => text.toLowerCase(),
+  normalizeProductSearchSeparators: (text: string) => text.toLowerCase().replace(/[-_]+/g, ' '),
   renderHighlightedProductText: (text: string) => text,
 }));
 afterEach(cleanup);

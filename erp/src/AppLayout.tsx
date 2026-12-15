@@ -54,6 +54,7 @@ export default function AppLayout() {
     useLayoutRoutes();
   const isSidebarCollapsed = sidebarPreference ?? viewportWidth < 1280;
   const showNavigation = !isMobileAppView && !isTemplateEditor;
+  const isMobileWidth = viewportWidth < 768;
 
   const toggleSidebar = () => {
     const next = !isSidebarCollapsed;
@@ -112,25 +113,23 @@ export default function AppLayout() {
             setActiveMenu={setActiveMenu}
             collapsed={isSidebarCollapsed}
             compact={viewportWidth < 1280}
-            isMobile={viewportWidth < 768}
+            isMobile={isMobileWidth}
             onToggleSidebar={toggleSidebar}
           />
         )}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Mantém o botão que abre a navegação somente em telas móveis. */}
-          {!isMobileAppView && !isTemplateEditor && viewportWidth < 768 && (
-            <AppHeader onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)} />
-          )}
-
-          {/* Drawer de navegação para telas menores */}
-          {showNavigation && (
-            <MobileNav
-              isOpen={isMobileMenuOpen}
-              onClose={() => setIsMobileMenuOpen(false)}
-              activeMenu={activeMenu}
-              setActiveMenu={setActiveMenu}
-            />
+          {showNavigation && isMobileWidth && (
+            <>
+              <AppHeader onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)} />
+              <MobileNav
+                isOpen={isMobileMenuOpen}
+                onClose={() => setIsMobileMenuOpen(false)}
+                activeMenu={activeMenu}
+                setActiveMenu={setActiveMenu}
+              />
+            </>
           )}
 
           {/* Banner de Simulação de Cargo */}

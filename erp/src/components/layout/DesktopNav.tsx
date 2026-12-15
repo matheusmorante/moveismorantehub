@@ -106,11 +106,13 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
   const location = useLocation();
   const permissions = useDesktopNavPermissions(profile);
   const activeRouteMenu = getRouteMenu(location.pathname, location.search);
-  const showCollapsedTooltips = collapsed && !isMobile;
 
   useEffect(() => {
     setActiveMenu(isMobile || !collapsed ? activeRouteMenu : null);
   }, [activeRouteMenu, collapsed, isMobile, setActiveMenu]);
+
+  // The drawer shares the route selection, but owns its own bell while open.
+  if (isMobile) return null;
 
   return (
     <aside
@@ -141,20 +143,20 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
 
       <NavMenuPresentationContext.Provider
         value={{
-          sidebar: !isMobile,
-          collapsed: !isMobile && collapsed,
+          sidebar: true,
+          collapsed,
           activeRouteMenu,
-          closeOnNavigation: !isMobile && collapsed,
+          closeOnNavigation: collapsed,
         }}
       >
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 py-3">
           {permissions.canViewDashboard && (
-            <SidebarNavTooltip label="Dashboard" collapsed={showCollapsedTooltips}>
+            <SidebarNavTooltip label="Dashboard" collapsed={collapsed}>
               <SidebarShortcut to="/" label="Dashboard" icon="bi-grid-fill" collapsed={collapsed} active={location.pathname === '/'} />
             </SidebarNavTooltip>
           )}
           {permissions.canViewCustomerSupport && (
-            <SidebarNavTooltip label="Central de Atendimento" collapsed={showCollapsedTooltips}>
+            <SidebarNavTooltip label="Central de Atendimento" collapsed={collapsed}>
               <SidebarShortcut
                 to="/atendimento"
                 label="Central de Atendimento"
@@ -167,37 +169,37 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
 
           <div className="space-y-1 pt-1">
             {permissions.canViewProductMenu && (
-              <SidebarNavTooltip label="Produtos" collapsed={showCollapsedTooltips} disabled={activeMenu === 'products'}>
+              <SidebarNavTooltip label="Produtos" collapsed={collapsed} disabled={activeMenu === 'products'}>
                 <ProductsNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {(permissions.canViewStock || permissions.canViewSuppliers || permissions.canViewInboundFiscal || permissions.canViewFiscalOutbound) && (
-              <SidebarNavTooltip label="Estoque" collapsed={showCollapsedTooltips} disabled={activeMenu === 'stock'}>
+              <SidebarNavTooltip label="Estoque" collapsed={collapsed} disabled={activeMenu === 'stock'}>
                 <StockNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {permissions.canViewPeople && (
-              <SidebarNavTooltip label="Pessoas" collapsed={showCollapsedTooltips} disabled={activeMenu === 'registrations'}>
+              <SidebarNavTooltip label="Pessoas" collapsed={collapsed} disabled={activeMenu === 'registrations'}>
                 <PeopleNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {permissions.canViewOrders && (
-              <SidebarNavTooltip label="Vendas" collapsed={showCollapsedTooltips} disabled={activeMenu === 'salesOrder'}>
+              <SidebarNavTooltip label="Vendas" collapsed={collapsed} disabled={activeMenu === 'salesOrder'}>
                 <SalesNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {permissions.canViewLogistics && (
-              <SidebarNavTooltip label="Logística" collapsed={showCollapsedTooltips} disabled={activeMenu === 'logistics'}>
+              <SidebarNavTooltip label="Logística" collapsed={collapsed} disabled={activeMenu === 'logistics'}>
                 <LogisticsNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {(permissions.canViewMarketing || permissions.canViewStockLabels) && (
-              <SidebarNavTooltip label="Marketing" collapsed={showCollapsedTooltips} disabled={activeMenu === 'marketing'}>
+              <SidebarNavTooltip label="Marketing" collapsed={collapsed} disabled={activeMenu === 'marketing'}>
                 <MarketingNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
             {(permissions.canUseFinance || permissions.canSeeFinanceBeta) && (
-              <SidebarNavTooltip label="Financeiro" collapsed={showCollapsedTooltips} disabled={activeMenu === 'finance'}>
+              <SidebarNavTooltip label="Financeiro" collapsed={collapsed} disabled={activeMenu === 'finance'}>
                 <FinanceNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}

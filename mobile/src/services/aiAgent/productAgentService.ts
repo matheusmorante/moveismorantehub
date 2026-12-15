@@ -6,6 +6,7 @@ import {
   type AgentPermissionContext,
 } from '../../../../shared-utils/agentPermissionGuard';
 import { classifyAgentProductMatch } from '../../../../shared-utils/agentProductSearch';
+import { withAbortTimeout } from '../../../../shared-utils/core/withAbortTimeout';
 
 export interface MobileProductSummaryForAgent {
   codigo: string;
@@ -103,30 +104,27 @@ export async function searchMobileProducts(input: {
   limite?: number;
 }, permissionContext?: AgentPermissionContext | null): Promise<MobileProductSummaryForAgent[]> {
   const limit = normalizeLimit(input.limite);
-  const statusFilter = input.naLixeira
-    ? 'deleted'
-    : input.apenasAtivos !== false
-      ? 'active'
-      : 'all';
+  const statusFilter = input.naLixeira || input.apenasAtivos === false ? 'all' : 'active';
   const searchTerm = input.termo?.trim().replace(/[,%()]/g, '');
-
-  const { data } = await fetchMobileProductsPage(1, limit, {
-    search: searchTerm,
-    category: input.categoria,
-    statusFilter: statusFilter as any,
-    includeDeactivated: input.apenasAtivos === false || Boolean(input.naLixeira),
-    summaryOnly: true,
-    agentSearchMode: true,
-    includeTotal: false,
-    includeTrashEligibility: false,
-    throwOnError: true,
-  });
-
   const allowCost = permissionContext === undefined
     ? canAgentViewProductCost()
     : permissionContext === null
       ? false
       : canAgentViewProductCost(permissionContext);
+
+  const { data } = await fetchMobileProductsPage(1, limit, {
+    search: searchTerm,
+    category: input.categoria,
+    statusFilter,
+    showTrash: Boolean(input.naLixeira),
+    includeDeactivated: input.apenasAtivos === false || Boolean(input.naLixeira),
+    summaryOnly: true,
+    agentSearchMode: true,
+    includeAgentCosts: allowCost,
+    includeTotal: false,
+    includeTrashEligibility: false,
+    throwOnError: true,
+  });
 
   return (data || [])
     .filter((p: any) => {
@@ -136,7 +134,7 @@ export async function searchMobileProducts(input: {
           ...p,
           description: [
             p.description,
-            ...(Array.isArray(p.allVariations) ? p.allVariations.map((variation: any) => variation.sku) : []),
+            ...(Array.isArray(p.allVariations) ? p.allVariations.flatMap((variation: any) => [variation.name, variation.sku]) : []),
           ].filter(Boolean).join(' '),
         },
         searchTerm
@@ -168,6 +166,24 @@ export async function searchMobileProducts(input: {
   });
 }
 
+// A projeção muda conforme a permissão de custo e não é um literal para o PostgREST.
+type AgentDetailRow = Partial<Record<
+  'code' | 'sku' | 'name' | 'title' | 'description' | 'category' | 'brand' | 'line' | 'condition' |
+  'unit' | 'material' | 'colors' | 'main_differential' | 'not_included', string
+>> & Partial<Record<
+  'unit_price' | 'price' | 'promo_price' | 'cost_price' | 'freight_cost' | 'stock' | 'min_stock' |
+  'height' | 'width' | 'depth' | 'weight' | 'pkg_height' | 'pkg_width' | 'pkg_depth', number
+>> & {
+  id: string;
+  active?: boolean;
+  has_variations?: boolean;
+  images?: string | string[];
+  product_variations?: Record<string, unknown>[];
+  extra_dimensions?: { label?: string; name?: string; value?: string }[];
+  technical_specs?: { technicalValues?: Record<string, unknown> };
+  fiscal?: { ncm?: string };
+};
+
 export async function getMobileProductDetails(
   codigoOuSku: string,
   permissionContext?: AgentPermissionContext | null
@@ -185,9 +201,8 @@ export async function getMobileProductDetails(
   const productDetailFields = [
     'id',
     'code',
-    'sku',
     'name',
-    'title',
+    'title:marketplace_title',
     'description',
     'category',
     'brand',
@@ -206,7 +221,6 @@ export async function getMobileProductDetails(
     'width',
     'height',
     'depth',
-    'weight',
     'pkg_width',
     'pkg_height',
     'pkg_depth',
@@ -224,47 +238,39 @@ export async function getMobileProductDetails(
     'id',
     'sku',
     'name',
-    'unit_price',
     'price',
     'promo_price',
     ...(allowCost ? ['cost_price'] : []),
     'stock',
     'active',
     'attributes',
-    'images',
     'image_url',
     'height',
     'width',
     'depth',
-    'weight',
   ];
   const detailsColumns = `${productDetailFields.join(',')},product_variations(${variationDetailFields.join(',')})`;
 
-  // 1. Consulta pelo código ou SKU do produto pai
-  let { data, error } = await supabase
+  const lookup = (column: 'code' | 'id', value: string) => withAbortTimeout(supabase
     .from('products')
     .select(detailsColumns)
     .eq('deleted', false)
-    .or(`code.eq.${exactCode},sku.eq.${target}`)
-    .maybeSingle();
+    .eq(column, value)
+    .maybeSingle<AgentDetailRow>(), 'mobile:agent-ficha-produto');
+  let { data, error } = await lookup('code', exactCode);
   if (error) throw error;
 
   // 2. Se não encontrou no pai, verifica se é SKU de variação
   if (!data && !error) {
-    const { data: varData, error: variationError } = await supabase
+    const { data: varData, error: variationError } = await withAbortTimeout(supabase
       .from('product_variations')
       .select('product_id')
       .eq('sku', target)
-      .maybeSingle();
+      .maybeSingle(), 'mobile:agent-buscar-sku');
     if (variationError) throw variationError;
 
     if (varData?.product_id) {
-      const { data: parentData, error: parentError } = await supabase
-        .from('products')
-        .select(detailsColumns)
-        .eq('id', varData.product_id)
-        .eq('deleted', false)
-        .maybeSingle();
+      const { data: parentData, error: parentError } = await lookup('id', varData.product_id);
 
       if (parentError) throw parentError;
       data = parentData;

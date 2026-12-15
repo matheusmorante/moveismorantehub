@@ -420,7 +420,7 @@ export const NewGoodsReceiptModal: React.FC<Props> = ({
   const filteredSuppliers = receiptSupplierResults;
 
   const searchReceiptProducts = useCallback(
-    (query: string) => searchInventoryScopeProducts(query, supplierId || undefined),
+    (query: string, signal?: AbortSignal) => searchInventoryScopeProducts(query, supplierId || undefined, signal),
     [supplierId],
   );
 

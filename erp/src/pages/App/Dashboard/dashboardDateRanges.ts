@@ -37,6 +37,10 @@ const sameDayOfPreviousYear = (date: Date): Date => {
 export const toLocalDateInputValue = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
+/** Retorna a quantidade inclusiva de dias do calendário local cobertos pelo intervalo. */
+export const countDashboardIntervalDays = (interval: DashboardInterval): number =>
+  Math.max(differenceInCalendarDays(interval.end, interval.start) + 1, 1);
+
 export function buildDashboardIntervals(
   period: Period,
   now: Date,
@@ -54,6 +58,12 @@ export function buildDashboardIntervals(
       const yesterday = subDays(startOfDay(now), 1);
       const dayBefore = subDays(yesterday, 1);
       return { current: { start: yesterday, end: endOfDay(yesterday) }, prev: { start: dayBefore, end: endOfDay(dayBefore) } };
+    }
+    case 'last_7_days': {
+      return {
+        current: { start: startOfDay(subDays(now, 6)), end: endOfDay(now) },
+        prev: { start: startOfDay(subDays(now, 13)), end: endOfDay(subDays(now, 7)) },
+      };
     }
     case 'month': {
       const currentStart = localDate(now.getFullYear(), now.getMonth(), 1);

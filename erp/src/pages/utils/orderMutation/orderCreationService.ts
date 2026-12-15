@@ -22,6 +22,41 @@ import {
   buildCreateOrderRpcCall,
 } from './orderUpdateSchema';
 
+const isIdempotencyContentConflict = (error: unknown): boolean => {
+  const message = (error as { message?: unknown } | null)?.message;
+  return (
+    typeof message === 'string' &&
+    message.includes('Identificador do pedido já utilizado com conteúdo diferente')
+  );
+};
+
+const recoverIdempotencyKeyConflict = async (
+  requestOrderId: string,
+  orderToSave: Order,
+  updateOrderFn: (id: string, partial: Partial<Order>, current?: Order) => Promise<void>
+): Promise<string | null> => {
+  const { data: existingOrder, error: lookupError } = await supabase
+    .from('orders')
+    .select('id, status, order_type, order_index')
+    .eq('id', requestOrderId)
+    .maybeSingle();
+
+  if (lookupError || !existingOrder) return null;
+
+  if (
+    existingOrder.status === 'draft' &&
+    existingOrder.order_type === (orderToSave.orderType || 'sale')
+  ) {
+    await updateOrderFn(requestOrderId, { ...orderToSave, id: requestOrderId });
+    return String(requestOrderId);
+  }
+
+  const codeLabel = existingOrder.order_index ? `#${existingOrder.order_index}` : requestOrderId;
+  throw new Error(
+    `O pedido ${codeLabel} já foi salvo anteriormente (${existingOrder.status || 'finalizado'}). Atualize a página ou confira no histórico antes de tentar novamente.`
+  );
+};
+
 /**
  * Criação atômica e persistência de pedidos com resolução de cliente, regras de estoque e notificações.
  */
@@ -82,13 +117,27 @@ export const executeSaveOrder = async (
     }
 
     const insertPayload = buildOrderPersistencePayload(orderToSave);
-    const { rpcName, rpcArgs } = buildCreateOrderRpcCall(orderToSave, insertPayload, options);
+    const { requestOrderId, rpcName, rpcArgs } = buildCreateOrderRpcCall(orderToSave, insertPayload, options);
 
     const write = () => supabase.rpc(rpcName, rpcArgs);
     const { data: rpcData, error: rpcError } = orderToSave.orderType === 'sale' && orderToSave.status !== 'draft'
       ? await retryRolledBackOrderWrite(write)
       : await write();
-    if (rpcError) throw rpcError;
+    if (rpcError) {
+      if (
+        options.idempotencyKey &&
+        rpcName === 'create_order_with_inventory_transaction' &&
+        isIdempotencyContentConflict(rpcError)
+      ) {
+        const recoveredId = await recoverIdempotencyKeyConflict(
+          requestOrderId,
+          orderToSave,
+          updateOrderFn
+        );
+        if (recoveredId) return recoveredId;
+      }
+      throw rpcError;
+    }
 
     const rowId = (rpcData as any)?.id;
     const persistedIndex = getOrderIndex(rpcData as any) ?? undefined;

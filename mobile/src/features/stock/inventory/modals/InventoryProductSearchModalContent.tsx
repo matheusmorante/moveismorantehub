@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { X, Search } from 'lucide-react-native';
 import { matchesSearchText } from '../../../../../../shared-utils/core/searchText';
-import { productAutocompleteFormSchema } from '../../../../../../shared-utils/productAutocompleteFormSchema';
+import { hasProductAutocompleteTerm, productAutocompleteFormSchema } from '../../../../../../shared-utils/productAutocompleteFormSchema';
 import { useZodForm } from '../../../../hooks/useZodForm';
 
 import {
@@ -147,13 +147,14 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
     setRemoteProducts([]);
     setRemoteSearchError('');
 
-    if (!visible || query.length < 3) {
+    if (!visible || !hasProductAutocompleteTerm(query)) {
       setIsRemoteSearching(false);
       return () => {
         if (remoteSearchRevision.current === revision) remoteSearchRevision.current += 1;
       };
     }
 
+    const controller = new AbortController();
     setIsRemoteSearching(false);
     const timeoutId = setTimeout(() => {
       setIsRemoteSearching(true);
@@ -166,7 +167,7 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
       })
         .then((values) => {
           if (!values || revision !== remoteSearchRevision.current) return [];
-          return searchProvider(values.query);
+          return searchProvider(values.query, controller.signal);
         })
         .then((results) => {
           if (revision === remoteSearchRevision.current) setRemoteProducts(results.slice(0, 20));
@@ -183,6 +184,7 @@ export const InventoryProductSearchModalContent: React.FC<Props> = ({
 
     return () => {
       clearTimeout(timeoutId);
+      controller.abort();
       if (remoteSearchRevision.current === revision) remoteSearchRevision.current += 1;
     };
   }, [activeOnly, search, searchProvider, validateSearch, visible]);

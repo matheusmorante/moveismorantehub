@@ -72,6 +72,9 @@ describe('searchMobileProductCompositionCandidates', () => {
       includeMerged: false,
       itemType: 'standard',
       supplierId: '123e4567-e89b-42d3-a456-426614174000',
+      compositionCandidateSearch: true,
+      includeTrashEligibility: false,
+      includeTotal: false,
       throwOnError: true,
     });
   });
@@ -99,6 +102,19 @@ describe('searchMobileProductCompositionCandidates', () => {
     expect(candidates).toHaveLength(5);
     expect(candidates[0].id).toBe('product-1');
     expect(candidates[4].id).toBe('product-5');
+  });
+
+  it('encontra o SKU da oitava variação antes de limitar as sugestões', async () => {
+    fetchProductsPage.mockResolvedValue({
+      total: 1,
+      data: [{ id: 'parent', name: 'Armário', itemType: 'product', active: true,
+        variations: Array.from({ length: 8 }, (_, index) => ({
+          id: 'var-' + index, name: 'Portas', sku: 'ARM-00' + index, active: true,
+        })),
+      }],
+    });
+    const rows = await searchMobileProductCompositionCandidates('ARM-007');
+    expect(rows.map((row) => row.variationId)).toEqual(['var-7']);
   });
 
   it('encerra a busca em 10 segundos e permite exibir o estado de erro', async () => {

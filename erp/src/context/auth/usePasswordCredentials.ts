@@ -4,14 +4,18 @@ import {
   checkCurrentUserHasPassword,
   createCurrentUserPassword,
 } from '@/services/authPasswordSetup';
+import {
+  clearCachedPasswordStatus,
+  resolveCachedPasswordStatus,
+} from '../../../../shared-utils/auth/passwordCredentialCache';
 import type { PasswordCredentialStatus } from './auth.types';
 
 export interface PasswordCredentialsManager {
   passwordCredentialStatus: PasswordCredentialStatus;
   setPasswordCredentialStatus: React.Dispatch<React.SetStateAction<PasswordCredentialStatus>>;
-  refreshPasswordCredentialStatus: () => Promise<boolean>;
+  refreshPasswordCredentialStatus: (userId?: string) => Promise<boolean>;
   createPasswordCredential: (password: string, confirmation: string) => Promise<void>;
-  resetPasswordCredentialStatus: () => void;
+  resetPasswordCredentialStatus: (userId?: string) => void;
 }
 
 /**
@@ -22,10 +26,12 @@ export function usePasswordCredentials(): PasswordCredentialsManager {
   const [passwordCredentialStatus, setPasswordCredentialStatus] =
     useState<PasswordCredentialStatus>('idle');
 
-  const refreshPasswordCredentialStatus = useCallback(async () => {
+  const refreshPasswordCredentialStatus = useCallback(async (userId?: string) => {
     setPasswordCredentialStatus('checking');
     try {
-      const hasPassword = await checkCurrentUserHasPassword(supabase);
+      const hasPassword = await resolveCachedPasswordStatus(userId, () =>
+        checkCurrentUserHasPassword(supabase)
+      );
       setPasswordCredentialStatus(hasPassword ? 'configured' : 'required');
       return hasPassword;
     } catch (error) {
@@ -45,7 +51,8 @@ export function usePasswordCredentials(): PasswordCredentialsManager {
     [refreshPasswordCredentialStatus]
   );
 
-  const resetPasswordCredentialStatus = useCallback(() => {
+  const resetPasswordCredentialStatus = useCallback((userId?: string) => {
+    if (userId) clearCachedPasswordStatus(userId);
     setPasswordCredentialStatus('idle');
   }, []);
 

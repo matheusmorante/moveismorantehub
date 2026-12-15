@@ -27,6 +27,12 @@ A conversão de distância executava a expressão regular mesmo quando não havi
 
 A leitura comparou os resultados em 1.432 pedidos e não encontrou diferenças. A agregação interna devolveu o mesmo JSON no mês, no ano e em um período futuro. A comparação usou o mesmo consolidado vazio nas duas versões e foi executada como `postgres`. A RPC completa com identidade de operador e a interface não foram exercitadas. As permissões, a configuração e a RLS foram conferidas no catálogo. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#12122026--evitar-conversão-de-distâncias-vazias-no-dashboard-sce-438)
 
+## Busca vazia nos contadores de montagens
+
+Os contadores de montagem construíam o texto de busca de cada item mesmo quando o filtro era nulo ou vazio e o comparador já retornava verdadeiro. A [migration operacional](../../supabase/migrations/20261212150410_skip_empty_assembly_counter_search.sql#L30) mantém a mesma função e dispensa a construção e a comparação apenas nesses dois casos, nas linhas 195 a 200. A busca preenchida continua pela expressão anterior. A consulta compartilhada atende os caminhos existentes do ERP e do app, sem alterar os pedidos, o cache offline ou os marcadores fiscais.
+
+A comparação de leitura em 85 casos, incluindo valores nulos, vazios, acentuados e com mais de uma palavra, não apresentou diferenças. Em uma etapa isolada limitada a 20 pedidos e 17 itens, os planos passaram de 303 para 91 acessos a blocos em cache, sem blocos compartilhados lidos fora do cache ou temporários escritos. A RPC completa e as interfaces não foram exercitadas nesta rodada, pois o saldo de I/O informado estava em 7% e não havia permissão para estabelecer um limite temporário de escrita na sessão. O catálogo confirmou o corpo instalado, proprietário, permissões, modo invocador e RLS. [Medições e reversão](../auditorias/roadmap-otimizacao-consumo-supabase.md#12122026--dispensar-a-busca-vazia-nos-contadores-de-montagens-sce-440)
+
 ## Data sem filtro na Agenda
 
 A seleção de pedidos legados calculava a data operacional mesmo quando a Agenda não usava um filtro de data. A [migration](../../supabase/migrations/20261212131944_skip_unneeded_legacy_agenda_dates.sql#L24) limita esse cálculo nas linhas 72 a 79. Início, fim e os filtros de hoje, amanhã e próximos dias preservam o cálculo. Cronograma, Logística, Rota e Montagens continuam no caminho anterior.

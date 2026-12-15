@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import { shouldRunAuthSessionMaintenance } from '../../../../shared-utils/auth/authSessionPolicy';
+import { getCachedPasswordConfigured } from '../../../../shared-utils/auth/passwordCredentialCache';
 import { withTimeout } from '../../../../shared-utils/core/withTimeout';
 import { waitForAuthOperation } from '../../../../shared-utils/auth/authOperationTimeout';
 import {
@@ -15,12 +16,13 @@ import { verifyConfiguredTestArtifactOperator } from '@/services/testArtifactOpe
 import { invalidateSessionScopedCaches } from './sessionCacheRegistry';
 import type { Profile, UserRole, PasswordCredentialStatus } from './auth.types';
 import { fetchUserProfile } from './profileService';
+import { clearEmployeeSyncCache } from './employeeSyncService';
 import { isMasterEmail } from './masterIdentity';
 
 export interface UseAuthSessionProps {
   setPasswordCredentialStatus: (status: PasswordCredentialStatus) => void;
-  refreshPasswordCredentialStatus: () => Promise<boolean>;
-  resetPasswordCredentialStatus: () => void;
+  refreshPasswordCredentialStatus: (userId?: string) => Promise<boolean>;
+  resetPasswordCredentialStatus: (userId?: string) => void;
   resetRoleMode: () => void;
 }
 
@@ -105,11 +107,15 @@ export function useAuthSession({
         setProfile(null);
         setLoading(true);
       }
+      const previousResolvedUserId = profileResolvedUserIdRef.current;
+      const previousResolvedUserEmail = user?.email ?? undefined;
       if (!newUser) profileResolvedUserIdRef.current = null;
       setUser(newUser);
 
       if (newUser) {
-        if (runSessionMaintenance) setPasswordCredentialStatus('checking');
+        if (runSessionMaintenance && !getCachedPasswordConfigured(newUser.id)) {
+          setPasswordCredentialStatus('checking');
+        }
 
         // Cleanup URL hash
         if (window.location.hash.includes('access_token=')) {
@@ -161,7 +167,7 @@ export function useAuthSession({
           if (runSessionMaintenance) {
             try {
               await withTimeout(
-                refreshPasswordCredentialStatus(),
+                refreshPasswordCredentialStatus(newUser.id),
                 4000,
                 false,
                 'refreshPasswordCredentialStatus'
@@ -185,7 +191,8 @@ export function useAuthSession({
           console.warn('[Auth] Falha ao limpar cache de queries na perda de sessão:', e);
         }
         if (isInitialSessionSource) initialSessionUserId = sessionUserId;
-        resetPasswordCredentialStatus();
+        if (source === 'SIGNED_OUT') clearEmployeeSyncCache(previousResolvedUserEmail);
+        resetPasswordCredentialStatus(source === 'SIGNED_OUT' ? (previousResolvedUserId ?? undefined) : undefined);
 
         const searchParams = new URLSearchParams(window.location.search);
         if (searchParams.get('auth_email') && searchParams.get('user_id')) {
@@ -282,10 +289,11 @@ export function useAuthSession({
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!active) return;
       console.log('[Auth] State Change:', event);
-      const source = event === 'SIGNED_IN' && window.location.pathname === '/mobile/etiquetas' &&
-        profileResolvedUserIdRef.current === session?.user?.id
-        ? 'TOKEN_REFRESHED'
-        : event;
+      const isDuplicateSignedIn =
+        event === 'SIGNED_IN' &&
+        Boolean(session?.user?.id) &&
+        profileResolvedUserIdRef.current === session?.user?.id;
+      const source = isDuplicateSignedIn ? 'TOKEN_REFRESHED' : event;
       handleSession(session, source);
     });
 
@@ -322,13 +330,16 @@ export function useAuthSession({
     }
     const { error } = await waitForAuthOperation(supabase.auth.signOut(), 'auth:sair');
     if (error) throw new Error(error.message);
+    const signedOutUserId = user?.id ?? profileResolvedUserIdRef.current ?? undefined;
+    const signedOutUserEmail = user?.email ?? undefined;
     clearTestArtifactContext();
+    clearEmployeeSyncCache(signedOutUserEmail);
     profileResolvedUserIdRef.current = null;
     setUser(null);
     setProfile(null);
     resetRoleMode();
-    resetPasswordCredentialStatus();
-  }, [resetPasswordCredentialStatus, resetRoleMode]);
+    resetPasswordCredentialStatus(signedOutUserId);
+  }, [resetPasswordCredentialStatus, resetRoleMode, user?.email, user?.id]);
 
   return {
     user,

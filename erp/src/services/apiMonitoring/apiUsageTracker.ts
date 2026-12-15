@@ -50,48 +50,49 @@ export class ApiUsageTracker {
    * Registra o consumo de uma requisição externa de forma assíncrona e segura
    */
   public static async record(options: RecordUsageOptions): Promise<string | null> {
-    const {
-      provider,
-      service,
-      operation,
-      units = 1,
-      status = 'SUCCESS',
-      http_status = 200,
-      module_source = 'general',
-      environment = this.getCurrentEnvironment(),
-      cache_hit = false,
-      response_time_ms,
-      request_id,
-      error_message,
-    } = options;
-
-    // Idempotência: Se um request_id já foi registrado recentemente, ignorar para evitar contagem dupla
-    if (request_id) {
-      if (recentRequestIds.has(request_id)) {
-        return null;
-      }
-      recentRequestIds.add(request_id);
-      if (recentRequestIds.size > 1000) {
-        const first = recentRequestIds.values().next().value;
-        if (first) recentRequestIds.delete(first);
-      }
-    }
-
-    // Calcular custo estimado se não for cache hit
-    let estimatedCost = cost_estimated !== undefined ? cost_estimated : 0;
-    if (!cache_hit && status === 'SUCCESS' && cost_estimated === undefined) {
-      try {
-        const config = await ApiConfigService.getConfiguration(service);
-        if (config.price_per_unit > 0) {
-          estimatedCost = Number((units * config.price_per_unit).toFixed(4));
-        }
-      } catch {
-        /* no-op: intencionalmente silencioso */
-      }
-    }
-
-    // 1. Chamar função atômica no Supabase
     try {
+      const {
+        provider,
+        service,
+        operation,
+        units = 1,
+        status = 'SUCCESS',
+        http_status = 200,
+        module_source = 'general',
+        environment = this.getCurrentEnvironment(),
+        cache_hit = false,
+        response_time_ms,
+        request_id,
+        error_message,
+        cost_estimated,
+      } = options;
+
+      // Idempotência: Se um request_id já foi registrado recentemente, ignorar para evitar contagem dupla
+      if (request_id) {
+        if (recentRequestIds.has(request_id)) {
+          return null;
+        }
+        recentRequestIds.add(request_id);
+        if (recentRequestIds.size > 1000) {
+          const first = recentRequestIds.values().next().value;
+          if (first) recentRequestIds.delete(first);
+        }
+      }
+
+      // Calcular custo estimado se não for cache hit
+      let estimatedCost = cost_estimated !== undefined ? cost_estimated : 0;
+      if (!cache_hit && status === 'SUCCESS' && cost_estimated === undefined) {
+        try {
+          const config = await ApiConfigService.getConfiguration(service);
+          if (config.price_per_unit > 0) {
+            estimatedCost = Number((units * config.price_per_unit).toFixed(4));
+          }
+        } catch {
+          /* no-op: intencionalmente silencioso */
+        }
+      }
+
+      // 1. Chamar função atômica no Supabase
       const rpcResult = await supabase.rpc('record_api_usage_atomic', {
         p_provider: provider,
         p_service: service,
@@ -127,7 +128,7 @@ export class ApiUsageTracker {
           response_time_ms,
           request_id,
           error_message,
-      }).catch(() => {});
+        }).catch(() => {});
         return null;
       }
 

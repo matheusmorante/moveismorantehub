@@ -87,6 +87,8 @@ interface KpiRowProps {
     avgTicket: number;
     paidTrafficSalesValue: number;
   };
+  periodDays?: number;
+  prevPeriodDays?: number;
 }
 
 const calcTrend = (
@@ -98,14 +100,26 @@ const calcTrend = (
   return { trend: diff >= 0 ? 'up' : 'down', value: `${Math.abs(diff).toFixed(1)}%` };
 };
 
-const KpiRow: React.FC<KpiRowProps> = ({ stats, prevStats }) => {
+const KpiRow: React.FC<KpiRowProps> = ({ stats, prevStats, periodDays, prevPeriodDays }) => {
+  const showDailyRevenue = Boolean(periodDays && periodDays > 1);
+  const dailyRevenue = showDailyRevenue ? stats.totalSales / periodDays! : 0;
+  const prevDailyRevenue =
+    showDailyRevenue && prevPeriodDays && prevPeriodDays > 0
+      ? prevStats.totalSales / prevPeriodDays
+      : 0;
+
   const tSales = calcTrend(stats.totalSales, prevStats.totalSales);
+  const tDailyRevenue = calcTrend(dailyRevenue, prevDailyRevenue);
   const tCount = calcTrend(stats.saleCount, prevStats.saleCount);
   const tTicket = calcTrend(stats.avgTicket, prevStats.avgTicket);
   const tPaidTraffic = calcTrend(stats.paidTrafficSalesValue, prevStats.paidTrafficSalesValue);
 
   return (
-    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+    <div
+      className={`grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 ${
+        showDailyRevenue ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4'
+      }`}
+    >
       <KpiCard
         id="kpi-faturamento"
         title="Faturamento"
@@ -116,6 +130,19 @@ const KpiRow: React.FC<KpiRowProps> = ({ stats, prevStats }) => {
         trend={tSales.trend}
         trendValue={tSales.value}
       />
+      {showDailyRevenue && (
+        <KpiCard
+          id="kpi-faturamento-diario"
+          title="Faturamento Diário"
+          value={formatCurrency(dailyRevenue)}
+          icon="bi-calendar2-day-fill"
+          color="text-cyan-600"
+          iconBg="bg-cyan-50 dark:bg-cyan-950/40"
+          trend={tDailyRevenue.trend}
+          trendValue={tDailyRevenue.value}
+          secondary={`Média de ${periodDays} dias`}
+        />
+      )}
       <KpiCard
         id="kpi-faturamento-trafego-pago"
         title="Faturamento tráfego pago"

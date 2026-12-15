@@ -116,7 +116,7 @@ describe(`[${testRunId}] Mobile productAgentTools - Consulta de Produtos`, () =>
   it('obterDetalhesProduto: deve retornar ficha técnica detalhada sem IDs', async () => {
     const mockSelect = {
       eq: vi.fn().mockReturnValue({
-        or: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
           maybeSingle: vi.fn().mockResolvedValue({
             data: mockMobileDbProduct,
             error: null,

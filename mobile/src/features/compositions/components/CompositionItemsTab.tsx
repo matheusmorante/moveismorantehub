@@ -3,6 +3,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { Search, Package, Minus, Plus, Trash2 } from 'lucide-react-native';
 import type { CompositionVariationItem } from '../types/composition.type';
+import { hasProductAutocompleteTerm } from '../../../../../shared-utils/productAutocompleteFormSchema';
 
 interface ThemeColors {
   bg: string;
@@ -96,7 +97,7 @@ export const CompositionItemsTab: React.FC<CompositionItemsTabProps> = ({
             Erro ao buscar produtos.
           </Text>
         )}
-        {!searching && !searchError && searchTerm.length >= 2 && results.length === 0 && (
+        {!searching && !searchError && hasProductAutocompleteTerm(searchTerm) && results.length === 0 && (
           <Text style={{ fontSize: 12, color: themeColors.textMuted, marginTop: 4 }}>
             Nenhum produto encontrado.
           </Text>

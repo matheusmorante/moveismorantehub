@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PostProductImagesSpec, PostProductImagesValidation } from '../../types/postSpecification';
 import { copyImageUrlToClipboard } from '../../services/imageClipboardUtils';
+import { collectAvailableProductPhotos } from '../../services/rendering/postProductPhotoCollector';
 
 interface PromptImagesStripProps {
   product?: any | null;
@@ -40,47 +41,7 @@ export const PromptImagesStrip: React.FC<PromptImagesStripProps> = ({
   const hasOpenView = Boolean(productImages.openView?.url);
   const variations = productImages.variations || [];
 
-  // Coletar todas as fotos candidatas do produto para o modal de troca
-  const allAvailablePhotos: string[] = [];
-  if (product) {
-    if (Array.isArray(product.images)) {
-      product.images.forEach((img: any) => {
-        const u = typeof img === 'string' ? img : img?.url || img?.image_url;
-        if (u && !allAvailablePhotos.includes(u)) allAvailablePhotos.push(u);
-      });
-    }
-    if ((product as any).image_url && typeof (product as any).image_url === 'string') {
-      const u = (product as any).image_url;
-      if (!allAvailablePhotos.includes(u)) allAvailablePhotos.push(u);
-    }
-    if (Array.isArray(product.photos)) {
-      product.photos.forEach((p: any) => {
-        const u = typeof p === 'string' ? p : Array.isArray(p) ? p[1] : p?.url || p?.image_url;
-        if (u && !allAvailablePhotos.includes(u)) allAvailablePhotos.push(u);
-      });
-    }
-    if (Array.isArray(product.product_images)) {
-      product.product_images.forEach((img: any) => {
-        const u = typeof img === 'string' ? img : img?.image_url || img?.url;
-        if (u && !allAvailablePhotos.includes(u)) allAvailablePhotos.push(u);
-      });
-    }
-    const vars = Array.isArray(product.variations)
-      ? product.variations
-      : Array.isArray((product as any).product_variations)
-        ? (product as any).product_variations
-        : [];
-    vars.forEach((v: any) => {
-      const imgs = Array.isArray(v.images) ? v.images : [];
-      imgs.forEach((img: any) => {
-        const u = typeof img === 'string' ? img : img?.url || img?.image_url;
-        if (u && !allAvailablePhotos.includes(u)) allAvailablePhotos.push(u);
-      });
-      if (v.image_url && typeof v.image_url === 'string') {
-        if (!allAvailablePhotos.includes(v.image_url)) allAvailablePhotos.push(v.image_url);
-      }
-    });
-  }
+  const allAvailablePhotos = useMemo(() => collectAvailableProductPhotos(product), [product]);
 
   const handleSelectPhoto = (url: string) => {
     if (!pickerTarget) return;

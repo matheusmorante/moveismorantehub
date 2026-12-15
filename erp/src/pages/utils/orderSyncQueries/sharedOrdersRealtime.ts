@@ -21,6 +21,22 @@ let sharedOrdersSnapshot: Order[] | null = null;
 let sharedOrdersRequest: Promise<void> | null = null;
 let sharedOrdersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let sharedOrdersReconnectPending = false;
+let pendingHiddenRefresh = false;
+let pendingHiddenSignal: 'change' | 'reconnected' | null = null;
+let visibilityListenerAttached = false;
+
+const isTabHidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+const emitOrderSignal = (signal: OrdersRealtimeSignal) => {
+  if ((signal === 'change' || signal === 'reconnected') && isTabHidden()) {
+    pendingHiddenSignal = signal === 'reconnected' || pendingHiddenSignal === 'reconnected'
+      ? 'reconnected'
+      : 'change';
+    return;
+  }
+  orderSignalSubscribers.forEach((callback) => callback(signal));
+};
 
 const notifyOrdersSubscribers = () => {
   if (!sharedOrdersSnapshot) return;
@@ -69,6 +85,14 @@ const fetchSharedOrders = async () => {
 const scheduleSharedOrdersRefresh = (reconnected = false) => {
   if (ordersSubscribers.size === 0 && orderChangeSubscribers.size === 0) return;
   if (reconnected) sharedOrdersReconnectPending = true;
+  if (isTabHidden()) {
+    pendingHiddenRefresh = true;
+    if (sharedOrdersRefreshTimer) {
+      clearTimeout(sharedOrdersRefreshTimer);
+      sharedOrdersRefreshTimer = null;
+    }
+    return;
+  }
   if (sharedOrdersRefreshTimer) return;
   sharedOrdersRefreshTimer = setTimeout(() => {
     sharedOrdersRefreshTimer = null;
@@ -81,11 +105,38 @@ const scheduleSharedOrdersRefresh = (reconnected = false) => {
   }, 3000);
 };
 
+const handleOrdersVisibilityChange = () => {
+  if (isTabHidden() || !hasSubscribers()) return;
+  if (pendingHiddenSignal) {
+    const signal = pendingHiddenSignal;
+    pendingHiddenSignal = null;
+    orderSignalSubscribers.forEach((callback) => callback(signal));
+  }
+  if (pendingHiddenRefresh) {
+    const reconnected = sharedOrdersReconnectPending;
+    pendingHiddenRefresh = false;
+    scheduleSharedOrdersRefresh(reconnected);
+  }
+};
+
+const ensureVisibilityListener = () => {
+  if (visibilityListenerAttached || typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', handleOrdersVisibilityChange);
+  visibilityListenerAttached = true;
+};
+
+const removeVisibilityListener = () => {
+  if (!visibilityListenerAttached || typeof document === 'undefined') return;
+  document.removeEventListener('visibilitychange', handleOrdersVisibilityChange);
+  visibilityListenerAttached = false;
+};
+
 const hasSubscribers = () =>
   ordersSubscribers.size > 0 || orderChangeSubscribers.size > 0 || orderSignalSubscribers.size > 0;
 
 const ensureSharedOrdersChannel = () => {
   if (sharedOrdersChannel || sharedOrdersChannelRemoval || !hasSubscribers()) return;
+  ensureVisibilityListener();
   const version = ++sharedOrdersChannelVersion;
   let hasSubscribedOnce = false;
   let hadIssueBeforeFirstSubscription = false;
@@ -94,7 +145,7 @@ const ensureSharedOrdersChannel = () => {
     .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME }, () => {
       if (version !== sharedOrdersChannelVersion) return;
       scheduleSharedOrdersRefresh();
-      orderSignalSubscribers.forEach((callback) => callback('change'));
+      emitOrderSignal('change');
     })
     .subscribe((status) => {
       if (version !== sharedOrdersChannelVersion) return;
@@ -103,14 +154,14 @@ const ensureSharedOrdersChannel = () => {
         hasSubscribedOnce = true;
         sharedOrdersChannelReady = true;
         if (reconnected) scheduleSharedOrdersRefresh(true);
-        orderSignalSubscribers.forEach((callback) => callback(reconnected ? 'reconnected' : 'subscribed'));
+        emitOrderSignal(reconnected ? 'reconnected' : 'subscribed');
         return;
       }
 
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         sharedOrdersChannelReady = false;
         hadIssueBeforeFirstSubscription = true;
-        orderSignalSubscribers.forEach((callback) => callback('disconnected'));
+        emitOrderSignal('disconnected');
       }
     });
 };
@@ -122,6 +173,9 @@ const releaseSharedOrdersChannelIfUnused = () => {
     sharedOrdersRefreshTimer = null;
   }
   sharedOrdersReconnectPending = false;
+  pendingHiddenRefresh = false;
+  pendingHiddenSignal = null;
+  removeVisibilityListener();
   if (sharedOrdersChannel) {
     const channel = sharedOrdersChannel;
     sharedOrdersChannel = null;

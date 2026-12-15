@@ -38,7 +38,8 @@ export const AgendaScreen: React.FC<Props> = ({
 
   const [activeFilter, setActiveFilter] = useState<AgendaFilterType>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const { orders, events, loading, refreshing, showingOffline, error, onRefresh, reload } = useAgendaData(activeFilter);
+  const { orders, events, loading, refreshing, showingOffline, error, onRefresh, refreshEvents } =
+    useAgendaData(activeFilter);
 
   // Agrupamento de itens por data (Entregas, Retiradas, Montagens e Eventos)
   const sections = useMemo(() => {
@@ -234,7 +235,7 @@ export const AgendaScreen: React.FC<Props> = ({
       <CreateEventModal
         visible={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        onEventCreated={() => reload()}
+        onEventCreated={() => { void refreshEvents(); }}
         isDarkMode={isDarkMode}
       />
     </View>

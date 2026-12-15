@@ -139,7 +139,7 @@ describe(`[${testRunId}] productAgentTools - Consulta e Ficha Técnica de Produt
   it('obterDetalhesProduto: deve retornar ficha técnica completa sem ids internos', async () => {
     const mockSelect = {
       eq: vi.fn().mockReturnValue({
-        or: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
           maybeSingle: vi.fn().mockResolvedValue({
             data: mockDbProduct,
             error: null,
@@ -203,7 +203,7 @@ describe(`[${testRunId}] productAgentTools - Consulta e Ficha Técnica de Produt
       return {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            or: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
               limit: vi.fn().mockReturnValue({
                 maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
               }),

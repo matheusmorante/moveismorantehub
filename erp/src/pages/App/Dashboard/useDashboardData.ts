@@ -14,13 +14,14 @@ import {
 } from './dashboardRevenue';
 import { useDashboardQueries } from './hooks/useDashboardQueries';
 import { EMPTY_DASHBOARD_METRICS, type DashboardMetrics } from './dashboardMetrics';
-import { buildDashboardIntervals } from './dashboardDateRanges';
+import { buildDashboardIntervals, countDashboardIntervalDays } from './dashboardDateRanges';
 import { parseDashboardOrderDate } from './dashboardOrderDate';
 
 export type Period =
   | 'custom'
   | 'today'
   | 'yesterday'
+  | 'last_7_days'
   | 'month'
   | 'last_30_days'
   | 'specific_month'
@@ -160,11 +161,14 @@ export const useDashboardData = (
     [metrics.series, intervals.current, period]
   );
 
+  const periodDays = useMemo(() => countDashboardIntervalDays(intervals.current), [intervals.current]);
+  const prevPeriodDays = useMemo(() => countDashboardIntervalDays(intervals.prev), [intervals.prev]);
+
   return {
     loading, ordersQueryError, retryOrderQueries,
     salesSummaryAvailable: snapshot !== undefined,
     stats: metrics.current, prevStats: metrics.previous, salesOverTime,
     operational: metrics.operational, productRankings: metrics.products, logistics: metrics.logistics,
-    intervals, geoMapOrders,
+    intervals, periodDays, prevPeriodDays, geoMapOrders,
   };
 };

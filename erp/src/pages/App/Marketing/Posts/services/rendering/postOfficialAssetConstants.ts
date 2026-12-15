@@ -13,6 +13,9 @@ export const OFFICIAL_QUEIMA_BADGE_URL =
   'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/queima-salvados-oficial-fogo.png';
 
 export const OFFICIAL_LIQUIDACAO_BADGE_URL =
+  'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/mega-liquidacao-oficial.png';
+
+const LEGACY_LIQUIDACAO_PILL_BADGE_URL =
   'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/344ad767-a385-4854-8042-52c2623f4aef-1787791058007.png';
 
 export const OFFICIAL_PRICING_CONTAINER_EXAMPLE_URL =
@@ -98,6 +101,12 @@ export function normalizeConfiguredAssetUrl(rawUrl: string): string {
   ) {
     return OFFICIAL_QUEIMA_BADGE_URL;
   }
+  if (
+    trimmed === LEGACY_LIQUIDACAO_PILL_BADGE_URL ||
+    trimmed === '/images/mega-liquidacao-badge.png'
+  ) {
+    return OFFICIAL_LIQUIDACAO_BADGE_URL;
+  }
   if (trimmed.startsWith('https://') || trimmed.startsWith('data:')) return trimmed;
   if (trimmed.startsWith('http://')) return trimmed.replace(/^http:\/\//, 'https://');
   if (trimmed.startsWith('//')) return `https:${trimmed}`;
@@ -130,6 +139,12 @@ export function normalizeOfficialAssetUrl(rawUrl: string): string {
       (trimmed.includes('moveismorante.com.br') || !trimmed.startsWith('http')))
   ) {
     return OFFICIAL_QUEIMA_BADGE_URL;
+  }
+  if (
+    trimmed === LEGACY_LIQUIDACAO_PILL_BADGE_URL ||
+    trimmed === '/images/mega-liquidacao-badge.png'
+  ) {
+    return OFFICIAL_LIQUIDACAO_BADGE_URL;
   }
 
   if (trimmed.startsWith('https://')) return trimmed;

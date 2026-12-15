@@ -29,7 +29,10 @@ describe('auditoria das ferramentas do Seu Lizandro', () => {
 
     const filter = buildAgentProductSearchFilter(query);
     expect(filter).toContain('and(');
-    expect(filter.match(/name\.imatch/g)?.length).toBeGreaterThanOrEqual(6);
+    // Duas palavras de finalidade e um qualificador, sem repetir as duas no catálogo.
+    expect(filter.match(/name\.imatch/g)).toHaveLength(3);
+    expect(filter.match(/marketplace_title\.imatch/g)).toHaveLength(3);
+    expect(filter).not.toMatch(/\b(?:sku|title)\.imatch/);
   });
 
   it('restringe uma busca ampla de operações aos tipos que o operador pode consultar', () => {

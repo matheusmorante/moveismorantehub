@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Check, X } from 'lucide-react-native';
 import { MobileOpportunity } from '../../services/catalog/mobileOpportunityService';
 
@@ -81,15 +81,24 @@ export const OpportunitySelectModal: React.FC<OpportunitySelectModalProps> = ({
                     dark && styles.darkModalItem,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.modalItemText,
-                      isSelected && styles.modalItemTextActive,
-                      dark && styles.lightText,
-                    ]}
-                  >
-                    {opp.name}
-                  </Text>
+                  <View style={styles.modalItemLabel}>
+                    {opp.image_url ? (
+                      <Image
+                        source={{ uri: opp.image_url }}
+                        style={styles.modalItemBadge}
+                        resizeMode="contain"
+                      />
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.modalItemText,
+                        isSelected && styles.modalItemTextActive,
+                        dark && styles.lightText,
+                      ]}
+                    >
+                      {opp.name}
+                    </Text>
+                  </View>
                   {isSelected && <Check size={16} color="#2563eb" strokeWidth={2.5} />}
                 </TouchableOpacity>
               );
@@ -165,6 +174,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#334155',
+  },
+  modalItemLabel: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginRight: 8,
+  },
+  modalItemBadge: {
+    width: 72,
+    height: 24,
   },
   modalItemTextActive: {
     color: '#2563eb',

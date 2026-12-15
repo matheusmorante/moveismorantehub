@@ -15,6 +15,7 @@ import { filterInventoryResponsibleCandidates } from '../../../../../shared-util
 import { isStockInventorySupplierEligible } from '../../../../../shared-utils/inventorySupplierEligibility';
 import { isProductComposition } from '../../../../../shared-utils/productCompositionRequirements';
 import { isTestProduct } from '../../../../../shared-utils/isTestProduct';
+import { hasProductAutocompleteTerm, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../../../../../shared-utils/productAutocompleteFormSchema';
 import { OFFLINE_INVENTORY_CATALOG_FORMAT_VERSION } from '../../../features/stock/inventory/services/catalog/offlineInventoryCatalogTypes';
 import {
   buildAccentInsensitiveWordsRegex,
@@ -112,14 +113,16 @@ export const fetchInventoryScopeProducts = async (
   return products;
 };
 
-export const searchInventoryScopeProducts = async (query: string, supplierId?: string) => {
+export const searchInventoryScopeProducts = async (query: string, supplierId?: string, signal?: AbortSignal) => {
   const searchTerm = query.trim();
-  if (searchTerm.length < 3) return [];
+  if (!hasProductAutocompleteTerm(searchTerm)) return [];
 
   // Consulta sob demanda e limitada para a abertura da busca não carregar o
   // catálogo offline inteiro e travar o Expo Web em catálogos grandes.
   const { data } = await fetchMobileProductsPage(1, 20, {
     search: searchTerm,
+    autocomplete: true,
+    signal,
     supplierId,
     statusFilter: 'all',
     itemType: 'standard',
@@ -228,13 +231,17 @@ export const fetchInventoryItems = async (
 
 export const searchProducts = async (
   query: string,
-  options: { includeTrashEligibility?: boolean } = {},
+  options: { includeTrashEligibility?: boolean; signal?: AbortSignal } = {},
 ) => {
   const searchTerm = query.trim();
-  if (searchTerm.length < 3) return [];
+  if (!hasProductAutocompleteTerm(searchTerm)) return [];
 
+  // Um pai pode ter apenas variações inativas, virtuais ou mescladas. Manter
+  // a janela anterior de pais até montar as cinco sugestões de variações reais.
   const { data } = await fetchMobileProductsPage(1, 20, {
     search: searchTerm,
+    signal: options.signal,
+    autocomplete: true,
     statusFilter: 'active',
     includeTrashEligibility: options.includeTrashEligibility ?? false,
     includeTotal: false,
@@ -273,5 +280,5 @@ export const searchProducts = async (
           variation_id: String(variation.id),
         }));
     })
-    .slice(0, 20);
+    .slice(0, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS);
 };

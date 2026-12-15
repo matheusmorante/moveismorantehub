@@ -105,6 +105,7 @@ export const useSalesOrderForm = (
       orderDate,
       isSaving,
       isSavingDraft: false,
+      submissionInFlight: Boolean(latestState.current?.submissionInFlight),
       orderType,
       assistanceItems,
       assistanceServiceValue,

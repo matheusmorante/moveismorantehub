@@ -43,7 +43,7 @@ export interface AuthContextType {
   setActiveRoleMode: (role: UserRole | null) => void;
   isPending: boolean;
   passwordCredentialStatus: PasswordCredentialStatus;
-  refreshPasswordCredentialStatus: () => Promise<boolean>;
+  refreshPasswordCredentialStatus: (userId?: string) => Promise<boolean>;
   createPasswordCredential: (password: string, confirmation: string) => Promise<void>;
   logout: () => Promise<void>;
 }

@@ -195,7 +195,6 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-cyan-500',
     bg: 'bg-cyan-50 dark:bg-cyan-900/20',
     links: [
-      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/delivery-schedule',
         icon: 'bi-calendar-check-fill',

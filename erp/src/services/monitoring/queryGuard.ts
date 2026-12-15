@@ -49,9 +49,9 @@ class QueryGuard {
   }
 
   private startTimers() {
-    // A cada 5 minutos, salva os dados agregados no Supabase e limpa o buffer local
+    // A cada 10 minutos, salva os dados agregados no Supabase e limpa o buffer local
     if (!this.flushInterval) {
-      this.flushInterval = setInterval(() => this.flush(), 300000);
+      this.flushInterval = setInterval(() => this.flush(), 600000);
     }
 
     // Descarta janelas sem atividade; as anomalias são verificadas em cada resposta.
@@ -64,6 +64,8 @@ class QueryGuard {
 
   public async flush() {
     if (Date.now() < this.nextFlushAt) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
     const metricsToSave = this.telemetryBuffer.getAndClear();
     if (metricsToSave.length === 0) return;

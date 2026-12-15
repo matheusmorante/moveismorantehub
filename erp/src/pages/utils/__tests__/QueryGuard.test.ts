@@ -350,4 +350,23 @@ describe('QueryGuard (SupabaseMonitorService)', () => {
       window.removeEventListener('SUPABASE_ANOMALY', listener);
     }
   });
+
+  test('não envia telemetria quando a aba está oculta e preserva o buffer local', async () => {
+    const buffer = (supabaseMonitor as any).telemetryBuffer;
+    buffer.getAndClear();
+    mockFetch.mockResolvedValueOnce(new Response('[]', { headers: { 'Content-Length': '12' } }));
+    await supabaseMonitor.customFetch('https://example.invalid/rest/v1/orders?select=id');
+    expect(buffer.getMetrics().length).toBeGreaterThan(0);
+
+    const callsBeforeFlush = mockFetch.mock.calls.length;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    try {
+      await supabaseMonitor.flush();
+      expect(mockFetch).toHaveBeenCalledTimes(callsBeforeFlush);
+      expect(buffer.getMetrics().length).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      buffer.getAndClear();
+    }
+  });
 });

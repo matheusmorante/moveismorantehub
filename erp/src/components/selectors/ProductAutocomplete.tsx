@@ -8,12 +8,13 @@ import {
 } from './productAutocompleteUtils';
 import { useProductAutocomplete } from '../hooks/useProductAutocomplete';
 import { resolveProductAutocompleteDisplayPrice } from '../../../../shared-utils/productAutocompleteDisplayPrice';
+import { hasProductAutocompleteTerm, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../../../../shared-utils/productAutocompleteFormSchema';
 
 interface ProductAutocompleteProps {
   onSelect: (product: Product, variation?: Variation) => void;
   onSelectDescription?: (description: string) => void;
   onChange?: (value: string) => void;
-  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  onBlur?: React.FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   title?: string;
   autoFocus?: boolean;
   preventBlurOnSelect?: boolean;
@@ -103,7 +104,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
   disabled = false,
   isLoadingSuggestions = false,
   onEditClick,
-  maxSuggestions = 20,
+  maxSuggestions = PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS,
 }) => {
   const {
     query,
@@ -141,6 +142,8 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
     },
   });
   const multilineInputRef = React.useRef<HTMLTextAreaElement>(null);
+  const suggestionListRef = React.useRef<HTMLDivElement>(null);
+  const closeSuggestions = React.useCallback(() => setShowSuggestions(false), [setShowSuggestions]);
   const selectedInputStyle: React.CSSProperties | undefined = isSelected
     ? {
         borderTopWidth: 0,
@@ -178,7 +181,16 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
   }, [multiline, query]);
 
   return (
-    <div ref={wrapperRef} className={`relative ${className}`}>
+    <div
+      ref={wrapperRef}
+      className={`relative ${className}`}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && !event.currentTarget.contains(next) && !suggestionListRef.current?.contains(next)) {
+          closeSuggestions();
+        }
+      }}
+    >
       {searchError && <p role="alert" className="text-xs text-red-600">{searchError} <button type="button" disabled={disabled || isLoading} onClick={retrySearch}>Tentar buscar novamente</button></p>}
       <div className="flex gap-1.5">
         <div className="relative flex-1">
@@ -345,9 +357,9 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
         </div>
       )}
 
-      <DropdownPortal anchorRef={wrapperRef} isOpen={showSuggestions && query.trim().length > 0}>
-        <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-2xl max-h-72 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200 divide-y divide-slate-100 dark:divide-slate-800/50">
-          {query.trim().length < 3 ? (
+      <DropdownPortal anchorRef={wrapperRef} isOpen={showSuggestions && !disabled && !isSelected && query.trim().length > 0} onClose={closeSuggestions}>
+        <div ref={suggestionListRef} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-2xl max-h-72 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200 divide-y divide-slate-100 dark:divide-slate-800/50">
+          {!hasProductAutocompleteTerm(query) ? (
             <div className="px-4 py-5 text-center text-xs font-bold text-slate-400">
               Digite pelo menos três caracteres para buscar.
             </div>
@@ -361,7 +373,7 @@ const ProductAutocomplete: React.FC<ProductAutocompleteProps> = ({
               Nenhum produto encontrado para esta busca.
             </div>
           ) : (
-            suggestions.slice(0, Math.min(maxSuggestions, 20)).map((item, index) => {
+            suggestions.slice(0, Math.min(maxSuggestions, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS)).map((item, index) => {
               const { product: p, variation: v } = item;
               const isComposition =
                 p.itemType === 'composition' ||

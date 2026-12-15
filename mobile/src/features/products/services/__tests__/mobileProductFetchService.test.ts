@@ -18,6 +18,53 @@ describe('fetchMobileProductsPage', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['autocomplete', 'manualStockAdjustmentSearch', 'compositionCandidateSearch'])(
+    'busca curta em %s filtra variações na mesma chamada sem mídia, categorias ou contagem', async (mode) => {
+      const query: any = {};
+      for (const method of ['select', 'or', 'eq', 'filter', 'not', 'order']) {
+        query[method] = vi.fn(() => query);
+      }
+      query.range = vi.fn().mockResolvedValue({
+        data: [{ id: 'prod', code: '000212', name: 'Armário', active: true, category_id: 'cat',
+          product_variations: [{ id: 'var', name: 'Armário', sku: 'AR-1', stock: 9, active: true }] }],
+        error: null,
+      });
+      supabaseMock.from.mockReturnValue(query);
+      const result = await fetchMobileProductsPage(1, 20, {
+        search: 'arm', [mode]: true, includeTotal: false, includeTrashEligibility: false, throwOnError: true,
+      });
+      expect(result.data[0].variations[0]).toMatchObject({ id: 'var', sku: 'AR-1', stock: 9 });
+      expect(supabaseMock.from).toHaveBeenCalledTimes(1);
+      expect(supabaseMock.from).toHaveBeenCalledWith('products');
+      const [columns, config] = query.select.mock.calls[0];
+      expect(config).toEqual({});
+      expect(columns).toContain('search_variations:product_variations()');
+      expect(columns).not.toMatch(/\*|product_categories|product_images/);
+      expect(columns.split('product_variations(')[0].split(',')).not.toContain('sku');
+      expect(columns.split('product_variations(')[1].split(',')).not.toContain('deleted');
+      expect(query.or).toHaveBeenCalledWith(expect.stringContaining('sku.imatch'), { referencedTable: 'search_variations' });
+      expect(query.or).toHaveBeenCalledWith(expect.stringContaining('search_variations.not.is.null'));
+      expect(query.or.mock.invocationCallOrder.at(-1)).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+    }
+  );
+
+  it('interrompe a primeira etapa da busca longa sem disparar a segunda após cancelamento', async () => {
+    const controller = new AbortController();
+    const query: any = {};
+    for (const method of ['select', 'or', 'eq', 'limit']) query[method] = vi.fn(() => query);
+    query.abortSignal = vi.fn((signal: AbortSignal) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve({ data: [], error: null }));
+    }));
+    supabaseMock.from.mockReturnValue(query);
+    const pending = fetchMobileProductsPage(1, 20, {
+      search: 'balcão florença pia', autocomplete: true, signal: controller.signal, throwOnError: true,
+    });
+    expect(supabaseMock.from).toHaveBeenLastCalledWith('product_variations');
+    controller.abort();
+    await expect(pending).rejects.toThrow('cancelada');
+    expect(query.abortSignal).toHaveBeenCalledOnce();
+  });
+
   it('aborta a consulta paginada e propaga timeout para o estado de erro', async () => {
     vi.useFakeTimers();
     let receivedSignal: AbortSignal | undefined;

@@ -30,6 +30,7 @@ export const fetchAllProductSearchResults = async (
   compactComponentProjection = false,
   compactSalesOrderProjection = false,
   includeCompositions = false,
+  signal?: AbortSignal,
 ) => {
   const trimmed = search.trim();
   if (!trimmed) return [];
@@ -52,19 +53,18 @@ export const fetchAllProductSearchResults = async (
         ? 'salesOrderAutocomplete'
         : undefined,
     includeCompositions,
+    signal,
   });
   if (!result || !Array.isArray(result.data)) throw new Error('A busca de produtos não foi confirmada.');
   return result.data;
 };
 
-export const fetchCompositionAutocompleteResults = async (search: string): Promise<Product[]> => {
+export const fetchCompositionAutocompleteResults = async (search: string, signal?: AbortSignal): Promise<Product[]> => {
   const trimmed = search.trim();
   if (trimmed.length < 3) return [];
 
-  const { data, error } = await supabase.rpc('search_catalog_with_campaign_prices', {
-    p_query: trimmed,
-    p_limit: 20,
-  });
+  const request = supabase.rpc('search_order_composition_suggestions', { p_query: trimmed });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;
 
   return ((data || []) as any[])

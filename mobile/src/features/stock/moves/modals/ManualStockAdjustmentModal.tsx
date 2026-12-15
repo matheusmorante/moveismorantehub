@@ -16,7 +16,7 @@ import { flattenFormErrors, useZodForm } from '../../../../hooks/useZodForm';
 import {
   inboundInvoiceCatalogSearchFormSchema,
 } from '../../../../../../shared-utils/schemas/stock/inboundProductLinkFormSchemas';
-import { productAutocompleteFormSchema } from '../../../../../../shared-utils/productAutocompleteFormSchema';
+import { hasProductAutocompleteTerm, productAutocompleteFormSchema } from '../../../../../../shared-utils/productAutocompleteFormSchema';
 import { manualStockAdjustmentFormSchema } from '../../../../../../shared-utils/inventoryMoveSchemas';
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
 import {
@@ -165,10 +165,11 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
     const revision = ++productRevision.current;
     setProducts([]);
     setProductError('');
-    if (!visible || !supplierId || product || query.length < 3) {
+    if (!visible || !supplierId || product || !productSearchOpen || !hasProductAutocompleteTerm(query)) {
       setProductLoading(false);
       return;
     }
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       setProductLoading(true);
       void validateProductSearch({
@@ -180,9 +181,11 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
         excludeCombos: true,
         compositionsOnly: false,
       })
-        .then((values) => values ? searchManualAdjustmentProducts(values.query, values.supplierId || '') : [])
+        .then((values) => values && !controller.signal.aborted
+          ? searchManualAdjustmentProducts(values.query, values.supplierId || '', controller.signal)
+          : [])
         .then((results) => {
-          if (mounted.current && productRevision.current === revision) setProducts(results.slice(0, 20));
+          if (mounted.current && productRevision.current === revision) setProducts(results);
         })
         .catch((cause) => {
           if (mounted.current && productRevision.current === revision) {
@@ -195,9 +198,10 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
     }, 300);
     return () => {
       clearTimeout(timer);
+      controller.abort();
       if (productRevision.current === revision) productRevision.current += 1;
     };
-  }, [visible, supplier, product, productQuery, validateProductSearch]);
+  }, [visible, supplier, product, productQuery, productSearchOpen, validateProductSearch]);
 
   useEffect(() => {
     if (!visible || !product) return;
@@ -422,12 +426,12 @@ export const ManualStockAdjustmentModal: React.FC<Props> = ({
                     editable={Boolean(supplier) && !saving}
                     accessibilityLabel="Buscar produto do fornecedor"
                   />
-                  {supplier && productQuery.trim().length > 0 && productQuery.trim().length < 3 ? <Text style={{ color: colors.muted, fontSize: 11, marginTop: 5 }}>Digite ao menos 3 caracteres para buscar.</Text> : null}
-                  {supplier && productSearchOpen && productQuery.trim().length >= 3 ? (
+                  {supplier && productQuery.trim().length > 0 && !hasProductAutocompleteTerm(productQuery) ? <Text style={{ color: colors.muted, fontSize: 11, marginTop: 5 }}>Digite ao menos 3 caracteres para buscar.</Text> : null}
+                  {supplier && productSearchOpen && hasProductAutocompleteTerm(productQuery) ? (
                     <View style={{ borderColor: colors.border, borderWidth: 1, borderRadius: 12, marginTop: 6, overflow: 'hidden', backgroundColor: colors.surface }}>
                       {productLoading ? <ActivityIndicator style={{ padding: 12 }} color="#2563eb" />
                         : productError ? <Text accessibilityRole="alert" style={{ color: '#dc2626', padding: 12, fontSize: 12 }}>{productError}</Text>
-                          : products.length ? products.slice(0, 20).map((item) => (
+                          : products.length ? products.map((item) => (
                             <TouchableOpacity key={`${item.id}:${item.variationId}`} onPress={() => selectProduct(item)} style={{ paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border }} accessibilityRole="button" accessibilityLabel={`Selecionar produto ${item.name}`}>
                               <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700', flexShrink: 1, flexWrap: 'wrap' }}>{item.name}</Text>
                               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{item.sku ? `SKU: ${item.sku} · ` : ''}Saldo: {item.stock}</Text>

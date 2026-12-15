@@ -18,7 +18,7 @@ vi.mock('react-native', () => {
 
   return {
     ScrollView: view,
-    StyleSheet: { create: (styles: unknown) => styles },
+    StyleSheet: { create: (styles: unknown) => styles, flatten: (styles: unknown) => styles },
     Text: text,
     TextInput: () => null,
     TouchableOpacity: ({ children, onPress, accessibilityLabel }: any) => {

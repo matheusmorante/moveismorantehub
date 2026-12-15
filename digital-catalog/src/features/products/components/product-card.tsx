@@ -20,8 +20,8 @@ import {
   defaultProductCardStyle,
   ProductCardStyle,
   productCardStyleClasses,
-  getOpportunityTitleColor,
 } from '@/lib/product-card-style';
+import { resolveOpportunityVisualMeta } from '@/features/products/utils/opportunityDisplay';
 
 interface ProductCardProps {
   product: {
@@ -121,22 +121,8 @@ export function ProductCard({ product, style = defaultProductCardStyle }: Produc
     }
   };
 
-  const isSalvados =
-    product.opportunity?.slug === 'salvado' ||
-    product.opportunity?.name?.toLowerCase()?.includes('salvado');
-  const isUltimaUnidade =
-    /últimas?\s+(?:unidades?|peças?)/i.test(product.opportunity?.name || '') &&
-    !/mostru[aá]rio/i.test(product.opportunity?.name || '');
-  const isMegaLiquidacao =
-    !isUltimaUnidade &&
-    (product.opportunity?.slug === 'liquidacao' ||
-      product.opportunity?.name?.toLowerCase()?.includes('liquida'));
-  const opportunityBadgeBackground = product.opportunity
-    ? getOpportunityTitleColor({
-        name: product.opportunity.name,
-        badge_color: product.opportunity.badge_color,
-      })
-    : 'inherit';
+  const opportunityVisual = resolveOpportunityVisualMeta(product.opportunity);
+  const isSalvados = opportunityVisual?.kind === 'salvados';
 
   const borderClass = 'border-none shadow-xs hover:shadow-md';
 
@@ -170,9 +156,9 @@ export function ProductCard({ product, style = defaultProductCardStyle }: Produc
               onClick={handleEditClick}
               className={cn(
                 'absolute right-2 bg-amber-500 text-white p-2 rounded-full shadow-lg hover:bg-amber-600 transition-all z-20 hover:scale-110 opacity-0 group-hover:opacity-100',
-                isSalvados || isUltimaUnidade
+                opportunityVisual?.badgeImage
                   ? 'top-20'
-                  : product.opportunity
+                  : opportunityVisual
                     ? 'top-9'
                     : 'top-2'
               )}
@@ -184,35 +170,29 @@ export function ProductCard({ product, style = defaultProductCardStyle }: Produc
         </div>
       </Link>
 
-      {product.opportunity &&
-        (isSalvados || isUltimaUnidade ? (
+      {opportunityVisual &&
+        (opportunityVisual.badgeImage ? (
           <Image
-            src={
-              isSalvados
-                ? '/images/queima-salvados-badge.png'
-                : '/images/ultima-unidade-badge.png'
-            }
-            alt={isSalvados ? 'Queima dos Salvados' : 'Última Unidade'}
-            width={isSalvados ? 1956 : 2172}
-            height={isSalvados ? 804 : 724}
+            src={opportunityVisual.badgeImage.src}
+            alt={opportunityVisual.badgeImage.alt}
+            width={opportunityVisual.badgeImage.width}
+            height={opportunityVisual.badgeImage.height}
             sizes="140px"
             className="pointer-events-none absolute right-0 top-0 z-10 h-auto w-[40%] max-w-[140px]"
           />
         ) : (
           <span
             className={cn(
-              'pointer-events-none absolute right-0 top-0 z-10 max-w-full px-2 py-1 text-right text-[10px] font-black uppercase leading-tight tracking-normal',
-              isMegaLiquidacao ? 'bg-amber-400 text-black' : 'bg-primary text-white',
-              !isMegaLiquidacao &&
-                getAnimationClass(product.opportunity.badge_animation || style.opportunity_emphasis)
+              'pointer-events-none absolute right-0 top-0 z-10 max-w-full px-2 py-1 text-right text-[10px] font-black uppercase leading-tight tracking-normal bg-primary text-white',
+              getAnimationClass(product.opportunity?.badge_animation || style.opportunity_emphasis)
             )}
             style={
-              isMegaLiquidacao || opportunityBadgeBackground === 'inherit'
+              opportunityVisual.backgroundColor === 'inherit'
                 ? undefined
-                : { backgroundColor: opportunityBadgeBackground }
+                : { backgroundColor: opportunityVisual.backgroundColor }
             }
           >
-            {isMegaLiquidacao ? 'Mega Liquidação' : product.opportunity.name}
+            {opportunityVisual.label}
           </span>
         ))}
 

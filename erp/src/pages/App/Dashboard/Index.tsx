@@ -16,6 +16,7 @@ import { toLocalDateInputValue } from './dashboardDateRanges';
 const PERIODS: { label: string; value: Period }[] = [
   { label: 'Hoje', value: 'today' },
   { label: 'Ontem', value: 'yesterday' },
+  { label: 'Últimos 7 Dias', value: 'last_7_days' },
   { label: 'Este Mês', value: 'month' },
   { label: 'Últimos 30 Dias', value: 'last_30_days' },
   { label: 'Mês específico', value: 'specific_month' },
@@ -49,6 +50,8 @@ export default function Dashboard() {
     salesOverTime,
     productRankings,
     logistics,
+    periodDays,
+    prevPeriodDays,
     geoMapOrders,
   } = useDashboardData(period, customStartDate, customEndDate, specificMonth);
   const productsData = useDashboardProducts(productRankings);
@@ -163,8 +166,13 @@ export default function Dashboard() {
       ) : (
         <>
           {/* ── KPIs ── */}
-          {loading && !salesSummaryAvailable ? <KpiSkeleton /> : (
-            <KpiRow stats={stats} prevStats={prevStats} />
+          {loading && !salesSummaryAvailable ? <KpiSkeleton showDailyRevenue={periodDays > 1} /> : (
+            <KpiRow
+              stats={stats}
+              prevStats={prevStats}
+              periodDays={periodDays}
+              prevPeriodDays={prevPeriodDays}
+            />
           )}
 
           {/* Gráficos de evolução e distribuição não são exibidos para um único dia. */}

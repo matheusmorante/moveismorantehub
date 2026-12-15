@@ -38,7 +38,9 @@ class OfflineSyncManager {
   private pendingRerun = false;
   private initialized = false;
   private listeners = new Set<SyncListener>();
+  private completedSyncListeners = new Set<(revision: number) => void>();
   private lastSyncAt?: string;
+  private completedSyncRevision = 0;
   private currentUserId: string | null = null;
   private deferredEvents = new Set<string>();
 
@@ -81,6 +83,22 @@ class OfflineSyncManager {
     this.listeners.add(listener);
     void this.emitSummary();
     return () => this.listeners.delete(listener);
+  }
+
+  /** Observe only queue runs completed after this subscription was established. */
+  subscribeToCompletedSync(listener: () => void): () => void {
+    let observedRevision = this.completedSyncRevision;
+    const notify = (revision: number) => {
+      if (revision <= observedRevision) return;
+      observedRevision = revision;
+      try {
+        listener();
+      } catch {
+        console.warn('[OfflineSync] Falha ao notificar uma tela após sincronizar.');
+      }
+    };
+    this.completedSyncListeners.add(notify);
+    return () => { this.completedSyncListeners.delete(notify); };
   }
 
   async getSummary(): Promise<OfflineSyncSummary> {
@@ -165,6 +183,7 @@ class OfflineSyncManager {
     }
     this.isProcessing = true;
     let hadNetworkError = false;
+    let completedRevision: number | null = null;
     const run = (async () => {
       try {
         const activeUserId = await this.resolveActiveUserId();
@@ -220,10 +239,16 @@ class OfflineSyncManager {
         }
 
         this.lastSyncAt = new Date().toISOString();
+        this.completedSyncRevision += 1;
+        completedRevision = this.completedSyncRevision;
       } finally {
         this.isProcessing = false;
         this.activeProcessPromise = null;
         await this.emitSummary();
+        const revisionToNotify = completedRevision;
+        if (revisionToNotify !== null) {
+          this.completedSyncListeners.forEach((listener) => listener(revisionToNotify));
+        }
         if (this.pendingRerun && !hadNetworkError && connectivityService.connected) {
           this.pendingRerun = false;
           await this.processQueue();

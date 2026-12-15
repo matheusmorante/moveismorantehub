@@ -49,7 +49,6 @@ export function LabelMobileProductPicker({ category, productName, selected, prod
                 variationsOnly
                 excludeCombos
                 includeTrashEligibility={false}
-                maxSuggestions={20}
                 onlyName
                 placeholder="Nome, código ou SKU"
               />

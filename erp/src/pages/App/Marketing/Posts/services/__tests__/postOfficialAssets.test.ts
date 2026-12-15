@@ -7,8 +7,10 @@ import {
 import {
   OFFICIAL_MORANTE_LOGO_URL,
   OFFICIAL_QUEIMA_BADGE_URL,
+  OFFICIAL_LIQUIDACAO_BADGE_URL,
   OFFICIAL_ASSET_MASTER_RULE,
   normalizeOfficialAssetUrl,
+  normalizeConfiguredAssetUrl,
 } from '../postOfficialAssetConstants';
 import { resolveOfficialAssets } from '../postOfficialAssetResolver';
 import { ElementModel, PostCampaign } from '../../types/postCreator';
@@ -314,5 +316,48 @@ describe('Assets Oficiais Móveis Morante & Selos de Oportunidade', () => {
       'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/campaign-badge-element.png'
     );
     expect(resolved.badge?.opportunityName).toBe('Queima dos Salvados');
+  });
+
+  it('12. Mega Liquidação resolve o selo oficial inclinado amarelo/raio preto mesmo com URL legada em pílula', () => {
+    expect(OFFICIAL_LIQUIDACAO_BADGE_URL).toContain('mega-liquidacao-oficial.png');
+    expect(
+      normalizeConfiguredAssetUrl(
+        'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/344ad767-a385-4854-8042-52c2623f4aef-1787791058007.png'
+      )
+    ).toBe(OFFICIAL_LIQUIDACAO_BADGE_URL);
+    expect(normalizeOfficialAssetUrl('/images/mega-liquidacao-badge.png')).toBe(
+      OFFICIAL_LIQUIDACAO_BADGE_URL
+    );
+
+    const megaLiquidacaoProduct: any = {
+      ...monzaProductWithoutOpp,
+      opportunity_id: '344ad767-a385-4854-8042-52c2623f4aef',
+      opportunityId: '344ad767-a385-4854-8042-52c2623f4aef',
+      opportunityName: 'Mega Liquidação',
+    };
+
+    const legacyBadgeModel: ElementModel = {
+      id: 'model-mega-liquidacao',
+      name: 'Selo Mega Liquidação',
+      elementType: 'BADGE',
+      contentKind: 'STATIC_VISUAL',
+      opportunityId: '344ad767-a385-4854-8042-52c2623f4aef',
+      prompt: 'Usar selo Mega Liquidação',
+      referenceFiles: [],
+      generatedAssetUrl:
+        'https://hkoxhourxwlddgsfdgws.supabase.co/storage/v1/object/public/products/marketing/seals/344ad767-a385-4854-8042-52c2623f4aef-1787791058007.png',
+      generationVersion: 1,
+      status: 'UPDATED',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const resolved = resolveOfficialAssets({
+      product: megaLiquidacaoProduct,
+      elementModels: [legacyBadgeModel],
+    });
+
+    expect(resolved.badge?.url).toBe(OFFICIAL_LIQUIDACAO_BADGE_URL);
+    expect(resolved.badge?.opportunityName).toBe('Mega Liquidação');
   });
 });

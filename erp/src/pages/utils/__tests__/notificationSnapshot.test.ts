@@ -1,17 +1,32 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), remove: vi.fn(), orders: vi.fn(), settings: vi.fn(), change: undefined as undefined | (() => void), orderChange: undefined as undefined | (() => void) }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(), from: vi.fn(), remove: vi.fn(), orders: vi.fn(), orderSignals: vi.fn(), settings: vi.fn(),
+  change: undefined as undefined | (() => void),
+  orderChange: undefined as undefined | (() => void),
+  orderSignal: undefined as undefined | ((signal: string) => void),
+  channelStatus: undefined as undefined | ((status: string) => void),
+  authEvent: undefined as undefined | ((event: string, session: unknown) => void),
+}));
 vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: {
   rpc: mocks.rpc, from: mocks.from, removeChannel: mocks.remove,
-  channel: () => ({ on(_name: string, filter: { table: string }, callback: () => void) { if (filter.table === 'products') mocks.change = callback; return this; }, subscribe() { return this; } }),
-  auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) },
+  channel: () => ({
+    on(_name: string, filter: { table: string }, callback: () => void) { if (filter.table === 'products') mocks.change = callback; return this; },
+    subscribe(callback: (status: string) => void) { mocks.channelStatus = callback; callback('SUBSCRIBED'); return this; },
+  }),
+  auth: { onAuthStateChange: (callback: typeof mocks.authEvent) => { mocks.authEvent = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; } },
 } }));
 vi.mock('../settingsService', () => ({ getSettings: () => ({ stockNotificationConditions: ['novo'] }), subscribeToSettings: () => mocks.settings }));
-vi.mock('../orderSyncQueries/sharedOrdersRealtime', () => ({ subscribeToOrderChanges: (callback: () => void) => { mocks.orderChange = callback; return mocks.orders; } }));
+vi.mock('../orderSyncQueries/sharedOrdersRealtime', () => ({
+  subscribeToOrderChanges: (callback: () => void) => { mocks.orderChange = callback; return mocks.orders; },
+  subscribeToOrderSignals: (callback: (signal: string) => void) => { mocks.orderSignal = callback; return mocks.orderSignals; },
+}));
 import { markAsRead, subscribeToNotifications } from '../notifications/notificationService';
 
 beforeEach(() => {
   localStorage.clear(); vi.useFakeTimers();
+  mocks.change = undefined; mocks.orderChange = undefined; mocks.orderSignal = undefined;
+  mocks.channelStatus = undefined; mocks.authEvent = undefined;
   mocks.rpc.mockImplementation(async (name) => name === 'notification_product_summaries'
     ? { data: [{ id: 'product', description: 'Mesa', stock: 0, has_variations: false, active: true, deleted: false, item_type: 'product', condition: 'novo' }], error: null }
     : { data: 0, error: null });
@@ -21,6 +36,102 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
 
 describe('snapshot compartilhado de alertas', () => {
+  it('reabre o painel com dados recentes sem consultar novamente e encerra a assinatura ao expirar', async () => {
+    const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    const snapshot = first.mock.lastCall?.[0];
+    stopFirst();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    mocks.rpc.mockClear(); mocks.from.mockClear();
+
+    const reopened = vi.fn(), stopReopened = subscribeToNotifications(reopened, { reuseOnReopen: true });
+    try {
+      expect(reopened.mock.lastCall?.[0]).toEqual(snapshot);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.from).not.toHaveBeenCalled();
+    } finally {
+      stopReopened();
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.orders).toHaveBeenCalledOnce();
+    expect(mocks.orderSignals).toHaveBeenCalledOnce();
+  });
+
+  it('descarta o resultado quando uma mudança de produto já estava aguardando atualização ao fechar', async () => {
+    const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    mocks.change?.();
+    stopFirst();
+    expect(mocks.remove).toHaveBeenCalledOnce();
+    mocks.rpc.mockClear();
+    const reopened = vi.fn(), stopReopened = subscribeToNotifications(reopened);
+    try {
+      await vi.waitFor(() => expect(reopened).toHaveBeenCalled());
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+        'notification_product_summaries', 'notification_draft_order_count',
+      ]);
+    } finally { stopReopened(); }
+  });
+
+  it.each(['change', 'reconnected', 'disconnected'])(
+    'descarta o resultado ao receber o sinal de pedidos %s com o painel fechado',
+    async (signal) => {
+      const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+      await vi.waitFor(() => expect(first).toHaveBeenCalled());
+      stopFirst(); mocks.rpc.mockClear();
+      mocks.orderSignal?.(signal);
+      expect(mocks.remove).toHaveBeenCalledOnce();
+      const stopReopened = subscribeToNotifications(vi.fn());
+      try {
+        await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('notification_draft_order_count'));
+        expect(mocks.rpc).toHaveBeenCalledWith('notification_product_summaries', { p_conditions: ['novo'] });
+      } finally { stopReopened(); }
+    },
+  );
+
+  it('descarta o resultado quando o sinal de pedido antecede o fechamento e a leitura ainda está aguardando', async () => {
+    const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    mocks.orderSignal?.('change');
+    stopFirst();
+    expect(mocks.remove).toHaveBeenCalledOnce();
+    mocks.rpc.mockClear();
+    const stopReopened = subscribeToNotifications(vi.fn());
+    try {
+      await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('notification_draft_order_count'));
+    } finally { stopReopened(); }
+  });
+
+  it('descarta o resultado ao fechar sem uma conexão de atualizações ativa', async () => {
+    const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    mocks.channelStatus?.('CHANNEL_ERROR');
+    stopFirst();
+    expect(mocks.remove).toHaveBeenCalledOnce();
+    mocks.rpc.mockClear();
+    const stopReopened = subscribeToNotifications(vi.fn());
+    try {
+      await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('notification_draft_order_count'));
+    } finally { stopReopened(); }
+  });
+
+  it('desfaz a cópia ociosa após sair e volta a consultar quando uma sessão válida é informada', async () => {
+    const first = vi.fn(), stopFirst = subscribeToNotifications(first, { reuseOnReopen: true });
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    stopFirst();
+    mocks.authEvent?.('SIGNED_OUT', null);
+    expect(mocks.remove).toHaveBeenCalledOnce();
+    mocks.rpc.mockClear();
+    const stopReopened = subscribeToNotifications(vi.fn());
+    try {
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      mocks.authEvent?.('INITIAL_SESSION', { user: { id: 'next-user' } });
+      await vi.advanceTimersByTimeAsync(751);
+      await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('notification_draft_order_count'));
+    } finally { stopReopened(); }
+  });
+
   it.each([
     { data: null, error: { code: '57014' } },
     { data: {}, error: null },
@@ -168,5 +279,31 @@ describe('snapshot compartilhado de alertas', () => {
       expect(callback.mock.lastCall?.[0]).toEqual([]);
       expect(mocks.rpc).toHaveBeenCalledWith('notification_product_summaries', { p_conditions: ['novo'] });
     } finally { stop(); }
+  });
+
+  it('adia atualizações de aba oculta e evita rajada no foco recente', async () => {
+    const callback = vi.fn();
+    const stop = subscribeToNotifications(callback);
+    try {
+      await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+      mocks.rpc.mockClear();
+
+      window.dispatchEvent(new Event('focus'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      mocks.change?.();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(751);
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['notification_product_summaries']);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      stop();
+    }
   });
 });

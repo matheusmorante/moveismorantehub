@@ -1,6 +1,7 @@
 import { fetchMobileProductsPage } from '../products/mobileProductFetchService';
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
-import { PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../../../../../../shared-utils/productAutocompleteFormSchema';
+import { matchesSearchText } from '../../../../../../shared-utils/core/searchText';
+import { hasProductAutocompleteTerm, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../../../../../../shared-utils/productAutocompleteFormSchema';
 
 export interface MobileProductCompositionCandidate {
   id: string;
@@ -18,18 +19,34 @@ export interface MobileProductCompositionCandidate {
   variationStock?: number | null;
 }
 
+// O servidor seleciona o pai com todas as variações. Um SKU específico pode
+// estar depois das cinco primeiras. Preservar os filhos quando o pai corresponde.
+export function matchingCompositionVariations<T extends { name?: string; sku?: string }>(
+  product: { name?: string; code?: string }, variations: T[], term: string,
+): T[] {
+  const matches = (name?: string, code?: string) => matchesSearchText(
+    `${name || ''} ${code || ''}`.replace(/[-_]+/g, ' '), term.replace(/[-_]+/g, ' '),
+  );
+  if (matches(product.name, product.code)) return variations;
+  const hits = variations.filter((variation) => matches(variation.name, variation.sku));
+  // O servidor também cobre aliases legados que não aparecem no nome formatado.
+  return hits.length ? hits : variations;
+}
+
 export const searchMobileProductCompositionCandidates = async (
   searchTerm: string,
-  supplierId?: string
+  supplierId?: string,
+  signal?: AbortSignal,
 ): Promise<MobileProductCompositionCandidate[]> => {
+  if (!hasProductAutocompleteTerm(searchTerm)) return [];
   const selectedSupplierId = supplierId?.trim();
   if (selectedSupplierId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(selectedSupplierId)) return [];
 
-  // Overfetch before local filtering and variation expansion; only the first
-  // twenty suggestions are exposed, matching the ERP ProductAutocomplete.
+  // Até 25 pais para descartar variações mescladas/inativas antes de sugerir cinco itens.
   const response = await withTimeout(
     fetchMobileProductsPage(1, 25, {
       search: searchTerm,
+      signal,
       statusFilter: 'active',
       includeMerged: false,
       itemType: 'standard',
@@ -80,7 +97,7 @@ export const searchMobileProductCompositionCandidates = async (
           }];
         }
 
-        return realVariations.map((variation: any) => ({
+        return matchingCompositionVariations(product, realVariations, searchTerm).map((variation: any) => ({
           id: String(product.id),
           name: String(product.name || ''),
           code: product.code,

@@ -1,5 +1,11 @@
 # Migração de todos os formulários — 14/10/2026
 
+## Complemento de 14/12/2026 — campos de produto
+
+O filtro de produto em Movimentações no app (`StockProductSearchFilter`) valida o texto com `useZodForm(productAutocompleteFormSchema)` antes de chamar `searchProducts`. O autocomplete do ERP valida a consulta e o fornecedor antes de iniciar a rede. A fila de validações termina ao obter os valores parseados. A consulta remota pode então ser cancelada independentemente. Os vínculos de entrada mantêm schemas próprios de produto e de produto pai. A seleção e o salvamento permanecem com os formulários proprietários.
+
+Os testes de componentes e hooks cobrem digitação, cancelamento, seleção e mudança de escopo. Continuam pendentes os fluxos completos no navegador e em aparelho físico. O inventário geral permanece em aberto. Consulte o [registro de buscas de produto](../fiscal/historico-correcoes-2026-12-14.md#busca-de-produtos-no-pedido-e-nos-vínculos-de-entrada).
+
 ## Complemento de 23/11 — Estoque nulo na publicação de Salvados
 
 O cadastro de Salvados usa `stock: null` no produto e nas variações. O resolver do modal pós-cadastro do ERP rejeitava esse valor ao acionar **Publicar no Catálogo**. O schema de produto do ERP e o do app agora aceitam e preservam o estoque nulo do cadastro. Os saldos numéricos seguem a validação de cada formulário. O modal do ERP verifica a prontidão do Catálogo Digital e executa o resolver antes do serviço. No app, o formulário recebe as variações carregadas e a lista publica pelo identificador do produto ou da variação.

@@ -3,8 +3,8 @@ import { useZodForm } from '../../../../../../hooks/useZodForm';
 import {
   inboundInvoiceProductParentSearchFormSchema,
   INBOUND_INVOICE_SEARCH_DEBOUNCE_MS,
-  INBOUND_INVOICE_SEARCH_MIN_CHARACTERS,
 } from '../../../../../../../../shared-utils/inboundProductLinkFormSchemas';
+import { hasProductAutocompleteTerm } from '../../../../../../../../shared-utils/productAutocompleteFormSchema';
 import * as stockService from '../../../../../../services/stockService';
 import { withTimeout } from '../../../../../../../../shared-utils/core/withTimeout';
 import { saveMobileProduct } from '../../../../../products/services/products/mobileProductMutationService';
@@ -59,35 +59,37 @@ export const useInboundQuickRegistration = ({
   }, [registrationOptionsVisible, supplierId]);
 
   useEffect(() => {
-    if (!registrationOptionsVisible || parentSearch.trim().length < INBOUND_INVOICE_SEARCH_MIN_CHARACTERS) {
-      setParentResults([]);
-      setParentSearchError('');
+    setParentResults([]);
+    setParentSearchError('');
+    if (!registrationOptionsVisible || !supplierId || !hasProductAutocompleteTerm(parentSearch)) {
       setParentSearchLoading(false);
       return;
     }
     let active = true;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       setParentSearchLoading(true);
-      setParentResults([]);
       void (async () => {
         try {
           const values = await parentSearchForm.validateValues({ query: parentSearch, supplierId });
           if (!active) return;
           if (!values) {
+            setParentSearchError('Confira o fornecedor e o texto da busca.');
             setParentSearchLoading(false);
             return;
           }
           const rows = await stockService.searchInboundInvoiceProductParents(
             values.query,
-            values.supplierId
+            values.supplierId,
+            controller.signal
           );
           if (active) {
             setParentResults(rows);
             setParentSearchError('');
           }
         } catch (error) {
-          console.warn('[InboundInvoiceMappings] parent product search failed', error);
           if (active) {
+            console.warn('[InboundInvoiceMappings] parent product search failed', error);
             setParentResults([]);
             setParentSearchError('Não foi possível buscar produtos-pai. Tente novamente.');
           }
@@ -98,9 +100,10 @@ export const useInboundQuickRegistration = ({
     }, INBOUND_INVOICE_SEARCH_DEBOUNCE_MS);
     return () => {
       active = false;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [registrationOptionsVisible, parentSearch, parentSearchRetryVersion, parentSearchForm.validateValues]);
+  }, [registrationOptionsVisible, supplierId, parentSearch, parentSearchRetryVersion, parentSearchForm.validateValues]);
 
   const retryParentSearch = () => setParentSearchRetryVersion((current) => current + 1);
 

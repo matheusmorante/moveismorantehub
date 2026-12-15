@@ -10,6 +10,14 @@ vi.mock('../../../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock('../../../context/ThemeContext', () => ({
+  useTheme: () => ({ theme: 'light', toggleTheme: vi.fn() }),
+}));
+
+vi.mock('../../shared/NotificationBell', () => ({
+  default: () => <button type="button" aria-label="Notificações" />,
+}));
+
 describe('DesktopNav Component', () => {
   const setActiveMenu = vi.fn();
 
@@ -63,5 +71,41 @@ describe('DesktopNav Component', () => {
     fireEvent.click(vendasBtn);
 
     expect(setActiveMenu).toHaveBeenCalledWith('salesOrder');
+  });
+
+  it('mostra os links de logística diretamente, sem agrupar operação ou download', () => {
+    render(
+      <MemoryRouter>
+        <DesktopNav activeMenu="logistics" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Agenda')).toBeTruthy();
+    expect(screen.getByText('Lista de montagem')).toBeTruthy();
+    expect(screen.queryByText('Operação')).toBeNull();
+    expect(screen.queryByText('Mobile')).toBeNull();
+  });
+
+  it('mantém o download acessível acima das ações no menu recolhido', () => {
+    render(
+      <MemoryRouter>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} collapsed />
+      </MemoryRouter>
+    );
+
+    const download = screen.getByRole('link', { name: 'Baixar App Android' });
+    const bell = screen.getByRole('button', { name: 'Notificações' });
+    expect(download.getAttribute('href')).toContain('drive.google.com');
+    expect(download.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('não monta o sino desktop em largura mobile', () => {
+    render(
+      <MemoryRouter>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} isMobile />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('button', { name: 'Notificações' })).toBeNull();
   });
 });

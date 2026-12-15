@@ -21,5 +21,18 @@ export function useAgendaData(kind = 'all') {
     const [eventResult] = await Promise.allSettled([loadEvents(), schedule.reload()]);
     if (eventResult.status === 'fulfilled') setEvents(eventResult.value);
   }, [loadEvents, schedule.reload]);
-  return { ...schedule, events, reload, onRefresh: () => { schedule.onRefresh(); void loadEvents().then(setEvents).catch(() => {}); } };
+  const refreshEvents = useCallback(async () => {
+    try {
+      setEvents(await loadEvents());
+    } catch {
+      // Preserve the currently displayed events when refreshing fails.
+    }
+  }, [loadEvents]);
+  return {
+    ...schedule,
+    events,
+    reload,
+    refreshEvents,
+    onRefresh: () => { schedule.onRefresh(); void loadEvents().then(setEvents).catch(() => {}); },
+  };
 }

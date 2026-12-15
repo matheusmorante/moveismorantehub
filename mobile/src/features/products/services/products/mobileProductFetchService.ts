@@ -2,6 +2,8 @@ import { isTestProduct } from '../../../../../../shared-utils/isTestProduct';
 import { withAbortTimeout } from '../../../../../../shared-utils/core/withAbortTimeout';
 import { supabase } from '../../../../services/supabaseClient';
 import {
+  PRODUCT_VARIATION_FILTER_EMBED,
+  buildProductAutocompleteFilters,
   buildProductParentSearchFilter,
   buildProductSearchTerms,
   buildProductVariationSearchFilter,
@@ -25,6 +27,8 @@ import { mapMobileProductSummaries } from './mobileProductSummaryMapper';
 import { mapMobileProductRow } from './mobileProductRowMapper';
 
 export interface MobileProductFilterOptions {
+  signal?: AbortSignal;
+  autocomplete?: boolean;
   productId?: string;
   search?: string;
   category?: string;
@@ -38,6 +42,7 @@ export interface MobileProductFilterOptions {
   summaryOnly?: boolean;
   sortBy?: 'createdAt' | 'updatedAt';
   agentSearchMode?: boolean;
+  includeAgentCosts?: boolean;
   compositionCandidateSearch?: boolean;
   includeTotal?: boolean;
   supplierId?: string;
@@ -51,13 +56,23 @@ export interface MobileProductFilterOptions {
 const MOBILE_PRODUCT_LIST_COLUMNS =
   '*, product_variations(*), product_categories(category_id), product_images(image_url, is_main)';
 const MOBILE_PRODUCT_SUMMARY_COLUMNS =
-  'id, name, title, description, code, sku, category_id, category, brand, condition, unit_price, price, promo_price, cost_price, stock, unit, active, status, deleted, item_type, is_draft, observations, technical_specs, combo_items, product_categories(category_id), product_variations(*)';
-const MOBILE_PRODUCT_AGENT_SEARCH_COLUMNS =
-  'id,name,title,description,code,sku,category_id,category,brand,line,condition,unit_price,price,promo_price,cost_price,stock,unit,active,status,deleted,item_type,is_draft,combo_items,product_categories(category_id),product_variations(id,sku,active,stock,combo_items,merged_to_variation_id)';
+  'id, name, title:marketplace_title, description, code, category_id, category, brand, condition, unit_price, price, promo_price, cost_price, stock, unit, active, status, deleted, item_type, is_draft, observations, technical_specs, combo_items, product_categories(category_id), product_variations(*)';
+const mobileProductAgentSearchColumns = (allowCost: boolean) =>
+  `id,name,title:marketplace_title,description,code,category_id,category,brand,line,condition,unit_price,price,promo_price,${allowCost ? 'cost_price,' : ''}stock,unit,active,status,deleted,item_type,is_draft,combo_items,product_categories(category_id),product_variations(id,name,sku,active,stock,combo_items,merged_to_variation_id)`;
 const MOBILE_PRODUCT_COMPOSITION_CANDIDATE_COLUMNS =
-  'id,name,title,code,sku,category_id,unit_price,price,promo_price,stock,active,status,is_draft,observations,item_type,is_combo,technical_specs,product_categories(category_id),product_variations(id,name,sku,price,promo_price,stock,active,status,merged_to_variation_id,use_parent_price,use_parent_promo_price,use_parent_name,testArtifact:attributes->testArtifact)';
+  'id,name,code,unit_price,price,promo_price,stock,active,status,is_draft,observations,item_type,is_combo,technical_specs,product_variations(id,name,sku,price,promo_price,stock,active,status,merged_to_variation_id,use_parent_price,use_parent_promo_price,use_parent_name,testArtifact:attributes->testArtifact)';
 const MOBILE_MANUAL_STOCK_ADJUSTMENT_COLUMNS =
-  'id,name,code,sku,stock,active,status,deleted,is_draft,item_type,is_combo,product_kind,is_salvado,technical_specs,observations,supplier_id,main_supplier_id,supplier_ids,product_variations(id,name,sku,stock,active,status,deleted,merged_to_variation_id,attributes)';
+  'id,name,code,stock,active,status,deleted,is_draft,item_type,is_combo,product_kind,is_salvado,technical_specs,observations,supplier_id,main_supplier_id,supplier_ids,product_variations(id,name,sku,stock,active,status,merged_to_variation_id,attributes)';
+const MOBILE_PRODUCT_AUTOCOMPLETE_COLUMNS =
+  'id,name,code,description,stock,unit,unit_price,price,promo_price,active,status,deleted,deleted_at,is_draft,item_type,is_combo,product_kind,is_salvado,technical_specs,observations,supplier_id,main_supplier_id,supplier_ids,combo_items,has_variations,product_variations(id,name,sku,stock,active,status,merged_to_variation_id,attributes,combo_items,use_parent_name,use_parent_price,use_parent_promo_price,price,promo_price)';
+
+const productProjection = (options?: MobileProductFilterOptions) => {
+  if (options?.manualStockAdjustmentSearch) return MOBILE_MANUAL_STOCK_ADJUSTMENT_COLUMNS;
+  if (options?.compositionCandidateSearch) return MOBILE_PRODUCT_COMPOSITION_CANDIDATE_COLUMNS;
+  if (options?.autocomplete) return MOBILE_PRODUCT_AUTOCOMPLETE_COLUMNS;
+  if (options?.agentSearchMode) return mobileProductAgentSearchColumns(options.includeAgentCosts === true);
+  return options?.summaryOnly ? MOBILE_PRODUCT_SUMMARY_COLUMNS : MOBILE_PRODUCT_LIST_COLUMNS;
+};
 
 const applyMobileTrashEligibility = async (products: any[], showTrash = false) => {
   const productIds = products
@@ -116,20 +131,20 @@ export const fetchMobileProductsPage = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    let query = supabase
-      .from('products')
-      .select(
-        options?.manualStockAdjustmentSearch
-          ? MOBILE_MANUAL_STOCK_ADJUSTMENT_COLUMNS
-          : options?.compositionCandidateSearch
-          ? MOBILE_PRODUCT_COMPOSITION_CANDIDATE_COLUMNS
-          : options?.agentSearchMode
-            ? MOBILE_PRODUCT_AGENT_SEARCH_COLUMNS
-            : options?.summaryOnly
-              ? MOBILE_PRODUCT_SUMMARY_COLUMNS
-              : MOBILE_PRODUCT_LIST_COLUMNS,
-        options?.includeTotal === false ? {} : { count: 'exact' }
-      );
+    const signal = options?.signal;
+    const throwIfAborted = () => {
+      if (signal?.aborted) throw new Error('Busca de produtos cancelada.');
+    };
+    throwIfAborted();
+    const isAutocomplete = options?.autocomplete || options?.manualStockAdjustmentSearch || options?.compositionCandidateSearch;
+    const projection = productProjection(options);
+    const searchTerms = buildProductSearchTerms(options?.search || '');
+    const filters = isAutocomplete && searchTerms.searchTerms.length && !options?.agentSearchMode
+      ? buildProductAutocompleteFilters(searchTerms) : undefined;
+    let query = supabase.from('products').select(
+      filters?.useEmbed ? `${projection},${PRODUCT_VARIATION_FILTER_EMBED}` : projection,
+      options?.includeTotal === false ? {} : { count: 'exact' }
+    );
 
     if (!options?.showTestProducts) {
       query = query.or(NON_TEST_PRODUCT_ARTIFACT_FILTER);
@@ -210,8 +225,9 @@ export const fetchMobileProductsPage = async (
       query = query.or(await fetchProductListCategoryFilter(supabase, options.category));
     }
 
-    const searchTerms = buildProductSearchTerms(options?.search || '');
-    if (searchTerms.searchTerms.length > 0) {
+    if (filters?.useEmbed) {
+      query = query.or(filters.variations, { referencedTable: 'search_variations' }).or(filters.parents);
+    } else if (searchTerms.searchTerms.length > 0) {
       let matchedParentIds: string[] = [];
 
       try {
@@ -219,10 +235,13 @@ export const fetchMobileProductsPage = async (
           supabase
             .from('product_variations')
             .select('product_id')
-            .or(buildProductVariationSearchFilter(searchTerms.searchTerms))
+            .or(filters?.variations ?? buildProductVariationSearchFilter(searchTerms.searchTerms))
             .limit(PRODUCT_VARIATION_SEARCH_MATCH_LIMIT + 1),
           'mobile:variation-search',
+          undefined,
+          signal,
         );
+        throwIfAborted();
         if (variationsError && options?.throwOnError) throw variationsError;
         if (variationsError)
           console.warn('[MobileProductService] Erro ao buscar variações filhas:', variationsError);
@@ -236,7 +255,7 @@ export const fetchMobileProductsPage = async (
           );
         }
       } catch (e) {
-        if (options?.throwOnError || isProductVariationSearchTooBroadError(e)) throw e;
+        if (signal?.aborted || options?.throwOnError || isProductVariationSearchTooBroadError(e)) throw e;
         console.warn('[MobileProductService] Erro ao buscar variações filhas:', e);
       }
 
@@ -256,7 +275,9 @@ export const fetchMobileProductsPage = async (
     }
     query = query.range(from, to);
 
-    const { data, count, error } = await withAbortTimeout(query, 'mobile:product-list');
+    throwIfAborted();
+    const { data, count, error } = await withAbortTimeout(query, 'mobile:product-list', undefined, signal);
+    throwIfAborted();
     if (error) {
       if (options?.throwOnError) throw error;
       console.warn('[MobileProductService] Erro ao buscar produtos:', error);
@@ -275,7 +296,7 @@ export const fetchMobileProductsPage = async (
           id: product.id,
           name: product.name,
           code: product.code,
-          sku: product.sku,
+          sku: product.sku || product.code,
           stock: Number(product.stock ?? 0),
           active: product.active,
           status: product.status,
@@ -304,7 +325,7 @@ export const fetchMobileProductsPage = async (
       };
     }
 
-    const categoryIds = Array.from(
+    const categoryIds = isAutocomplete ? [] : Array.from(
       new Set(
         visibleData.flatMap((product: any) => getMobileProductListCategoryIds(product))
       )
@@ -353,7 +374,8 @@ export const fetchMobileProductsPage = async (
         ? formatted
         : formatted.filter((prod: any) => !prod.isMerged);
 
-    const withCompositionAvailability = await applyMobileCompositionAvailability(filteredFormatted);
+    const withCompositionAvailability = await applyMobileCompositionAvailability(filteredFormatted, signal);
+    throwIfAborted();
     return {
       data: options?.includeTrashEligibility === false
         ? withCompositionAvailability
@@ -361,6 +383,7 @@ export const fetchMobileProductsPage = async (
       total,
     };
   } catch (err) {
+    if (options?.signal?.aborted) throw err;
     if (options?.throwOnError || isProductVariationSearchTooBroadError(err)) throw err;
     console.error('[MobileProductService] Exceção ao buscar produtos:', err);
     return { data: [], total: 0 };

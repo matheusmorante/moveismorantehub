@@ -3,6 +3,8 @@ import { buildPostgrestAccentInsensitiveOrFilter, buildPostgrestAccentInsensitiv
 export const PRODUCT_LIST_SEARCH_MIN_LENGTH = 3;
 export const PRODUCT_LIST_SEARCH_DEBOUNCE_MS = 350;
 export const PRODUCT_VARIATION_SEARCH_MATCH_LIMIT = 100;
+// Relação vazia usada só na condição de existência. A projeção principal traz as variações exibidas.
+export const PRODUCT_VARIATION_FILTER_EMBED = 'search_variations:product_variations()';
 export const PRODUCT_VARIATION_SEARCH_TOO_BROAD_MESSAGE =
   'A busca encontrou muitas variações correspondentes. Refine o termo e tente novamente.';
 
@@ -69,6 +71,15 @@ export const buildProductParentSearchFilter = (
   variationParentIds.forEach((id) => conditions.push(`id.eq.${id}`));
 
   return conditions.join(',');
+};
+
+export const buildProductAutocompleteFilters = (terms: ProductSearchTerms) => {
+  const variations = buildProductVariationSearchFilter(terms.searchTerms);
+  const parents = `${buildProductParentSearchFilter(terms)},search_variations.not.is.null`;
+  // As classes de acentos crescem ao codificar a URL. Reservar espaço para a
+  // projeção e os demais filtros, usando as duas buscas para expressões longas.
+  const useEmbed = encodeURIComponent(variations + parents).length <= 5_000;
+  return { variations, parents, useEmbed };
 };
 
 export const createProductVariationSearchTooBroadError = (): Error => {

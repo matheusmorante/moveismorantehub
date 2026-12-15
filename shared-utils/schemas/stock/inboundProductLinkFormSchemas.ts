@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { inboundInvoiceFormSchema } from './inboundInvoiceFormSchema';
 import { quickRegisterSelectionFormSchema } from '../orders/operationsFormSchemas';
-import { PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS } from '../products/productAutocompleteFormSchema';
+import { PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS, PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS } from '../products/productAutocompleteFormSchema';
 
 export const INBOUND_INVOICE_SEARCH_MIN_CHARACTERS = 3;
 export const INBOUND_INVOICE_SEARCH_DEBOUNCE_MS = PRODUCT_AUTOCOMPLETE_DEBOUNCE_MS;
 export const INBOUND_INVOICE_SEARCH_RESULT_LIMIT = 5;
-export const INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT = 20;
+export const INBOUND_INVOICE_PRODUCT_SEARCH_RESULT_LIMIT = PRODUCT_AUTOCOMPLETE_MAX_SUGGESTIONS;
 export const inboundInvoiceCatalogSearchFormSchema = z.object({
   query: z.string().trim().min(
     INBOUND_INVOICE_SEARCH_MIN_CHARACTERS,

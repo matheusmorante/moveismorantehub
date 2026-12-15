@@ -4,6 +4,7 @@ import { supabase } from '@/pages/utils/supabaseConfig';
 export interface OpportunityOption {
   readonly id: string;
   readonly name: string;
+  readonly image_url?: string | null;
 }
 
 export function useProductOpportunities() {
@@ -13,7 +14,7 @@ export function useProductOpportunities() {
     try {
       const { data, error } = await supabase
         .from('opportunities')
-        .select('id, name')
+        .select('id, name, image_url')
         .eq('active', true)
         .order('name');
 
