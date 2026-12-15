@@ -178,7 +178,7 @@ Ao atualizar pedidos ausentes ou alterados no cache offline do aplicativo, a con
 
 Passaram 18 testes Vitest em quatro arquivos, cobrindo o cache offline e os chamadores de Pedidos e Agenda. Os testes usam simulações e não comprovam persistência real no aparelho. Uma comparação somente leitura no Supabase, em 15 pedidos recentes, estimou o JSON das linhas completas em 136.138 bytes e o da projeção em 103.645 bytes: 32.493 bytes ou 23,9% a menos nessa amostra, sem cabeçalhos ou compressão. A amostra é limitada e não mede egress faturado, nem a frequência de hidratações reais.
 
-Não houve alteração de schema, permissões, dados, preço, estoque ou transmissão fiscal. CPU, RAM e disco não foram medidos depois da mudança. O código está local e ainda não foi publicado por OTA. Para reverter, restaurar `select('*')` nessa leitura, sem remover o cache ou a fila de sincronização.
+Não houve alteração de schema, permissões, dados, preço, estoque ou transmissão fiscal. CPU, RAM e disco não foram medidos depois da mudança. A alteração ainda não foi publicada por OTA. Para reverter, restaurar `select('*')` nessa leitura, sem remover o cache ou a fila de sincronização.
 
 ## Verificação local dos snapshots de pedidos
 
@@ -191,7 +191,7 @@ Antes de decidir quais snapshots precisam ser atualizados, o aplicativo chamava 
 - [OrderRepository.ts](../../mobile/src/repositories/OrderRepository.ts#L18), linhas 18–19 e 90–126, consulta os IDs distintos em lotes de até 100, com parâmetros e seleção dos campos necessários. Se a consulta falhar ou o armazenamento devolver IDs fora do lote, usa a listagem anterior como contingência. O cancelamento interrompe os lotes restantes.
 - [orderSnapshotCache.ts](../../mobile/src/services/offline/orderSnapshotCache.ts#L22), linhas 22–24, consulta os IDs da resposta atual e verifica o cancelamento antes de decidir os pedidos que precisam de hidratação. A fila, a comparação de versões e a proteção de alterações pendentes continuam.
 - [OrderRepository.test.ts](../../mobile/src/repositories/OrderRepository.test.ts#L1), linhas 1–66, cobre lotes, deduplicação, dados locais, contingência e cancelamento com simulações do driver. [orderSnapshotCache.test.ts](../../mobile/src/services/offline/orderSnapshotCache.test.ts#L4), linhas 4 e 22, verifica o novo caminho no serviço e preserva os testes do snapshot e das pendências.
-- [Índice fiscal](README.md#referências-atuais) e [auditoria SCE-454](../auditorias/roadmap-otimizacao-consumo-supabase.md#15122026--restringir-a-leitura-local-de-snapshots-sce-454) registram a alteração.
+- [Índice fiscal](README.md#referências-atuais) e [auditoria SCE-456](../auditorias/roadmap-otimizacao-consumo-supabase.md#15122026--restringir-a-leitura-local-de-snapshots-sce-456) registram a alteração.
 
 ### Validação e limites
 

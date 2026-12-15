@@ -1,0 +1,241 @@
+[33mcommit 2c61ba114069c3c646ad468963751e08a707ccfa[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 19:11:09 2026 -0300
+
+    m
+
+[33mcommit c54e65c751fbddc4ec8cd50f31b8c6f79f736aa7[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 14:52:00 2026 -0300
+
+    fix(catalog): Correct product detail presentation
+    
+    Restore opportunity notices and show variation colors and configured measurement units.
+    
+    Co-Authored-By: Codex <noreply@openai.com>
+
+[33mcommit c3e86240b2469a09c3c5790c024e4ad089ce9457[m[33m ([m[1;32mcodex/ota-agenda-otimizada-20261215[m[33m)[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 14:12:19 2026 -0300
+
+    perf(erp): evitar recargas da Central em aba oculta
+
+[33mcommit aef53a482d38e9cd65dc1e7e1c354deced2b22c8[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 11:46:48 2026 -0300
+
+    docs: registrar OTA da agenda
+
+[33mcommit bf2c4af245899d20cba683f44c0a2a9723923d8c[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 11:29:12 2026 -0300
+
+    perf(mobile): evitar consultas de pedidos na agenda de eventos
+
+[33mcommit a7d9310433a616b7ccf10fc6bea6365cbb433205[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 09:24:00 2026 -0300
+
+    perf(dashboard): reduzir dados carregados no mapa
+
+[33mcommit eecb9b90523971f84409e4c0aa01a5e8fac055fc[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Tue Dec 15 08:57:03 2026 -0300
+
+    feat: dashboard daily revenue, opportunities Mega Liquidacao/Ultima Unidade, order draft fix and modularization
+
+[33mcommit 5c070cef84cf54f5decd4eb9a5d2c8dc64eb3c67[m
+Author: Matheus <matheusmorante002@gmail.com>
+Date:   Sun Dec 13 21:23:42 2026 -0300
+
+    feat(erp-nav): reorganize responsive navigation
+
+[33mcommit af39e6c25f641775d49799d8e08cc6e4a10c1c57[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Sat Dec 12 10:23:31 2026 -0300
+
+    perf(supabase): avoid unused legacy agenda dates
+
+[33mcommit 46b06aeedeecc502ae20539492e8d6a19eb4e27c[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Sat Dec 12 09:31:35 2026 -0300
+
+    perf(supabase): skip empty dashboard distance parsing
+
+[33mcommit 0703c235fc86a703fed8675a4d91ab1e1b2f7d5c[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Sat Dec 12 09:05:08 2026 -0300
+
+    perf(supabase): skip duplicate order checks and stream route dates
+
+[33mcommit 823bdef3c4d5b88e71b0e18aa7095a7a23a80529[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Sat Dec 12 08:51:40 2026 -0300
+
+    perf(supabase): reuse operation deadlines in automatic fulfillment
+
+[33mcommit debd0ce9f95d6d7e70e7871c6a89c9ab29ca7fda[m
+Author: Matheus <matheusmorante002@gmail.com>
+Date:   Fri Dec 11 22:00:30 2026 -0300
+
+    chore(fiscal): refresh bundled source maps
+
+[33mcommit e27c30e6b2803517e5a91b40cad559cb0104b36a[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 19:02:00 2026 -0300
+
+    m
+
+[33mcommit 9362a621ec24bb344f4b043ee6e342c723a9fa94[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 18:20:33 2026 -0300
+
+    perf(supabase): skip excluded orders before decoding sales list payloads
+
+[33mcommit 83e8c468b92d21cb12cfb6fe58a4904e86242ecf[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 17:59:13 2026 -0300
+
+    perf(supabase): skip unused dashboard delivery date conversions
+
+[33mcommit aea296c72589c0e7f168ce6084dc738e60128e48[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 17:41:10 2026 -0300
+
+    perf(supabase): prune schedule candidates before decoding
+
+[33mcommit 6176f490cf9fd5ade4c059daae81de24ca780738[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 17:25:15 2026 -0300
+
+    perf(supabase): reduce dashboard work and cron retries
+
+[33mcommit 3b38f396cf92a0f137acaba290e7875adc28a763[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 16:50:53 2026 -0300
+
+    perf(products): avoid unused trash eligibility queries
+
+[33mcommit 31214bb7094ca732c817c67b9e7aefb0bc9e454a[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 14:57:31 2026 -0300
+
+    docs(supabase): record temp metric delta
+
+[33mcommit 0c4944ace9f0258d57e60c128d9207dd2b72b1da[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 11:44:33 2026 -0300
+
+    perf(supabase): reduce telemetry disk and batch work
+
+[33mcommit 943487315597c8b6e5a3c42eb48c30bd62469f7b[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 11:16:49 2026 -0300
+
+    perf(supabase): short-circuit order homologation checks
+
+[33mcommit de6a67ebdf12374083054c1afe03bf2813613127[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 11:10:59 2026 -0300
+
+    perf(supabase): cut selector reads and reuse order search text
+
+[33mcommit 6986fafae20874ed5ebcfba13fd2569df57f39fe[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 10:42:03 2026 -0300
+
+    perf(supabase): skip unnecessary order artifact parsing
+
+[33mcommit 5b27af79c3d08816b2eb070b90a456b05051018b[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 10:24:01 2026 -0300
+
+    perf(supabase): trim notification reads and NCM sync counts
+
+[33mcommit d53df5b4d119d91df3170a05a950256844d07302[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Fri Dec 11 08:47:45 2026 -0300
+
+    perf(supabase): skip SQL text in recurring audit samples
+
+[33mcommit e33eee7f5229ee91c54ebc719651b401db1af70b[m
+Author: Matheus <matheusmorante002@gmail.com>
+Date:   Thu Dec 10 23:20:20 2026 -0300
+
+    m
+
+[33mcommit 3a0ec39f5b5d9887e728290eb75a809fe5251c37[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 19:13:33 2026 -0300
+
+    m
+
+[33mcommit e2dabc61ee692a739ecd125710aa9ccedb32c8d7[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 18:59:04 2026 -0300
+
+    perf(supabase): reduce dashboard and fulfillment query work
+
+[33mcommit 2d47c13d655059d83926e4fc1306e51ce0aba707[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 18:19:04 2026 -0300
+
+    perf(supabase): read catalog products and variants together
+
+[33mcommit 6e84169f5a901b5a114bb2bc3eeb245cc02557d6[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 18:03:30 2026 -0300
+
+    perf(supabase): avoid rebuilding order JSON for test checks
+
+[33mcommit 61486e8e8857197d8c7d498e60d8874322c42229[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 17:00:38 2026 -0300
+
+    perf(supabase): select schedule order IDs once per load
+
+[33mcommit 07f82845f12a013f248ed8d4916995d2b42d1ea2[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 16:47:10 2026 -0300
+
+    perf(supabase): reduce draft and assembly count work
+
+[33mcommit 7efff033d5defd373da700a5f523d8d98a5ae0ed[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 14:54:38 2026 -0300
+
+    perf(supabase): reuse decoded order data in schedule filters
+
+[33mcommit 14dc2cfc65c1c7be1de3e4d5d1349cbd069831fe[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 14:45:06 2026 -0300
+
+    perf(supabase): reuse order data in fulfillment and summaries
+
+[33mcommit dfff5302704818a8e8799f79c0d1a49446cdfd4f[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 13:07:12 2026 -0300
+
+    perf(supabase): reduce catalog alert and dashboard reads
+
+[33mcommit 8f241da1e01b81630982ebe4be847aec5ba404cf[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 12:45:20 2026 -0300
+
+    perf(supabase): defer schedule payload expansion
+
+[33mcommit a260ee6526f82392b0ac9e3bb8e658f139514ee4[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 11:48:12 2026 -0300
+
+    perf(supabase): avoid duplicate assembly rows
+
+[33mcommit f8ec6d2634d2feed6fd32f7e5cdc8463843ee5fc[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 11:09:55 2026 -0300
+
+    perf(supabase): reuse current catalog prices
+
+[33mcommit e9d361aa8adae64932266e5f319c575f9a959708[m
+Author: Matheus <MATHEUSMORANTE002@GMAIL.COM>
+Date:   Thu Dec 10 10:42:26 20

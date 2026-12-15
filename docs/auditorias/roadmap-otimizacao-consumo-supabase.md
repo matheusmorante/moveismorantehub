@@ -23369,9 +23369,9 @@ O identificador de `realtime.list_changes` passou de 273.231 para 275.067 chamad
 
 Às 14h22 BRT, `pg_stat_database` acumulava 11.447 arquivos e 47.861.376.418 bytes temporários; desde as 13h49, foram mais 54 arquivos e 274.479.628 bytes, cerca de 261,8 MiB escritos. O contador não identifica o processo nem o espaço simultaneamente ocupado. O fingerprint de agenda acompanhado acumulava 1.427 chamadas desde 10/12 e seguia sem blocos temporários escritos. Esses dados não demonstram economia ou origem dos temporários para esta mudança.
 
-**Validação, estado e reversão.** Passaram 18 testes Vitest nos quatro arquivos de cache, Agenda e lista de pedidos; cobrem dados fiscais no JSON, marcadores legados, versões, pendências e uso offline com simulações. Não houve teste em telefone físico, prova de persistência real, alteração de schema, DML de teste ou mudança de permissões. A [documentação fiscal](../fiscal/historico-correcoes-2026-12-15.md#snapshots-offline-de-pedidos) relaciona os arquivos. A alteração está local e sem nova OTA. Para reverter, restaurar `select('*')` na leitura de snapshots, preservando os demais controles.
+**Validação, estado e reversão.** Passaram 18 testes Vitest nos quatro arquivos de cache, Agenda e lista de pedidos; cobrem dados fiscais no JSON, marcadores legados, versões, pendências e uso offline com simulações. Não houve teste em telefone físico, prova de persistência real, alteração de schema, DML de teste ou mudança de permissões. A [documentação fiscal](../fiscal/historico-correcoes-2026-12-15.md#snapshots-offline-de-pedidos) relaciona os arquivos. A alteração ainda não foi publicada por nova OTA. Para reverter, restaurar `select('*')` na leitura de snapshots, preservando os demais controles.
 
-## 15/12/2026 — restringir a leitura local de snapshots (SCE-454)
+## 15/12/2026 — restringir a leitura local de snapshots (SCE-456)
 
 **Evidência.** Ao receber resumos do servidor, [orderSnapshotCache.ts](../../mobile/src/services/offline/orderSnapshotCache.ts) usava `OrderRepository.list()` para ler e interpretar todos os pedidos do armazenamento local antes de comparar somente os IDs da resposta. A tabela local define `id` como chave primária. A lista de pedidos e a Agenda no aplicativo usam esse serviço. A leitura remota incremental e a projeção da SCE-453 são passos separados.
 
