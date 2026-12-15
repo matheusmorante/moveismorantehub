@@ -20,7 +20,7 @@ describe('contrato agregado do Dashboard', () => {
       p_previous_start: range.previousStart.toISOString(), p_previous_end: range.previousEnd.toISOString(),
       p_bucket: 'day', p_timezone: 'America/Sao_Paulo',
     });
-    expect(mocks.abortSignal).toHaveBeenCalledWith(signal);
+    expect(mocks.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
   it('recusa uma resposta incompleta em vez de mostrar zeros como sucesso', () => {
     expect(() => dashboardMetricsSchema.parse({ current: {} })).toThrow();
@@ -33,5 +33,19 @@ describe('contrato agregado do Dashboard', () => {
     const result = expect(fetchDashboardMetrics(range, new AbortController().signal)).rejects.toThrow('tempo limite');
     await vi.advanceTimersByTimeAsync(15_000);
     await result;
+    expect(mocks.abortSignal.mock.calls[0][0].aborted).toBe(true);
+  });
+  it('interrompe a consulta quando a tela cancela a leitura', async () => {
+    mocks.rpc.mockReturnValue({ abortSignal: mocks.abortSignal });
+    mocks.abortSignal.mockImplementation((requestSignal: AbortSignal) => new Promise((resolve) => {
+      requestSignal.addEventListener('abort', () => resolve({ data: null, error: new Error('cancelada') }), { once: true });
+    }));
+    const controller = new AbortController();
+    const result = fetchDashboardMetrics(range, controller.signal);
+    const requestSignal = mocks.abortSignal.mock.calls[0][0] as AbortSignal;
+    expect(requestSignal.aborted).toBe(false);
+    controller.abort();
+    expect(requestSignal.aborted).toBe(true);
+    await expect(result).rejects.toThrow('cancelada');
   });
 });

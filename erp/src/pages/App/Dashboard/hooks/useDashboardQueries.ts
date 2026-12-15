@@ -40,7 +40,7 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
   const geo = useQuery({
     ...options,
     queryKey: [...scopeKey, 'geo'],
-    queryFn: () => fetchGeoMapOrders(50, { throwOnError: true }),
+    queryFn: ({ signal }) => fetchGeoMapOrders(50, { throwOnError: true, signal }),
   });
 
   useEffect(() => {

@@ -79,6 +79,7 @@ describe('consultas compactas do Dashboard', () => {
     subscribe();
     await waitFor(() => expect(result.current.metrics?.current.totalSales).toBe(10));
     expect(mocks.metrics).toHaveBeenCalledWith(first, expect.any(AbortSignal));
+    expect(mocks.geo).toHaveBeenCalledWith(50, { throwOnError: true, signal: expect.any(AbortSignal) });
     rerender({ range: second });
     await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(2));
     rerender({ range: first });

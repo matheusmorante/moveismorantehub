@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Mapa de vendas no Dashboard — 15/12](historico-correcoes-2026-12-15.md#mapa-de-vendas-no-dashboard). A leitura preserva as informações usadas pelo mapa e interrompe consultas canceladas ou expiradas.
+
 - [Busca de produtos no pedido e nos vínculos de entrada — 14/12](historico-correcoes-2026-12-14.md#busca-de-produtos-no-pedido-e-nos-vínculos-de-entrada). O ERP e o app cancelam pesquisas superadas. O pedido evita consultar o catálogo completo para procurar kits legados quando não há composições ativas visíveis.
 
 - [Criação de evento na Agenda — 14/12](historico-correcoes-2026-12-14.md#criação-de-evento-na-agenda). O aplicativo atualiza somente o calendário após criar um evento; as demais atualizações de pedidos permanecem ativas.

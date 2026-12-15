@@ -1,4 +1,5 @@
 import { excludeTestOrders } from '../../../../../shared-utils/testing/testArtifactQueries';
+import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 import Order from '../../types/order.type';
 import type { GeoMapOrderProjection, RecentOrderProjection } from '../../types/dashboardOrderProjection.type';
 import { supabase } from '@/pages/utils/supabaseConfig';
@@ -56,44 +57,95 @@ export const fetchRecentOrders = async (
   }
 };
 
-/** Fonte B: Busca leve de até 50 pedidos para radar geográfico (sem order_items pesados) */
+// Mantém a identificação de testes sem transferir itens, pagamentos e outros
+// dados do pedido que o mapa não utiliza.
+const GEO_MAP_COLUMNS = `
+  id, total_amount, status, order_type, customer_name,
+  map_customer:order_data->customerData,
+  map_destination_coords:order_data->shipping->destinationCoords,
+  map_items_total:order_data->itemsSummary->itemsTotalValue,
+  legacy_customer:order_data->customer_data,
+  legacy_id:order_data->id, legacy_number:order_data->orderNumber,
+  legacy_number_snake:order_data->order_number,
+  legacy_customer_name:order_data->customerName,
+  legacy_customer_name_snake:order_data->customer_name,
+  test_notes:order_data->notes, test_observation:order_data->observation,
+  test_is_test:order_data->is_test, test_isTest:order_data->isTest,
+  test_environment:order_data->test_environment, test_environment_camel:order_data->testEnvironment,
+  test_run_id:order_data->test_run_id, test_run_camel:order_data->testRunId,
+  test_artifact:order_data->testArtifact,
+  test_technical_specs:order_data->technical_specs, test_technical_specs_camel:order_data->technicalSpecs,
+  test_full_address:order_data->full_address, test_full_address_camel:order_data->fullAddress,
+  test_address:order_data->address, test_attributes:order_data->attributes,
+  legacy_order_data:order_data->order_data, legacy_orderData:order_data->orderData
+`;
+
+type GeoMapRow = {
+  id: string;
+  total_amount: number | string | null;
+  status: GeoMapOrderProjection['status'];
+  order_type: GeoMapOrderProjection['orderType'] | null;
+  customer_name: string | null;
+  map_customer: GeoMapOrderProjection['customerData'] | null;
+  map_destination_coords: NonNullable<GeoMapOrderProjection['shipping']>['destinationCoords'] | null;
+  map_items_total: number | string | null;
+} & Record<string, unknown>;
+
+const getGeoMapTestData = (row: GeoMapRow) => ({
+  id: row.legacy_id, orderNumber: row.legacy_number, order_number: row.legacy_number_snake,
+  customerName: row.legacy_customer_name, customer_name: row.legacy_customer_name_snake,
+  customerData: row.map_customer, customer_data: row.legacy_customer,
+  notes: row.test_notes, observation: row.test_observation,
+  is_test: row.test_is_test, isTest: row.test_isTest,
+  test_environment: row.test_environment, testEnvironment: row.test_environment_camel,
+  test_run_id: row.test_run_id, testRunId: row.test_run_camel,
+  testArtifact: row.test_artifact,
+  technical_specs: row.test_technical_specs, technicalSpecs: row.test_technical_specs_camel,
+  full_address: row.test_full_address, fullAddress: row.test_full_address_camel,
+  address: row.test_address, attributes: row.test_attributes,
+  order_data: row.legacy_order_data, orderData: row.legacy_orderData,
+});
+
+/** Fonte B: até 50 pedidos para o radar geográfico. */
 export const fetchGeoMapOrders = async (
   limit: number = 50,
-  options: { throwOnError?: boolean } = {}
+  options: { throwOnError?: boolean; signal?: AbortSignal } = {}
 ): Promise<GeoMapOrderProjection[]> => {
   try {
-    const { data, error } = await excludeTestOrders(supabase
+    const request = excludeTestOrders(supabase
       .from(TABLE_NAME)
-      .select('id, total_amount, status, order_type, customer_name, order_data'))
+      .select(GEO_MAP_COLUMNS))
       .in('status', ['scheduled', 'fulfilled'])
       .or('order_type.is.null,order_type.eq.sale,order_type.eq.showroom')
       .or('deleted.is.null,deleted.eq.false')
       .order('created_at', { ascending: false })
       .limit(limit);
+    const { data, error } = await withAbortTimeout(request, 'Mapa de pedidos do Dashboard', 15_000, options.signal);
 
     if (error) {
       throw error;
     }
 
-    return (data || []).filter((row) => !isHmlFiscalTestOrder(row.order_data)).map(
+    const rows = (data || []) as unknown as GeoMapRow[];
+    return rows.filter((row) => !isHmlFiscalTestOrder(getGeoMapTestData(row))).map(
       (r) =>
         ({
           id: String(r.id),
           totalAmount: Number(r.total_amount || 0),
           status: r.status,
           orderType: r.order_type || 'sale',
-          customerData: r.order_data?.customerData || { fullName: r.customer_name || '' },
-          shipping: r.order_data?.shipping || {},
+          customerData: r.map_customer || { fullName: r.customer_name || '' },
+          shipping: r.map_destination_coords == null ? {} : { destinationCoords: r.map_destination_coords },
           itemsSummary: {
             itemsTotalValue: Number(
-              r.order_data?.itemsSummary?.itemsTotalValue ?? r.total_amount ?? 0
+              r.map_items_total ?? r.total_amount ?? 0
             ),
           },
           deleted: false,
         })
     );
   } catch (err) {
-    console.error('[OrdersSync] Falha em fetchGeoMapOrders:', err);
+    if (!options.signal?.aborted) console.error('[OrdersSync] Falha em fetchGeoMapOrders:', err);
     if (options.throwOnError) throw err;
     return [];
   }

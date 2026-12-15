@@ -71,11 +71,9 @@ describe('dashboard order projections', () => {
           status: 'scheduled',
           order_type: 'sale',
           customer_name: 'Cliente do mapa',
-          order_data: {
-            customerData: { fullName: 'Cliente do mapa', fullAddress: { street: 'Rua A', city: 'Curitiba' } },
-            shipping: { destinationCoords: [-49.2, -25.4] },
-            itemsSummary: { itemsTotalValue: 250 },
-          },
+          map_customer: { fullName: 'Cliente do mapa', fullAddress: { street: 'Rua A', city: 'Curitiba' } },
+          map_destination_coords: [-49.2, -25.4],
+          map_items_total: 250,
         }],
         error: null,
       }).then(resolve);
@@ -86,10 +84,45 @@ describe('dashboard order projections', () => {
     expect(order.customerData.fullAddress?.street).toBe('Rua A');
     expect(order.shipping?.destinationCoords).toEqual([-49.2, -25.4]);
     expect(order.itemsSummary?.itemsTotalValue).toBe(250);
+    expect(query.select).toHaveBeenCalledWith(expect.stringContaining('map_customer:order_data->customerData'));
+    expect(query.select.mock.calls[0][0]).not.toMatch(/customer_name,\s*order_data\s*$/);
     expect(query.or).toHaveBeenCalledWith(expect.stringContaining('testArtifact'));
     expect(query.or.mock.invocationCallOrder[0]).toBeLessThan(
       query.limit.mock.invocationCallOrder[0]
     );
+  });
+
+  it('preserva a exclusão dos diferentes marcadores legados de pedido de teste no mapa', async () => {
+    const query: any = {};
+    for (const method of ['select', 'in', 'or', 'order', 'limit']) query[method] = vi.fn(() => query);
+    const base = { total_amount: 10, status: 'scheduled', order_type: 'sale', customer_name: 'Cliente' };
+    query.then = (resolve: (value: unknown) => unknown) => Promise.resolve({
+      data: [
+        { ...base, id: 'real' },
+        { ...base, id: 'notes', test_notes: 'NFE_HML_MATRIX_2026_10' },
+        { ...base, id: 'nested', legacy_orderData: { isTest: true } },
+        { ...base, id: 'artifact', test_notes: '{"testArtifact":{"is_test":true}}' },
+        { ...base, id: 'customer', legacy_customer: { name: 'TEST_AUT_cliente' } },
+        { ...base, id: 'attrs', test_attributes: { testArtifact: { isTest: true } } },
+      ],
+      error: null,
+    }).then(resolve);
+    mockDb.from.mockReturnValue(query);
+    expect((await fetchGeoMapOrders(50)).map((row) => row.id)).toEqual(['real']);
+  });
+
+  it('cancela a consulta do mapa após o tempo limite', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const query: any = {};
+    for (const method of ['select', 'in', 'or', 'order', 'limit']) query[method] = vi.fn(() => query);
+    query.abortSignal = vi.fn(() => new Promise(() => {}));
+    mockDb.from.mockReturnValue(query);
+    const result = expect(fetchGeoMapOrders(50, { throwOnError: true })).rejects.toThrow('limite de 15000 ms');
+    await vi.advanceTimersByTimeAsync(15_000);
+    await result;
+    expect(query.abortSignal.mock.calls[0][0].aborted).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('propagates dashboard read errors instead of caching an empty result', async () => {

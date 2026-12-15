@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { supabase } from '@/pages/utils/supabaseConfig';
-import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
+import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 
 const amount = z.number().finite();
 const count = amount.int().nonnegative();
@@ -56,9 +56,16 @@ export async function fetchDashboardMetrics(range: DashboardMetricsRange, signal
     p_current_start: range.currentStart.toISOString(), p_current_end: range.currentEnd.toISOString(),
     p_previous_start: range.previousStart.toISOString(), p_previous_end: range.previousEnd.toISOString(),
     p_bucket: range.bucket, p_timezone: range.timezone,
-  }).abortSignal(signal);
-  const result = await withTimeout(request, 15_000, null, 'Indicadores do Dashboard');
-  if (!result) throw new Error('O carregamento dos indicadores do Dashboard excedeu o tempo limite.');
+  });
+  let result;
+  try {
+    result = await withAbortTimeout(request, 'Indicadores do Dashboard', 15_000, signal);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'A consulta ultrapassou o limite de 15000 ms.') {
+      throw new Error('O carregamento dos indicadores do Dashboard excedeu o tempo limite.');
+    }
+    throw error;
+  }
   if (result.error) throw result.error;
   return dashboardMetricsSchema.parse(result.data);
 }
