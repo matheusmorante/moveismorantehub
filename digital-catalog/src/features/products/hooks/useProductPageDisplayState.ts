@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getTechnicalFieldDisplayName } from '../../../../../shared-utils/productTechnicalFieldScope';
+import { isProductMeasureCharacteristic } from '../../../../../shared-utils/productAiAttributeTypes';
 
 export type TechnicalSpecification = { name: string; slug: string };
 
@@ -13,14 +14,35 @@ const normalizeTechnicalFieldName = (name: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('pt-BR');
 
-const formatCharacteristicValue = (value: unknown): string => {
+const formatCharacteristicValue = (value: unknown, unit?: string): string => {
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
   if (typeof value === 'string') {
     const normalized = value.trim().toLocaleLowerCase('pt-BR');
     if (normalized === 'true') return 'Sim';
     if (normalized === 'false') return 'Não';
   }
-  return String(value);
+
+  const formatted = String(value);
+  const isNumeric = typeof value === 'number'
+    ? Number.isFinite(value)
+    : typeof value === 'string' &&
+      /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:[.,]\d+)?$/.test(value.trim());
+
+  return unit && isNumeric ? `${formatted} ${unit}` : formatted;
+};
+
+const getCharacteristicUnit = (name: string, units: unknown): string | undefined => {
+  if (units && typeof units === 'object' && !Array.isArray(units)) {
+    const normalizedName = normalizeTechnicalFieldName(name);
+    const entry = Object.entries(units).find(
+      ([key]) => normalizeTechnicalFieldName(key) === normalizedName
+    );
+    if (typeof entry?.[1] === 'string' && entry[1].trim()) return entry[1].trim();
+  }
+
+  if (isProductMeasureCharacteristic(name)) return 'cm';
+  if (/^peso(?: suportado(?: por (?:prateleiras?|cadeiras?))?)?$/i.test(name.trim())) return 'kg';
+  return undefined;
 };
 
 const normalizeDiningSetChairCountValue = (
@@ -248,7 +270,10 @@ export function useProductPageDisplayState({
         .filter(([name, value]) =>
           value !== undefined && value !== null && value !== '' && isCharacteristicVisible(String(name))
         )
-        .map(([name, value]) => [String(name), formatCharacteristicValue(value)]);
+        .map(([name, value]) => [
+          String(name),
+          formatCharacteristicValue(value, getCharacteristicUnit(String(name), product?.characteristic_units)),
+        ]);
     }
 
     const DIMENSION_KEYS = new Set([
@@ -282,7 +307,10 @@ export function useProductPageDisplayState({
           }
           return true;
         })
-        .map(([key, val]) => [getTechnicalFieldDisplayName(key), formatCharacteristicValue(val)]);
+        .map(([key, val]) => [
+          getTechnicalFieldDisplayName(key),
+          formatCharacteristicValue(val, getCharacteristicUnit(key, product?.characteristic_units)),
+        ]);
     }
 
     return [];
