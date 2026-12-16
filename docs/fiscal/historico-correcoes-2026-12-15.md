@@ -195,6 +195,6 @@ Antes de decidir quais snapshots precisam ser atualizados, o aplicativo chamava 
 
 ### Validação e limites
 
-Passaram 22 testes Vitest em cinco arquivos do cache, repositório, Agenda e lista de pedidos. Os testes simulam o driver local; não comprovam persistência SQLite nem comportamento em telefone físico. A nova consulta reduz a quantidade de snapshots transferidos do armazenamento local para o JavaScript quando poucos IDs são solicitados, mas pode fazer mais consultas locais em listas com mais de 100 IDs. Tempo, RAM e I/O do aparelho não foram medidos.
+Passaram 22 testes Vitest em cinco arquivos do cache, repositório, Agenda e lista de pedidos. A verificação restrita de TypeScript retornou oito erros em dependências não alteradas e nenhum nos dois arquivos de implementação modificados. Os testes simulam o driver local; não comprovam persistência SQLite nem comportamento em telefone físico. A nova consulta reduz a quantidade de snapshots transferidos do armazenamento local para o JavaScript quando poucos IDs são solicitados, mas pode fazer mais consultas locais em listas com mais de 100 IDs. Tempo, RAM e I/O do aparelho não foram medidos.
 
 Não houve alteração de schema remoto, dados operacionais, permissões ou transmissão fiscal. A quantidade de consultas ao Supabase não muda por esta etapa. O aplicativo instalado precisa de uma nova OTA para receber a mudança. Para reverter, restaurar a chamada a `OrderRepository.list()` no serviço e retirar o método seletivo, mantendo a otimização de projeção SCE-453 se ela continuar desejada.
