@@ -1,0 +1,13 @@
+# Histórico fiscal de 16/12/2026
+
+## Conferência de nomes no cadastro rápido de entrada
+
+**Sintoma e causa.** Ao verificar se o nome proposto para um produto ou variação já existe, o ERP executava a consulta completa da lista de produtos. O único consumidor, `useInboundInvoiceQuickRegister.ts` (linhas 137–145), usa os nomes para pedir confirmação antes da gravação. A chamada incluía uma contagem exata, imagens, categorias, a ficha de cada variação, campanhas e a elegibilidade para exclusão. Em composições, também podia buscar estoque dos componentes. Nenhum desses resultados define os nomes.
+
+**Alterações do fluxo fiscal**
+
+- [productQueryService.ts](../../erp/src/pages/utils/productService/queries/productQueryService.ts#L10), linha 10 e linhas 156–170. A função `findInboundProductNameMatches` usa `applyProductFiltersAndSort` com os mesmos filtros e a mesma ordem de criação decrescente. Traz os campos usados para formar nomes, incluindo a descrição alternativa, os dados de variações e `technical_specs.draftProduct`. Reutiliza `mapFromDB` para conservar a regra dos rascunhos, o nome herdado do pai, a formatação e a exclusão de variações provisórias quando aplicável. Mantém o erro de consulta impeditivo, o mínimo de três caracteres, o limite de 12 pais e a conferência de até 12 nomes distintos após a submissão. A lista de conferência é separada do autocomplete.
+- [README.md](README.md#referências-atuais), linhas 9–10. Referência a este registro. A medição também foi registrada em [SCE-461](../auditorias/roadmap-otimizacao-consumo-supabase.md).
+- O aplicativo usa `useInboundQuickRegistration.ts` e `searchInboundInvoiceProductParents` de `inboundInvoiceCatalogLookupService.ts`. A busca de pai já lê ID, nome, código e IDs das variações, sem Lixeira nem campanhas. Não há a mesma verificação de 12 nomes na submissão móvel. Nenhuma mudança no app, nos passos do estoquista, nas validações de GTIN, fornecedor e NCM ou na emissão de documentos.
+
+**Validação e limites.** Revisão do chamador e dos mapeadores, ESLint do serviço e `git diff --check` sem erros. Em leitura agregada com papel `authenticated`, para os mesmos 12 produtos recentes não excluídos e sem marcadores de teste, com 20 variações e um rascunho, o JSON de produtos e variações passou de 157.871 para 29.037 bytes. A comparação exclui imagens e categorias relacionadas, cabeçalhos e chamadas auxiliares. Não mede tráfego faturado. Não houve execução de Vitest, de fluxo de gravação ou da interface com uma nota real. A confirmação de duplicidade continua condicionada aos nomes retornados. A reversão consiste em restaurar a chamada anterior a `fetchProductsPage` apenas nessa função.

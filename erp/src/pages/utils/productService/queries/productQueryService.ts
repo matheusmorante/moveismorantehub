@@ -7,6 +7,7 @@ import {
   applyProductFiltersAndSort,
   type ProductQueryFilterOptions,
 } from '../mapping/productFilterBuilder';
+import { mapFromDB } from '../mapping/productMapper';
 import {
   getProductByCode,
   getProductsByIds,
@@ -152,14 +153,21 @@ export const fetchProductsPage = async (
 export const findInboundProductNameMatches = async (name: string): Promise<string[]> => {
   const query = String(name || '').trim();
   if (query.length < 3) return [];
-  const result = await fetchProductsPage(
-    1,
-    12,
+  // A conferência não precisa de contagem, campanhas, estoque de composição ou Lixeira.
+  // O rascunho pode ter nomes que ainda não estão nas variações normalizadas.
+  const { data, error } = await applyProductFiltersAndSort(
+    supabase.from(TABLE_NAME).select(
+      'id,name,description,is_draft,status,item_type,draft_product:technical_specs->draftProduct,product_variations(id,product_id,sku,name,use_parent_name)'
+    ),
     { search: query, includeDeactivated: true, excludeTestProducts: true },
-    { throwOnError: true }
+    { orderColumn: 'created_at', ascending: false, from: 0, to: 11 }
   );
+  if (error) throw error;
+
   const names = new Set<string>();
-  for (const product of result.data) {
+  const rows = (data ?? []) as (RawProductRow & { draft_product?: unknown })[];
+  for (const [index, row] of rows.entries()) {
+    const product = mapFromDB({ ...row, technical_specs: { draftProduct: row.draft_product } }, index);
     if (product.name?.trim()) names.add(product.name.trim());
     if (names.size >= 12) break;
     for (const variation of product.variations || []) {

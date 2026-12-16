@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Conferência de nomes no cadastro rápido de entrada — 16/12](historico-correcoes-2026-12-16.md). A busca mantém os nomes de variações e rascunhos sem consultar a Lixeira, campanhas ou estoque de composições.
+
 - [Verificação local dos snapshots de pedidos — 15/12](historico-correcoes-2026-12-15.md#verificação-local-dos-snapshots-de-pedidos). O aplicativo consulta somente os IDs necessários para decidir quais pedidos precisa atualizar no cache.
 
 - [Modularização estrutural de consultas de NF de entrada e mais nove módulos — 15/12](historico-correcoes-2026-12-15.md#modularização-estrutural-de-consultas-de-nf-de-entrada-e-mais-nove-módulos). Fatiamento de `inboundQueriesService.ts` (`queries/inboundDateFilterBounds.ts`, `queries/inboundQueryRowMapper.ts`) e mais 9 módulos entre 466 e 472 linhas em 38 arquivos (`<= 293` linhas), preservando busca global por chave de 44 dígitos, reconciliação multi-fonte e proibição de CC-e.
