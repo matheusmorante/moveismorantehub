@@ -6,6 +6,8 @@
 
 ## Referências atuais
 
+- [Espaço para a atualização diária da NCM — 16/12](historico-correcoes-2026-12-16.md#espaço-para-a-atualização-diária-da-ncm). O banco reserva espaço para atualizar as linhas do catálogo preservando o registro da última sincronização.
+
 - [Conferência de nomes no cadastro rápido de entrada — 16/12](historico-correcoes-2026-12-16.md). A busca mantém os nomes de variações e rascunhos sem consultar a Lixeira, campanhas ou estoque de composições.
 
 - [Verificação local dos snapshots de pedidos — 15/12](historico-correcoes-2026-12-15.md#verificação-local-dos-snapshots-de-pedidos). O aplicativo consulta somente os IDs necessários para decidir quais pedidos precisa atualizar no cache.

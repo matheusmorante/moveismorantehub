@@ -1,5 +1,13 @@
 # Histórico fiscal de 16/12/2026
 
+## Espaço para a atualização diária da NCM
+
+**Sintoma e causa comprovada.** De 11 a 16/12 a rotina de 03h30 de Brasília processou seis lotes de 10.516 códigos. Houve uma alteração de conteúdo no período. A função `apply_ncm_catalog_sync` preserva a confirmação de cada código com `updated_at`, `last_seen_at` e `last_sync_id`. Houve 63.096 atualizações, das quais 45.205 mudaram de página e 17.891 foram HOT. A estimativa de tamanho das linhas indicou que 8.889 das 10.516 estavam em páginas já ocupadas acima da metade. A substituição de todas as linhas em uma transação exige manter as versões anteriores até o encerramento.
+
+**Mudança.** [20261216133416_reserve_ncm_page_space_for_daily_refresh.sql](../../supabase/migrations/20261216133416_reserve_ncm_page_space_for_daily_refresh.sql), linhas 1–27. O `fillfactor` de `public.ncms` passou do padrão de 100 para 50, para reservar espaço para uma versão adicional à medida que as páginas recebem linhas. Isso favorece [atualizações HOT](https://www.postgresql.org/docs/17/storage-hot.html) quando o código e a descrição indexados não mudam. Pode aumentar o tamanho da tabela e o custo de leituras sequenciais. Não houve reescrita forçada, mudança de sincronização, vigência, auditoria, publicação, busca ou regras tributárias.
+
+**Conferências.** Revisados o cron `daily-ncm-catalog-sync`, `supabase/functions/sync-ncms/index.ts`, os serviços `ncmAdminService.ts` e `ncmService.ts` do ERP e `mobileProductFiscalService.ts` do app. Depois da aplicação, o histórico remoto confirmou a versão 20261216133416, com RLS ativo, definição da RPC idêntica, mesmo arquivo físico e 3.620.864 bytes no heap. Não houve execução manual da sincronização, escrita de teste nem transmissão. Acompanhar a proporção HOT, bytes de WAL por lote e tamanho após as próximas execuções naturais. Para reverter a configuração, restaurar o padrão com `ALTER TABLE public.ncms RESET (fillfactor)`. O índice deste registro foi atualizado em [README.md](README.md#referências-atuais), linha 9.
+
 ## Conferência de nomes no cadastro rápido de entrada
 
 **Sintoma e causa.** Ao verificar se o nome proposto para um produto ou variação já existe, o ERP executava a consulta completa da lista de produtos. O único consumidor, `useInboundInvoiceQuickRegister.ts` (linhas 137–145), usa os nomes para pedir confirmação antes da gravação. A chamada incluía uma contagem exata, imagens, categorias, a ficha de cada variação, campanhas e a elegibilidade para exclusão. Em composições, também podia buscar estoque dos componentes. Nenhum desses resultados define os nomes.
