@@ -38,6 +38,8 @@ export function useCustomerSupportRealtimeSync({
 }: UseCustomerSupportRealtimeSyncParams) {
   const syncControllerRef = useRef<AbortController | null>(null);
   const syncPendingRef = useRef<number | null>(null);
+  const realtimeSubscribedRef = useRef(false);
+  const syncNeedsRetryRef = useRef(false);
 
   const syncMessages = useCallback(async () => {
     const convId = activeConvIdRef.current;
@@ -61,11 +63,13 @@ export function useCustomerSupportRealtimeSync({
         controller.signal
       );
       if (controller.signal.aborted || generation !== generationRef.current || request !== latestRequestRef.current) return;
+      syncNeedsRetryRef.current = false;
       syncWatermarkRef.current = { generation, value: response.watermark };
       setMessages((current) => mergeSupportMessageChanges(current, response.messages));
       setMessagesError('');
     } catch (error) {
       if (!controller.signal.aborted && generation === generationRef.current) {
+        syncNeedsRetryRef.current = true;
         setMessagesError(error instanceof Error ? error.message : 'Não foi possível atualizar as mensagens.');
       }
     } finally {
@@ -78,11 +82,15 @@ export function useCustomerSupportRealtimeSync({
     syncPendingRef.current = null;
   }, []);
 
-  // Polling e detecção de visibilidade
+  // O Realtime cobre as mudanças enquanto conectado; o polling fica como contingência.
   useEffect(() => {
     const interval = setInterval(() => {
       const currentId = activeConvIdRef.current;
-      if (currentId && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      const historyNotReady = initializedHistoryRef.current !== generationRef.current;
+      const shouldPollForRecovery =
+        !realtimeSubscribedRef.current || historyNotReady || syncNeedsRetryRef.current;
+      if (currentId && isVisible && shouldPollForRecovery) {
         void syncMessages();
       }
     }, 30_000);
@@ -102,6 +110,8 @@ export function useCustomerSupportRealtimeSync({
 
   // Canal Realtime do Supabase
   useEffect(() => {
+    realtimeSubscribedRef.current = false;
+    syncNeedsRetryRef.current = false;
     if (!selectedConversationId) return;
     let active = true;
     let channelGeneration = 0;
@@ -145,6 +155,7 @@ export function useCustomerSupportRealtimeSync({
         )
         .subscribe((status) => {
           if (!isCurrent()) return;
+          realtimeSubscribedRef.current = status === 'SUBSCRIBED';
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = null;
           if (status === 'SUBSCRIBED') void syncMessages();
@@ -157,6 +168,7 @@ export function useCustomerSupportRealtimeSync({
     setupChannel();
     return () => {
       active = false;
+      realtimeSubscribedRef.current = false;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (channel) void supabase.removeChannel(channel);
     };
