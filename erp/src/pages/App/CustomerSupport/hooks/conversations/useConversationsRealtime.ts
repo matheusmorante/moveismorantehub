@@ -22,7 +22,7 @@ export function useConversationsRealtime(onTriggerReload: () => void) {
         .channel(`whatsapp-conversations-realtime-${Date.now()}`)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'whatsapp_conversations' },
+          { event: '*', schema: 'public', table: 'whatsapp_conversations', select: ['id'] },
           () => {
             if (!isCurrent()) return;
             reloadWhenVisible();

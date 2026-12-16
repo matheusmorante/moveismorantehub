@@ -99,6 +99,7 @@ export async function waitForMetaDeliveryConfirmation(
             event: 'UPDATE',
             schema: 'public',
             table: 'whatsapp_dispatches',
+            select: ['status', 'failure_reason', 'error_code'],
             filter: `api_message_id=eq.${apiMessageId}`,
           },
           (payload: any) => {

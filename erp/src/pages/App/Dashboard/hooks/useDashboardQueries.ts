@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import type { GeoMapOrderProjection } from '../../../types/dashboardOrderProjection.type';
@@ -71,7 +71,13 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
         const queryKey = fullScopeInvalidationPending ? scopeKey : metricsQueryKey;
         fullScopeInvalidationPending = false;
         void queryClient.cancelQueries({ queryKey }).then(() => {
-          if (!stopped) void queryClient.invalidateQueries({ queryKey });
+          if (stopped) return;
+          // Em segundo plano, os próximos eventos só mantêm a consulta inválida.
+          // refetchOnWindowFocus recupera os dados quando a aba volta a ficar visível.
+          void queryClient.invalidateQueries({
+            queryKey,
+            refetchType: focusManager.isFocused() ? 'active' : 'none',
+          });
         });
       }, 150);
     };
@@ -102,7 +108,7 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
       openGateWhenBothSubscribed();
     });
     const itemsChannel = supabase.channel(`dashboard-order-items-${++orderItemsChannelNumber}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => invalidate())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items', select: ['id'] }, () => invalidate())
       .subscribe((status) => {
         if (stopped) return;
         if (status !== 'SUBSCRIBED') {

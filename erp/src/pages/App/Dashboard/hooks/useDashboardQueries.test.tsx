@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   onOrdersStatus: undefined as ((status: string) => void) | undefined,
   onStatus: undefined as ((status: string) => void) | undefined,
   ordersBindings: 0,
-  metrics: vi.fn(), geo: vi.fn(), channel: vi.fn(), removeChannel: vi.fn(),
+  metrics: vi.fn(), geo: vi.fn(), channel: vi.fn(), removeChannel: vi.fn(), binding: vi.fn(),
 }));
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: { id: mocks.userId }, profile: { id: mocks.userId, role: mocks.role } }),
@@ -51,9 +51,11 @@ beforeEach(() => {
   mocks.metrics.mockReset().mockResolvedValue(snapshot(10));
   mocks.geo.mockReset().mockResolvedValue([]);
   mocks.removeChannel.mockReset().mockResolvedValue(undefined);
+  mocks.binding.mockClear();
   mocks.channel.mockReset().mockImplementation((topic) => {
     const channel: any = {};
     channel.on = vi.fn((_event, filter, callback) => {
+      mocks.binding(filter);
       if (filter.table === 'orders') {
         mocks.ordersBindings += 1;
         mocks.onChange = callback;
@@ -134,6 +136,61 @@ describe('consultas compactas do Dashboard', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
     expect(mocks.metrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('pede apenas IDs e agrupa mudanças de itens em segundo plano até recuperar o foco', async () => {
+    const { wrapper, client } = setup();
+    const { result } = renderHook(() => useDashboardQueries(first), { wrapper });
+    subscribe();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    for (const table of ['orders', 'order_items']) {
+      expect(mocks.binding).toHaveBeenCalledWith({ event: '*', schema: 'public', table, select: ['id'] });
+    }
+    act(() => {
+      focusManager.setFocused(false);
+      mocks.onItemChange?.();
+      mocks.onItemChange?.();
+    });
+    await waitFor(() => expect(client.getQueryCache().getAll().some((q) => q.state.isInvalidated)).toBe(true));
+    expect(mocks.metrics).toHaveBeenCalledOnce();
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(2));
+    expect(mocks.geo).toHaveBeenCalledOnce();
+  });
+
+  it('aguarda a remoção do canal anterior e recupera a aba mesmo se a nova assinatura demorar', async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    mocks.removeChannel.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const onChange = vi.fn();
+    const stop = subscribeToOrderChanges(onChange);
+    const setVisibility = (value: 'hidden' | 'visible') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      mocks.onOrdersStatus?.('SUBSCRIBED');
+      const oldStatus = mocks.onOrdersStatus;
+      setVisibility('hidden');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mocks.removeChannel).toHaveBeenCalledOnce();
+      setVisibility('visible');
+      oldStatus?.('SUBSCRIBED');
+      expect(mocks.channel).toHaveBeenCalledOnce();
+      finish();
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(mocks.channel).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenCalledOnce();
+      mocks.onOrdersStatus?.('SUBSCRIBED');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenLastCalledWith({ reason: 'reconnected' });
+    } finally {
+      finish();
+      stop();
+      Reflect.deleteProperty(document, 'visibilityState');
+      await Promise.resolve();
+    }
   });
 
   it('descarta respostas canceladas quando outra alteração ocorre durante uma consulta', async () => {

@@ -5,6 +5,7 @@ import { mapOrderFromDatabase } from '../orderMapper';
 import { TABLE_NAME, ORDER_LIST_COLUMNS, recordOrdersReadMetric } from './orderSyncConstants';
 import { OrdersChangeEvent, OrdersSubscriber, OrdersChangeSubscriber } from './orderSyncTypes';
 import { isValidOrderRow, enrichOrdersWithPeopleOrigins } from './orderPeopleEnrichment';
+import { createOrderRealtimeVisibility } from '../../../../../shared-utils/core/orderRealtimeVisibility';
 
 // Uma única consulta e um único canal são compartilhados pelos módulos que
 // precisam dos pedidos. Antes, cada tela abria sua própria assinatura e fazia
@@ -96,6 +97,10 @@ const scheduleSharedOrdersRefresh = (reconnected = false) => {
   if (sharedOrdersRefreshTimer) return;
   sharedOrdersRefreshTimer = setTimeout(() => {
     sharedOrdersRefreshTimer = null;
+    if (isTabHidden()) {
+      pendingHiddenRefresh = true;
+      return;
+    }
     const event: OrdersChangeEvent = {
       reason: sharedOrdersReconnectPending ? 'reconnected' : 'change',
     };
@@ -105,8 +110,25 @@ const scheduleSharedOrdersRefresh = (reconnected = false) => {
   }, 3000);
 };
 
+const visibility = createOrderRealtimeVisibility(
+  () => {
+    // A retomada inclui todas as mudanças acumuladas durante a pausa.
+    pendingHiddenSignal = null;
+    pendingHiddenRefresh = false;
+    detachSharedOrdersChannel();
+    emitOrderSignal('disconnected');
+  },
+  () => ensureSharedOrdersChannel(),
+  () => {
+    scheduleSharedOrdersRefresh(true);
+    emitOrderSignal('change');
+  },
+);
+
 const handleOrdersVisibilityChange = () => {
-  if (isTabHidden() || !hasSubscribers()) return;
+  if (!hasSubscribers()) return;
+  visibility.setBackground(isTabHidden());
+  if (isTabHidden()) return;
   if (pendingHiddenSignal) {
     const signal = pendingHiddenSignal;
     pendingHiddenSignal = null;
@@ -123,6 +145,7 @@ const ensureVisibilityListener = () => {
   if (visibilityListenerAttached || typeof document === 'undefined') return;
   document.addEventListener('visibilitychange', handleOrdersVisibilityChange);
   visibilityListenerAttached = true;
+  visibility.setBackground(isTabHidden());
 };
 
 const removeVisibilityListener = () => {
@@ -135,14 +158,15 @@ const hasSubscribers = () =>
   ordersSubscribers.size > 0 || orderChangeSubscribers.size > 0 || orderSignalSubscribers.size > 0;
 
 const ensureSharedOrdersChannel = () => {
-  if (sharedOrdersChannel || sharedOrdersChannelRemoval || !hasSubscribers()) return;
+  if (sharedOrdersChannel || sharedOrdersChannelRemoval || visibility.isPaused() || !hasSubscribers()) return;
   ensureVisibilityListener();
   const version = ++sharedOrdersChannelVersion;
   let hasSubscribedOnce = false;
   let hadIssueBeforeFirstSubscription = false;
   sharedOrdersChannel = supabase
     .channel('orders_changes_shared')
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME }, () => {
+    // Todos os leitores usam o evento como sinal e consultam seu próprio recorte.
+    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME, select: ['id'] }, () => {
       if (version !== sharedOrdersChannelVersion) return;
       scheduleSharedOrdersRefresh();
       emitOrderSignal('change');
@@ -150,7 +174,7 @@ const ensureSharedOrdersChannel = () => {
     .subscribe((status) => {
       if (version !== sharedOrdersChannelVersion) return;
       if (status === 'SUBSCRIBED') {
-        const reconnected = hasSubscribedOnce || hadIssueBeforeFirstSubscription;
+        const reconnected = visibility.confirmSubscription() || hasSubscribedOnce || hadIssueBeforeFirstSubscription;
         hasSubscribedOnce = true;
         sharedOrdersChannelReady = true;
         if (reconnected) scheduleSharedOrdersRefresh(true);
@@ -166,16 +190,7 @@ const ensureSharedOrdersChannel = () => {
     });
 };
 
-const releaseSharedOrdersChannelIfUnused = () => {
-  if (hasSubscribers()) return;
-  if (sharedOrdersRefreshTimer) {
-    clearTimeout(sharedOrdersRefreshTimer);
-    sharedOrdersRefreshTimer = null;
-  }
-  sharedOrdersReconnectPending = false;
-  pendingHiddenRefresh = false;
-  pendingHiddenSignal = null;
-  removeVisibilityListener();
+const detachSharedOrdersChannel = () => {
   if (sharedOrdersChannel) {
     const channel = sharedOrdersChannel;
     sharedOrdersChannel = null;
@@ -189,6 +204,20 @@ const releaseSharedOrdersChannelIfUnused = () => {
     };
     void sharedOrdersChannelRemoval.then(finishRemoval, finishRemoval);
   }
+};
+
+const releaseSharedOrdersChannelIfUnused = () => {
+  if (hasSubscribers()) return;
+  if (sharedOrdersRefreshTimer) {
+    clearTimeout(sharedOrdersRefreshTimer);
+    sharedOrdersRefreshTimer = null;
+  }
+  sharedOrdersReconnectPending = false;
+  pendingHiddenRefresh = false;
+  pendingHiddenSignal = null;
+  removeVisibilityListener();
+  visibility.reset();
+  detachSharedOrdersChannel();
   sharedOrdersSnapshot = null;
 };
 

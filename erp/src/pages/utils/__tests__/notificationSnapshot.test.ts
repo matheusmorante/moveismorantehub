@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), remove: vi.fn(), orders: vi.fn(), orderSignals: vi.fn(), settings: vi.fn(),
   change: undefined as undefined | (() => void),
-  orderChange: undefined as undefined | (() => void),
+  orderChange: undefined as undefined | ((event?: { reason: 'change' | 'reconnected' }) => void),
   orderSignal: undefined as undefined | ((signal: string) => void),
   channelStatus: undefined as undefined | ((status: string) => void),
   authEvent: undefined as undefined | ((event: string, session: unknown) => void),
@@ -18,7 +18,7 @@ vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: {
 } }));
 vi.mock('../settingsService', () => ({ getSettings: () => ({ stockNotificationConditions: ['novo'] }), subscribeToSettings: () => mocks.settings }));
 vi.mock('../orderSyncQueries/sharedOrdersRealtime', () => ({
-  subscribeToOrderChanges: (callback: () => void) => { mocks.orderChange = callback; return mocks.orders; },
+  subscribeToOrderChanges: (callback: NonNullable<typeof mocks.orderChange>) => { mocks.orderChange = callback; return mocks.orders; },
   subscribeToOrderSignals: (callback: (signal: string) => void) => { mocks.orderSignal = callback; return mocks.orderSignals; },
 }));
 import { markAsRead, subscribeToNotifications } from '../notifications/notificationService';
@@ -278,6 +278,25 @@ describe('snapshot compartilhado de alertas', () => {
       await vi.waitFor(() => expect(callback).toHaveBeenCalled());
       expect(callback.mock.lastCall?.[0]).toEqual([]);
       expect(mocks.rpc).toHaveBeenCalledWith('notification_product_summaries', { p_conditions: ['novo'] });
+    } finally { stop(); }
+  });
+
+  it.each([false, true])('reaproveita a leitura de foco apenas se cobrir a reconexão e o último pedido (mudança posterior = %s)', async (changed) => {
+    const callback = vi.fn();
+    const stop = subscribeToNotifications(callback);
+    try {
+      await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(120_000);
+      mocks.rpc.mockClear();
+      window.dispatchEvent(new Event('focus'));
+      mocks.orderSignal?.('reconnected');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+      if (changed) mocks.orderSignal?.('change');
+      await vi.advanceTimersByTimeAsync(2_000);
+      mocks.orderChange?.({ reason: 'reconnected' });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.rpc).toHaveBeenCalledTimes(changed ? 4 : 2);
     } finally { stop(); }
   });
 

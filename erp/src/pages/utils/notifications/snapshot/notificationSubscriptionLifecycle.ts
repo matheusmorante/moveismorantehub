@@ -90,13 +90,17 @@ export const startNotificationListeners = () => {
     timer = setTimeout(() => runRefresh(), 750);
   };
 
-  const refreshAfterReconnect = (delayMs = 750) => {
-    if (stopped || releaseIfIdle() || s.sessionInvalidated) return;
+  const startReconnectBatch = () => {
     const now = Date.now();
     if (s.reconnectBatchUntil <= now) {
       s.reconnectBatchStartedAt = now;
       s.reconnectBatchUntil = now + NOTIFICATION_RECONNECT_BATCH_WINDOW_MS;
     }
+  };
+
+  const refreshAfterReconnect = (delayMs = 750) => {
+    if (stopped || releaseIfIdle() || s.sessionInvalidated) return;
+    startReconnectBatch();
     const batchStartedAt = s.reconnectBatchStartedAt;
     const requestAlreadyCoversReconnect =
       s.request !== null &&
@@ -155,8 +159,8 @@ export const startNotificationListeners = () => {
   let hadIssueBeforeFirstSubscription = false;
   const channel = supabase
     .channel(`notification-snapshot-updates-${s.generation}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh(true, false))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, () => refresh(true, false))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products', select: ['id'] }, () => refresh(true, false))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations', select: ['id'] }, () => refresh(true, false))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false, true))
     .subscribe((status) => {
       if (stopped) return;
@@ -194,6 +198,12 @@ export const startNotificationListeners = () => {
     if (stopped || signal === 'subscribed') return;
     if (releaseIfIdle()) return;
     hasUndeliveredOrderChange = true;
+    // A leitura de foco iniciada após a confirmação já cobre a reconexão.
+    // Um pedido alterado durante os 3 s de agrupamento exige dados mais novos.
+    if (signal === 'reconnected') startReconnectBatch();
+    if (signal === 'change' && s.reconnectBatchUntil > Date.now()) {
+      s.reconnectBatchStartedAt = Date.now();
+    }
   });
   const auth = supabase.auth.onAuthStateChange((event, session) => {
     if (stopped) return;

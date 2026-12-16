@@ -1,9 +1,14 @@
+import { AppState, type AppStateStatus } from 'react-native';
 import { supabase } from '../supabaseClient';
 import type { OrderScheduleScope } from '../../../../shared-utils/orderScheduleServerQuery';
+import { createOrderRealtimeVisibility } from '../../../../shared-utils/core/orderRealtimeVisibility';
 
 type ChangeHandler = () => void;
 type ChangeSource = 'orders' | 'settings';
 type LogisticsChannel = ReturnType<typeof supabase.channel>;
+
+// O SDK móvel repassa o filtro inteiro ao Realtime. A agenda usa apenas o sinal.
+const orderChanges = { event: '*' as const, schema: 'public', table: 'orders', select: ['id'] };
 
 // Os demais escopos não usam as opções de manuseio para selecionar pedidos no RPC.
 const scopesUsingHandlingOptions = new Set<OrderScheduleScope>(['assembly_web', 'assembly_mobile', 'erp_schedule']);
@@ -13,6 +18,7 @@ let channelRemoval: Promise<unknown> | null = null;
 let channelVersion = 0;
 let ordersChanged = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let appStateListener: ReturnType<typeof AppState.addEventListener> | undefined;
 
 const requestRefresh = (source: ChangeSource) => {
   if (source === 'settings' && ![...subscribers].some(({ scope }) => scopesUsingHandlingOptions.has(scope))) {
@@ -32,8 +38,17 @@ const requestRefresh = (source: ChangeSource) => {
   }, 3000);
 };
 
+const visibility = createOrderRealtimeVisibility(
+  () => detachChannel(),
+  () => startChannel(),
+  () => requestRefresh('orders'),
+);
+const handleAppState = (state: AppStateStatus) => {
+  visibility.setBackground(state === 'background' || state === 'inactive');
+};
+
 const startChannel = () => {
-  if (channel || channelRemoval || subscribers.size === 0) return;
+  if (channel || channelRemoval || visibility.isPaused() || subscribers.size === 0) return;
   const version = ++channelVersion;
   let hasSubscribed = false;
   let hadConnectionIssue = false;
@@ -42,12 +57,12 @@ const startChannel = () => {
   };
   channel = supabase
     .channel('mobile-logistics-sync')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => handleChange('orders'))
+    .on('postgres_changes', orderChanges, () => handleChange('orders'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => handleChange('settings'))
     .subscribe((status) => {
       if (version !== channelVersion) return;
       if (status === 'SUBSCRIBED') {
-        if (hasSubscribed || hadConnectionIssue) requestRefresh('orders');
+        if (visibility.confirmSubscription() || hasSubscribed || hadConnectionIssue) requestRefresh('orders');
         hasSubscribed = true;
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         hadConnectionIssue = true;
@@ -55,26 +70,38 @@ const startChannel = () => {
     });
 };
 
+const detachChannel = () => {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = undefined;
+  ordersChanged = false;
+  if (!channel) return;
+  channelVersion += 1;
+
+  const channelToRemove = channel;
+  channel = null;
+  channelRemoval = supabase.removeChannel(channelToRemove);
+  const finishRemoval = () => {
+    channelRemoval = null;
+    startChannel();
+  };
+  void channelRemoval.then(finishRemoval, finishRemoval);
+};
+
 /** Compartilha um único canal e distribui mudanças aos consumidores ativos. */
 export const subscribeToLogisticsChanges = (onChange: ChangeHandler, scope: OrderScheduleScope) => {
   const subscriber = { onChange, scope };
   subscribers.add(subscriber);
+  if (!appStateListener) {
+    appStateListener = AppState.addEventListener('change', handleAppState);
+    if (AppState.currentState) handleAppState(AppState.currentState);
+  }
   startChannel();
 
   return () => {
-    if (!subscribers.delete(subscriber) || subscribers.size > 0 || !channel) return;
-    if (refreshTimer) clearTimeout(refreshTimer);
-    refreshTimer = undefined;
-    ordersChanged = false;
-    channelVersion += 1;
-
-    const channelToRemove = channel;
-    channel = null;
-    channelRemoval = supabase.removeChannel(channelToRemove);
-    const finishRemoval = () => {
-      channelRemoval = null;
-      startChannel();
-    };
-    void channelRemoval.then(finishRemoval, finishRemoval);
+    if (!subscribers.delete(subscriber) || subscribers.size > 0) return;
+    appStateListener?.remove();
+    appStateListener = undefined;
+    visibility.reset();
+    detachChannel();
   };
 };
