@@ -3,6 +3,12 @@ import type Item from '@/pages/types/items.type';
 import type CustomerData from '@/pages/types/customerData.type';
 type Scheduling = NonNullable<Order['shipping']>['scheduling'];
 import type { AssistanceItem } from '@/pages/types/order.type';
+import {
+  hydrateOperationNoticesFromObservation,
+  joinNoticeTags,
+  syncManagedOperationNotices,
+  type OperationNoticesLike,
+} from '../../../../../../../shared-utils/orders/orderNotices';
 
 export interface BuildAssistancePayloadOptions {
   baseOrder?: Order;
@@ -12,6 +18,7 @@ export interface BuildAssistancePayloadOptions {
   customerData: CustomerData;
   description: string;
   observation: string;
+  notices?: OperationNoticesLike;
   scheduling: Scheduling;
   isLinked: boolean;
   linkedOrderId: string;
@@ -43,12 +50,22 @@ export const isAssistanceFormBlank = (
   description: string,
   observation: string,
   extraItems: Item[],
-  selectedAssistanceItems: AssistanceItem[]
+  selectedAssistanceItems: AssistanceItem[],
+  notices?: OperationNoticesLike,
 ): boolean => {
+  const hasNotices = Boolean(
+    notices &&
+      (notices.callBeforeDelivery !== undefined ||
+        notices.bringCardMachine !== undefined ||
+        notices.callOnArrival !== undefined ||
+        notices.instructions?.trim()),
+  );
+
   return (
     !customerData.fullName?.trim() &&
     !description.trim() &&
     !observation.trim() &&
+    !hasNotices &&
     extraItems.length === 0 &&
     selectedAssistanceItems.length === 0
   );
@@ -62,6 +79,7 @@ export const buildAssistanceOrderPayload = ({
   customerData,
   description,
   observation,
+  notices,
   scheduling,
   isLinked,
   linkedOrderId,
@@ -77,6 +95,17 @@ export const buildAssistanceOrderPayload = ({
   const totalValue = itemsSummary.itemsTotalValue + assistanceServiceValue;
   const assistanceScheduling = { ...scheduling };
   delete assistanceScheduling.appointments;
+
+  const resolvedNotices =
+    notices ?? hydrateOperationNoticesFromObservation(observation, baseOrder?.shipping?.notices, baseOrder?.shipping);
+  const { customInstructions, instructionsValue } = syncManagedOperationNotices(resolvedNotices);
+  const normalizedObservation = joinNoticeTags(customInstructions);
+  const normalizedNotices: OperationNoticesLike = {
+    ...(resolvedNotices.callBeforeDelivery === undefined ? {} : { callBeforeDelivery: resolvedNotices.callBeforeDelivery }),
+    ...(resolvedNotices.bringCardMachine === undefined ? {} : { bringCardMachine: resolvedNotices.bringCardMachine }),
+    ...(resolvedNotices.callOnArrival === undefined ? {} : { callOnArrival: resolvedNotices.callOnArrival }),
+    instructions: instructionsValue,
+  };
 
   const resolvedStatus: Order['status'] = isDraft
     ? 'draft'
@@ -97,7 +126,7 @@ export const buildAssistanceOrderPayload = ({
       phone: (customerData.phone || '').trim(),
     },
     assistanceDescription: description.trim(),
-    observation: observation.trim(),
+    observation: normalizedObservation,
     // Vínculo opcional: itens da venda original só são associados se houver pedido vinculado
     assistanceItems: isLinked && linkedOrderId.trim() ? selectedAssistanceItems : [],
     items: extraItems,
@@ -121,6 +150,10 @@ export const buildAssistanceOrderPayload = ({
         noDate: false,
         noTime: false,
       }),
+      ...(normalizedNotices.callBeforeDelivery === undefined ? {} : { callBeforeDelivery: normalizedNotices.callBeforeDelivery }),
+      ...(normalizedNotices.bringCardMachine === undefined ? {} : { bringCardMachine: normalizedNotices.bringCardMachine }),
+      ...(normalizedNotices.callOnArrival === undefined ? {} : { callOnArrival: normalizedNotices.callOnArrival }),
+      notices: normalizedNotices,
       scheduling: assistanceScheduling,
     },
     seller: seller.trim(),

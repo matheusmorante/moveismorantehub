@@ -14,6 +14,7 @@ import {
 } from '../../schedule/utils/operationActivity';
 import { classifyDeliveryService } from './deliveryServiceClassification';
 import { resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
+import { collectOrderImportantNotices } from '../../../../../shared-utils/orders/orderNotices';
 
 export interface DeliveryRouteItem {
   id: string;
@@ -210,8 +211,8 @@ export const buildDeliveryRouteItems = (
 
     const items = oData.items || o.items || oData.assistanceItems || [];
     const itemCount = Array.isArray(items) ? items.length : 0;
-    const observation =
-      oData.observation ?? oData.observations ?? o.observation ?? o.observations;
+    const importantNotices = collectOrderImportantNotices(o);
+    const observation = importantNotices.join('\n');
     const deliveryAddressObservation = address?.observation || address?.observations || address?.notes;
     const isCurrent =
       status === 'in_progress' || status === 'arrived' || status === 'in_service';
@@ -249,8 +250,9 @@ export const buildDeliveryRouteItems = (
       distanceKm: shipping.distance ? Number(Number(shipping.distance).toFixed(1)) : undefined,
       durationMin: shipping.durationMinutes ? Number(shipping.durationMinutes) : undefined,
       phone: customer.phone,
-      observations: typeof observation === 'string' ? observation : undefined,
-      observationCount: countDeliveryObservations([observation, deliveryAddressObservation]),
+      observations: observation || undefined,
+      observationCount:
+        importantNotices.length + countDeliveryObservations([deliveryAddressObservation]),
       isCurrent,
       isNext,
       periodLabel: periodInfo.label,

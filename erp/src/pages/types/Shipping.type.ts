@@ -82,6 +82,13 @@ type Shipping = {
   bringCardMachine?: boolean;
   /** Indica se é necessário ligar para o cliente ao chegar no endereço. */
   callOnArrival?: boolean;
+  /** Avisos operacionais estruturados para operações únicas (como assistência). */
+  notices?: {
+    callBeforeDelivery?: boolean;
+    bringCardMachine?: boolean;
+    callOnArrival?: boolean;
+    instructions?: string;
+  };
   /** Snapshot do endereço efetivamente usado quando o pedido foi salvo. */
   deliveryAddress?: FullAddress;
   deliveryResponsibles?: Array<{ id?: string; name: string; role?: string }>;

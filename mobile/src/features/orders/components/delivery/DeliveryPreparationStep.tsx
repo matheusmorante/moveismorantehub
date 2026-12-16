@@ -1,6 +1,10 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { Check, ClipboardCheck, AlertTriangle, Info } from 'lucide-react-native';
+import { Check, ClipboardCheck, AlertTriangle } from 'lucide-react-native';
+import {
+  buildOrderObservations,
+  OrderObservationLabels,
+} from '../../../../components/order-details/OrderObservationLabels';
 import {
   DeliveryResponsibleItem,
   DeliveryStaffSearchFeedback,
@@ -56,12 +60,7 @@ export const DeliveryPreparationStep: React.FC<Props> = ({
   onOpenUnattendedModal,
   isDarkMode,
 }) => {
-  const operationShipping = order?.order_data?.shipping || order?.shipping || {};
-  const operationNotices = operationShipping.operationNotices || operationShipping.notices || {};
-  const operationNoticeLines = [
-    operationNotices.callOnArrival === true ? 'Ligar ao chegar.' : '',
-    typeof operationNotices.instructions === 'string' ? operationNotices.instructions.trim() : '',
-  ].filter(Boolean);
+  const orderObservations = order ? buildOrderObservations(order) : [];
 
   return (
     <View style={styles.container}>
@@ -73,19 +72,7 @@ export const DeliveryPreparationStep: React.FC<Props> = ({
         isDarkMode={isDarkMode}
       />
 
-      {operationNoticeLines.length > 0 && (
-        <View style={[styles.infoCard, isDarkMode && styles.infoCardDark]}>
-          <View style={styles.row}>
-            <Info size={18} color={isDarkMode ? '#93c5fd' : '#2563eb'} />
-            <Text style={[styles.infoText, isDarkMode && styles.textLight]}>Avisos desta operação</Text>
-          </View>
-          {operationNoticeLines.map((line, index) => (
-            <Text key={`${index}-${line}`} style={[styles.address, isDarkMode && styles.textMuted]}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      )}
+      <OrderObservationLabels observations={orderObservations} dark={isDarkMode} />
 
       {/* 2. Seção de Seleção e Gestão de Responsáveis pela Entrega */}
       <DeliveryResponsiblesSection

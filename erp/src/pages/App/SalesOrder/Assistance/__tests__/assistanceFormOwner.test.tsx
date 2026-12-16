@@ -8,7 +8,8 @@ vi.mock('react-toastify', () => ({ toast: { info: vi.fn(), warning: vi.fn(), err
 import { useAssistanceOrderForm } from '../hooks/useAssistanceOrderForm';
 const customer = { fullName: 'Cliente', phone: '', noPhone: true };
 const source = { id: 'sale-1', status: 'fulfilled', orderType: 'sale', customerData: customer, items: [] } as any;
-const draft = { id: 'ast-1', status: 'draft', orderType: 'assistance', customerData: customer, items: [], assistanceDescription: 'Descrição' } as any;
+const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
+const draft = { id: 'ast-1', status: 'draft', orderType: 'assistance', customerData: customer, items: [], assistanceDescription: 'Descrição', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } } } as any;
 const pending = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
 beforeEach(() => { vi.useFakeTimers(); vi.resetAllMocks(); mocks.fetchPage.mockResolvedValue({ orders: [], total: 0 }); mocks.settings.mockReturnValue({ requiredFields: {} }); mocks.fetch.mockResolvedValue(null); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -45,7 +46,11 @@ describe('proprietário da assistência', () => {
     const save = pending<string>(); mocks.save.mockReturnValueOnce(save.promise).mockResolvedValue('ast-new'); const onClose = vi.fn(); const onSaveSuccess = vi.fn();
     const { result } = renderHook(() => useAssistanceOrderForm({ sourceOrder: source, onClose, onSaveSuccess }));
     await act(async () => { vi.advanceTimersByTime(2000); }); expect(mocks.save).toHaveBeenCalledTimes(1);
-    act(() => { result.current.setDescription('Consertar tecido'); result.current.setExtraItems([{ productId: 'p-1', description: 'Peça', quantity: 1, unitPrice: 10 }] as any); });
+    act(() => {
+      result.current.setDescription('Consertar tecido');
+      result.current.setExtraItems([{ productId: 'p-1', description: 'Peça', quantity: 1, unitPrice: 10 }] as any);
+      result.current.handleChangeNotices({ callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false });
+    });
     await submit(result); expect(onClose).not.toHaveBeenCalled();
     await act(async () => { save.resolve('ast-new'); });
     expect(mocks.save).toHaveBeenCalledTimes(2); expect(mocks.save.mock.calls[1][0]).toMatchObject({ id: 'ast-new', status: 'fulfilled', assistanceDescription: 'Consertar tecido' }); expect(onSaveSuccess).toHaveBeenCalledTimes(1);
@@ -154,7 +159,23 @@ describe('proprietário da assistência', () => {
   it('aceita rascunho incompleto e impede finalizar o mesmo conteúdo sem descrição e itens', async () => {
     mocks.save.mockResolvedValue('ast-new'); const { result } = renderHook(() => useAssistanceOrderForm({ sourceOrder: source, onClose: vi.fn(), onSaveSuccess: vi.fn() }));
     await act(async () => { vi.advanceTimersByTime(2000); }); expect(mocks.save.mock.calls[0][0].status).toBe('draft');
-    await submit(result); expect(mocks.save).toHaveBeenCalledTimes(1); expect(result.current.validationErrors).toHaveProperty('assistanceDescription'); expect(result.current.validationErrors).toHaveProperty('items_summary');
+    await submit(result); expect(mocks.save).toHaveBeenCalledTimes(1); expect(result.current.validationErrors).toHaveProperty('assistanceDescription'); expect(result.current.validationErrors).toHaveProperty('items_summary'); expect(result.current.validationErrors).toHaveProperty('shipping_notices_callBeforeDelivery'); expect(result.current.validationErrors).toHaveProperty('shipping_notices_bringCardMachine'); expect(result.current.validationErrors).toHaveProperty('shipping_notices_callOnArrival');
+  });
+
+  it('hidrata avisos legados da observação e exige as 3 opções Sim/Não antes de concluir', async () => {
+    const legacyDraft = {
+      ...draft,
+      observation: 'Ligar antes da entrega\nPortão azul',
+      shipping: { deliveryMethod: 'delivery', scheduling: { date: '', time: '', type: 'fixed' } },
+    } as any;
+    const { result } = renderHook(() => useAssistanceOrderForm({ order: legacyDraft, onClose: vi.fn(), onSaveSuccess: vi.fn() }));
+    expect(result.current.notices.callBeforeDelivery).toBe(true);
+    expect(result.current.notices.bringCardMachine).toBeUndefined();
+    expect(result.current.notices.instructions).toContain('Portão azul');
+    await submit(result);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(result.current.validationErrors).toHaveProperty('shipping_notices_bringCardMachine');
+    expect(result.current.validationErrors).toHaveProperty('shipping_notices_callOnArrival');
   });
 });
 

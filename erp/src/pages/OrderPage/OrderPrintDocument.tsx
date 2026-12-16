@@ -10,6 +10,7 @@ import BudgetPaymentConditions from './BudgetPaymentConditions';
 import BudgetTermsAndConditions from './BudgetTermsAndConditions';
 import OrderPrintStyles from './OrderPrintStyles';
 import { splitNoticeTags } from '../utils/shared/noticeTags';
+import { collectOrderImportantNotices } from '../../../../shared-utils/orders/orderNotices';
 import Order from '@/pages/types/order.type';
 import {
   getEffectiveOrderDeliveryAddress,
@@ -114,7 +115,7 @@ export const OrderPrintDocument: React.FC<OrderPrintDocumentProps> = ({
   const isLogisticsPrint = isSalesDocument || isOperationInfo;
   const documentOrder = isOperationInfo ? scopeOrderToSelectedOperation(order) : order;
   const allObs: string[] = [];
-  if (!isLogisticsPrint && order?.observation) allObs.push(...splitNoticeTags(order.observation));
+  if (!isLogisticsPrint) allObs.push(...collectOrderImportantNotices(order));
   if (!isLogisticsPrint && order?.shipping?.deliveryAddress?.observation) {
     allObs.push(...splitNoticeTags(order.shipping.deliveryAddress.observation));
   }

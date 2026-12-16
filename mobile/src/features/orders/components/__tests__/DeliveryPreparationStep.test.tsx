@@ -22,6 +22,8 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({
   Check: () => React.createElement('span', { 'data-testid': 'check-icon' }, '✓'),
   ClipboardCheck: () => null,
+  AlertCircle: () => null,
+  AlertTriangle: () => null,
 }));
 
 vi.mock('../delivery/SlideHoldToStart', () => ({
@@ -149,5 +151,33 @@ describe('DeliveryPreparationStep & DeliveryStepActionFooter — Checklist e Ati
 
     expect(capturedSlideProps).not.toBeNull();
     expect(capturedSlideProps.disabled).toBe(false);
+  });
+
+  it('exibe os avisos importantes da assistência no mesmo estilo da venda na preparação', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(DeliveryPreparationStep, {
+        ...defaultProps,
+        order: {
+          order_type: 'assistance',
+          observation: 'Portão lateral',
+          order_data: {
+            shipping: {
+              notices: {
+                callBeforeDelivery: true,
+                bringCardMachine: false,
+                callOnArrival: true,
+                instructions: 'Ligar antes da entrega\nLigar ao chegar\nPortão lateral',
+              },
+            },
+          },
+        },
+      }),
+    );
+
+    expect(html).toContain('Avisos importantes sobre o pedido');
+    expect(html).toContain('Ligar antes da entrega');
+    expect(html).toContain('Ligar ao chegar');
+    expect(html).toContain('Portão lateral');
+    expect(html).not.toContain('Levar máquina de cartão');
   });
 });

@@ -118,7 +118,8 @@ describe('AssistanceOrderModal', () => {
 
   it('bloqueia campos e todos os fechamentos enquanto a gravação está pendente', async () => {
     let resolve!: (id: string) => void; vi.mocked(saveOrder).mockReturnValue(new Promise(done => { resolve = done; }));
-    const order = { id: 'ast-1', status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [], assistanceDescription: 'Consertar sofá' } as any;
+    const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
+    const order = { id: 'ast-1', status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [], assistanceDescription: 'Consertar sofá', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } } } as any;
     const onClose = vi.fn(); render(<AssistanceOrderModal order={order} onClose={onClose} onSaveSuccess={vi.fn()} />);
     advanceAssistanceSteps(2);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Finalizar' })); });
@@ -131,7 +132,8 @@ describe('AssistanceOrderModal', () => {
 
   it('mantém campos confirmados bloqueados e repete apenas o callback após falha do painel', async () => {
     vi.mocked(saveOrder).mockResolvedValue('ast-1'); const onSaveSuccess = vi.fn().mockRejectedValueOnce(new Error('Painel indisponível')).mockResolvedValue(true); const onClose = vi.fn();
-    const order = { id: 'ast-1', status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [], assistanceDescription: 'Consertar sofá' } as any;
+    const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
+    const order = { id: 'ast-1', status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [], assistanceDescription: 'Consertar sofá', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } } } as any;
     render(<AssistanceOrderModal order={order} onClose={onClose} onSaveSuccess={onSaveSuccess} />);
     advanceAssistanceSteps(2);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Finalizar' })); });
@@ -142,7 +144,8 @@ describe('AssistanceOrderModal', () => {
 
   it('não fecha a nova assistência quando o salvamento da anterior responde depois da troca', async () => {
     let resolve!: (id: string) => void; vi.mocked(saveOrder).mockReturnValueOnce(new Promise(done => { resolve = done; })).mockResolvedValue('ast-b');
-    const common = { status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [] } as any; const onClose = vi.fn(); const onSaveSuccess = vi.fn();
+    const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
+    const common = { status: 'draft', customerData: { fullName: 'Cliente', phone: '', noPhone: true }, items: [], shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } } } as any; const onClose = vi.fn(); const onSaveSuccess = vi.fn();
     const view = render(<AssistanceOrderModal order={{ ...common, id: 'ast-a', assistanceDescription: 'Serviço A' }} onClose={onClose} onSaveSuccess={onSaveSuccess} />);
     advanceAssistanceSteps(2);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Finalizar' })); });
@@ -156,7 +159,8 @@ describe('AssistanceOrderModal', () => {
 
   it('leva o endereço editado no autocomplete ao proprietário e limpa a localização anterior', async () => {
     vi.mocked(saveOrder).mockResolvedValue('ast-1');
-    const order = { id: 'ast-1', status: 'draft', items: [], assistanceDescription: 'Consertar sofá', customerData: { fullName: 'Cliente', phone: '', noPhone: true, fullAddress: { street: 'Rua Antiga', number: '10', city: 'Curitiba', state: 'PR', coords: [-49, -25], placeId: 'old-place' } } } as any;
+    const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
+    const order = { id: 'ast-1', status: 'draft', items: [], assistanceDescription: 'Consertar sofá', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } }, customerData: { fullName: 'Cliente', phone: '', noPhone: true, fullAddress: { street: 'Rua Antiga', number: '10', city: 'Curitiba', state: 'PR', coords: [-49, -25], placeId: 'old-place' } } } as any;
     render(<AssistanceOrderModal order={order} onClose={vi.fn()} onSaveSuccess={vi.fn()} />);
     fireEvent.change(screen.getByTestId('Buscar Endereço / CEP'), { target: { value: 'Rua Nova' } });
     expect(screen.getByTestId('Logradouro')).toHaveValue('Rua Nova');
@@ -202,10 +206,49 @@ describe('AssistanceOrderModal', () => {
 
     advanceAssistanceSteps(1);
     expect(screen.getByTestId('agendamento-mock')).toBeInTheDocument();
+    expect(screen.getByText('Avisos sobre a Assistência')).toBeInTheDocument();
+    expect(screen.getByText('Ligar antes da entrega?')).toBeInTheDocument();
+    expect(screen.getByText('Levar máquina de cartão?')).toBeInTheDocument();
+    expect(screen.getByText('Ligar ao chegar?')).toBeInTheDocument();
 
     // Botões de ação
     expect(screen.getByRole('button', { name: /Cancelar/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Finalizar' })).toBeInTheDocument();
+  });
+
+  it('salva avisos estruturados da assistência no mesmo formato da venda', async () => {
+    vi.mocked(saveOrder).mockResolvedValue('ast-notices');
+    const order = {
+      id: 'ast-notices',
+      status: 'draft',
+      customerData: { fullName: 'Cliente', phone: '', noPhone: true },
+      items: [],
+      assistanceDescription: 'Ajustar porta',
+    } as any;
+    render(<AssistanceOrderModal order={order} onClose={vi.fn()} onSaveSuccess={vi.fn()} />);
+
+    advanceAssistanceSteps(2);
+
+    fireEvent.click(document.querySelector('input[name="appointment-assistance-callBeforeDelivery"][value="true"]')!);
+    fireEvent.click(document.querySelector('input[name="appointment-assistance-bringCardMachine"][value="false"]')!);
+    fireEvent.click(document.querySelector('input[name="appointment-assistance-callOnArrival"][value="true"]')!);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    });
+
+    expect(saveOrder).toHaveBeenCalledTimes(1);
+    const savedPayload = vi.mocked(saveOrder).mock.calls[0][0];
+    expect(savedPayload.shipping?.callBeforeDelivery).toBe(true);
+    expect(savedPayload.shipping?.bringCardMachine).toBe(false);
+    expect(savedPayload.shipping?.callOnArrival).toBe(true);
+    expect(savedPayload.shipping?.notices).toMatchObject({
+      callBeforeDelivery: true,
+      bringCardMachine: false,
+      callOnArrival: true,
+    });
+    expect(savedPayload.shipping?.notices?.instructions).toContain('Ligar antes da entrega');
+    expect(savedPayload.shipping?.notices?.instructions).toContain('Ligar ao chegar');
   });
 
   it('permite fechar o modal clicando em Cancelar', () => {

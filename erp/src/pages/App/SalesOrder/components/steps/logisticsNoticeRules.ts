@@ -1,30 +1,26 @@
 import { splitNoticeTags, joinNoticeTags } from '@/pages/utils/shared/noticeTags';
+import {
+  CALL_BEFORE_DELIVERY_NOTICE,
+  BRING_CARD_MACHINE_NOTICE,
+  CALL_ON_ARRIVAL_NOTICE,
+  RECEIVE_PAYMENT_NOTICE,
+  DELIVERY_NOTICE_OPTIONS,
+  normalizeNotice,
+  type DeliveryNoticeField,
+} from '../../../../../../../shared-utils/orders/orderNotices';
 import { requiresAssemblyResponsible } from '../../../../../../../shared-utils/commercialOrderRules';
 import { canAssignPaymentToOperation } from './operationPaymentAssignments';
 import type { Payment } from '../../../../types/payments.type';
 
-export const CALL_BEFORE_DELIVERY_NOTICE = 'Ligar antes da entrega';
-export const BRING_CARD_MACHINE_NOTICE = 'Levar máquina de cartão';
-export const CALL_ON_ARRIVAL_NOTICE = 'Ligar ao chegar';
-export const RECEIVE_PAYMENT_NOTICE = 'Receber pagamento';
-
-export const DELIVERY_NOTICE_OPTIONS = [
-  {
-    field: 'callBeforeDelivery',
-    label: `${CALL_BEFORE_DELIVERY_NOTICE}?`,
-    notice: CALL_BEFORE_DELIVERY_NOTICE,
-  },
-  {
-    field: 'bringCardMachine',
-    label: `${BRING_CARD_MACHINE_NOTICE}?`,
-    notice: BRING_CARD_MACHINE_NOTICE,
-  },
-  { field: 'callOnArrival', label: `${CALL_ON_ARRIVAL_NOTICE}?`, notice: CALL_ON_ARRIVAL_NOTICE },
-] as const;
-
-export type DeliveryNoticeField = (typeof DELIVERY_NOTICE_OPTIONS)[number]['field'];
-
-export const normalizeNotice = (notice: string) => notice.trim().toLocaleLowerCase('pt-BR');
+export {
+  CALL_BEFORE_DELIVERY_NOTICE,
+  BRING_CARD_MACHINE_NOTICE,
+  CALL_ON_ARRIVAL_NOTICE,
+  RECEIVE_PAYMENT_NOTICE,
+  DELIVERY_NOTICE_OPTIONS,
+  normalizeNotice,
+  type DeliveryNoticeField,
+};
 
 const SERVICE_TOOLS_NOTICE_PREFIX = 'Verificar se as ferramentas para este serviço estão carregadas:';
 

@@ -19,6 +19,12 @@ const orderItemSchema = z.object({
   if (item.unitDiscount > limit) ctx.addIssue({ code: 'custom', path: ['unitDiscount'], message: 'O desconto não pode exceder o valor do item.' });
 });
 
+const REQUIRED_DELIVERY_NOTICE_MESSAGES = [
+  ['callBeforeDelivery', 'Selecione se é necessário ligar antes da entrega.'],
+  ['bringCardMachine', 'Selecione se é necessário levar máquina de cartão.'],
+  ['callOnArrival', 'Selecione se é necessário ligar ao chegar.'],
+] as const;
+
 const normalizePaymentStatus = (status: unknown) => String(status || '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
@@ -67,20 +73,14 @@ export const createOrderDomainSchema = (requiredFields: CommercialRequiredFields
           callOnArrival?: boolean;
         };
       }> | undefined;
-      const requiredNotices = [
-        ['callBeforeDelivery', 'Selecione se é necessário ligar antes da entrega.'],
-        ['bringCardMachine', 'Selecione se é necessário levar máquina de cartão.'],
-        ['callOnArrival', 'Selecione se é necessário ligar ao chegar.'],
-      ] as const;
       const deliveryAppointments = appointments?.filter((appointment) =>
         appointment.deliveryMethod === 'delivery' ||
         (!appointment.deliveryMethod && value.shipping!.deliveryMethod === 'delivery')
       );
-
       if (deliveryAppointments?.length) {
         deliveryAppointments.forEach((appointment) => {
           const appointmentIndex = appointments!.indexOf(appointment);
-          for (const [field, message] of requiredNotices) {
+          for (const [field, message] of REQUIRED_DELIVERY_NOTICE_MESSAGES) {
             if (appointment.notices?.[field] !== undefined) continue;
             ctx.addIssue({
               code: 'custom',
@@ -90,7 +90,7 @@ export const createOrderDomainSchema = (requiredFields: CommercialRequiredFields
           }
         });
       } else if (!appointments?.length && value.shipping.deliveryMethod === 'delivery') {
-        for (const [field, message] of requiredNotices) {
+        for (const [field, message] of REQUIRED_DELIVERY_NOTICE_MESSAGES) {
           if (value.shipping[field] !== undefined) continue;
           ctx.addIssue({ code: 'custom', path: ['shipping', field], message });
         }
@@ -213,12 +213,34 @@ export const createAssistanceOrderFormSchema = (requiredFields: CommercialRequir
   }).passthrough(),
   shipping: z.object({
     deliveryMethod: z.enum(['delivery', 'pickup']).optional(),
+    callBeforeDelivery: z.boolean().optional(),
+    bringCardMachine: z.boolean().optional(),
+    callOnArrival: z.boolean().optional(),
+    notices: z.object({
+      callBeforeDelivery: z.boolean().optional(),
+      bringCardMachine: z.boolean().optional(),
+      callOnArrival: z.boolean().optional(),
+      instructions: z.string().optional(),
+    }).passthrough().optional(),
     scheduling: commercialSchedulingFormSchema.passthrough(),
   }).passthrough(),
 }).passthrough().superRefine((value, ctx) => {
-  if (value.status !== 'draft') value.assistanceItems.forEach((item, index) => {
-    if (item.quantity <= 0) ctx.addIssue({ code: 'custom', path: ['assistanceItems', index, 'quantity'], message: 'Informe uma quantidade maior que zero.' });
-  });
+  if (value.status !== 'draft') {
+    const shippingRecord = value.shipping as Record<string, any> | undefined;
+    const notices = shippingRecord?.notices as Record<string, any> | undefined;
+    for (const [field, message] of REQUIRED_DELIVERY_NOTICE_MESSAGES) {
+      if (notices?.[field] === undefined && shippingRecord?.[field] === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['shipping', 'notices', field],
+          message,
+        });
+      }
+    }
+    value.assistanceItems.forEach((item, index) => {
+      if (item.quantity <= 0) ctx.addIssue({ code: 'custom', path: ['assistanceItems', index, 'quantity'], message: 'Informe uma quantidade maior que zero.' });
+    });
+  }
   for (const [field, message] of Object.entries(validateAssistanceOrder(value as unknown as Order, requiredFields))) {
     ctx.addIssue({ code: 'custom', path: [field], message });
   }

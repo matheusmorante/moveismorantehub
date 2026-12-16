@@ -1,13 +1,10 @@
 import React from 'react';
 import SmartInput from '@/components/inputs/SmartInput';
-import NoticeInput from '@/components/inputs/NoticeInput';
 import CurrencyInput from '@/components/inputs/CurrencyInput';
 
 interface AssistanceDescriptionSectionProps {
   description: string;
   setDescription: (val: string) => void;
-  observation: string;
-  setObservation: (val: string) => void;
   assistanceServiceValue: number;
   setAssistanceServiceValue: (val: number) => void;
   assistanceCost: number;
@@ -18,8 +15,6 @@ interface AssistanceDescriptionSectionProps {
 const AssistanceDescriptionSection: React.FC<AssistanceDescriptionSectionProps> = ({
   description,
   setDescription,
-  observation,
-  setObservation,
   assistanceServiceValue,
   setAssistanceServiceValue,
   assistanceCost,
@@ -48,15 +43,6 @@ const AssistanceDescriptionSection: React.FC<AssistanceDescriptionSectionProps> 
           <div className="absolute -bottom-1 left-4 w-2 h-2 bg-red-500 rotate-45" />
         </div>
       )}
-    </div>
-
-    <div className="flex flex-col gap-2 mt-1">
-      <NoticeInput
-        label="Observações Importantes"
-        value={observation}
-        onChange={setObservation}
-        placeholder="Digite uma observação e pressione Enter..."
-      />
     </div>
 
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">

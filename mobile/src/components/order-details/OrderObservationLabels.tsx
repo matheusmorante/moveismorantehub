@@ -1,6 +1,10 @@
-import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AlertCircle } from 'lucide-react-native';
+import {
+  collectOrderImportantNotices,
+  normalizeNoticeKey,
+  splitNoticeTags,
+} from '../../../../shared-utils/orders/orderNotices';
 
 type Observation = {
   title: string;
@@ -8,56 +12,43 @@ type Observation = {
   type: 'general' | 'address' | 'delivery' | 'customer';
 };
 
-const splitObservation = (observation: Observation): Observation[] =>
-  observation.text
-    .split(/[;\n•]+/)
-    .map((text) => text.trim())
-    .filter(Boolean)
-    .map((text) => ({ ...observation, text }));
-
 export function buildOrderObservations(order: any): Observation[] {
+  if (!order || typeof order !== 'object') return [];
   const data = order.order_data || order;
-  const shipping = data.shipping || {};
+  const shipping = data.shipping || order.shipping || {};
   const customer = data.customerData || data.customer || {};
   const address = shipping.deliveryAddress || shipping.address || customer.address || {};
-  const candidates: Observation[] = [
-    {
-      title: 'Aviso do pedido',
-      text:
-        order.observation ||
-        data.observation ||
-        order.observations ||
-        data.observations ||
-        order.notes ||
-        data.notes ||
-        '',
-      type: 'general',
-    },
-    {
-      title: 'Endereço / referência',
-      text:
-        address.observation ||
-        address.notes ||
-        shipping.observation ||
-        shipping.deliveryObservation ||
-        '',
-      type: 'address',
-    },
-    {
-      title: 'Instrução de entrega',
-      text: shipping.notes || shipping.instructions || data.deliveryNotes || '',
-      type: 'delivery',
-    },
-    {
-      title: 'Aviso do cliente',
-      text: customer.notes || customer.observation || '',
-      type: 'customer',
-    },
-  ];
+
+  const importantNotices: Observation[] = collectOrderImportantNotices(order).map((text) => ({
+    title: 'Aviso do pedido',
+    text,
+    type: 'general',
+  }));
+
+  const addressNotices: Observation[] = splitNoticeTags(
+    address.observation ||
+      address.notes ||
+      shipping.observation ||
+      shipping.deliveryObservation ||
+      '',
+  ).map((text) => ({
+    title: 'Endereço / referência',
+    text,
+    type: 'address',
+  }));
+
+  const customerNotices: Observation[] = splitNoticeTags(
+    customer.notes || customer.observation || '',
+  ).map((text) => ({
+    title: 'Aviso do cliente',
+    text,
+    type: 'customer',
+  }));
+
   const seen = new Set<string>();
-  return candidates.flatMap(splitObservation).filter((item) => {
-    const key = item.text.toLocaleLowerCase('pt-BR');
-    if (seen.has(key)) return false;
+  return [...importantNotices, ...addressNotices, ...customerNotices].filter((item) => {
+    const key = normalizeNoticeKey(item.text);
+    if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
   });

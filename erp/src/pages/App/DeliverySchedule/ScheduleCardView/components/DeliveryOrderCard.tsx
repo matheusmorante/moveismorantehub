@@ -7,9 +7,9 @@ import {
   getOrderTypeClasses,
   resolveOrderColor,
 } from '../../../../utils/orderTypeColorUtils';
-import { splitNoticeTags } from '../../../../utils/shared/noticeTags';
 import { resolveEffectiveSchedule } from '../../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../../shared-utils/orders/operationCardItems';
+import { collectOrderImportantNotices } from '../../../../../../../shared-utils/orders/orderNotices';
 import { resolveOperationAddress } from '../../../../../../../shared-utils/orders/operationAddress';
 import { CardHeaderBadges } from './CardHeaderBadges';
 import { CardLinkedOrderOverlay } from './CardLinkedOrderOverlay';
@@ -213,26 +213,30 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
         />
 
         {/* Observações com Tags */}
-        {settings.showScheduleNoticeLabels && order.observation && (
-          <div className="text-red-800 dark:text-red-200/70 bg-red-50/50 dark:bg-red-900/10 p-3 rounded-xl text-xs border border-red-100/50 dark:border-red-900/30 flex items-start gap-3 transition-colors">
-            <i className="bi bi-exclamation-octagon-fill text-red-500 mt-0.5" />
-            <div className="flex flex-col gap-1.5 w-full">
-              <strong className="uppercase font-black text-[9px] tracking-widest text-red-600 dark:text-red-500">
-                Observações:
-              </strong>
-              <div className="flex flex-wrap gap-1.5 w-full">
-                {splitNoticeTags(order.observation).map((tag: string, i: number) => (
-                  <span
-                    key={i}
-                    className="px-2 py-0.5 bg-red-100/50 dark:bg-red-900/40 text-[10px] font-bold rounded-lg border border-red-200/50 dark:border-red-800/50 text-red-800 dark:text-red-200 uppercase tracking-tight"
-                  >
-                    {tag}
-                  </span>
-                ))}
+        {(() => {
+          const scheduleNotices = settings.showScheduleNoticeLabels ? collectOrderImportantNotices(order) : [];
+          if (scheduleNotices.length === 0) return null;
+          return (
+            <div className="text-red-800 dark:text-red-200/70 bg-red-50/50 dark:bg-red-900/10 p-3 rounded-xl text-xs border border-red-100/50 dark:border-red-900/30 flex items-start gap-3 transition-colors">
+              <i className="bi bi-exclamation-octagon-fill text-red-500 mt-0.5" />
+              <div className="flex flex-col gap-1.5 w-full">
+                <strong className="uppercase font-black text-[9px] tracking-widest text-red-600 dark:text-red-500">
+                  Observações:
+                </strong>
+                <div className="flex flex-wrap gap-1.5 w-full">
+                  {scheduleNotices.map((tag: string, i: number) => (
+                    <span
+                      key={i}
+                      className="px-2 py-0.5 bg-red-100/50 dark:bg-red-900/40 text-[10px] font-bold rounded-lg border border-red-200/50 dark:border-red-800/50 text-red-800 dark:text-red-200 uppercase tracking-tight"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

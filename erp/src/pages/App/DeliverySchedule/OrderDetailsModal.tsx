@@ -23,17 +23,18 @@ import { autoCalculateRouteDistance } from '../../utils/maps';
 import { updateOrder } from '../../utils/orderHistoryService';
 import { toast } from 'react-toastify';
 import { formatOrderCode } from '../../utils/orderCode';
-import { splitNoticeTags } from '../../utils/shared/noticeTags';
 import { useState, useEffect } from 'react';
 import { loadCompleteOrder } from '../../utils/orderDetailsLoader';
 import { isOrderSummary } from '../../../../../shared-utils/orderSummaryQuery';
 import { expandOrderAppointments } from '../../../../../shared-utils/orderAppointmentOccurrences';
+import { collectOrderImportantNotices } from '../../../../../shared-utils/orders/orderNotices';
 import { getDetailOperationShippings, resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
 
 const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isReadOnly }: Props) => {
   const [order, setOrder] = useState(initialOrder);
   const [isRecalculating, setIsRecalculating] = useState(false);
   const operationShippings = getDetailOperationShippings(order);
+  const importantNotices = collectOrderImportantNotices(order);
   const isReturn = order.orderType === 'return' ||
     (order as any).type === 'return' ||
     (order as any).is_return === true;
@@ -95,13 +96,13 @@ const CompleteOrderDetailsModal = ({ order: initialOrder, onClose, onEdit, isRea
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8 custom-scrollbar">
           <div className="space-y-6 sm:space-y-8">
             {/* Avisos importantes sobre o pedido */}
-            {order.observation && (
+            {importantNotices.length > 0 && (
               <section>
                 <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-red-600 dark:text-red-400 mb-3 flex items-center gap-2">
                   <i className="bi bi-megaphone-fill text-red-500" /> Avisos importantes sobre o pedido
                 </h3>
                 <div className="flex flex-wrap gap-2.5 p-4 sm:p-5 bg-red-50/40 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-2xl transition-colors duration-300">
-                  {splitNoticeTags(order.observation).map((tag: string, idx: number) => (
+                  {importantNotices.map((tag: string, idx: number) => (
                     <span
                       key={idx}
                       className="inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs font-black bg-white dark:bg-slate-900 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/40 shadow-sm shadow-red-100/50 dark:shadow-none"

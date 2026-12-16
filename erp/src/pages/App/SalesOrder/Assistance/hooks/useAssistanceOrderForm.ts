@@ -13,6 +13,12 @@ import { buildAssistanceOrderPayload, isAssistanceFormBlank } from '../services/
 import type { AssistanceOrderModalProps } from '../types/assistance.types';
 import type { z } from 'zod';
 import { withTimeout } from '../../../../../../../shared-utils/core/withTimeout';
+import {
+  hydrateOperationNoticesFromObservation,
+  stripManagedDeliveryNotices,
+  syncManagedOperationNotices,
+  type OperationNoticesLike,
+} from '../../../../../../../shared-utils/orders/orderNotices';
 
 const EMPTY_CUSTOMER: CustomerData = {
   fullName: '',
@@ -47,7 +53,12 @@ export const useAssistanceOrderForm = ({
     order?.customerData || sourceOrder?.customerData || EMPTY_CUSTOMER
   );
   const [description, setDescription] = useState(order?.assistanceDescription || '');
-  const [observation, setObservation] = useState(order?.observation || '');
+  const [notices, setNotices] = useState<OperationNoticesLike>(() =>
+    hydrateOperationNoticesFromObservation(order?.observation, order?.shipping?.notices, order?.shipping),
+  );
+  const [observation, setObservation] = useState(() =>
+    stripManagedDeliveryNotices(order?.shipping?.notices?.instructions || order?.observation || ''),
+  );
   const [scheduling, setScheduling] = useState<Scheduling>(
     order?.shipping?.scheduling ? { ...order.shipping.scheduling, time: order.shipping.scheduling.time || '' } : {
       date: order?.scheduledDate || '',
@@ -177,6 +188,15 @@ export const useAssistanceOrderForm = ({
     });
   };
 
+  const handleChangeNotices = useCallback((changes: Partial<OperationNoticesLike>) => {
+    setNotices((prev) => {
+      const next = { ...prev, ...changes };
+      const { instructionsValue } = syncManagedOperationNotices(next);
+      setObservation(stripManagedDeliveryNotices(instructionsValue));
+      return { ...next, instructions: instructionsValue };
+    });
+  }, []);
+
   const handleToggleItem = (itemDescription: string, maxQty: number) => {
     const exists = selectedAssistanceItems.find((i) => i.description === itemDescription);
     if (exists) {
@@ -246,6 +266,7 @@ export const useAssistanceOrderForm = ({
       customerData,
       description,
       observation,
+      notices,
       scheduling,
       isLinked,
       linkedOrderId,
@@ -333,7 +354,7 @@ export const useAssistanceOrderForm = ({
   const persistRef = useRef(persist); persistRef.current = persist;
   const autosaveEnabled = Boolean(isEditing || sourceOrder || initialDataFetched.current) && status === 'draft';
   useEffect(() => {
-    if (!autosaveEnabled || manualPending.current || uncertain.current || receipt.current || draftSignature === lastSavedSignature.current || isAssistanceFormBlank(customerData, description, observation, extraItems, selectedAssistanceItems)) return;
+    if (!autosaveEnabled || manualPending.current || uncertain.current || receipt.current || draftSignature === lastSavedSignature.current || isAssistanceFormBlank(customerData, description, observation, extraItems, selectedAssistanceItems, notices)) return;
     const revision = ++autosaveRevision.current;
     const snapshot = draftPayload;
     autoSaveTimerRef.current = setTimeout(() => { void enqueue(() => persistRef.current(snapshot, 'draft', revision)); }, 2000);
@@ -368,6 +389,8 @@ export const useAssistanceOrderForm = ({
     setDescription,
     observation,
     setObservation,
+    notices,
+    handleChangeNotices,
     assistanceServiceValue,
     setAssistanceServiceValue,
     assistanceCost,

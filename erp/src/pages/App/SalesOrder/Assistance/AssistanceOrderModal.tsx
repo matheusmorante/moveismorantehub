@@ -1,6 +1,7 @@
 import React from 'react';
 import Seller from '@/pages/App/SalesOrder/components/customer/Seller';
 import Agendamento from '@/pages/App/SalesOrder/ShippingComponents/Agendamento';
+import { AppointmentNotices } from '@/pages/App/SalesOrder/ShippingComponents/AppointmentNotices';
 import CustomerSearchModal from '@/pages/App/SalesOrder/modals/CustomerSearchModal';
 import { formatOrderCode } from '@/pages/utils/orderCode';
 import OrderStepper from '../components/stepper/OrderStepper';
@@ -61,8 +62,8 @@ const AssistanceOrderContent: React.FC<AssistanceOrderModalProps> = (props) => {
     setSeller,
     description,
     setDescription,
-    observation,
-    setObservation,
+    notices,
+    handleChangeNotices,
     assistanceServiceValue,
     setAssistanceServiceValue,
     assistanceCost,
@@ -204,8 +205,6 @@ const AssistanceOrderContent: React.FC<AssistanceOrderModalProps> = (props) => {
                     <AssistanceDescriptionSection
                       description={description}
                       setDescription={setDescription}
-                      observation={observation}
-                      setObservation={setObservation}
                       assistanceServiceValue={assistanceServiceValue}
                       setAssistanceServiceValue={setAssistanceServiceValue}
                       assistanceCost={assistanceCost}
@@ -216,7 +215,7 @@ const AssistanceOrderContent: React.FC<AssistanceOrderModalProps> = (props) => {
                 )}
 
                 {currentStep === 3 && (
-                  <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-6">
                     <Agendamento
                       title="Agendamento da Assistência"
                       scheduling={scheduling}
@@ -225,6 +224,18 @@ const AssistanceOrderContent: React.FC<AssistanceOrderModalProps> = (props) => {
                       isPickup={false}
                       operationNoun="assistência"
                       hideNotice={true}
+                    />
+                    <AppointmentNotices
+                      appointmentId="assistance"
+                      deliveryMethod="delivery"
+                      title="Avisos sobre a Assistência"
+                      errorPrefix="shipping_notices_"
+                      instructionsLabel="Instruções específicas para a assistência..."
+                      showNoticeOptions={true}
+                      notices={notices}
+                      errors={validationErrors}
+                      cardMachineRequired={false}
+                      onChange={handleChangeNotices}
                     />
                   </div>
                 )}

@@ -2,7 +2,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import Order from '@/pages/types/order.type';
 import { buildSalesOrderHtml, buildReceiptHtml } from '@/pages/utils/printing/printHtmlBuilder';
-import { buildDeliveryMessage, buildCustomerOrderMessage } from '@/pages/utils/whatsapp/whatsappTemplates';
+import { buildDeliveryMessage, buildCustomerOrderMessage, buildAssistanceServiceOrderMessage } from '@/pages/utils/whatsapp/whatsappTemplates';
+import { buildAssistanceOsHtml } from '@/pages/App/SalesOrder/OrderActions/printers/printAssistanceOs';
 import { buildOrderMetaTemplateParams } from '@/pages/utils/whatsapp/metaOrderParams';
 
 vi.mock('@/pages/utils/supabaseConfig', () => ({
@@ -375,5 +376,52 @@ describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', (
     expect(receiptHtml).not.toContain('https://maps.google.com/?q=Avenida+Destino+456');
     expect(deliveryMessage).toContain('Google Maps Rota');
     expect(deliveryMessage).toContain('https://maps.google.com/?q=Avenida+Destino+456');
+  });
+
+  it('formata avisos da assistência na mensagem da equipe e no papel da OS no mesmo estilo da venda', () => {
+    const assistanceOrder: Order = {
+      ...mockOrder,
+      id: 'ast-99',
+      orderNumber: 2020,
+      orderType: 'assistance',
+      assistanceDescription: 'Regular portas do guarda-roupa',
+      assistanceItems: [
+        {
+          id: 'ai-1',
+          description: 'Guarda-Roupa Casal 6 Portas',
+          quantity: 1,
+          originalOrderId: 'ord-123',
+        },
+      ],
+      observation: 'Levar calço de madeira',
+      shipping: {
+        ...mockOrder.shipping,
+        callBeforeDelivery: true,
+        bringCardMachine: false,
+        callOnArrival: true,
+        notices: {
+          callBeforeDelivery: true,
+          bringCardMachine: false,
+          callOnArrival: true,
+          instructions: 'Ligar antes da entrega\nLigar ao chegar\nLevar calço de madeira',
+        },
+      },
+    };
+
+    const teamMsg = buildAssistanceServiceOrderMessage(assistanceOrder);
+    expect(teamMsg).toContain(
+      '⚠️ *Avisos importantes:* Levar calço de madeira; Ligar antes da entrega; Ligar ao chegar',
+    );
+    expect(teamMsg).not.toContain('Observações internas');
+    expect(teamMsg).not.toContain('Levar máquina de cartão');
+
+    const osHtml = buildAssistanceOsHtml(assistanceOrder);
+    expect(osHtml).toContain('Avisos importantes');
+    expect(osHtml).toContain('background: #fef2f2');
+    expect(osHtml).toContain('border: 1px solid #fecaca');
+    expect(osHtml).toContain('Ligar antes da entrega');
+    expect(osHtml).toContain('Ligar ao chegar');
+    expect(osHtml).toContain('Levar calço de madeira');
+    expect(osHtml).not.toContain('Levar máquina de cartão');
   });
 });

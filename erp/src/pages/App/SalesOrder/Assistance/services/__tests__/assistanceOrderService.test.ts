@@ -151,4 +151,46 @@ describe('assistanceOrderService', () => {
     expect(payload.linkedOrderDeliveryMethod).toBe('pickup');
     expect(payload.shipping?.deliveryMethod).toBe('pickup');
   });
+
+  it('persiste avisos estruturados da assistência e separa observações livres', () => {
+    const payload = buildAssistanceOrderPayload({
+      currentOrderId: 'ast-503',
+      isDraft: false,
+      status: 'scheduled',
+      customerData: dummyCustomer,
+      description: 'Troca de dobradiça',
+      observation: 'Portão azul',
+      notices: {
+        callBeforeDelivery: true,
+        bringCardMachine: true,
+        callOnArrival: false,
+        instructions: 'Portão azul',
+      },
+      scheduling: {
+        time: '',
+        date: '2026-10-26',
+        startTime: '10:00',
+        endTime: '',
+        type: 'fixed',
+      },
+      isLinked: false,
+      linkedOrderId: '',
+      selectedAssistanceItems: [],
+      extraItems: [],
+      assistanceCost: 0,
+      assistanceServiceValue: 50,
+      seller: 'Vendedor João',
+    });
+
+    expect(payload.observation).toBe('Portão azul');
+    expect(payload.shipping?.callBeforeDelivery).toBe(true);
+    expect(payload.shipping?.bringCardMachine).toBe(true);
+    expect(payload.shipping?.callOnArrival).toBe(false);
+    expect(payload.shipping?.notices).toEqual({
+      callBeforeDelivery: true,
+      bringCardMachine: true,
+      callOnArrival: false,
+      instructions: 'Ligar antes da entrega\nLevar máquina de cartão\nPortão azul',
+    });
+  });
 });

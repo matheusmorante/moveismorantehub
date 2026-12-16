@@ -7,6 +7,7 @@ import {
 } from '../shared/formatters';
 import { formatOrderCode } from '../orderCode';
 import type { OperationScheduleOption } from './orderOperationsMessageBlocks';
+import { collectOrderImportantNotices } from '../../../../../shared-utils/orders/orderNotices';
 
 type ItemWithOptionalObservation = {
   description?: string;
@@ -220,8 +221,9 @@ export const buildAssistanceServiceOrderMessage = (order: Order) => {
     message += `\n📝 *Problema relatado*\n${order.assistanceDescription}\n`;
   }
 
-  if (order.observation?.trim()) {
-    message += `\n💡 *Observações internas*\n${order.observation.trim()}\n`;
+  const importantNotices = collectOrderImportantNotices(order).join('; ');
+  if (importantNotices) {
+    message += `\n⚠️ *Avisos importantes:* ${importantNotices}\n`;
   }
 
   message += `\n👤 *Atendente responsável:* ${order.seller || 'Não informado'}`;

@@ -19,6 +19,7 @@ import { getOperationActivityType } from '../utils/operationActivity';
 import { useAgendaData } from '../hooks/useAgendaData';
 import { AgendaItemCard } from '../components/AgendaItemCard';
 import { expandOrderAppointments, getOrderOperationLabel } from '../../../../../shared-utils/orderAppointmentOccurrences';
+import { collectOrderImportantNotices } from '../../../../../shared-utils/orders/orderNotices';
 
 export type AgendaFilterType = 'all' | 'deliveries' | 'pickups' | 'assemblies' | 'events';
 
@@ -52,15 +53,7 @@ export const AgendaScreen: React.FC<Props> = ({
       const shipping = orderData.shipping || order.shipping || {};
       const customer = orderData.customerData || order.customer || {};
       const orderItems = orderData.items || order.items || [];
-      const observation =
-        orderData.observation ?? orderData.observations ?? order.observation ?? order.observations;
-      const observationLabels =
-        typeof observation === 'string'
-          ? observation
-              .split(/\r?\n|•|;/)
-              .map((notice: string) => notice.trim())
-              .filter(Boolean)
-          : [];
+      const observationLabels = collectOrderImportantNotices(order);
 
       const dDate =
         getOperationalScheduleDate(order) ||

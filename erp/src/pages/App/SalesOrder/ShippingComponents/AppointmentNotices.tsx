@@ -4,12 +4,14 @@ import NoticeInput from '@/components/inputs/NoticeInput';
 import type Shipping from '@/pages/types/Shipping.type';
 import {
   DELIVERY_NOTICE_OPTIONS,
-  normalizeNotice,
   type DeliveryNoticeField,
 } from '../components/steps/logisticsNoticeRules';
-import { joinNoticeTags, splitNoticeTags } from '@/pages/utils/shared/noticeTags';
+import {
+  joinNoticeTags,
+  syncManagedOperationNotices,
+} from '../../../../../../shared-utils/orders/orderNotices';
 
-type OperationNotices = NonNullable<
+export type OperationNotices = NonNullable<
   NonNullable<Shipping['scheduling']['appointments']>[number]['notices']
 >;
 
@@ -20,6 +22,10 @@ interface Props {
   errors: Record<string, string | undefined>;
   cardMachineRequired: boolean;
   onChange: (changes: Partial<OperationNotices>) => void;
+  title?: string;
+  errorPrefix?: string;
+  instructionsLabel?: string;
+  showNoticeOptions?: boolean;
 }
 
 export const AppointmentNotices: React.FC<Props> = ({
@@ -29,19 +35,24 @@ export const AppointmentNotices: React.FC<Props> = ({
   errors,
   cardMachineRequired,
   onChange,
+  title,
+  errorPrefix,
+  instructionsLabel: customInstructionsLabel,
+  showNoticeOptions,
 }) => {
-  const prefix = `shipping_appointment_${appointmentId}_notices_`;
+  const prefix = errorPrefix ?? `shipping_appointment_${appointmentId}_notices_`;
   const isDelivery = deliveryMethod === 'delivery';
-  const instructionsLabel = isDelivery
-    ? 'Instruções específicas para a entrega/montagem...'
-    : 'Instruções específicas para a retirada...';
-  const managedNotices = new Set(DELIVERY_NOTICE_OPTIONS.map((option) => normalizeNotice(option.notice)));
-  const selectedNoticeLabels = DELIVERY_NOTICE_OPTIONS
-    .filter((option) => notices[option.field] === true || (option.field === 'bringCardMachine' && cardMachineRequired))
-    .map((option) => option.notice);
-  const customInstructions = splitNoticeTags(notices.instructions)
-    .filter((instruction) => !managedNotices.has(normalizeNotice(instruction)));
-  const instructionsValue = joinNoticeTags([...selectedNoticeLabels, ...customInstructions]);
+  const shouldShowOptions = showNoticeOptions ?? isDelivery;
+  const cardTitle = title ?? (isDelivery ? 'Avisos sobre a Entrega' : 'Avisos sobre a Retirada');
+  const instructionsLabel =
+    customInstructionsLabel ??
+    (isDelivery
+      ? 'Instruções específicas para a entrega/montagem...'
+      : 'Instruções específicas para a retirada...');
+  const { customInstructions, instructionsValue } = syncManagedOperationNotices(
+    notices,
+    cardMachineRequired,
+  );
 
   useEffect(() => {
     if ((notices.instructions || '') !== instructionsValue) {
@@ -53,10 +64,10 @@ export const AppointmentNotices: React.FC<Props> = ({
     <SectionCard
       icon="bi bi-info-circle-fill"
       iconBg="bg-amber-600 shadow-amber-100 dark:shadow-amber-900/20"
-      title={isDelivery ? 'Avisos sobre a Entrega' : 'Avisos sobre a Retirada'}
+      title={cardTitle}
       className="bg-white dark:bg-slate-900"
     >
-      {isDelivery && (
+      {shouldShowOptions && (
         <div className="mb-4 flex flex-col gap-y-3 md:flex-row md:flex-wrap md:gap-x-8">
           {DELIVERY_NOTICE_OPTIONS.map((option) => {
             const field = option.field as DeliveryNoticeField;
@@ -70,14 +81,21 @@ export const AppointmentNotices: React.FC<Props> = ({
                 <div className="flex flex-col items-start gap-1 md:flex-row md:flex-wrap md:items-center md:gap-x-4 md:gap-y-1">
                   <span
                     id={labelId}
-                    title={locked
-                      ? 'Sim obrigatório: há um pagamento no cartão vinculado a esta operação.'
-                      : error || undefined}
+                    title={
+                      locked
+                        ? 'Sim obrigatório: há um pagamento no cartão vinculado a esta operação.'
+                        : error || undefined
+                    }
                     className={`text-sm font-bold ${error ? 'text-red-700 dark:text-red-300' : 'text-slate-700 dark:text-slate-200'}`}
                   >
                     {option.label} <span className="text-red-500">*</span>
                   </span>
-                  <div role="radiogroup" aria-labelledby={labelId} aria-invalid={Boolean(error)} className="flex items-center gap-3">
+                  <div
+                    role="radiogroup"
+                    aria-labelledby={labelId}
+                    aria-invalid={Boolean(error)}
+                    className="flex items-center gap-3"
+                  >
                     {([true, false] as const).map((value) => (
                       <label
                         key={String(value)}
@@ -95,14 +113,16 @@ export const AppointmentNotices: React.FC<Props> = ({
                           title={error || undefined}
                           onChange={() => {
                             const nextNotices = { ...notices, [field]: value };
-                            const nextSelectedLabels = DELIVERY_NOTICE_OPTIONS
-                              .filter((option) => nextNotices[option.field] === true || (option.field === 'bringCardMachine' && cardMachineRequired))
-                              .map((option) => option.notice);
-                            const nextCustomInstructions = splitNoticeTags(notices.instructions)
-                              .filter((instruction) => !managedNotices.has(normalizeNotice(instruction)));
+                            const nextSynced = syncManagedOperationNotices(
+                              {
+                                ...nextNotices,
+                                instructions: joinNoticeTags(customInstructions),
+                              },
+                              cardMachineRequired,
+                            );
                             onChange({
                               [field]: value,
-                              instructions: joinNoticeTags([...nextSelectedLabels, ...nextCustomInstructions]),
+                              instructions: nextSynced.instructionsValue,
                             });
                           }}
                           className={`h-4 w-4 accent-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'accent-red-600' : ''}`}
@@ -129,4 +149,3 @@ export const AppointmentNotices: React.FC<Props> = ({
     </SectionCard>
   );
 };
-
