@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/pages/utils/supabaseConfig';
+import { withTimeout } from '../../../../../../../shared-utils/core/withTimeout';
 
 type Agent = {
   id: string;
@@ -10,6 +11,7 @@ type Agent = {
 
 const agentApi = '/api/label-print-agents';
 const REMOTE_AGENT_LIST_REFRESH_INTERVAL_MS = 30_000;
+const REMOTE_AGENT_LIST_TIMEOUT_MS = 15_000;
 const localAgent = 'http://127.0.0.1:40405';
 type LocalAgentState = 'checking' | 'offline' | 'ready' | 'paired';
 
@@ -47,10 +49,21 @@ export const LabelPrintAgentPanel: React.FC = () => {
 
   const refresh = useCallback(async () => {
     if (mobile) return;
-    const version = agentListVersion.current;
+    const version = ++agentListVersion.current;
+    const controller = new AbortController();
     try {
-      const token = await accessToken();
-      const data = await responseJson(await fetch(agentApi, { headers: { Authorization: `Bearer ${token}` } }));
+      const data = await withTimeout((async () => {
+        const token = await accessToken();
+        if (controller.signal.aborted) return null;
+        return responseJson(await fetch(agentApi, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        }));
+      })(), REMOTE_AGENT_LIST_TIMEOUT_MS, null, 'Consultar estações de impressão');
+      if (data === null) {
+        controller.abort();
+        throw new Error('Não foi possível consultar as estações a tempo. Tente novamente.');
+      }
       if (version !== agentListVersion.current) return;
       setAgents(Array.isArray(data.agents) ? data.agents : []);
       setMessage('');
@@ -65,9 +78,37 @@ export const LabelPrintAgentPanel: React.FC = () => {
 
   useEffect(() => {
     if (mobile) return;
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), REMOTE_AGENT_LIST_REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+
+    let timer: number | undefined;
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      timer = undefined;
+    };
+    const startIfVisible = () => {
+      if (document.visibilityState === 'hidden') {
+        stop();
+        return;
+      }
+      if (timer !== undefined) return;
+      void refresh();
+      timer = window.setInterval(() => {
+        if (document.visibilityState !== 'hidden') void refresh();
+      }, REMOTE_AGENT_LIST_REFRESH_INTERVAL_MS);
+    };
+    const onOnline = () => {
+      if (document.visibilityState === 'hidden') return;
+      stop();
+      startIfVisible();
+    };
+
+    document.addEventListener('visibilitychange', startIfVisible);
+    window.addEventListener('online', onOnline);
+    startIfVisible();
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', startIfVisible);
+      window.removeEventListener('online', onOnline);
+    };
   }, [mobile, refresh]);
 
   useEffect(() => {
