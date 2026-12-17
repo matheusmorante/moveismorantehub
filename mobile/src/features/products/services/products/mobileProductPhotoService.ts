@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipula
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
 import { copyProductImageUrls } from '../../../../../../shared-utils/productImageCopy';
 import {
+  CATALOG_SAFE_ORIGINAL_IMAGE,
   PRODUCT_IMAGE_DERIVATIVES,
   type ProductImageDerivative,
 } from '../../../../../../shared-utils/productImageDerivatives';
@@ -31,9 +32,16 @@ async function deleteTemporaryImage(uri: string) {
   await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
 }
 
-async function createWebpDerivative(
+interface ImageOptimizationTarget {
+  maxDimension: number;
+  maxSizeBytes: number;
+  initialQuality: number;
+  format: SaveFormat;
+}
+
+async function createOptimizedImageBlob(
   sourceUri: string,
-  derivative: ProductImageDerivative
+  target: ImageOptimizationTarget
 ): Promise<Blob> {
   let sourceImage: ImageRef | null = null;
   let resizedImage: ImageRef | null = null;
@@ -47,13 +55,13 @@ async function createWebpDerivative(
     );
     if (!sourceImage) throw new Error('Não foi possível carregar a foto para otimização.');
 
-    const needsResize = Math.max(sourceImage.width, sourceImage.height) > derivative.maxDimension;
+    const needsResize = Math.max(sourceImage.width, sourceImage.height) > target.maxDimension;
     if (needsResize) {
       const context = ImageManipulator.manipulate(sourceImage);
       if (sourceImage.width >= sourceImage.height) {
-        context.resize({ width: derivative.maxDimension });
+        context.resize({ width: target.maxDimension });
       } else {
-        context.resize({ height: derivative.maxDimension });
+        context.resize({ height: target.maxDimension });
       }
       resizedImage = await withTimeout(
         context.renderAsync(),
@@ -66,13 +74,13 @@ async function createWebpDerivative(
 
     const imageToSave = resizedImage || sourceImage;
     if (!imageToSave) throw new Error('Não foi possível redimensionar a foto do produto.');
-    let quality: number = derivative.initialQuality;
+    let quality: number = target.initialQuality;
     while (true) {
       let temporaryUri: string | null = null;
       let blob: Blob | null = null;
       try {
         const saved = await withTimeout(
-          imageToSave.saveAsync({ format: SaveFormat.WEBP, compress: quality }),
+          imageToSave.saveAsync({ format: target.format, compress: quality }),
           20_000,
           null,
           'Salvar versão otimizada da foto'
@@ -93,13 +101,60 @@ async function createWebpDerivative(
         if (temporaryUri) await deleteTemporaryImage(temporaryUri);
       }
 
-      if (blob.size <= derivative.maxSizeBytes || quality <= 0.1) return blob;
+      if (blob.size <= target.maxSizeBytes || quality <= 0.1) return blob;
       quality = Math.max(0.1, Math.round((quality - 0.1) * 100) / 100);
     }
   } finally {
     if (resizedImage && resizedImage !== sourceImage) resizedImage.release();
     sourceImage?.release();
   }
+}
+
+async function createWebpDerivative(
+  sourceUri: string,
+  derivative: ProductImageDerivative
+): Promise<Blob> {
+  return createOptimizedImageBlob(sourceUri, {
+    maxDimension: derivative.maxDimension,
+    maxSizeBytes: derivative.maxSizeBytes,
+    initialQuality: derivative.initialQuality,
+    format: SaveFormat.WEBP,
+  });
+}
+
+async function prepareCatalogSafeMobileOriginal(
+  blob: Blob,
+  contentType: string,
+  sourceUri?: string
+): Promise<{ blob: Blob; contentType: string; extensionOverride?: string }> {
+  if (blob.size <= CATALOG_SAFE_ORIGINAL_IMAGE.compressThresholdBytes) {
+    return { blob, contentType };
+  }
+
+  let preparedBlob = blob;
+  let preparedContentType = contentType;
+  let extensionOverride: string | undefined;
+
+  if (sourceUri) {
+    const keepJpeg = contentType.toLowerCase().includes('jpeg') && Boolean(SaveFormat.JPEG);
+    const format = keepJpeg ? SaveFormat.JPEG : SaveFormat.WEBP;
+    preparedBlob = await createOptimizedImageBlob(sourceUri, {
+      maxDimension: CATALOG_SAFE_ORIGINAL_IMAGE.maxDimension,
+      maxSizeBytes: CATALOG_SAFE_ORIGINAL_IMAGE.targetSizeBytes,
+      initialQuality: CATALOG_SAFE_ORIGINAL_IMAGE.initialQuality,
+      format,
+    });
+    preparedContentType = keepJpeg ? 'image/jpeg' : 'image/webp';
+    extensionOverride = keepJpeg ? 'jpg' : 'webp';
+  }
+
+  if (preparedBlob.size > CATALOG_SAFE_ORIGINAL_IMAGE.maxUploadBytes) {
+    throw new Error(
+      'A foto ultrapassa o limite máximo de 5 MB para publicação no catálogo. Selecione uma foto menor ou recorte-a antes de enviar.'
+    );
+  }
+
+  return { blob: preparedBlob, contentType: preparedContentType, extensionOverride };
 }
 
 async function uploadPhotoObject(blob: Blob, objectKey: string, contentType: string): Promise<string> {
@@ -141,22 +196,26 @@ export async function uploadMobileProductPhoto(
   contentType: string,
   sourceUri?: string
 ): Promise<string> {
+  const prepared = await prepareCatalogSafeMobileOriginal(blob, contentType, sourceUri);
   const safeName = fileName
     .replace(/[^a-zA-Z0-9._-]/g, '-')
     .replace(/^\.+|\.+$/g, '') || 'produto.jpg';
-  const mimeSubtype = contentType.split('/')[1]?.split(';')[0]?.toLowerCase();
-  const inferredExtension = mimeSubtype === 'jpeg'
+  const mimeSubtype = prepared.contentType.split('/')[1]?.split(';')[0]?.toLowerCase();
+  const inferredExtension = prepared.extensionOverride || (mimeSubtype === 'jpeg'
     ? 'jpg'
     : mimeSubtype === 'svg+xml'
       ? 'svg'
       : mimeSubtype && /^[a-z0-9-]+$/.test(mimeSubtype)
         ? mimeSubtype
-        : 'jpg';
-  const safeFileName = /\.[a-z0-9]{1,12}$/i.test(safeName)
-    ? safeName
-    : `${safeName}.${inferredExtension}`;
+        : 'jpg');
+  const nameWithoutExt = safeName.replace(/\.[a-z0-9]{1,12}$/i, '');
+  const safeFileName = prepared.extensionOverride
+    ? `${nameWithoutExt || 'produto'}.${inferredExtension}`
+    : /\.[a-z0-9]{1,12}$/i.test(safeName)
+      ? safeName
+      : `${safeName}.${inferredExtension}`;
   const originalObjectKey = `products/${generatePhotoObjectId()}-${safeFileName}`;
-  const originalUrl = await uploadPhotoObject(blob, originalObjectKey, contentType);
+  const originalUrl = await uploadPhotoObject(prepared.blob, originalObjectKey, prepared.contentType);
 
   if (!sourceUri) return originalUrl;
 

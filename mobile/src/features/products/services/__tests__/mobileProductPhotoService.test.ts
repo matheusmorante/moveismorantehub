@@ -252,4 +252,68 @@ describe('uploadMobileProductPhoto', () => {
     await expect(uploadMobileProductPhoto(new Blob(['image']), 'crop.jpg', 'image/jpeg'))
       .rejects.toThrow('Falha ao enviar a foto para o armazenamento do catálogo.');
   });
+
+  it('compresses oversized mobile photos above 3 MB before sending the main object', async () => {
+    vi.stubGlobal('crypto', { randomUUID: vi.fn().mockReturnValue('photo-opt-uuid') });
+    const sourceImages = [
+      { width: 8000, height: 6000, release: vi.fn() },
+      { width: 8000, height: 6000, release: vi.fn() },
+      { width: 8000, height: 6000, release: vi.fn() },
+    ];
+    const resizedMain = {
+      width: 2048,
+      height: 1536,
+      release: vi.fn(),
+      saveAsync: vi.fn().mockResolvedValue({ uri: 'file:///cache/main-opt.webp' }),
+    };
+    const resizedMedium = {
+      width: 1000,
+      height: 750,
+      release: vi.fn(),
+      saveAsync: vi.fn().mockResolvedValue({ uri: 'file:///cache/medium.webp' }),
+    };
+    const resizedThumb = {
+      width: 200,
+      height: 150,
+      release: vi.fn(),
+      saveAsync: vi.fn().mockResolvedValue({ uri: 'file:///cache/thumb.webp' }),
+    };
+    const derivativeImages = [resizedMain, resizedMedium, resizedThumb];
+    photoMocks.manipulate.mockImplementation((source: unknown) => {
+      const context = { resize: vi.fn(), renderAsync: vi.fn() };
+      context.resize.mockImplementation(() => context);
+      context.renderAsync.mockResolvedValue(
+        typeof source === 'string' ? sourceImages.shift() : derivativeImages.shift()
+      );
+      return context;
+    });
+
+    const compactBlob = new Blob([new Uint8Array(500 * 1024)], { type: 'image/webp' });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(compactBlob, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ uploadUrl: 'https://storage.example/put-main', fileUrl: 'https://storage.example/products/photo-opt-uuid-200mp.webp' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Blob(['medium']), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ uploadUrl: 'https://storage.example/put-med', fileUrl: 'https://storage.example/products/photo-opt-uuid-200mp_medium.webp' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Blob(['thumb']), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ uploadUrl: 'https://storage.example/put-th', fileUrl: 'https://storage.example/products/photo-opt-uuid-200mp_thumb.webp' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const oversized = new Blob([new Uint8Array(4 * 1024 * 1024)], { type: 'image/jpeg' });
+    await expect(uploadMobileProductPhoto(oversized, '200mp.jpg', 'image/jpeg', 'file:///cache/200mp.jpg'))
+      .resolves.toBe('https://storage.example/products/photo-opt-uuid-200mp.webp');
+
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'PUT', body: compactBlob });
+  });
+
+  it('rejects mobile photos above 5 MB when no sourceUri is available for optimization', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const giant = new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/jpeg' });
+    await expect(uploadMobileProductPhoto(giant, 'giant.jpg', 'image/jpeg'))
+      .rejects.toThrow('A foto ultrapassa o limite máximo de 5 MB');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

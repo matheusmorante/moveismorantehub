@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { compressImageToFile } from '@/pages/utils/images/imageUtils';
 import { MAX_PARENT_PRODUCT_IMAGES } from '@/pages/utils/productService/productImageLimits';
-import { uploadFile } from '@/pages/utils/shared/storageService';
 import type Product from '../../../../../types/product.type';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { imageFilesFormSchema } from '../../../../../../../../shared-utils/fileFormSchemas';
 import { removeProductImageGlobally } from '../../../../../../../../shared-utils/productImageOperations';
 import { limitProductImageSelection } from '../../../../../../../../shared-utils/productImageSelection';
-import { PRODUCT_IMAGE_DERIVATIVES } from '../../../../../../../../shared-utils/productImageDerivatives';
+import { uploadOptimizedProductImage } from '../../../components/tabs/images/productImageUpload';
 
 export type FileInputSource =
   | React.ChangeEvent<HTMLInputElement>
@@ -55,49 +53,10 @@ export function useProductFormImages(
     setLoading(true);
     setIsDraggingPhoto(selection.filesToUpload.length);
     try {
-      const uploadPromises = values.files.map(async (file) => {
-        const fileExt = file.name.split('.').pop() || 'jpg';
-        const baseName = `${crypto.randomUUID()}_${Date.now()}`;
+      const urls = await Promise.all(
+        values.files.map((file) => uploadOptimizedProductImage(file))
+      );
 
-        // Original file - sem perda de qualidade, só usa o nome ajustado
-        const originalPath = `products/${baseName}.${fileExt}`;
-
-        // Medium - compressão em WEBP, max 1000px, 85 de qualidade
-        const mediumFile = await compressImageToFile(file, {
-          maxMB: PRODUCT_IMAGE_DERIVATIVES.medium.maxSizeBytes / (1024 * 1024),
-          maxWidth: PRODUCT_IMAGE_DERIVATIVES.medium.maxDimension,
-          fileType: 'image/webp',
-          initialQuality: PRODUCT_IMAGE_DERIVATIVES.medium.initialQuality,
-        });
-        const mediumPath = `products/${baseName}${PRODUCT_IMAGE_DERIVATIVES.medium.suffix}.webp`;
-
-        // Thumbnail - compressão em WEBP, max 200px, 75 de qualidade
-        const thumbFile = await compressImageToFile(file, {
-          maxMB: PRODUCT_IMAGE_DERIVATIVES.thumbnail.maxSizeBytes / (1024 * 1024),
-          maxWidth: PRODUCT_IMAGE_DERIVATIVES.thumbnail.maxDimension,
-          fileType: 'image/webp',
-          initialQuality: PRODUCT_IMAGE_DERIVATIVES.thumbnail.initialQuality,
-        });
-        const thumbPath = `products/${baseName}${PRODUCT_IMAGE_DERIVATIVES.thumbnail.suffix}.webp`;
-
-        // Upload paralelo das 3 variações da imagem (original mandatória; medium e thumb como otimizações)
-        const [originalUrl] = await Promise.all([
-          uploadFile(file, originalPath),
-          uploadFile(mediumFile, mediumPath).catch((err) => {
-            console.warn('Falha no upload da versão medium, fallback para original:', err);
-            return originalPath;
-          }),
-          uploadFile(thumbFile, thumbPath).catch((err) => {
-            console.warn('Falha no upload da versão thumbnail, fallback para original:', err);
-            return originalPath;
-          }),
-        ]);
-
-        // Retorna apenas a URL original. As outras URLs serão derivadas pelo ProductImage
-        return originalUrl;
-      });
-
-      const urls = await Promise.all(uploadPromises);
       setFormData((prev: Partial<Product>) => ({
         ...prev,
         images: [...(prev.images || []), ...urls],
@@ -107,7 +66,11 @@ export function useProductFormImages(
       }));
       onImagesSaved?.();
     } catch (error: unknown) {
-      toast.error('Erro no upload e otimização das imagens.');
+      toast.error(
+        error instanceof Error && 'knownFailure' in error && error.knownFailure
+          ? error.message
+          : 'Erro no upload e otimização das imagens.'
+      );
       console.error(error);
     } finally {
       setLoading(false);

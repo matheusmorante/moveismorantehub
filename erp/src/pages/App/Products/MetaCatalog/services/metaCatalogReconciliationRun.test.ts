@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMetaCatalogBatchPayload } from '../../../../../../../shared-utils/metaCatalogBatchPayload';
-import { ownershipLabel } from '../../../../../../api/_lib/metaCatalogReconciliation/plan';
+import { ownershipLabel, planCatalogChanges } from '../../../../../../api/_lib/metaCatalogReconciliation/plan';
 import { MetaCatalogSyncBusy, runMetaCatalogReconciliation } from '../../../../../../api/_lib/metaCatalogReconciliation/run';
 import { loadDesiredCatalog } from '../../../../../../api/_lib/metaCatalogReconciliation/source';
 
@@ -152,6 +152,92 @@ describe('execução da reconciliação do Catálogo Meta', () => {
       p_run: expect.objectContaining({ issues: [
         { catalog: 'whatsapp', retailerId: 'SOFA-AUSENTE', reason: expect.stringContaining('não aparece') },
         { catalog: 'whatsapp', retailerId: 'SOFA-OCULTO', reason: expect.stringContaining('sem visibilidade') },
+      ] }),
+    }));
+  });
+
+  it('detecta falha de imagem na CDN do WhatsApp ou erros retornados pela Meta', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    db.rpc.mockResolvedValue({ data: true, error: null });
+    const requests = buildMetaCatalogBatchPayload([{
+      id: productId, code: 'MESA-180', name: 'Mesa 180', status: 'published', price: 2199,
+      images: ['https://catalog.example/mesa.jpg'],
+    }]).requests;
+    vi.mocked(loadDesiredCatalog).mockResolvedValueOnce({
+      candidateRetailers: null, blocked: new Map(),
+      items: new Map(requests.map((request) => [request.retailer_id, { productId, request }])),
+    });
+    const badCdnItem = {
+      id: '900', retailer_id: 'MESA-180', custom_label_4: ownershipLabel(productId),
+      visibility: 'published', availability: 'IN_STOCK', quantity_to_sell_on_facebook: '1',
+      additional_image_cdn_urls: [[
+        { key: 'full', value: 'https://external.whatsapp.net/emg1/v/t13/1234?url=...' },
+      ]],
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const request = new URL(url);
+      if (request.pathname.endsWith('/data_sources')) return Response.json({ data: [{ id: '1111', name: 'App 1001' }] });
+      if (request.pathname.endsWith('/items_batch')) return Response.json({ handles: ['batch-cdn'] });
+      if (request.pathname.endsWith('/check_batch_request_status')) return Response.json({ data: [{ handle: 'batch-cdn', status: 'finished' }] });
+      return Response.json({ data: [badCdnItem] });
+    }));
+
+    const operation = runMetaCatalogReconciliation({ trigger: 'manual' });
+    await vi.advanceTimersByTimeAsync(4_901);
+    await expect(operation).resolves.toMatchObject({ success: false, errors: 1 });
+    expect(db.rpc).toHaveBeenLastCalledWith('finish_meta_catalog_sync', expect.objectContaining({
+      p_run: expect.objectContaining({ issues: [
+        { catalog: 'whatsapp', retailerId: 'MESA-180', reason: expect.stringContaining('WhatsApp') },
+      ] }),
+    }));
+  });
+
+  it('sinaliza falha de imagem ou erro Meta mesmo quando o item já está sincronizado sem edição pendente', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    db.rpc.mockResolvedValue({ data: true, error: null });
+    const requests = buildMetaCatalogBatchPayload([{
+      id: productId, code: 'MESA-180', name: 'Mesa 180', status: 'published', price: 2199,
+      images: ['https://catalog.example/mesa.jpg'],
+    }]).requests;
+    const desiredItems = new Map(requests.map((request) => [request.retailer_id, { productId, request }]));
+    const plannedData = planCatalogChanges(
+      { items: desiredItems, blocked: new Map(), candidateRetailers: null },
+      [],
+      new Map(),
+      { exclusive: true },
+    ).changes[0].data;
+    vi.mocked(loadDesiredCatalog).mockResolvedValueOnce({
+      candidateRetailers: null, blocked: new Map(), items: desiredItems,
+    });
+    const syncedWithBrokenCdn = {
+      ...plannedData,
+      id: '901',
+      retailer_id: 'MESA-180',
+      name: plannedData.title,
+      price: 'R$ 2.199,00',
+      sale_price: plannedData.sale_price ?? 'R$ 2.199,00',
+      currency: 'BRL',
+      url: plannedData.link,
+      image_url: plannedData.image_link,
+      additional_image_urls: [],
+      retailer_product_group_id: plannedData.item_group_id,
+      custom_label_4: ownershipLabel(productId),
+      custom_number_4: String(plannedData.custom_number_4),
+      visibility: 'published',
+      image_cdn_urls: [{ key: 'full', value: 'https://external.whatsapp.net/emg1/v/t13/413' }],
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const request = new URL(url);
+      if (request.pathname.endsWith('/data_sources')) return Response.json({ data: [{ id: '1111', name: 'App 1001' }] });
+      return Response.json({ data: [syncedWithBrokenCdn] });
+    }));
+
+    const operation = runMetaCatalogReconciliation({ trigger: 'hourly' });
+    await expect(operation).resolves.toMatchObject({ success: false, errors: 1, unchanged: 1 });
+    expect(db.rpc).toHaveBeenLastCalledWith('finish_meta_catalog_sync', expect.objectContaining({
+      p_run: expect.objectContaining({ issues: [
+        { catalog: 'whatsapp', retailerId: 'MESA-180', reason: expect.stringContaining('WhatsApp') },
       ] }),
     }));
   });

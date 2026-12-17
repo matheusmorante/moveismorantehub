@@ -26,6 +26,8 @@ vi.mock('react-toastify', () => ({
 describe('useProductFormImages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(compressImageToFile).mockImplementation(async (file) => file);
+    vi.mocked(uploadFile).mockImplementation(async (_file: File, path: string) => `https://r2.cdn.com/${path}`);
   });
 
   it('blocks invalid uploads before compression, Storage and form updates', async () => {
@@ -177,5 +179,23 @@ describe('useProductFormImages', () => {
 
     expect(formData.images.length).toBe(1);
     expect(formData.images[0]).toContain('products/');
+  });
+
+  it('compresses oversized parent photos above 3 MB and blocks raw uploads above 5 MB', async () => {
+    let formData = { images: [] as string[] };
+    const setFormData = vi.fn((updater) => {
+      formData = typeof updater === 'function' ? updater(formData) : updater;
+    });
+    const setLoading = vi.fn();
+    const { result } = renderHook(() => useProductFormImages(formData, setFormData, setLoading));
+
+    const giant = new File([new Uint8Array(6 * 1024 * 1024)], 'giant-200mp.jpg', { type: 'image/jpeg' });
+    await act(async () => {
+      await result.current.handleFileChange({ files: [giant] });
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('limite de 5 MB'));
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(formData.images).toHaveLength(0);
   });
 });

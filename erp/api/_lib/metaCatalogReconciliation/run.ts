@@ -333,6 +333,16 @@ export async function runMetaCatalogReconciliation(scope: RunScope): Promise<Met
         recordIssue(`Exclusão em massa bloqueada. A execução planejou remover ${deleteCount} de ${remote.length} itens consultados.`, catalog.target);
         plan.changes = plan.changes.filter(({ method }) => method !== 'DELETE');
       }
+      const pendingWrites = new Set(plan.changes.map((change) => change.retailer_id));
+      for (const item of remote) {
+        if (pendingWrites.has(item.retailer_id) || !desired.items.has(item.retailer_id)) continue;
+        const issue = firstMetaItemError(item)
+          ? `A Meta reportou erro no SKU: ${firstMetaItemError(item)}`
+          : hasMetaImageCdnFailure(item)
+            ? 'A Meta não conseguiu processar uma das imagens do SKU para o WhatsApp (foto acima do limite ou recusada).'
+            : null;
+        if (issue) recordIssue(issue, catalog.target, item.retailer_id);
+      }
       return { catalog, plan };
     });
     await Promise.all(plans.map(async ({ catalog, plan }) => {
@@ -369,12 +379,44 @@ export async function runMetaCatalogReconciliation(scope: RunScope): Promise<Met
   return result;
 }
 
+function hasMetaImageCdnFailure(item: MetaProduct): boolean {
+  const entries = [
+    item.image_cdn_urls,
+    ...(Array.isArray(item.additional_image_cdn_urls) ? item.additional_image_cdn_urls : []),
+  ];
+  return entries.some((entry) =>
+    Array.isArray(entry)
+    && entry.some(
+      (part) =>
+        part
+        && typeof part === 'object'
+        && typeof (part as { value?: unknown }).value === 'string'
+        && (part as { value: string }).value.includes('external.whatsapp.net')
+    )
+  );
+}
+
+function firstMetaItemError(item: MetaProduct): string | null {
+  if (!Array.isArray(item.errors) || item.errors.length === 0) return null;
+  const first = item.errors[0];
+  if (typeof first === 'string' && first.trim()) return first.trim();
+  if (first && typeof first === 'object') {
+    const message = (first as { message?: unknown; error_type?: unknown }).message
+      ?? (first as { error_type?: unknown }).error_type;
+    if (typeof message === 'string' && message.trim()) return message.trim();
+  }
+  return 'Erro reportado pela Meta para este item.';
+}
+
 function publicationIssue(data: Record<string, unknown>, item: MetaProduct | null | undefined, unconfirmed: boolean) {
   if (item === null) return 'A Meta retornou mais de um item para o SKU.';
   if (!item) return 'O SKU ainda não aparece no catálogo da Meta após o lote.';
   if (item.custom_label_4 !== data.custom_label_4) return 'O SKU na Meta ainda não tem o vínculo esperado com o ERP.';
   if (!hasMetaPublishedVisibility(item)) return 'O SKU está presente na Meta sem visibilidade publicada.';
   if (!matchesMetaAvailability(data, item)) return 'O SKU na Meta ainda não está em estoque com a quantidade esperada.';
+  const metaError = firstMetaItemError(item);
+  if (metaError) return `A Meta reportou erro no SKU: ${metaError}`;
+  if (hasMetaImageCdnFailure(item)) return 'A Meta não conseguiu processar uma das imagens do SKU para o WhatsApp (foto acima do limite ou recusada).';
   if (unconfirmed && !matchesMetaProduct(data, item)) return 'A Meta ainda não refletiu todos os dados do SKU após o lote sem confirmação.';
   return null;
 }

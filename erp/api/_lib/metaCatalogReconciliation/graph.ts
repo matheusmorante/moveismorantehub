@@ -17,7 +17,8 @@ const PRODUCT_FIELDS = [
   'availability', 'image_url', 'additional_image_urls', 'brand', 'url', 'product_type',
   'retailer_product_group_id', 'custom_label_0', 'custom_label_1', 'custom_label_2', 'custom_label_3',
   'custom_label_4', 'custom_number_4', 'color', 'size', 'material', 'gender',
-  'quantity_to_sell_on_facebook', 'visibility', 'is_hidden',
+  'quantity_to_sell_on_facebook', 'visibility', 'is_hidden', 'errors', 'image_cdn_urls',
+  'additional_image_cdn_urls',
 ].join(',');
 const BATCH_POLL_DELAY_MS = 800;
 const BATCH_POLL_MAX_DELAY_MS = 5_000;
