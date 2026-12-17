@@ -31,6 +31,15 @@ All times here are UTC. Please correlate both windows below. We made no changes 
 
 The three per-file maxima add up to 15,180,386 bytes. This is a lower bound on the observed file sizes. Files could still grow between samples. The sum measures neither simultaneous usage nor final bytes written by each query. Please check the closed-file sizes and backend attribution for both intervals using provider-side data.
 
+## Additional observation on 17 December 2026
+
+All times in this section are UTC. The two windows below are separate.
+
+- From 15:46:06.316230 to 15:55:25.560905, the database added 18 temporary files and 113,827,270 bytes (108.6 MiB). Top-level temporary blocks written stayed at 72,882 with no reset or eviction. A single filtered log lookup found no matching temporary file, PID, exporter or query ID events. Please check the file owners and closed-file sizes for this interval.
+- At 16:59:13, two distinct files in the temporary directory belonged to the same `postgres_exporter` backend, PID 1094, during query `-8285757822602875730`. The first file was observed from 13.249727 to 13.725866 seconds into the minute and reached at least 7,526,788 bytes. The second was observed from 13.509596 to 13.725866 seconds and reached at least 3,571,712 bytes. Their observed maxima sum to 11,098,500 bytes (10.58 MiB). These sizes are lower bounds.
+
+The database counters increased by three files and 19,306,119 bytes between 16:57:27.088151 and 16:59:43.463574. Top-level temporary blocks written were still 72,882. We can attribute the two open files to the collector. The remaining file and the earlier 108.6 MiB require separate attribution.
+
 ## Requested investigation
 
 1. Please correlate the PID, query IDs and timestamps with provider-side temporary file and disk throughput metrics. Our diagnostic session showed `work_mem = 2184 kB` and `log_temp_files = -1`. Please verify the actual collector session settings.

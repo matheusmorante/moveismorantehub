@@ -103,7 +103,7 @@ export const InboundDocumentImportModal: React.FC<InboundDocumentImportModalProp
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {summaryInvoice
-                  ? 'Esta nota pode estar incompleta ou desatualizada. Baixe o XML completo atualizado no Portal da NF-e e importe-o aqui.'
+                  ? 'Esta nota ainda está incompleta (sem itens ou sem valores comerciais). Você pode aguardar a busca automática após a Ciência ou importar o XML completo do Portal da NF-e aqui.'
                   : 'Importe o arquivo XML da nota fiscal para conferência e entrada no estoque.'}
               </p>
             </div>

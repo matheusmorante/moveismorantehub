@@ -111,7 +111,7 @@ describe('InvoiceDetailsModal no app', () => {
     const incomplete = { ...invoice, items: [{ ...invoice.items[0], quantity: 0, unitCost: 0, totalCost: 0 }] };
     render(<InvoiceDetailsModal visible isDarkMode={false} invoice={incomplete} loading={false} onClose={onClose} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Itens' }));
-    expect(screen.getByText(/sincronização automática não carrega itens/i)).toBeTruthy();
+    expect(screen.getByText(/itens desta nota ainda não foram carregados/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fechar detalhes' }));
     expect(onClose).toHaveBeenCalledOnce();
   });

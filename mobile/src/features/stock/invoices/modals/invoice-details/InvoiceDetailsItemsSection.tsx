@@ -112,7 +112,7 @@ export const InvoiceDetailsItemsSection: React.FC<InvoiceDetailsItemsSectionProp
       {!hasCommercialItemData ? (
         <View style={styles.emptyItemsBox}>
           <Text style={[styles.emptyText, isDarkMode && styles.textMutedDark]}>
-            A sincronização automática não carrega itens e também pode chegar com valores zerados. Para conferir esta nota, baixe o XML completo atualizado no Portal da NF-e e importe-o pelo botão Obter XML.
+            Os itens desta nota ainda não foram carregados (resumo da SEFAZ ou itens sem valores comerciais). Com a Ciência automática ativa, o sistema busca o XML completo automaticamente; se preferir, baixe o XML no Portal da NF-e e importe-o pelo botão Obter XML.
           </Text>
         </View>
       ) : visibleItems.length === 0 ? (

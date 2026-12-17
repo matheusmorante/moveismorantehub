@@ -1,6 +1,6 @@
 import { decompressGzipBase64 } from "./compression.ts";
 import { buildSoapEnvelope } from "./soap.ts";
-import { extractDocZipEntries, extractXmlTag, parseNfeXml } from "./xmlParser.ts";
+import { extractDocZipEntries, extractXmlTag, hasCommercialItemData, parseNfeXml } from "./xmlParser.ts";
 import { normalizeNsu } from "./nsuRecoveryRanges.ts";
 
 const NSU_POINT_QUERY_INTERVAL_MS = 5 * 60 * 1000;
@@ -14,14 +14,17 @@ type RecoveryClaim = {
 
 export async function persistParsedInvoice(supabaseClient: any, parsed: any): Promise<boolean> {
   const sourceXml = String(parsed.xml_conteudo || "");
-  const receivedFullXml = /<(?:[a-zA-Z0-9_]+:)?(?:nfeProc|infNFe)\b/i.test(sourceXml);
-  const metadataOnly = receivedFullXml
+  const receivedFullXml = /<(?:[a-zA-Z0-9_.-]+:)?(?:nfeProc|infNFe)\b/i.test(sourceXml);
+  const hasCommercialItems = receivedFullXml && hasCommercialItemData(parsed.itens);
+  // Persiste o XML completo e seus itens quando trouxer dados comerciais válidos.
+  // Se vier um XML com todos os itens zerados, guarda apenas metadados para manter a nota incompleta.
+  const payload = receivedFullXml && !hasCommercialItems
     ? { ...parsed, itens: [], xml_conteudo: null }
     : parsed;
   const { data: persisted, error } = await supabaseClient.rpc(
     "persist_sefaz_inbound_invoice",
     {
-      p_invoice: metadataOnly,
+      p_invoice: payload,
       p_received_full_xml: receivedFullXml,
     },
   );

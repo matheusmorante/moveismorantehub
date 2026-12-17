@@ -77,6 +77,8 @@ const server = http.createServer(async (req, res) => {
   } else if (['/api/meta-graph', '/api/gemini-proxy', '/api/openai-proxy', '/api/google-routes'].includes(pathname)) {
     routeName = 'secure-integrations';
     supportOperation = pathname.slice('/api/'.length);
+  } else if (pathname === '/api/dist-dfe') {
+    routeName = 'dist-dfe-bridge';
   } else if (pathname.startsWith('/api/nfe/')) {
     const rawRoute = pathname.slice('/api/nfe/'.length);
     if (rawRoute === 'operations' || rawRoute === 'auxiliary') {

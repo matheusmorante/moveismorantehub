@@ -524,11 +524,11 @@ y = base('02 / NF de entrada', 'Localize a nota antes de importar', 'No app: Est
 y = shot('01-nf-entrada-header', y, max_height=75, caption='1 No menu de três pontinhos, selecione Importar.')
 y = shot('01-nf-entrada', y, max_height=210, crop=(0, 220, 1380, 500), caption='2 Vinculações pendentes  •  3 XML incompleto. Dados comerciais foram ocultados.')
 y = table(['O que aparece', 'O que fazer'], [
-    ['<b>NF incompleta / Obter XML</b>', 'Antes de vincular produtos ou gerar recebimento, use esse rótulo para importar o XML completo atualizado do Portal da NF-e.'],
+    ['<b>NF incompleta / Obter XML</b>', 'Aguarda o XML completo após a Ciência automática. Para adiantar ou corrigir itens zerados, clique aqui e importe do Portal.'],
     ['<b>Vinculações Pendentes</b>', 'Fornecedores convencionais: abra para vincular. Salvados: status normal da NF e selo azul “Vinculação não se aplica”; toque no i para ver o motivo.'],
     ['<b>Disponível</b>', 'Confira os itens e os vínculos antes de gerar o recebimento. Esse status, sozinho, não significa entrada no saldo.'],
 ], y, widths=[145, TW - 145], size=10)
-y = para('Abra a nota e consulte as abas Resumo, Participantes, Itens e Fiscal. Se não aparecer, confira busca e período. NFs automáticas sem itens ou valores precisam do XML completo do Portal: use Obter XML. Na aba Itens, use Buscar itens por nome ou observação. Digite pelo menos três caracteres e aguarde um instante para filtrar; limpe o campo para voltar à lista completa.', y, size=10.8)
+y = para('Abra a nota e consulte Resumo, Participantes, Itens e Fiscal. Com Ciência automática ativa, os itens chegam sozinhos após a SEFAZ liberar o XML; para adiantar, use Obter XML. Na aba Itens, use Buscar itens por nome ou observação (mínimo 3 caracteres) e limpe para voltar à lista.', y, size=10.8)
 record_visual_step(1, 'Filtre itens por nome ou observação',
                    'Abra a aba Itens, digite pelo menos três caracteres e aguarde a filtragem. O sistema pesquisa o nome e a observação do item. Limpe o campo para voltar à lista completa.',
                    image_name='05-inbound-invoice-item-search')
@@ -545,7 +545,7 @@ y = note('Importar não é receber', 'Depois de importar, abra <b>Gerenciar vín
 # 06 - XML incompleto
 y = base('02 / NF de entrada', 'Complete a nota com o XML', 'Use o arquivo XML completo para incluir os produtos que faltam na nota.')
 y = shot('03-xml-incompleto', y, width=TW, max_height=250, crop=(0, 275, 576, 225), caption='2 Selecione o XML completo da mesma nota.')
-y = step(1, 'Obtenha o XML completo', 'Na nota incompleta ou desatualizada, clique em Obter XML. Baixe no Portal da NF-e o XML completo mais recente da mesma chave.', y)
+y = step(1, 'Obtenha o XML completo (quando precisar adiantar)', 'Com a Ciência automática ativa, o sistema busca o XML completo da SEFAZ automaticamente (em até 90 dias da emissão). Se preferir não aguardar ou a nota vier sem valores comerciais, clique em Obter XML e baixe o arquivo no Portal da NF-e.', y)
 y = step(2, 'Importe o arquivo na mesma nota', 'Selecione ou arraste o XML no campo Arquivo XML da NF-e.', y)
 y = step(3, 'Confira e associe os produtos', 'Confira os valores e os itens. A nota mantém fornecedor, vínculos e situação do recebimento; resolva vínculos pendentes antes de receber.', y)
 y = note('Ciência sem confirmação', 'Se aparecer “Comunicação sem confirmação”, consulte o Histórico Fiscal antes de tentar registrar a Ciência novamente. O envio pode ter sido processado mesmo sem uma resposta na tela. A SEFAZ também pode exigir uma Ciência aceita para liberar o XML no Portal.', y, fill=AMBER)

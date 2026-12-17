@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { decompressGzipBase64 } from "./utils/compression.ts";
 import { buildSoapEnvelope } from "./utils/soap.ts";
-import { extractXmlTag, extractAllXmlTags, extractDocZipEntries, parseNfeXml } from "./utils/xmlParser.ts";
+import { extractXmlTag, extractAllXmlTags, extractDocZipEntries, hasCommercialItemData, parseNfeXml } from "./utils/xmlParser.ts";
 import { findMissingNsuRanges } from "./utils/nsuRecoveryRanges.ts";
 import { persistParsedInvoice, processNextNsuRecovery } from "./utils/nsuRecovery.ts";
 import { buildSyncStatusData } from "./utils/syncStatusPayload.ts";
@@ -52,14 +52,6 @@ serve(async (req) => {
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
       );
-    }
-
-    if (String(body.accessKey || "").trim()) {
-      return new Response(JSON.stringify({
-        success: false,
-        code: "PORTAL_XML_REQUIRED",
-        message: "A consulta automática por chave foi desativada. Obtenha o XML completo no Portal da NF-e e importe-o na nota.",
-      }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 409 });
     }
 
     const { cnpj: requestedCnpj } = body;
@@ -241,7 +233,7 @@ serve(async (req) => {
 
     let finalCStat = "";
     let finalXMotivo = "";
-    let consultedDocument: { kind: "full" | "summary"; xml: string } | null = null;
+    let consultedDocument: { kind: "full" | "summary"; hasCommercialData: boolean; itemsCount: number; persisted: boolean; xml: string } | null = null;
     let rateLimitUntil: string | null = null;
 
     console.log(`[sefaz-inbound-sync] Iniciando consulta DF-e via ponte Node.js (${nodeBridgeUrl}). NSU inicial: ${currentUltNsu}`);
@@ -355,17 +347,19 @@ serve(async (req) => {
           }
 
           if (parsed && parsed.chave_acesso) {
-            // A resposta ao formulário não pode depender da persistência de uma
-            // cópia auxiliar. Se a SEFAZ entregou o XML correto, o usuário deve
-            // poder conferi-lo mesmo que o upsert local falhe.
+            const persisted = await persistParsedInvoice(supabaseClient, parsed);
+            if (persisted) totalPersisted++;
             if (isAccessKeyQuery && parsed.chave_acesso === accessKey) {
+              const isFullXml = /<(?:[a-zA-Z0-9_.-]+:)?(?:infNFe|nfeProc)\b/i.test(unzippedXml);
+              const itemsCount = Array.isArray(parsed.itens) ? parsed.itens.length : 0;
               consultedDocument = {
-                kind: unzippedXml.includes("<infNFe") || unzippedXml.includes("<nfeProc") ? "full" : "summary",
+                kind: isFullXml ? "full" : "summary",
+                hasCommercialData: isFullXml && hasCommercialItemData(parsed.itens),
+                itemsCount,
+                persisted,
                 xml: unzippedXml,
               };
             }
-            const persisted = await persistParsedInvoice(supabaseClient, parsed);
-            if (persisted) totalPersisted++;
           }
         } catch (docErr: unknown) {
           const message = (docErr instanceof Error ? docErr.message : String(docErr)).slice(0, 200);
@@ -474,6 +468,22 @@ serve(async (req) => {
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 });
     }
     console.log(`[sefaz-inbound-sync] Ciclo finalizado em ${durationMs}ms. iterações=${iteration}, cStat=${finalCStat}, ultNSU=${currentUltNsu}, maxNSU=${currentMaxNsu}, notas_persistidas=${totalPersisted}, erros_persistencia=${totalPersistenceErrors}, erro_persistencia_amostra=${firstPersistenceError ?? "nenhum"}, erros_processamento=${totalDocumentProcessingErrors}, erro_processamento_amostra=${firstDocumentProcessingError ?? "nenhum"}`);
+
+    if (isAccessKeyQuery && (totalPersistenceErrors > 0 || totalDocumentProcessingErrors > 0)) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: "INBOUND_XML_PERSISTENCE_ERROR",
+          queryType: "consChNFe",
+          environment,
+          cStat: finalCStat,
+          xMotivo: finalXMotivo,
+          durationMs,
+          message: firstPersistenceError || firstDocumentProcessingError || "Falha ao processar ou salvar o XML retornado pela SEFAZ.",
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+      );
+    }
 
     return new Response(
       JSON.stringify({

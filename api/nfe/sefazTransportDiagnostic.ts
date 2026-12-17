@@ -102,8 +102,11 @@ function buildSefazTransportDiagnostic(error: unknown, contextOverride?: SefazTr
         'nfce.sefa.pr.gov.br',
         'homologacao.nfe.sefa.pr.gov.br',
         'homologacao.nfce.sefa.pr.gov.br',
+        'www.nfe.fazenda.gov.br',
+        'www1.nfe.fazenda.gov.br',
+        'hom1.nfe.fazenda.gov.br',
       ].includes(url.hostname) &&
-      /^\/(?:nfe|nfce)\/[A-Za-z0-9]+$/.test(url.pathname)
+      /^\/(?:(?:nfe|nfce)\/[A-Za-z0-9]+|NFe(?:RecepcaoEvento4|DistribuicaoDFe)\/NFe(?:RecepcaoEvento4|DistribuicaoDFe)\.asmx)$/.test(url.pathname)
     ) {
       endpoint = `${url.origin}${url.pathname}`;
       hostname = url.hostname;
@@ -199,4 +202,12 @@ export function sefazTransportDiagnostic(error: unknown) {
   return error instanceof SefazTransportError
     ? error.diagnostic
     : buildSefazTransportDiagnostic(error);
+}
+
+/** True only when the local connection failed before any SOAP payload was sent to SEFAZ. */
+export function isPreTransmissionSefazTransportFailure(error: unknown): boolean {
+  const diagnostic = sefazTransportDiagnostic(error);
+  return ['DNS_FAILURE', 'TCP_FAILURE', 'TLS_FAILURE', 'MTLS_CLIENT_CERTIFICATE'].includes(
+    diagnostic.category
+  );
 }

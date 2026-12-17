@@ -1,6 +1,7 @@
 export interface InboundSummaryCandidate {
   chave_acesso: string;
   ambiente: number;
+  data_emissao?: string | null;
 }
 
 export interface InboundManifestationAttempt {
@@ -12,10 +13,12 @@ export interface InboundManifestationAttempt {
 export interface InboundXmlConsultAttempt {
   access_key: string;
   environment: number;
-  consulted_at: string;
+  consulted_at?: string | null;
+  result?: string | null;
 }
 
 export const INBOUND_XML_CONSULT_RETRY_INTERVAL_MS = 15 * 60 * 1000;
+export const SEFAZ_DFE_AVAILABILITY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
 function queryKey(accessKey: string, environment: number) {
   return `${accessKey}:${Number(environment)}`;
@@ -30,8 +33,19 @@ function registeredManifestationKeys(events: InboundManifestationAttempt[]) {
 }
 
 function attemptTime(attempt: InboundXmlConsultAttempt, now: number) {
-  const consultedAt = Date.parse(attempt.consulted_at);
+  const consultedAt = attempt.consulted_at ? Date.parse(attempt.consulted_at) : NaN;
   return Number.isFinite(consultedAt) ? consultedAt : now;
+}
+
+function isWithinSefazDfeWindow(invoice: InboundSummaryCandidate, now: number): boolean {
+  if (!invoice.data_emissao) return true;
+  const issuedAt = Date.parse(invoice.data_emissao);
+  if (!Number.isFinite(issuedAt)) return true;
+  return now - issuedAt <= SEFAZ_DFE_AVAILABILITY_WINDOW_MS;
+}
+
+function isPermanentXmlConsultResult(result?: string | null): boolean {
+  return result === 'full_without_commercial_data';
 }
 
 export function getNextInboundXmlConsultRetryAt(
@@ -47,9 +61,14 @@ export function getNextInboundXmlConsultRetryAt(
     ]),
   );
   const retryAt = summaries
-    .filter((invoice) => registered.has(queryKey(invoice.chave_acesso, invoice.ambiente)))
+    .filter((invoice) =>
+      registered.has(queryKey(invoice.chave_acesso, invoice.ambiente)) &&
+      isWithinSefazDfeWindow(invoice, now)
+    )
     .map((invoice) => attempts.get(queryKey(invoice.chave_acesso, invoice.ambiente)))
-    .filter((attempt): attempt is InboundXmlConsultAttempt => Boolean(attempt))
+    .filter((attempt): attempt is InboundXmlConsultAttempt =>
+      Boolean(attempt) && !isPermanentXmlConsultResult(attempt?.result)
+    )
     .map((attempt) => attemptTime(attempt, now) + INBOUND_XML_CONSULT_RETRY_INTERVAL_MS)
     .sort((a, b) => a - b)[0];
 
@@ -72,8 +91,9 @@ export function selectPendingInboundXmlConsults(
   return summaries
     .filter((invoice) => {
       const key = queryKey(invoice.chave_acesso, invoice.ambiente);
-      if (!registered.has(key)) return false;
+      if (!registered.has(key) || !isWithinSefazDfeWindow(invoice, now)) return false;
       const attempt = attempts.get(key);
+      if (attempt && isPermanentXmlConsultResult(attempt.result)) return false;
       return !attempt || now >= attemptTime(attempt, now) + INBOUND_XML_CONSULT_RETRY_INTERVAL_MS;
     })
     .sort((a, b) => {

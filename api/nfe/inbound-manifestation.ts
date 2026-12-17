@@ -15,6 +15,15 @@ import {
   normalizeFiscalIdentifier,
 } from '../../shared-utils/fiscalIdentifiers.js';
 import { processAutomaticScienceBatch } from './inbound-manifestation/processAutomaticScienceBatch';
+import { consultNextRegisteredSummary } from './inbound-manifestation/consultNextRegisteredSummary';
+import {
+  getNextInboundXmlConsultRetryAt,
+  selectPendingInboundXmlConsults,
+} from './inboundXmlConsultQueue';
+import {
+  isPreTransmissionSefazTransportFailure,
+  sefazTransportDiagnostic,
+} from './sefazTransportDiagnostic';
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
   process.env.SUPABASE_URL ||
@@ -60,6 +69,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (automatic) {
     const candidates: any[] = [];
+    const xmlCandidates: any[] = [];
+    let nextXmlConsultRetryAt: string | null = null;
+    let xmlConsultTrackingAvailable = true;
     let foundEligible = false;
     let batchEnvironment: number | null = null;
     for (let offset = 0; candidates.length < 20; offset += 100) {
@@ -101,12 +113,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (previousEventsError)
           return res.status(503).json({ success: false, error: 'Não foi possível confirmar se já existe uma Ciência registrada.' });
 
-        const attemptedKeys = new Set((previousEvents || []).map((event: any) => event.access_key + ':' + event.environment));
+        const attemptedKeys = new Set(
+          (previousEvents || [])
+            .filter((event: any) => event.status !== 'pre_transmission_failed')
+            .map((event: any) => `${event.access_key}:${event.environment}`)
+        );
+
+        let previousConsults: any[] = [];
+        if (xmlConsultTrackingAvailable) {
+          const consultResult = await db
+            .from('sefaz_inbound_xml_consult_attempts')
+            .select('access_key,environment,consulted_at,result')
+            .in('access_key', candidateKeys);
+          if (consultResult.error) {
+            const consultError = consultResult.error;
+            const consultTableMissing = ['42P01', 'PGRST205'].includes(consultError.code || '') ||
+              (/sefaz_inbound_xml_consult_attempts/i.test(consultError.message || '') &&
+                /(does not exist|could not find|not found)/i.test(consultError.message || ''));
+            if (!consultTableMissing)
+              return res.status(503).json({ success: false, error: 'Não foi possível conferir as consultas automáticas de XML já realizadas.' });
+            xmlConsultTrackingAvailable = false;
+          } else {
+            previousConsults = consultResult.data || [];
+          }
+        }
+
         const pending = autoScienceEnabled
           ? eligible.filter((invoice: any) =>
-            !attemptedKeys.has(normalizeFiscalIdentifier(invoice.chave_acesso) + ':' + Number(invoice.ambiente))
+            !attemptedKeys.has(`${normalizeFiscalIdentifier(invoice.chave_acesso)}:${Number(invoice.ambiente)}`)
           )
           : [];
+        const pendingXml = xmlConsultTrackingAvailable
+          ? selectPendingInboundXmlConsults(eligible, previousEvents || [], previousConsults)
+          : [];
+        xmlCandidates.push(...pendingXml.slice(0, 20 - xmlCandidates.length));
+        const nextRetryAt = xmlConsultTrackingAvailable
+          ? getNextInboundXmlConsultRetryAt(eligible, previousEvents || [], previousConsults)
+          : null;
+        if (nextRetryAt && (!nextXmlConsultRetryAt || Date.parse(nextRetryAt) < Date.parse(nextXmlConsultRetryAt)))
+          nextXmlConsultRetryAt = nextRetryAt;
+
         if (batchEnvironment === null && pending.length)
           batchEnvironment = Number(pending[0].ambiente);
         candidates.push(...pending
@@ -117,14 +163,48 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (candidates.length >= 20 || summaries.length < 100) break;
     }
 
+    if (!candidates.length && xmlCandidates.length) {
+      const authorizationHeader = Array.isArray(req.headers.authorization)
+        ? req.headers.authorization[0]
+        : req.headers.authorization;
+      const consultation = await consultNextRegisteredSummary(
+        db,
+        configuredCnpj,
+        xmlCandidates[0],
+        xmlCandidates.length - 1,
+        authorizationHeader,
+      );
+      return res.status(consultation.status).json(consultation.body);
+    }
+
+    if (!candidates.length && nextXmlConsultRetryAt) {
+      return res.status(200).json({
+        success: true,
+        skipped: true,
+        hasMore: true,
+        retryAfter: nextXmlConsultRetryAt,
+        xmlLookupPending: true,
+        message: 'A busca automática do XML completo aguarda o intervalo da SEFAZ.',
+      });
+    }
+
+    if (!candidates.length && foundEligible && !xmlConsultTrackingAvailable) {
+      return res.status(409).json({
+        success: false,
+        retryable: false,
+        xmlLookupPending: true,
+        error: 'Consulta automática do XML pausada: tabela sefaz_inbound_xml_consult_attempts indisponível.',
+      });
+    }
+
     if (!candidates.length)
       return res.status(200).json({
         success: true,
         skipped: true,
         message: !autoScienceEnabled
-          ? 'A Ciência automática está desativada. A sincronização mantém os dados da NF-e e a chave de acesso; obtenha o XML completo no Portal da NF-e e importe-o manualmente.'
+          ? 'A Ciência automática está desativada; a busca automática do XML continua apenas para notas que já têm Ciência registrada.'
           : foundEligible
-            ? 'As notas resumo elegíveis já possuem Ciência registrada. Obtenha o XML completo no Portal da NF-e e importe-o manualmente para carregar os itens.'
+            ? 'As notas resumo elegíveis já possuem tentativa de Ciência ou consulta de XML registrada.'
             : 'Nenhuma nota resumo elegível para Ciência automática.',
       });
 
@@ -135,7 +215,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const batchResult = await processAutomaticScienceBatch(
       db,
       candidates,
-      candidates.length > 0,
+      candidates.length >= 20 || xmlCandidates.length > 0,
       configuredCnpj,
       authorization.userId,
       pfxBase64,
@@ -271,13 +351,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       certPem: certificate.certPem,
       privateKeyPem: certificate.privateKeyPem,
     });
-  } catch {
+  } catch (error) {
+    const diagnostic = sefazTransportDiagnostic(error);
+    console.error('[inbound-manifestation] Falha no envio de Ciência individual:', diagnostic);
+    const preTransmission = isPreTransmissionSefazTransportFailure(error);
     await db
       .from('inbound_manifestation_events')
-      .update({ status: 'unknown', xmotivo: 'Transmissão iniciada sem confirmação da resposta do Ambiente Nacional.' })
+      .update({
+        status: preTransmission ? 'pre_transmission_failed' : 'unknown',
+        xmotivo: preTransmission
+          ? `Falha local de conexão antes do envio ao Ambiente Nacional (${diagnostic.message}).`
+          : 'Transmissão iniciada sem confirmação da resposta do Ambiente Nacional.',
+      })
       .eq('id', reservationRow.event_id)
       .eq('status', 'transmitting');
     const nextAllowedAt = await finishBatch(5);
+    if (preTransmission) {
+      return res.status(503).json({
+        success: false,
+        pending: false,
+        retryable: true,
+        retryAfter: nextAllowedAt,
+        error: `Não foi possível conectar com segurança ao Ambiente Nacional antes do envio (${diagnostic.code}). Tente novamente.`,
+      });
+    }
     return res.status(202).json({ success: false, pending: true, retryAfter: nextAllowedAt, error: 'Resultado incerto após o envio. Não reenvie a Ciência até reconciliar a situação fiscal.' });
   }
 

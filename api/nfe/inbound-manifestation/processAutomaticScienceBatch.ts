@@ -8,6 +8,10 @@ import {
   parseInboundManifestationBatchResponse,
 } from '../inboundManifestationProtocol';
 import { normalizeFiscalIdentifier } from '../../../shared-utils/fiscalIdentifiers.js';
+import {
+  isPreTransmissionSefazTransportFailure,
+  sefazTransportDiagnostic,
+} from '../sefazTransportDiagnostic';
 
 export async function processAutomaticScienceBatch(
   db: SupabaseClient<any>,
@@ -171,13 +175,34 @@ export async function processAutomaticScienceBatch(
       certPem: certificate.certPem,
       privateKeyPem: certificate.privateKeyPem,
     });
-  } catch {
+  } catch (error) {
+    const diagnostic = sefazTransportDiagnostic(error);
+    console.error('[inbound-manifestation] Falha no envio do lote de Ciência:', diagnostic);
+    const preTransmission = isPreTransmissionSefazTransportFailure(error);
     await db
       .from('inbound_manifestation_events')
-      .update({ status: 'unknown', xmotivo: 'Transmissão do lote iniciada sem confirmação da resposta do Ambiente Nacional.' })
+      .update({
+        status: preTransmission ? 'pre_transmission_failed' : 'unknown',
+        xmotivo: preTransmission
+          ? `Falha local de conexão antes do envio ao Ambiente Nacional (${diagnostic.message}).`
+          : 'Transmissão do lote iniciada sem confirmação da resposta do Ambiente Nacional.',
+      })
       .in('id', reserved.map((event) => event.eventId))
       .eq('status', 'transmitting');
     const nextAllowedAt = await finishBatch(5);
+    if (preTransmission) {
+      return {
+        status: 503,
+        body: {
+          success: false,
+          hasMore: true,
+          retryable: true,
+          retryAfter: nextAllowedAt || new Date(Date.now() + 5_000).toISOString(),
+          pending: false,
+          error: `Não foi possível conectar com segurança ao Ambiente Nacional antes do envio (${diagnostic.code}). Nenhuma Ciência foi transmitida; uma nova tentativa ocorrerá automaticamente.`,
+        },
+      };
+    }
     return {
       status: 202,
       body: {
@@ -226,11 +251,13 @@ export async function processAutomaticScienceBatch(
   const pendingCount = updateResults.filter((item) => item.error || item.status === 'unknown').length + reservationPendingCount;
   const cooldownSeconds = sefazBlocked ? 3600 : 5;
   const nextAllowedAt = await finishBatch(cooldownSeconds);
+  const shouldContinueQueue = hasMore || registeredCount > 0;
   return {
     status: pendingCount ? 202 : registeredCount ? 200 : 422,
     body: {
       success: !pendingCount && registeredCount > 0,
-      hasMore,
+      hasMore: shouldContinueQueue,
+      xmlLookupPending: registeredCount > 0,
       nextAllowedAt: nextAllowedAt || new Date(Date.now() + cooldownSeconds * 1000).toISOString(),
       retryAfter: sefazBlocked
         ? nextAllowedAt || new Date(Date.now() + 3600_000).toISOString()

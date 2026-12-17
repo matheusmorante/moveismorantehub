@@ -1,5 +1,9 @@
 # Fonte do guia prático do estoque
 
+## Atualização de 17/12/2026 — XML completo automático da NF de entrada após Ciência
+
+As páginas 5 e 7 passam a orientar que, com a Ciência automática ativa, a NF-e que chega inicialmente como resumo da SEFAZ recebe o XML completo e seus itens automaticamente após a liberação pela SEFAZ (respeitando o prazo de 90 dias do Ambiente Nacional). O botão **Obter XML** continua disponível para adiantar a importação manualmente ou substituir notas com itens sem valores comerciais.
+
 ## Atualização de 13/12/2026 — navegação responsiva do ERP
 
 A página 2 explica onde encontrar **Estoque** na barra lateral responsiva do ERP e como expandir as seções existentes, como Operação, Compras, Fiscal e Etiquetas. A barra começa expandida em telas largas, recolhida por padrão entre 768 e 1279 px e abre como menu lateral pelo botão no canto superior esquerdo em celulares; no celular, escolha Estoque, expanda Operação, Fiscal, Compras ou Impressão de Etiquetas e selecione a página. O menu fecha ao escolher. A navegação do app permanece como já era: toque novamente em **Estoque** para voltar à lista.

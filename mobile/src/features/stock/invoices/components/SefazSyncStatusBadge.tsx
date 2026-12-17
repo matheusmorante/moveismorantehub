@@ -113,11 +113,15 @@ export const SefazSyncStatusBadge: React.FC<Props> = ({ isDarkMode, onSyncSucces
               ? `Ciência registrada para ${count} NF-e; após a rejeição 656, a fila ficará pausada por 1 hora.`
               : 'Ciência automática pausada por 1 hora após a rejeição 656 da SEFAZ.'
           );
-        } else if (science.success && science.processed) {
+        } else if (science.success && (science.processed || science.xmlCompleted)) {
           setAutomationNotice(null);
           onSyncSuccessRef.current?.();
+        } else if (science.success) {
+          setAutomationNotice(null);
         } else if (science.communicationUnconfirmed && science.error) {
           setAutomationNotice(`Comunicação sem confirmação: ${science.error}`);
+        } else if (science.xmlLookupPending && (science.error || result.error?.message)) {
+          setAutomationNotice(`Busca automática do XML pendente: ${science.error || result.error?.message}`);
         } else if (science.pending && science.error) {
           setAutomationNotice(`Lote de Ciência pendente de reconciliação: ${science.error}`);
         } else if (result.error && !science.skipped) {

@@ -61,15 +61,14 @@ export function AutoInboundScienceSection({ enabled, onToggle }: AutoInboundScie
             Ao ativar, você autoriza o MoranteHub a enviar o evento 210210 em Produção para NF-e
             modelo 55 destinadas ao CNPJ configurado. O sistema agrupa até 20 eventos por lote e
             aguarda cinco segundos após cada resposta da SEFAZ antes de enviar o próximo lote,
-            enquanto a tela de NF de entrada estiver aberta. A sincronização automática registra os
-            dados da NF-e e a chave de acesso, sem carregar os itens. Depois que a Ciência for
-            aceita, obtenha o XML completo no Portal da NF-e e importe-o manualmente na nota de
-            entrada.
+            enquanto a tela de NF de entrada estiver aberta. Depois que a Ciência for aceita, o
+            sistema busca automaticamente o XML completo e carrega os itens da nota (respeitando os
+            intervalos da SEFAZ e o prazo de 90 dias do Ambiente Nacional). O botão Obter XML
+            continua disponível para importação manual imediata quando necessário.
           </p>
           <p className="mt-2 text-xs leading-relaxed text-amber-900/80 dark:text-amber-100/80">
             Ciência não confirma a compra. A manifestação final deverá ser feita depois que a
-            operação for verificada; o sistema nunca confirma recebimento automaticamente. A
-            consulta automática não baixa o XML.
+            operação for verificada; o sistema nunca confirma recebimento automaticamente.
           </p>
         </div>
       </div>

@@ -54,7 +54,7 @@
     "Etapa 07: Abra a opção de importar",
     "Etapa 08: Escolha ou arraste o arquivo XML",
     "Etapa 09: Confira a mensagem do sistema",
-    "Etapa 10: Obtenha o XML completo",
+    "Etapa 10: Obtenha o XML completo (quando precisar adiantar)",
     "Etapa 11: Importe o arquivo na mesma nota",
     "Etapa 12: Confira e associe os produtos",
     "Etapa 13: Confira o fornecedor",
@@ -244,10 +244,10 @@
     {
       "pagina_visual": 54,
       "etapa": 1,
-      "titulo": "Obtenha o XML completo",
+      "titulo": "Obtenha o XML completo (quando precisar adiantar)",
       "pagina_origem": 7,
       "contexto": "Complete a nota com o XML",
-      "imagem": "03-xml-incompleto.png"
+      "imagem": "02-importar-xml.png"
     },
     {
       "pagina_visual": 55,

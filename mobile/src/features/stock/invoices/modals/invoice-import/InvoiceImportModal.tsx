@@ -187,7 +187,7 @@ export const InvoiceImportModal: React.FC<Props> = ({
                     </Text>
                     <Text style={[styles.subtitle, isDarkMode && styles.textMutedDark]}>
                       {summaryInvoice
-                        ? 'Baixe o XML completo atualizado no Portal da NF-e e importe-o para atualizar os itens.'
+                        ? 'Esta nota ainda está incompleta. Você pode aguardar a busca automática após a Ciência ou importar o XML completo do Portal da NF-e aqui.'
                         : 'Importe o arquivo XML da nota fiscal para conferência e entrada no estoque.'}
                     </Text>
                   </View>

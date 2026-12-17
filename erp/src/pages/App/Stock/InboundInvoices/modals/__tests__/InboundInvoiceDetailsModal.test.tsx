@@ -85,7 +85,7 @@ describe('InboundInvoiceDetailsModal', () => {
     const { rerender } = render(<InboundInvoiceDetailsModal invoice={incomplete} onClose={vi.fn()} />);
     expect(document.body.style.overflow).toBe('hidden');
     fireEvent.click(screen.getByRole('tab', { name: 'Itens' }));
-    expect(screen.getByText(/sincronização automática não carrega itens/i)).toBeTruthy();
+    expect(screen.getByText(/itens desta nota ainda não foram carregados/i)).toBeTruthy();
     rerender(<InboundInvoiceDetailsModal invoice={null} onClose={vi.fn()} />);
     expect(document.body.style.overflow).toBe('');
   });

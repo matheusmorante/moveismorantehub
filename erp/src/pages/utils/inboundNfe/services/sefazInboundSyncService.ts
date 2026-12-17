@@ -44,6 +44,9 @@ export interface InboundManifestationResult {
   processedCount?: number;
   rejectedCount?: number;
   pendingCount?: number;
+  xmlCompleted?: boolean;
+  xmlItemsCount?: number;
+  xmlLookupPending?: boolean;
   hasMore?: boolean;
   retryable?: boolean;
   retryAfter?: string | null;
@@ -278,6 +281,9 @@ export async function processNextAutomaticInboundScience(): Promise<InboundManif
       processedCount: Number.isFinite(result.processedCount) ? result.processedCount : undefined,
       rejectedCount: Number.isFinite(result.rejectedCount) ? result.rejectedCount : undefined,
       pendingCount: Number.isFinite(result.pendingCount) ? result.pendingCount : undefined,
+      xmlCompleted: result.xmlCompleted === true,
+      xmlItemsCount: Number.isFinite(result.xmlItemsCount) ? result.xmlItemsCount : undefined,
+      xmlLookupPending: result.xmlLookupPending === true,
       hasMore: result.hasMore === true,
       retryable: result.retryable === true || response.status >= 500,
       retryAfter: typeof result.retryAfter === 'string' ? result.retryAfter : null,

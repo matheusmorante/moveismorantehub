@@ -6,6 +6,16 @@
 
 ## Referências atuais
 
+- [NF-e de entrada automática da SEFAZ completa com itens — 17/12](historico-correcoes-2026-12-17.md#nf-e-de-entrada-automática-da-sefaz-completa-com-itens-tls-ambiente-nacional--persistência-procnfe--fila-conschnfe). Corrige a confiança TLS do Ambiente Nacional (`ISRG Root YR by ISRG Root X1`), restaura a persistência completa de `procNFe` + `inbound_invoice_items` + reaproveitamento de vínculos na `sefaz-inbound-sync` (v30) e na RPC `persist_sefaz_inbound_invoice` (migration `20261217184522`), e reativa a busca automática pós-Ciência (`consChNFe` com trava de 5 min e janela de 90 dias), substituindo a restrição de 30/10 que descartava itens automáticos.
+
+- [Leitura de itens antigos nos resumos de pedidos — 17/12](historico-correcoes-2026-12-17.md#leitura-de-itens-antigos-nos-resumos-de-pedidos). A lista e a Agenda consultam os itens antigos somente quando o pedido não tem itens normalizados visíveis.
+
+- [Verificação de pedidos de teste na listagem — 17/12](historico-correcoes-2026-12-17.md#verificação-de-pedidos-de-teste-na-listagem). A consulta completa evita a segunda verificação dos mesmos marcadores antes da paginação.
+
+- [Alertas de estoque e operações da conclusão automática — 17/12](historico-correcoes-2026-12-17.md#alertas-de-estoque-e-operações-da-conclusão-automática). O sino dispensa a leitura de produtos quando não há alertas possíveis. A conclusão agendada lê a operação única sem expandir o conjunto.
+
+- [Vínculos históricos na Lixeira de Produtos — 17/12](historico-correcoes-2026-12-17.md#vínculos-históricos-na-lixeira-de-produtos). O ERP e o app evitam processar expressões regulares em documentos sem os IDs procurados nos lotes menores.
+
 - [Resumos e conclusão automática de pedidos — 17/12](historico-correcoes-2026-12-17.md#resumos-e-conclusão-automática-de-pedidos). O banco ordena os pedidos antes de expandir o JSON e evita calcular prazos para pedidos de teste já inelegíveis na execução automática.
 
 - [NF de saída no menu Vendas sem tópicos — 17/12](historico-correcoes-2026-12-17.md#nf-de-saída-no-menu-vendas-sem-tópicos). A navegação do ERP exibe **NF de saída** dentro de **Vendas** diretamente sem tópicos (`Operação`/`Fiscal`), mantendo **NF de entrada** na seção Fiscal de **Estoque**.

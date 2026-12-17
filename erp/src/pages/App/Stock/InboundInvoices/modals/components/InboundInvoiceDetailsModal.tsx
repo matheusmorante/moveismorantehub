@@ -288,7 +288,7 @@ const InboundInvoiceDetailsContent: React.FC<{
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {!hasCommercialItemData ? (
                 <p className="p-4 text-center text-xs text-slate-400">
-                  A sincronização automática não carrega itens e também pode chegar com valores zerados. Para conferir esta nota, baixe o XML atualizado no Portal da NF-e e importe-o pelo botão Obter XML.
+                  Os itens desta nota ainda não foram carregados (resumo da SEFAZ ou itens sem valores comerciais). Com a Ciência automática ativa, o sistema busca o XML completo automaticamente; se preferir, baixe o XML no Portal da NF-e e importe-o pelo botão Obter XML.
                 </p>
               ) : visibleInvoiceItems.length === 0 ? (
                 <p role="status" className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">
