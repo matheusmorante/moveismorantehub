@@ -1,0 +1,252 @@
+// @vitest-environment happy-dom
+import type React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(),
+  identifiers: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastWarn: vi.fn(),
+}));
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({ isAdministrator: false }),
+}));
+
+vi.mock('@/pages/utils/personService', () => ({
+  savePerson: mocks.save,
+  getPersonByIdentifiers: mocks.identifiers,
+  isEmployeeEmailTaken: vi.fn().mockResolvedValue(false),
+  isSupplierNameTaken: vi.fn().mockResolvedValue(false),
+}));
+
+vi.mock('@/pages/utils/auth/employeeProfileService', () => ({
+  getUserProfileByEmail: vi.fn().mockResolvedValue(null),
+  getUserProfileByIdOrEmail: vi.fn().mockResolvedValue(null),
+  saveEmployeeInProfile: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/pages/utils/settingsService', () => ({
+  getSettings: () => ({ requiredFields: { customer: { phone: false } } }),
+}));
+
+vi.mock('@/pages/utils/maps', () => ({
+  getAddressByCep: vi.fn().mockResolvedValue(null),
+  getShippingRouteUrl: () => '',
+}));
+
+vi.mock('@/components/shared/AddressAutocompleteInput', () => ({
+  AddressAutocompleteInput: () => null,
+}));
+
+vi.mock('@/pages/App/SalesOrder/components/maps/AddressVerificationMap', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/components/inputs/SmartInput', () => ({
+  default: ({
+    label,
+    value,
+    onValueChange,
+    placeholder,
+  }: {
+    label?: string;
+    value?: string;
+    onValueChange?: (val: string) => void;
+    placeholder?: string;
+  }) => (
+    <input
+      aria-label={label || placeholder}
+      value={value || ''}
+      onChange={(e: React.ChangeEvent<HTMLInputElement>) => onValueChange?.(e.target.value)}
+    />
+  ),
+}));
+
+vi.mock('react-toastify', () => ({
+  toast: {
+    error: mocks.toastError,
+    success: mocks.toastSuccess,
+    warn: mocks.toastWarn,
+  },
+}));
+
+import PersonFormModal from '../PersonFormModal';
+import type Person from '@/pages/types/person.type';
+
+const validAddress = {
+  cep: '80000000',
+  street: 'Rua XV de Novembro',
+  number: '100',
+  neighborhood: 'Centro',
+  city: 'Curitiba',
+  state: 'PR',
+  complement: '',
+  observation: '',
+};
+
+afterEach(cleanup);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.identifiers.mockResolvedValue(null);
+  mocks.save.mockImplementation(async (_collection, data) => ({ ...data, id: 'saved-id' }));
+});
+
+describe('Check de conferência do telefone no formulário de cliente', () => {
+  it('renderiza o check ao lado direito do campo Telefone e bloqueia Criar Cliente até ser marcado', async () => {
+    const onClose = vi.fn();
+    render(
+      <PersonFormModal
+        isOpen
+        onClose={onClose}
+        collectionName="customers"
+        title="Cliente"
+      />
+    );
+
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Confirmar número para contato',
+    }) as HTMLInputElement;
+    const phoneInput = screen.getByPlaceholderText('(00) 00000-0000');
+    const whatsappButton = screen.getByTitle('Verificar WhatsApp');
+    const confirmButton = screen.getByRole('button', { name: 'Criar Cliente' });
+
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.checked).toBe(false);
+    // Ordem visual: campo Telefone -> Check -> Botão WhatsApp
+    expect(phoneInput.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checkbox.compareDocumentPosition(whatsappButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Não \(Loja Física\)/i }));
+    fireEvent.change(screen.getByLabelText('Nome Completo *'), { target: { value: 'João Souza' } });
+    fireEvent.change(phoneInput, { target: { value: '41999998888' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Não Informar' }));
+
+    expect(checkbox.disabled).toBe(false);
+    expect(checkbox.checked).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('check ao lado do telefone');
+
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('phoneConfirmed');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('na edição do cliente exige o check em Salvar Alterações e desmarca se o telefone mudar', async () => {
+    const existingCustomer: Person = {
+      id: 'cust-1',
+      type: 'customers',
+      personType: 'PF',
+      fullName: 'Ana Paula',
+      marketingOrigin: 'organic',
+      phone: '(41) 99999-8888',
+      active: true,
+      fullAddress: validAddress,
+    };
+
+    render(
+      <PersonFormModal
+        isOpen
+        onClose={vi.fn()}
+        person={existingCustomer}
+        collectionName="customers"
+        title="Cliente"
+      />
+    );
+
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Confirmar número para contato',
+    }) as HTMLInputElement;
+    const phoneInput = screen.getByPlaceholderText('(00) 00000-0000');
+    const saveButton = screen.getByRole('button', { name: 'Salvar Alterações' });
+
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(saveButton);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+
+    fireEvent.change(phoneInput, { target: { value: '41988887777' } });
+    expect(checkbox.checked).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(saveButton);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    fireEvent.click(checkbox);
+    await act(async () => {
+      fireEvent.click(saveButton);
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('phoneConfirmed');
+  });
+
+  it('dispensa e desabilita o check quando "Não possui?" está marcado', async () => {
+    const onClose = vi.fn();
+    render(
+      <PersonFormModal
+        isOpen
+        onClose={onClose}
+        collectionName="customers"
+        title="Cliente"
+      />
+    );
+
+    const phoneInput = screen.getByPlaceholderText('(00) 00000-0000');
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Confirmar número para contato',
+    }) as HTMLInputElement;
+
+    fireEvent.click(screen.getByRole('button', { name: /Não \(Loja Física\)/i }));
+    fireEvent.change(screen.getByLabelText('Nome Completo *'), { target: { value: 'Carlos Lima' } });
+    fireEvent.change(phoneInput, { target: { value: '41999998888' } });
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não possui?' }));
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não Informar' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Criar Cliente' }));
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('não renderiza o check para fornecedores', () => {
+    render(
+      <PersonFormModal
+        isOpen
+        onClose={vi.fn()}
+        collectionName="suppliers"
+        title="Fornecedor"
+      />
+    );
+
+    expect(screen.queryByRole('checkbox', { name: 'Confirmar número para contato' })).toBeNull();
+  });
+});

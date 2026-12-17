@@ -46,18 +46,97 @@ describe('DesktopNav Component', () => {
     expect(screen.getByText('Dashboard')).toBeTruthy();
   });
 
-  it('abre o menu de vendas ao interagir e exibe os itens com as cores corretas', () => {
+  it('abre o menu de vendas ao interagir e exibe todos os itens inclusive NF de saída diretamente sem tópico', () => {
     render(
       <MemoryRouter>
         <DesktopNav activeMenu="salesOrder" setActiveMenu={setActiveMenu} />
       </MemoryRouter>
     );
 
-    const assistencias = screen.getByText('Assistências');
-    expect(assistencias).toBeTruthy();
+    expect(screen.getByText('Pedidos de venda')).toBeTruthy();
+    expect(screen.getByText('Orçamentos')).toBeTruthy();
+    expect(screen.getByText('Assistências')).toBeTruthy();
+    expect(screen.getByText('Devoluções')).toBeTruthy();
+    expect(screen.getByText('NF de saída')).toBeTruthy();
+    expect(screen.queryByText('Operação')).toBeNull();
+    expect(screen.queryByText('Fiscal')).toBeNull();
+  });
 
-    const devolucoes = screen.getByText('Devoluções');
-    expect(devolucoes).toBeTruthy();
+  it('ativa o menu de vendas na rota de NF de saída', () => {
+    render(
+      <MemoryRouter initialEntries={['/fiscal-documents']}>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(setActiveMenu).toHaveBeenCalledWith('salesOrder');
+  });
+
+  it('mostra os itens de marketing e financeiro diretamente quando há no máximo um tópico', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <DesktopNav activeMenu="marketing" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Elementos do site')).toBeTruthy();
+    expect(screen.getByText('Modelos de imagem')).toBeTruthy();
+    expect(screen.queryByText('Criação')).toBeNull();
+
+    rerender(
+      <MemoryRouter>
+        <DesktopNav activeMenu="finance" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Movimentações')).toBeTruthy();
+    expect(screen.getByText('Configurações')).toBeTruthy();
+    expect(screen.queryByText('Operação')).toBeNull();
+  });
+
+  it('exibe tópicos em produtos apenas quando mais de um tópico está visível', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <DesktopNav activeMenu="products" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Catálogo')).toBeTruthy();
+    expect(screen.getByText('Integração')).toBeTruthy();
+
+    (useAuth as any).mockReturnValue({
+      profile: {
+        id: 'user-stockist',
+        role: 'stockist',
+      },
+      isAdmin: false,
+    });
+
+    rerender(
+      <MemoryRouter>
+        <DesktopNav activeMenu="products" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Cadastros')).toBeTruthy();
+    expect(screen.queryByText('Catálogo')).toBeNull();
+    expect(screen.queryByText('Integração')).toBeNull();
+  });
+
+  it('mantém os tópicos em estoque sem exibir NF de saída', () => {
+    render(
+      <MemoryRouter>
+        <DesktopNav activeMenu="stock" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Operação')).toBeTruthy();
+    expect(screen.getByText('Fiscal')).toBeTruthy();
+    expect(screen.getByText('NF de entrada')).toBeTruthy();
+    expect(screen.queryByText('NF de saída')).toBeNull();
+    expect(screen.getByText('Compras')).toBeTruthy();
+    expect(screen.getByText('Etiquetas')).toBeTruthy();
+    expect(screen.getByText('Ajuda')).toBeTruthy();
   });
 
   it('chama setActiveMenu ao clicar no botão do menu', () => {

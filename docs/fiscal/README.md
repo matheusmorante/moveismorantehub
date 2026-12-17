@@ -6,6 +6,12 @@
 
 ## Referências atuais
 
+- [Resumos e conclusão automática de pedidos — 17/12](historico-correcoes-2026-12-17.md#resumos-e-conclusão-automática-de-pedidos). O banco ordena os pedidos antes de expandir o JSON e evita calcular prazos para pedidos de teste já inelegíveis na execução automática.
+
+- [NF de saída no menu Vendas sem tópicos — 17/12](historico-correcoes-2026-12-17.md#nf-de-saída-no-menu-vendas-sem-tópicos). A navegação do ERP exibe **NF de saída** dentro de **Vendas** diretamente sem tópicos (`Operação`/`Fiscal`), mantendo **NF de entrada** na seção Fiscal de **Estoque**.
+
+- [Janela de agendamento único na logística — 17/12](historico-correcoes-2026-12-17.md#janela-de-agendamento-único-na-logística). A Agenda do ERP e os cronogramas descartam operações únicas fora do período antes de reconstruir o pedido.
+
 - [Espaço para a atualização diária da NCM — 16/12](historico-correcoes-2026-12-16.md#espaço-para-a-atualização-diária-da-ncm). O banco reserva espaço para atualizar as linhas do catálogo preservando o registro da última sincronização.
 
 - [Conferência de nomes no cadastro rápido de entrada — 16/12](historico-correcoes-2026-12-16.md). A busca mantém os nomes de variações e rascunhos sem consultar a Lixeira, campanhas ou estoque de composições.

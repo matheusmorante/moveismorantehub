@@ -114,4 +114,91 @@ describe('person form owner', () => {
     expect(mocks.cep).toHaveBeenNthCalledWith(2, '80000000');
     expect(result.current.formData.fullAddress?.street).toBe('Endereço atual');
   });
+
+  it('exige check do telefone na criação e edição do cliente, desmarca ao editar o número e não salva campo no banco', async () => {
+    const close = vi.fn();
+    const validAddress = {
+      cep: '80000000',
+      street: 'Rua XV de Novembro',
+      number: '100',
+      neighborhood: 'Centro',
+      city: 'Curitiba',
+      state: 'PR',
+      complement: '',
+      observation: '',
+    };
+
+    const { result, rerender } = renderHook(
+      ({ person }: { person?: any }) =>
+        usePersonForm({ isOpen: true, onClose: close, collectionName: 'customers', title: 'Cliente', person }),
+      { initialProps: { person: null as any } }
+    );
+
+    act(() =>
+      result.current.setFormData((current) => ({
+        ...current,
+        fullName: 'Maria Silva',
+        marketingOrigin: 'organic',
+        phone: '(41) 99999-8888',
+        fullAddress: validAddress,
+      }))
+    );
+
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(result.current.phoneConfirmationError).toContain('check ao lado do telefone');
+    expect(mocks.error).toHaveBeenCalledWith(
+      'Marque o check ao lado do telefone para confirmar que o número está correto.'
+    );
+
+    act(() => result.current.handlePhoneConfirmedChange(true));
+    expect(result.current.phoneConfirmationError).toBeUndefined();
+
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    const savedPayload = mocks.save.mock.calls[0][1];
+    expect(savedPayload.phoneConfirmed).toBeUndefined();
+
+    // Edição de cliente existente começa desmarcada e desmarca ao alterar o número
+    rerender({
+      person: {
+        id: 'cust-1',
+        type: 'customers',
+        personType: 'PF',
+        fullName: 'Maria Silva',
+        marketingOrigin: 'organic',
+        phone: '41999998888',
+        active: true,
+        fullAddress: validAddress,
+      },
+    });
+    expect(result.current.phoneConfirmed).toBe(false);
+
+    act(() => result.current.handlePhoneConfirmedChange(true));
+    expect(result.current.phoneConfirmed).toBe(true);
+
+    act(() =>
+      result.current.setFormData((current) => ({
+        ...current,
+        phone: '(41) 98888-7777',
+      }))
+    );
+    expect(result.current.phoneConfirmed).toBe(false);
+
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.handleToggleNoPhone());
+    expect(result.current.formData.noPhone).toBe(true);
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+  });
 });

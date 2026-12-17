@@ -6,6 +6,10 @@ import { TABLE_NAME, ORDER_LIST_COLUMNS, recordOrdersReadMetric } from './orderS
 import { OrdersChangeEvent, OrdersSubscriber, OrdersChangeSubscriber } from './orderSyncTypes';
 import { isValidOrderRow, enrichOrdersWithPeopleOrigins } from './orderPeopleEnrichment';
 import { createOrderRealtimeVisibility } from '../../../../../shared-utils/core/orderRealtimeVisibility';
+import {
+  OPERATIONAL_REFRESH_EVENT,
+  OPERATIONAL_REFRESH_TOPICS,
+} from '../../../../../shared-utils/realtime/operationalRefreshTopics';
 
 // Uma única consulta e um único canal são compartilhados pelos módulos que
 // precisam dos pedidos. Antes, cada tela abria sua própria assinatura e fazia
@@ -164,9 +168,9 @@ const ensureSharedOrdersChannel = () => {
   let hasSubscribedOnce = false;
   let hadIssueBeforeFirstSubscription = false;
   sharedOrdersChannel = supabase
-    .channel('orders_changes_shared')
-    // Todos os leitores usam o evento como sinal e consultam seu próprio recorte.
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE_NAME, select: ['id'] }, () => {
+    .channel(OPERATIONAL_REFRESH_TOPICS.ORDERS, { config: { private: true } })
+    // Todos os leitores usam o sinal de Broadcast e consultam seu próprio recorte.
+    .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, () => {
       if (version !== sharedOrdersChannelVersion) return;
       scheduleSharedOrdersRefresh();
       emitOrderSignal('change');

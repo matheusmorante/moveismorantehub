@@ -348,20 +348,6 @@ export const subscribeToGoodsReceipts = (
     window.addEventListener('online', handleOnline);
   }
 
-  const channel = supabase
-    .channel(`goods_receipts_${Date.now()}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'goods_receipts' },
-      debouncedRealtimeLoad
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'goods_receipt_items' },
-      debouncedRealtimeLoad
-    )
-    .subscribe();
-
   void load();
 
   return {
@@ -383,7 +369,6 @@ export const subscribeToGoodsReceipts = (
         window.removeEventListener('offline', handleOffline);
         window.removeEventListener('online', handleOnline);
       }
-      supabase.removeChannel(channel);
     },
   };
 };

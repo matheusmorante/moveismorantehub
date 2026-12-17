@@ -136,4 +136,38 @@ describe('personFormValidation com Zod schema', () => {
       expect(parsed.error.issues?.[0]?.message).toBe('O e-mail é obrigatório.');
     }
   });
+
+  it('exige confirmação do telefone apenas para clientes interativos com número informado', () => {
+    const schema = createPersonFormSchema('customers', {}, { requirePhoneConfirmation: true });
+    const baseClient: Partial<Person> = {
+      fullName: 'Cliente Conferência',
+      personType: 'PF',
+      marketingOrigin: 'organic',
+      fullAddress: {
+        street: 'Rua das Flores',
+        number: '10',
+        city: 'Curitiba',
+        cep: '80000000',
+        neighborhood: 'Centro',
+        observation: '',
+        complement: '',
+      },
+    };
+
+    const semCheck = schema.safeParse({ ...baseClient, phone: '(41) 99999-8888', phoneConfirmed: false });
+    expect(semCheck.success).toBe(false);
+    if (!semCheck.success) {
+      expect(semCheck.error.issues?.[0]?.path).toEqual(['phoneConfirmed']);
+      expect(semCheck.error.issues?.[0]?.message).toContain('check ao lado do telefone');
+    }
+
+    expect(
+      schema.safeParse({ ...baseClient, phone: '(41) 99999-8888', phoneConfirmed: true }).success
+    ).toBe(true);
+    expect(schema.safeParse({ ...baseClient, noPhone: true, phone: '' }).success).toBe(true);
+    expect(schema.safeParse({ ...baseClient, phone: '' }).success).toBe(true);
+
+    const supplierSchema = createPersonFormSchema('suppliers', {}, { requirePhoneConfirmation: true });
+    expect(supplierSchema.safeParse({ fullName: 'Fornecedor', phone: '41999998888' }).success).toBe(true);
+  });
 });

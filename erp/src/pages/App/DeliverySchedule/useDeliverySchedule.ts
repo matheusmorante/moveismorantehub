@@ -62,7 +62,6 @@ export const useDeliverySchedule = () => {
   }), [filter, startDate, endDate, typeFilter, defaultDateKey]);
   const lastLoadedQueryKey = useRef<string | null>(null);
   const queryFiltersKey = JSON.stringify(queryFilters);
-  const showroomRefreshRef = useRef<(() => Promise<void>) | null>(null);
   const showShowroomAssemblies = typeFilter.includes('assembly');
 
   useEffect(() => {
@@ -121,7 +120,6 @@ export const useDeliverySchedule = () => {
 
   useEffect(() => {
     if (!showShowroomAssemblies) {
-      showroomRefreshRef.current = null;
       setShowroomAssemblies([]);
       return;
     }
@@ -139,59 +137,13 @@ export const useDeliverySchedule = () => {
         if (active) console.error('[Agenda] Falha ao consultar mostruário:', error);
       }
     };
-    showroomRefreshRef.current = fetchShowroom;
     void fetchShowroom();
 
     return () => {
       active = false;
       controller.abort();
-      if (showroomRefreshRef.current === fetchShowroom) showroomRefreshRef.current = null;
     };
   }, [queryFilters.startDate, queryFilters.endDate, showShowroomAssemblies]);
-
-  useEffect(() => {
-    if (!showShowroomAssemblies) return;
-
-    let active = true;
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const requestFetchShowroom = () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        debounceTimer = null;
-        void showroomRefreshRef.current?.();
-      }, 3000);
-    };
-
-    let hasConnected = false;
-    let disconnected = false;
-    const channel = supabase
-      .channel(`showroom-assemblies-schedule-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'showroom_assemblies' },
-        requestFetchShowroom
-      )
-      .subscribe((status) => {
-        if (!active) return;
-
-        if (status === 'SUBSCRIBED') {
-          if (hasConnected && disconnected) requestFetchShowroom();
-          hasConnected = true;
-          disconnected = false;
-        } else if (
-          hasConnected &&
-          (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')
-        ) {
-          disconnected = true;
-        }
-      });
-
-    return () => {
-      active = false;
-      if (debounceTimer) clearTimeout(debounceTimer);
-      supabase.removeChannel(channel);
-    };
-  }, [showShowroomAssemblies]);
 
   useEffect(() => {
     if (!loading) {

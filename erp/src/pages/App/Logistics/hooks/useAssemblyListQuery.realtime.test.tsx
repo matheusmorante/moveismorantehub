@@ -37,9 +37,9 @@ beforeEach(() => {
   mocks.removeChannel.mockReset().mockResolvedValue('ok');
   mocks.channel.mockReset().mockImplementation((topic: string) => {
     const channel = {
-      on: (_event: string, filter: { table: string }, callback: () => void) => {
-        if (filter.table === 'orders') mocks.ordersBindings += 1;
-        mocks.events.set(filter.table, callback);
+      on: (_event: string, _filter: { event?: string }, callback: () => void) => {
+        if (topic === 'erp-orders-refresh') mocks.ordersBindings += 1;
+        mocks.events.set(topic, callback);
         return channel;
       },
       subscribe: (callback: (status: string) => void) => {
@@ -53,22 +53,21 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-it('usa uma inscrição de orders e recarrega cada fonte apenas quando ela muda ou retorna', async () => {
+it('usa uma inscrição Broadcast de orders e recarrega ao receber sinal ou reconexão', async () => {
   const stopGlobal = subscribeToOrderChanges(vi.fn());
   try {
-    const sharedStatus = mocks.status.get('orders_changes_shared');
+    const sharedStatus = mocks.status.get('erp-orders-refresh');
     sharedStatus?.('SUBSCRIBED');
     const view = renderHook(() => useAssemblyListQuery());
     await act(async () => {});
     expect(mocks.ordersBindings).toBe(1);
     expect(mocks.orders).toHaveBeenCalledTimes(1);
     expect(mocks.showroom).toHaveBeenCalledTimes(1);
-    const showroomStatus = [...mocks.status.entries()].find(([topic]) => topic !== 'orders_changes_shared')?.[1];
+    expect(mocks.channel).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      showroomStatus?.('SUBSCRIBED');
-      mocks.events.get('orders')?.();
-      mocks.events.get('orders')?.();
+      mocks.events.get('erp-orders-refresh')?.();
+      mocks.events.get('erp-orders-refresh')?.();
       await vi.advanceTimersByTimeAsync(3_000);
     });
     expect(mocks.orders).toHaveBeenCalledTimes(2);
@@ -81,16 +80,9 @@ it('usa uma inscrição de orders e recarrega cada fonte apenas quando ela muda 
     expect(mocks.orders).toHaveBeenCalledTimes(3);
     expect(mocks.showroom).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      showroomStatus?.('CHANNEL_ERROR');
-      showroomStatus?.('SUBSCRIBED');
-    });
-    expect(mocks.orders).toHaveBeenCalledTimes(3);
-    expect(mocks.showroom).toHaveBeenCalledTimes(2);
-
     view.unmount();
     stopGlobal();
-    expect(mocks.removeChannel).toHaveBeenCalledTimes(2);
+    expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
   } finally {
     stopGlobal();
   }

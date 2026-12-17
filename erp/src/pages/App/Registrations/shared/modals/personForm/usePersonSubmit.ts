@@ -9,6 +9,7 @@ import { getPersonCollectionStrategy } from './personSubmitStrategy';
 export interface UsePersonSubmitProps {
   form: UseZodFormReturn<any>;
   formData: Partial<Person>;
+  phoneConfirmed?: boolean;
   collectionName: string;
   person?: Person | null;
   isTestArtifact: boolean;
@@ -20,6 +21,7 @@ export interface UsePersonSubmitProps {
 export const usePersonSubmit = ({
   form,
   formData,
+  phoneConfirmed = false,
   collectionName,
   person,
   isTestArtifact,
@@ -34,26 +36,27 @@ export const usePersonSubmit = ({
     e.preventDefault();
 
     return form.validateAndRun(
-      formData,
-      async (validatedData: Partial<Person>) => {
+      { ...formData, phoneConfirmed },
+      async (validatedData: Partial<Person> & { phoneConfirmed?: boolean }) => {
         setLoading(true);
         try {
+          const { phoneConfirmed: _discardPhoneConfirmation, ...validatedPersonData } = validatedData;
           const isValidPreSubmit = await strategy.validatePreSubmit(
-            validatedData,
+            validatedPersonData,
             person?.id
           );
           if (!isValidPreSubmit) return;
 
           if (!person) {
             const canProceed = await strategy.checkDuplicates(
-              validatedData,
+              validatedPersonData,
               collectionName
             );
             if (!canProceed) return;
           }
 
           const capitalized = capitalizePerson({
-            ...validatedData,
+            ...validatedPersonData,
             isDraft: false,
           } as Person);
 

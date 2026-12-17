@@ -77,18 +77,8 @@ export const useRolePermissionsState = (profileAccessKey: string | null) => {
     setPermissionsLoadedForKey(profileAccessKey);
     void loadRolePermissions();
 
-    const settingsChannel = supabase
-      .channel('mobile-product-role-permissions')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'settings', filter: 'id=eq.app' },
-        () => void loadRolePermissions()
-      )
-      .subscribe();
-
     return () => {
       active = false;
-      void supabase.removeChannel(settingsChannel);
     };
   }, [profileAccessKey, permissionReloadVersion]);
 

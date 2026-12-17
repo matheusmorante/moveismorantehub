@@ -40,14 +40,13 @@ function getRouteMenu(pathname: string, search: string): MenuKey {
     pathname === '/registrations/whatsapp-marketplace'
   ) return 'marketing';
   if (
-    ['/sales-order', '/budgets', '/assistance-orders', '/returns']
+    ['/sales-order', '/budgets', '/assistance-orders', '/returns', '/fiscal-documents']
       .some((path) => isPathWithin(pathname, path))
   ) return 'salesOrder';
   if (pathname.startsWith('/delivery-schedule') || pathname.startsWith('/logistics')) return 'logistics';
   if (
     pathname.startsWith('/estoque') ||
-    pathname.startsWith('/suppliers') ||
-    isPathWithin(pathname, '/fiscal-documents')
+    pathname.startsWith('/suppliers')
   ) return 'stock';
   if (
     pathname.startsWith('/registrations/customers') ||
@@ -173,7 +172,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
                 <ProductsNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
-            {(permissions.canViewStock || permissions.canViewSuppliers || permissions.canViewInboundFiscal || permissions.canViewFiscalOutbound) && (
+            {(permissions.canViewStock || permissions.canViewSuppliers || permissions.canViewInboundFiscal) && (
               <SidebarNavTooltip label="Estoque" collapsed={collapsed} disabled={activeMenu === 'stock'}>
                 <StockNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
@@ -183,7 +182,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
                 <PeopleNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>
             )}
-            {permissions.canViewOrders && (
+            {(permissions.canViewOrders || permissions.canViewFiscalOutbound) && (
               <SidebarNavTooltip label="Vendas" collapsed={collapsed} disabled={activeMenu === 'salesOrder'}>
                 <SalesNavMenu activeMenu={activeMenu} setActiveMenu={setActiveMenu} permissions={permissions} />
               </SidebarNavTooltip>

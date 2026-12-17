@@ -4,6 +4,10 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import { z } from 'zod';
 import { withAbortTimeout } from '../../../../../../shared-utils/core/withAbortTimeout';
+import {
+  OPERATIONAL_REFRESH_EVENT,
+  OPERATIONAL_REFRESH_TOPICS,
+} from '../../../../../../shared-utils/realtime/operationalRefreshTopics';
 
 export interface LowStockItem {
   productId: string;
@@ -85,10 +89,9 @@ export const useDashboardStock = (): StockData => {
       fallbackExpired = true;
       setRealtimeReadyScope(identityScope);
     }, 1_000);
-    const channel = supabase.channel('dashboard-stock-and-inventory')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, invalidate)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations' }, invalidate)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_moves' }, invalidate)
+    const channel = supabase
+      .channel(OPERATIONAL_REFRESH_TOPICS.STOCK, { config: { private: true } })
+      .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, invalidate)
       .subscribe((status) => {
         if (status !== 'SUBSCRIBED') return;
         if (subscriptionTimer) {

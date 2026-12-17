@@ -18,6 +18,7 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
     permissions.canViewProductCharacteristics ||
     permissions.canViewProductCategories;
   const hasIntegration = permissions.canViewProductReconciliation || permissions.canViewMetaCatalog;
+  const showGroupHeaders = hasCatalog && hasIntegration;
 
   return (
     <NavDropdown
@@ -28,7 +29,7 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
       label="Produtos"
     >
       {hasCatalog && (
-        <DropdownGroup title="Catálogo" storageKey="erp-nav-products-catalog">
+        <DropdownGroup title="Catálogo" storageKey="erp-nav-products-catalog" showHeader={showGroupHeaders}>
           {permissions.canViewProducts && (
             <DropdownItem
               to="/products"
@@ -69,7 +70,7 @@ export const ProductsNavMenu: React.FC<Required<NavMenuProps>> = ({
       )}
       {hasCatalog && hasIntegration && <DropdownSeparator />}
       {hasIntegration && (
-        <DropdownGroup title="Integração" storageKey="erp-nav-products-integration">
+        <DropdownGroup title="Integração" storageKey="erp-nav-products-integration" showHeader={showGroupHeaders}>
           {permissions.canViewProductReconciliation && (
             <DropdownItem
               to="/products/reconciliation/suppliers"

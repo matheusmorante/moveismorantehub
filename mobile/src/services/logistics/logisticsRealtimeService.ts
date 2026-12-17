@@ -2,37 +2,28 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { supabase } from '../supabaseClient';
 import type { OrderScheduleScope } from '../../../../shared-utils/orderScheduleServerQuery';
 import { createOrderRealtimeVisibility } from '../../../../shared-utils/core/orderRealtimeVisibility';
+import {
+  OPERATIONAL_REFRESH_EVENT,
+  OPERATIONAL_REFRESH_TOPICS,
+} from '../../../../shared-utils/realtime/operationalRefreshTopics';
 
 type ChangeHandler = () => void;
-type ChangeSource = 'orders' | 'settings';
 type LogisticsChannel = ReturnType<typeof supabase.channel>;
 
-// O SDK móvel repassa o filtro inteiro ao Realtime. A agenda usa apenas o sinal.
-const orderChanges = { event: '*' as const, schema: 'public', table: 'orders', select: ['id'] };
-
-// Os demais escopos não usam as opções de manuseio para selecionar pedidos no RPC.
-const scopesUsingHandlingOptions = new Set<OrderScheduleScope>(['assembly_web', 'assembly_mobile', 'erp_schedule']);
 const subscribers = new Set<{ onChange: ChangeHandler; scope: OrderScheduleScope }>();
 let channel: LogisticsChannel | null = null;
 let channelRemoval: Promise<unknown> | null = null;
 let channelVersion = 0;
-let ordersChanged = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let appStateListener: ReturnType<typeof AppState.addEventListener> | undefined;
 
-const requestRefresh = (source: ChangeSource) => {
-  if (source === 'settings' && ![...subscribers].some(({ scope }) => scopesUsingHandlingOptions.has(scope))) {
-    return;
-  }
-  if (source === 'orders') ordersChanged = true;
+const requestRefresh = () => {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = undefined;
-    const refreshAll = ordersChanged;
-    ordersChanged = false;
     const callbacks = new Set<ChangeHandler>();
-    for (const { onChange, scope } of subscribers) {
-      if (refreshAll || scopesUsingHandlingOptions.has(scope)) callbacks.add(onChange);
+    for (const { onChange } of subscribers) {
+      callbacks.add(onChange);
     }
     callbacks.forEach((onChange) => onChange());
   }, 3000);
@@ -41,7 +32,7 @@ const requestRefresh = (source: ChangeSource) => {
 const visibility = createOrderRealtimeVisibility(
   () => detachChannel(),
   () => startChannel(),
-  () => requestRefresh('orders'),
+  () => requestRefresh(),
 );
 const handleAppState = (state: AppStateStatus) => {
   visibility.setBackground(state === 'background' || state === 'inactive');
@@ -52,17 +43,15 @@ const startChannel = () => {
   const version = ++channelVersion;
   let hasSubscribed = false;
   let hadConnectionIssue = false;
-  const handleChange = (source: ChangeSource) => {
-    if (channelVersion === version) requestRefresh(source);
-  };
   channel = supabase
-    .channel('mobile-logistics-sync')
-    .on('postgres_changes', orderChanges, () => handleChange('orders'))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => handleChange('settings'))
+    .channel(OPERATIONAL_REFRESH_TOPICS.ORDERS, { config: { private: true } })
+    .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, () => {
+      if (channelVersion === version) requestRefresh();
+    })
     .subscribe((status) => {
       if (version !== channelVersion) return;
       if (status === 'SUBSCRIBED') {
-        if (visibility.confirmSubscription() || hasSubscribed || hadConnectionIssue) requestRefresh('orders');
+        if (visibility.confirmSubscription() || hasSubscribed || hadConnectionIssue) requestRefresh();
         hasSubscribed = true;
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         hadConnectionIssue = true;
@@ -73,7 +62,6 @@ const startChannel = () => {
 const detachChannel = () => {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = undefined;
-  ordersChanged = false;
   if (!channel) return;
   channelVersion += 1;
 

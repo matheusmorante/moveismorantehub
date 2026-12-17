@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Person from '@/pages/types/person.type';
 import { getSettings } from '@/pages/utils/settingsService';
 import { createPersonFormSchema } from '@/pages/utils/personService/personFormValidation';
@@ -25,6 +25,9 @@ export interface UsePersonFormProps {
   canMarkTestArtifact?: boolean;
 }
 
+const normalizePhoneForConfirmation = (phone?: string | null): string =>
+  (phone ?? '').replace(/[()\-\s_]/g, '').trim();
+
 export const usePersonForm = ({
   isOpen,
   onClose,
@@ -40,19 +43,41 @@ export const usePersonForm = ({
   const [formData, setFormData] = useState<Partial<Person>>(() =>
     createInitialPersonState(collectionName, person, title)
   );
+  const [phoneConfirmed, setPhoneConfirmed] = useState(false);
+  const previousPhoneRef = useRef(normalizePhoneForConfirmation(formData.phone));
 
   const [settings] = useState(getSettings());
   const form = useZodForm(
-    createPersonFormSchema(collectionName, settings.requiredFields),
-    formData
+    createPersonFormSchema(collectionName, settings.requiredFields, {
+      requirePhoneConfirmation: true,
+    }),
+    { ...formData, phoneConfirmed }
   );
+  const phoneConfirmationError =
+    typeof form.formState.errors.phoneConfirmed?.message === 'string'
+      ? form.formState.errors.phoneConfirmed.message
+      : undefined;
 
   const isTestArtifact = Boolean(readTestArtifactIdentity(formData));
 
   // Reset/sync form state when modal opens or person changes
   useEffect(() => {
-    setFormData(createInitialPersonState(collectionName, person, title));
-  }, [person, isOpen, collectionName, title]);
+    const nextState = createInitialPersonState(collectionName, person, title);
+    previousPhoneRef.current = normalizePhoneForConfirmation(nextState.phone);
+    setFormData(nextState);
+    setPhoneConfirmed(false);
+    form.clearErrors('phoneConfirmed');
+  }, [person, isOpen, collectionName, title, form.clearErrors]);
+
+  // Altera o número -> exige nova conferência no check
+  useEffect(() => {
+    const normalizedPhone = normalizePhoneForConfirmation(formData.phone);
+    if (previousPhoneRef.current !== normalizedPhone) {
+      previousPhoneRef.current = normalizedPhone;
+      setPhoneConfirmed(false);
+      form.clearErrors('phoneConfirmed');
+    }
+  }, [formData.phone, form.clearErrors]);
 
   // Sub-hook: Address handling & CEP lookup
   const {
@@ -90,6 +115,7 @@ export const usePersonForm = ({
   const { loading, handleSubmit } = usePersonSubmit({
     form,
     formData,
+    phoneConfirmed,
     collectionName,
     person,
     isTestArtifact,
@@ -97,6 +123,26 @@ export const usePersonForm = ({
     onSuccess,
     onClose,
   });
+
+  const handlePhoneConfirmedChange = (confirmed: boolean) => {
+    setPhoneConfirmed(confirmed);
+    if (confirmed) {
+      form.clearErrors('phoneConfirmed');
+    }
+  };
+
+  const handleToggleNoPhone = () => {
+    setFormData((prev) => {
+      const nextNoPhone = !prev.noPhone;
+      return {
+        ...prev,
+        noPhone: nextNoPhone,
+        phone: nextNoPhone ? '' : prev.phone,
+      };
+    });
+    setPhoneConfirmed(false);
+    form.clearErrors('phoneConfirmed');
+  };
 
   const setIsTestArtifact = (enabled: boolean) => {
     if (!canMarkTestArtifact || person || collectionName !== 'customers') return;
@@ -107,6 +153,10 @@ export const usePersonForm = ({
     form,
     formData,
     setFormData,
+    phoneConfirmed,
+    phoneConfirmationError,
+    handlePhoneConfirmedChange,
+    handleToggleNoPhone,
     isTestArtifact,
     setIsTestArtifact,
     canMarkTestArtifact: canMarkTestArtifact && !person && collectionName === 'customers',

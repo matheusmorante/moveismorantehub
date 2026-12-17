@@ -4,7 +4,8 @@ const mocks = vi.hoisted(() => ({
   callbacks: new Map<string, () => void>(),
   appState: undefined as undefined | ((state: string) => void),
   removeAppState: vi.fn(),
-  orderColumns: undefined as string[] | undefined,
+  topic: undefined as string | undefined,
+  channelOptions: undefined as Record<string, unknown> | undefined,
   channel: vi.fn(),
   removeChannel: vi.fn(),
   status: undefined as undefined | ((status: string) => void),
@@ -27,15 +28,17 @@ import { subscribeToLogisticsChanges } from './logisticsRealtimeService';
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.callbacks.clear();
-  mocks.orderColumns = undefined;
+  mocks.topic = undefined;
+  mocks.channelOptions = undefined;
   mocks.appState = undefined;
   mocks.status = undefined;
   mocks.removeChannel.mockResolvedValue('ok');
-  mocks.channel.mockImplementation(() => {
+  mocks.channel.mockImplementation((topic: string, options?: Record<string, unknown>) => {
+    mocks.topic = topic;
+    mocks.channelOptions = options;
     const channel = {
-      on: (_event: string, filter: { table: string; select?: string[] }, callback: () => void) => {
-        if (filter.table === 'orders') mocks.orderColumns = filter.select;
-        mocks.callbacks.set(filter.table, callback);
+      on: (_event: string, filter: { event?: string }, callback: () => void) => {
+        if (filter.event) mocks.callbacks.set(filter.event, callback);
         return channel;
       },
       subscribe: (callback: (status: string) => void) => {
@@ -53,9 +56,10 @@ it('pausa o canal em segundo plano e recupera todos os escopos com uma única as
   const stopRoute = subscribeToLogisticsChanges(route, 'route');
   const stopAssembly = subscribeToLogisticsChanges(assembly, 'assembly_mobile');
   try {
-    expect(mocks.orderColumns).toEqual(['id']);
+    expect(mocks.topic).toBe('erp-orders-refresh');
+    expect(mocks.channelOptions).toEqual({ config: { private: true } });
     mocks.status?.('SUBSCRIBED');
-    const oldCallback = mocks.callbacks.get('orders');
+    const oldCallback = mocks.callbacks.get('refresh');
     mocks.appState?.('background');
     await vi.advanceTimersByTimeAsync(119_000);
     mocks.appState?.('active');
@@ -103,7 +107,7 @@ it('recupera os pedidos perdidos quando o canal é restabelecido', async () => {
 
 afterEach(() => { vi.useRealTimers(); });
 
-it('atualiza configurações só nos escopos que as usam e mantém os eventos de pedidos para todos', async () => {
+it('distribui eventos de Broadcast de pedidos para todos os escopos sem abrir assinatura de settings', async () => {
   const route = vi.fn();
   const logistics = vi.fn();
   const agenda = vi.fn();
@@ -116,20 +120,13 @@ it('atualiza configurações só nos escopos que as usam e mantém os eventos de
   ];
   try {
     expect(mocks.channel).toHaveBeenCalledTimes(1);
-    mocks.callbacks.get('settings')?.();
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(route).not.toHaveBeenCalled();
-    expect(logistics).not.toHaveBeenCalled();
-    expect(agenda).not.toHaveBeenCalled();
-    expect(assembly).toHaveBeenCalledTimes(1);
-
-    mocks.callbacks.get('orders')?.();
-    mocks.callbacks.get('settings')?.();
+    expect(mocks.callbacks.size).toBe(1);
+    mocks.callbacks.get('refresh')?.();
     await vi.advanceTimersByTimeAsync(3_000);
     expect(route).toHaveBeenCalledTimes(1);
     expect(logistics).toHaveBeenCalledTimes(1);
     expect(agenda).toHaveBeenCalledTimes(1);
-    expect(assembly).toHaveBeenCalledTimes(2);
+    expect(assembly).toHaveBeenCalledTimes(1);
   } finally {
     stops.forEach((stop) => stop());
     await Promise.resolve();

@@ -16,6 +16,21 @@ The database recorded three additional temporary files and 15,918,051 bytes betw
 
 From 12:33:45 to 12:55:09, `pg_stat_database` went from 13,429 files and 58,300,939,118 bytes to 13,465 files and 58,493,206,299 bytes. The sum of `temp_blks_written` for the database in `pg_stat_statements(false)` stayed at 53,779. The statistics reset timestamp was unchanged and there were no evictions. Neither collector query ID appeared in the statement statistics sampled during the incident. The counters cover the whole database, so we cannot assign all 192,267,181 bytes to this PID from these samples alone.
 
+## Follow-up on 17 December 2026
+
+All times here are UTC. Please correlate both windows below. We made no changes to the collector or its settings.
+
+- From 12:29:33.269595 to 12:37:44.840477, the database added 18 temporary files and 110,419,831 bytes (105.3 MiB). The sum of top-level `temp_blks_written` stayed at 72,882. There was no recorded statistics reset or eviction during the interval. A single filtered PostgreSQL log query found no temporary file size or exporter events for this window. The database counters alone cannot identify the owner of these 18 files.
+- From 12:58:52.139591 to 12:59:23.916556, the database added three files and 18,747,930 bytes. The same statement counter remained at 72,882. Neither endpoint had an open file for PID 1094. During normal collection, a brief read-only sample of `pg_ls_tmpdir` found three distinct files whose [owner PID](https://www.postgresql.org/docs/17/storage-file-layout.html) was 1094. The backend was `postgres_exporter` as `supabase_admin`, started on 10 December at 13:06:15.204514 UTC. The active query IDs in that backend matched the two queries from 16 December.
+
+| First and last observation within 12:59 UTC | Active query ID | Largest size observed for this file |
+| --- | --- | ---: |
+| 13.198491 s | `5197431765113000632` | 4,694,016 B |
+| 13.254998 to 13.679174 s | `-8285757822602875730` | 7,324,258 B |
+| 13.509602 to 13.679174 s | `-8285757822602875730` | 3,162,112 B |
+
+The three per-file maxima add up to 15,180,386 bytes. This is a lower bound on the observed file sizes. Files could still grow between samples. The sum measures neither simultaneous usage nor final bytes written by each query. Please check the closed-file sizes and backend attribution for both intervals using provider-side data.
+
 ## Requested investigation
 
 1. Please correlate the PID, query IDs and timestamps with provider-side temporary file and disk throughput metrics. Our diagnostic session showed `work_mem = 2184 kB` and `log_temp_files = -1`. Please verify the actual collector session settings.

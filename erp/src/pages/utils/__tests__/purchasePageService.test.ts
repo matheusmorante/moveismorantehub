@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -62,31 +63,19 @@ describe('página remota de compras', () => {
     await expect(fetchPurchasesPage(1)).rejects.toMatchObject({ message: 'unavailable' });
   });
 
-  it('agrupa eventos e recupera mudanças após reconexão sem baixar a coleção antiga', () => {
+  it('agrupa eventos online sem abrir canal Realtime morto e cancela ao desinscrever', () => {
     vi.useFakeTimers();
-    const events: Array<() => void> = [];
-    let statusCallback: (status: string) => void = () => undefined;
-    const channel = {
-      on: vi.fn((_event, _filter, callback) => { events.push(callback); return channel; }),
-      subscribe: vi.fn((callback) => { statusCallback = callback; return channel; }),
-    };
-    mocks.channel.mockReturnValue(channel);
     const callback = vi.fn();
     const stop = subscribeToPurchasePageChanges(callback);
-    statusCallback('SUBSCRIBED');
-    expect(callback).not.toHaveBeenCalled();
-    events[0]();
-    events[1]();
+    expect(mocks.channel).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
     vi.advanceTimersByTime(3000);
     expect(callback).toHaveBeenCalledTimes(1);
-    statusCallback('SUBSCRIBED');
-    vi.advanceTimersByTime(3000);
-    expect(callback).toHaveBeenCalledTimes(2);
     expect(mocks.from).not.toHaveBeenCalled();
-    events[0]();
+    window.dispatchEvent(new Event('online'));
     stop();
     vi.advanceTimersByTime(3000);
-    expect(callback).toHaveBeenCalledTimes(2);
-    expect(mocks.removeChannel).toHaveBeenCalledWith(channel);
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 });

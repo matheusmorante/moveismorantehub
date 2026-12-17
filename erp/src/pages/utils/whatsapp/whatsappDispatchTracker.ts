@@ -89,21 +89,17 @@ export async function waitForMetaDeliveryConfirmation(
       }
     };
 
-    // 1. Ouvir via Supabase Realtime
+    // 1. Ouvir via Supabase Realtime Broadcast (evita WAL postgres_changes)
     try {
-      const ch = supabase.channel(`dispatch-status-${apiMessageId}`);
+      const ch = supabase.channel(`erp-whatsapp-dispatch:${apiMessageId}`, {
+        config: { private: true },
+      });
       if (ch && typeof ch.on === 'function') {
         const configuredChannel = ch.on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'whatsapp_dispatches',
-            select: ['status', 'failure_reason', 'error_code'],
-            filter: `api_message_id=eq.${apiMessageId}`,
-          },
-          (payload: any) => {
-            handleRecordUpdate(payload?.new);
+          'broadcast',
+          { event: 'dispatch_status' },
+          (msg: any) => {
+            handleRecordUpdate(msg?.payload ?? msg);
           }
         );
         channel = configuredChannel;

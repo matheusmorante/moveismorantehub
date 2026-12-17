@@ -6,6 +6,7 @@ import { isNavigationRouteActive } from './navRouteMatch';
 interface DropdownGroupProps {
   title: string;
   storageKey?: string;
+  showHeader?: boolean;
   children?: React.ReactNode;
 }
 
@@ -27,11 +28,16 @@ function containsActiveRoute(
   return found;
 }
 
-export const DropdownGroup: React.FC<DropdownGroupProps> = ({ title, storageKey, children }) => {
+export const DropdownGroup: React.FC<DropdownGroupProps> = ({
+  title,
+  storageKey,
+  showHeader = true,
+  children,
+}) => {
   const { sidebar } = useContext(NavMenuPresentationContext);
   const { pathname, search } = useLocation();
   const id = useId();
-  const hasChildren = React.Children.count(children) > 0;
+  const hasChildren = React.Children.toArray(children).length > 0;
   const isActive = hasChildren && containsActiveRoute(children, pathname, search);
   const [isExpanded, setIsExpanded] = useState(() => {
     if (!storageKey || typeof window === 'undefined') return false;
@@ -66,7 +72,13 @@ export const DropdownGroup: React.FC<DropdownGroupProps> = ({ title, storageKey,
     }
   };
 
-  if (!sidebar || !hasChildren) {
+  if (!hasChildren) return null;
+
+  if (!showHeader) {
+    return <>{children}</>;
+  }
+
+  if (!sidebar) {
     return (
       <>
         <div className="px-3 pt-3 pb-1.5 text-[9px] font-black uppercase tracking-widest text-slate-400 select-none">

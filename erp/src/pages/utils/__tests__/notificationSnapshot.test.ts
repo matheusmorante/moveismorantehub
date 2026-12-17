@@ -5,14 +5,22 @@ const mocks = vi.hoisted(() => ({
   change: undefined as undefined | (() => void),
   orderChange: undefined as undefined | ((event?: { reason: 'change' | 'reconnected' }) => void),
   orderSignal: undefined as undefined | ((signal: string) => void),
+  channelStatuses: new Map<string, (status: string) => void>(),
   channelStatus: undefined as undefined | ((status: string) => void),
   authEvent: undefined as undefined | ((event: string, session: unknown) => void),
 }));
 vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: {
   rpc: mocks.rpc, from: mocks.from, removeChannel: mocks.remove,
-  channel: () => ({
-    on(_name: string, filter: { table: string }, callback: () => void) { if (filter.table === 'products') mocks.change = callback; return this; },
-    subscribe(callback: (status: string) => void) { mocks.channelStatus = callback; callback('SUBSCRIBED'); return this; },
+  channel: (topic: string) => ({
+    on(_name: string, _filter: { event?: string }, callback: () => void) { if (topic === 'erp-stock-refresh') mocks.change = callback; return this; },
+    subscribe(callback: (status: string) => void) {
+      mocks.channelStatuses.set(topic, callback);
+      mocks.channelStatus = (status: string) => {
+        for (const fn of mocks.channelStatuses.values()) fn(status);
+      };
+      callback('SUBSCRIBED');
+      return this;
+    },
   }),
   auth: { onAuthStateChange: (callback: typeof mocks.authEvent) => { mocks.authEvent = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; } },
 } }));
@@ -26,7 +34,7 @@ import { markAsRead, subscribeToNotifications } from '../notifications/notificat
 beforeEach(() => {
   localStorage.clear(); vi.useFakeTimers();
   mocks.change = undefined; mocks.orderChange = undefined; mocks.orderSignal = undefined;
-  mocks.channelStatus = undefined; mocks.authEvent = undefined;
+  mocks.channelStatuses.clear(); mocks.channelStatus = undefined; mocks.authEvent = undefined;
   mocks.rpc.mockImplementation(async (name) => name === 'notification_product_summaries'
     ? { data: [{ id: 'product', description: 'Mesa', stock: 0, has_variations: false, active: true, deleted: false, item_type: 'product', condition: 'novo' }], error: null }
     : { data: 0, error: null });
@@ -53,7 +61,7 @@ describe('snapshot compartilhado de alertas', () => {
       stopReopened();
       await vi.advanceTimersByTimeAsync(30_000);
     }
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
     expect(mocks.orders).toHaveBeenCalledOnce();
     expect(mocks.orderSignals).toHaveBeenCalledOnce();
   });
@@ -63,7 +71,7 @@ describe('snapshot compartilhado de alertas', () => {
     await vi.waitFor(() => expect(first).toHaveBeenCalled());
     mocks.change?.();
     stopFirst();
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
     mocks.rpc.mockClear();
     const reopened = vi.fn(), stopReopened = subscribeToNotifications(reopened);
     try {
@@ -81,7 +89,7 @@ describe('snapshot compartilhado de alertas', () => {
       await vi.waitFor(() => expect(first).toHaveBeenCalled());
       stopFirst(); mocks.rpc.mockClear();
       mocks.orderSignal?.(signal);
-      expect(mocks.remove).toHaveBeenCalledOnce();
+      expect(mocks.remove).toHaveBeenCalledTimes(2);
       const stopReopened = subscribeToNotifications(vi.fn());
       try {
         await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('notification_draft_order_count'));
@@ -95,7 +103,7 @@ describe('snapshot compartilhado de alertas', () => {
     await vi.waitFor(() => expect(first).toHaveBeenCalled());
     mocks.orderSignal?.('change');
     stopFirst();
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
     mocks.rpc.mockClear();
     const stopReopened = subscribeToNotifications(vi.fn());
     try {
@@ -108,7 +116,7 @@ describe('snapshot compartilhado de alertas', () => {
     await vi.waitFor(() => expect(first).toHaveBeenCalled());
     mocks.channelStatus?.('CHANNEL_ERROR');
     stopFirst();
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
     mocks.rpc.mockClear();
     const stopReopened = subscribeToNotifications(vi.fn());
     try {
@@ -121,7 +129,7 @@ describe('snapshot compartilhado de alertas', () => {
     await vi.waitFor(() => expect(first).toHaveBeenCalled());
     stopFirst();
     mocks.authEvent?.('SIGNED_OUT', null);
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
     mocks.rpc.mockClear();
     const stopReopened = subscribeToNotifications(vi.fn());
     try {
@@ -160,7 +168,7 @@ describe('snapshot compartilhado de alertas', () => {
       markAsRead('stock_zero_product');
       expect(second.mock.lastCall?.[0][0]).toMatchObject({ read: true });
       expect(mocks.rpc.mock.calls.filter(([name]) => name === 'notification_product_summaries')).toHaveLength(1);
-      stopA(); expect(mocks.remove).not.toHaveBeenCalled(); stopB(); expect(mocks.remove).toHaveBeenCalledOnce();
+      stopA(); expect(mocks.remove).not.toHaveBeenCalled(); stopB(); expect(mocks.remove).toHaveBeenCalledTimes(2);
     } finally { stopA(); stopB(); }
   });
 

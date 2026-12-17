@@ -371,16 +371,16 @@ describe('goodsReceiptQueryService', () => {
       unsubscribe();
     });
 
-    it('deve configurar canal de Realtime e desinscrever limpando os canais', async () => {
+    it('não abre canal Realtime para tabelas não publicadas ao assinar e desinscrever', async () => {
       const callback = vi.fn();
-      const unsubscribe = subscribeToGoodsReceipts(callback);
+      const { unsubscribe } = subscribeToGoodsReceipts(callback, { page: 1 });
 
       const { supabase } = await import('@/pages/utils/supabaseConfig');
 
-      expect(supabase.channel).toHaveBeenCalled();
+      expect(supabase.channel).not.toHaveBeenCalled();
 
       unsubscribe();
-      expect(supabase.removeChannel).toHaveBeenCalled();
+      expect(supabase.removeChannel).not.toHaveBeenCalled();
     });
   });
 });

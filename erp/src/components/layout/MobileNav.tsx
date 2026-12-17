@@ -106,11 +106,11 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
       case 'products':
         return canViewProducts || canViewProductSubmodules;
       case 'stock':
-        return canViewStock || canViewSuppliers || canViewInboundFiscal || canViewFiscalOutbound;
+        return canViewStock || canViewSuppliers || canViewInboundFiscal;
       case 'registrations':
         return canViewPeople;
       case 'salesOrder':
-        return canViewOrders;
+        return canViewOrders || canViewFiscalOutbound;
       case 'finance':
         return canUseFinance || canSeeFinanceBeta;
       case 'marketing':
@@ -223,7 +223,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
   const canViewMobileSection = (itemKey: MenuKey, label: string) => {
     if (itemKey !== 'stock') return true;
     if (label === 'OPERAÇÃO') return canViewStockOperations;
-    if (label === 'FISCAL') return canViewInboundFiscal || canViewFiscalOutbound;
+    if (label === 'FISCAL') return canViewInboundFiscal;
     if (label === 'COMPRAS') return canViewStockPurchases || canViewSuppliers;
     if (label === 'IMPRESSÃO DE ETIQUETAS') return canViewStockLabels;
     return true;
@@ -359,58 +359,73 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
                 </button>
 
                 {/* Sub-links expandíveis */}
-                {isActive && (
-                  <div id={`${item.key}-mobile-submenu`} className="space-y-1 px-2 pb-4 pt-2 animate-slide-up">
-                    {groupMobileMenuLinks(item.links).map((entry) => {
-                      if (entry.type === 'link') {
-                        return canSeeLink(entry.link.to) ? renderMenuLink(entry.link) : null;
-                      }
+                {isActive && (() => {
+                  const entries = groupMobileMenuLinks(item.links).map((entry) => {
+                    if (entry.type === 'link') {
+                      return canSeeLink(entry.link.to) ? entry : null;
+                    }
+                    if (!canViewMobileSection(item.key, entry.label)) return null;
+                    const visibleLinks = entry.links.filter((link) => canSeeLink(link.to));
+                    if (!visibleLinks.length) return null;
+                    return { ...entry, links: visibleLinks };
+                  }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-                      if (!canViewMobileSection(item.key, entry.label)) return null;
-                      const sectionLinks = entry.links.filter((link) => canSeeLink(link.to));
-                      if (!sectionLinks.length) return null;
-                      const sectionId = `${item.key}-${entry.key}`;
-                      const expanded = expandedSections[sectionId] ?? true;
-                      const sectionIsActive = sectionLinks.some((link) => isCurrentLink(link.to));
+                  const visibleSectionCount = entries.filter((entry) => entry.type === 'section').length;
+                  const showSectionHeaders = visibleSectionCount > 1;
 
-                      return (
-                        <div key={sectionId} className="w-full">
-                          <button
-                            type="button"
-                            aria-expanded={expanded}
-                            aria-controls={expanded ? `${sectionId}-links` : undefined}
-                            onClick={() => setExpandedSections((current) => ({ ...current, [sectionId]: !expanded }))}
-                            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider transition-colors duration-200 hover:bg-slate-700 ${sectionIsActive ? 'text-blue-300' : 'text-slate-400 hover:text-slate-200'}`}
-                          >
-                            <span>{entry.label}</span>
-                            <i className={`bi bi-chevron-down text-[9px] transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-                          </button>
-                          <div
-                            id={`${sectionId}-links`}
-                            aria-hidden={!expanded}
-                            className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
-                            style={{ visibility: expanded ? 'visible' : 'hidden' }}
-                          >
-                            <div className="min-h-0 space-y-1 overflow-hidden border-l border-slate-600 pl-2">
-                              {sectionLinks.map(renderMenuLink)}
+                  return (
+                    <div id={`${item.key}-mobile-submenu`} className="space-y-1 px-2 pb-4 pt-2 animate-slide-up">
+                      {entries.map((entry) => {
+                        if (entry.type === 'link') {
+                          return renderMenuLink(entry.link);
+                        }
+                        if (!showSectionHeaders) {
+                          return entry.links.map(renderMenuLink);
+                        }
+
+                        const sectionId = `${item.key}-${entry.key}`;
+                        const expanded = expandedSections[sectionId] ?? true;
+                        const sectionIsActive = entry.links.some((link) => isCurrentLink(link.to));
+
+                        return (
+                          <div key={sectionId} className="w-full">
+                            <button
+                              type="button"
+                              aria-expanded={expanded}
+                              aria-controls={expanded ? `${sectionId}-links` : undefined}
+                              onClick={() => setExpandedSections((current) => ({ ...current, [sectionId]: !expanded }))}
+                              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider transition-colors duration-200 hover:bg-slate-700 ${sectionIsActive ? 'text-blue-300' : 'text-slate-400 hover:text-slate-200'}`}
+                            >
+                              <span>{entry.label}</span>
+                              <i className={`bi bi-chevron-down text-[9px] transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+                            </button>
+                            <div
+                              id={`${sectionId}-links`}
+                              aria-hidden={!expanded}
+                              className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+                              style={{ visibility: expanded ? 'visible' : 'hidden' }}
+                            >
+                              <div className="min-h-0 space-y-1 overflow-hidden border-l border-slate-600 pl-2">
+                                {entry.links.map(renderMenuLink)}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                    {item.key === 'stock' && (
-                      <a
-                        href={stockGuide.path}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={onClose}
-                        className="md:col-span-2 flex w-full items-center rounded-xl px-4 py-2.5 text-left text-sm font-semibold text-slate-200 hover:bg-slate-700"
-                      >
-                        <span className="min-w-0 flex-1">{stockGuide.title}</span>
-                      </a>
-                    )}
-                  </div>
-                )}
+                        );
+                      })}
+                      {item.key === 'stock' && (
+                        <a
+                          href={stockGuide.path}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={onClose}
+                          className="md:col-span-2 flex w-full items-center rounded-xl px-4 py-2.5 text-left text-sm font-semibold text-slate-200 hover:bg-slate-700"
+                        >
+                          <span className="min-w-0 flex-1">{stockGuide.title}</span>
+                        </a>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

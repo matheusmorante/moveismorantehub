@@ -52,19 +52,19 @@ beforeEach(() => {
   mocks.geo.mockReset().mockResolvedValue([]);
   mocks.removeChannel.mockReset().mockResolvedValue(undefined);
   mocks.binding.mockClear();
-  mocks.channel.mockReset().mockImplementation((topic) => {
+  mocks.channel.mockReset().mockImplementation((topic, options) => {
     const channel: any = {};
-    channel.on = vi.fn((_event, filter, callback) => {
-      mocks.binding(filter);
-      if (filter.table === 'orders') {
+    channel.on = vi.fn((eventType, filter, callback) => {
+      mocks.binding({ topic, options, eventType, filter });
+      if (topic === 'erp-orders-refresh') {
         mocks.ordersBindings += 1;
         mocks.onChange = callback;
       }
-      if (filter.table === 'order_items') mocks.onItemChange = callback;
+      if (topic === 'erp-order-items-refresh') mocks.onItemChange = callback;
       return channel;
     });
     channel.subscribe = vi.fn((callback) => {
-      if (topic === 'orders_changes_shared') mocks.onOrdersStatus = callback;
+      if (topic === 'erp-orders-refresh') mocks.onOrdersStatus = callback;
       else mocks.onStatus = callback;
       return channel;
     });
@@ -138,13 +138,18 @@ describe('consultas compactas do Dashboard', () => {
     expect(mocks.metrics).toHaveBeenCalledTimes(1);
   });
 
-  it('pede apenas IDs e agrupa mudanças de itens em segundo plano até recuperar o foco', async () => {
+  it('assina apenas canais privados de Broadcast e agrupa mudanças de itens em segundo plano até recuperar o foco', async () => {
     const { wrapper, client } = setup();
     const { result } = renderHook(() => useDashboardQueries(first), { wrapper });
     subscribe();
     await waitFor(() => expect(result.current.loading).toBe(false));
-    for (const table of ['orders', 'order_items']) {
-      expect(mocks.binding).toHaveBeenCalledWith({ event: '*', schema: 'public', table, select: ['id'] });
+    for (const topic of ['erp-orders-refresh', 'erp-order-items-refresh']) {
+      expect(mocks.binding).toHaveBeenCalledWith({
+        topic,
+        options: { config: { private: true } },
+        eventType: 'broadcast',
+        filter: { event: 'refresh' },
+      });
     }
     act(() => {
       focusManager.setFocused(false);

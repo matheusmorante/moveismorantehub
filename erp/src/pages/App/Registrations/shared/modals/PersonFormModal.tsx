@@ -33,6 +33,10 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
   const {
     formData,
     setFormData,
+    phoneConfirmed,
+    phoneConfirmationError,
+    handlePhoneConfirmedChange,
+    handleToggleNoPhone,
     isTestArtifact,
     setIsTestArtifact,
     canMarkTestArtifact,
@@ -161,6 +165,10 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
               person={person}
               collectionName={collectionName}
               settings={settings}
+              phoneConfirmed={phoneConfirmed}
+              phoneConfirmationError={phoneConfirmationError}
+              onTogglePhoneConfirmed={handlePhoneConfirmedChange}
+              onToggleNoPhone={handleToggleNoPhone}
               handleEmployeeEmailBlur={handleEmployeeEmailBlur}
               addAdditionalContact={addAdditionalContact}
               removeAdditionalContact={removeAdditionalContact}

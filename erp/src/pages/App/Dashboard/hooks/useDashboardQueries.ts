@@ -5,11 +5,14 @@ import { supabase } from '@/pages/utils/supabaseConfig';
 import type { GeoMapOrderProjection } from '../../../types/dashboardOrderProjection.type';
 import { fetchGeoMapOrders } from '../../../utils/orderHistoryService';
 import { subscribeToOrderSignals } from '../../../utils/orderSyncQueries/sharedOrdersRealtime';
+import {
+  OPERATIONAL_REFRESH_EVENT,
+  OPERATIONAL_REFRESH_TOPICS,
+} from '../../../../../../shared-utils/realtime/operationalRefreshTopics';
 import { fetchDashboardMetrics, type DashboardMetricsRange } from '../dashboardMetrics';
 
 const EMPTY_GEO: GeoMapOrderProjection[] = [];
 const REALTIME_READY_TIMEOUT_MS = 1_000;
-let orderItemsChannelNumber = 0;
 
 /** Consultas independentes permitem trocar o período sem recarregar os outros painéis. */
 export function useDashboardQueries(range: DashboardMetricsRange) {
@@ -107,8 +110,9 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
       ordersSubscribed = true;
       openGateWhenBothSubscribed();
     });
-    const itemsChannel = supabase.channel(`dashboard-order-items-${++orderItemsChannelNumber}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items', select: ['id'] }, () => invalidate())
+    const itemsChannel = supabase
+      .channel(OPERATIONAL_REFRESH_TOPICS.ORDER_ITEMS, { config: { private: true } })
+      .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, () => invalidate())
       .subscribe((status) => {
         if (stopped) return;
         if (status !== 'SUBSCRIBED') {

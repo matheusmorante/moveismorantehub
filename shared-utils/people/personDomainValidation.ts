@@ -6,9 +6,24 @@ export type PersonRequiredFields = {
   customer?: Partial<Record<'phone' | 'cpfCnpj' | 'email' | 'rgIe' | 'position', boolean>>;
 };
 
+export type PersonFormValidationOptions = {
+  requirePhoneConfirmation?: boolean;
+};
+
+export const hasCustomerPhoneValue = (phone?: string | null): boolean => {
+  if (!phone) return false;
+  return phone.replace(/\D/g, '').length > 0 || phone.replace(/[()\-\s_]/g, '').trim().length > 0;
+};
+
+export const requiresCustomerPhoneConfirmation = (
+  data: { phone?: string | null; noPhone?: boolean },
+  collectionName: string
+): boolean => collectionName === 'customers' && !data.noPhone && hasCustomerPhoneValue(data.phone);
+
 export const createPersonFormSchema = (
   collectionName: string,
-  requiredFields: PersonRequiredFields = {}
+  requiredFields: PersonRequiredFields = {},
+  options: PersonFormValidationOptions = {}
 ) => {
   const isEmployee = collectionName === 'employees';
   const isCustomer = collectionName === 'customers';
@@ -22,6 +37,7 @@ export const createPersonFormSchema = (
     personType: z.enum(['PF', 'PJ']).default('PF'),
     phone: z.string().optional().nullable(),
     noPhone: z.boolean().optional(),
+    phoneConfirmed: z.boolean().optional(),
     cpfCnpj: z.string().optional().nullable(),
     email: z.string().optional().nullable(),
     rgIe: z.string().optional().nullable(),
@@ -66,12 +82,24 @@ export const createPersonFormSchema = (
         isCustomer &&
         requiredFields.customer?.phone &&
         !data.noPhone &&
-        (!data.phone || data.phone.trim() === '')
+        !hasCustomerPhoneValue(data.phone)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'O telefone é obrigatório.',
           path: ['phone'],
+        });
+      }
+
+      if (
+        options.requirePhoneConfirmation &&
+        requiresCustomerPhoneConfirmation(data, collectionName) &&
+        !data.phoneConfirmed
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Marque o check ao lado do telefone para confirmar que o número está correto.',
+          path: ['phoneConfirmed'],
         });
       }
 

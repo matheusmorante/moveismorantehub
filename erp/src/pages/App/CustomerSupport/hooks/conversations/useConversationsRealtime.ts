@@ -19,15 +19,11 @@ export function useConversationsRealtime(onTriggerReload: () => void) {
       if (channel) void supabase.removeChannel(channel);
 
       channel = supabase
-        .channel(`whatsapp-conversations-realtime-${Date.now()}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'whatsapp_conversations', select: ['id'] },
-          () => {
-            if (!isCurrent()) return;
-            reloadWhenVisible();
-          }
-        )
+        .channel('erp-whatsapp-conversations-refresh', { config: { private: true } })
+        .on('broadcast', { event: 'refresh' }, () => {
+          if (!isCurrent()) return;
+          reloadWhenVisible();
+        })
         .subscribe((status) => {
           if (!isCurrent()) return;
           if (reconnectTimer) clearTimeout(reconnectTimer);

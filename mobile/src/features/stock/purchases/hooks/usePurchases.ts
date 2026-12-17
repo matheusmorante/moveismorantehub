@@ -2,14 +2,12 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { flattenFormErrors, useZodForm } from '../../../../hooks/useZodForm';
 import { purchaseListFormSchema } from '../../../../../../shared-utils/listingFormSchemas';
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
-import { supabase } from '../../../../services/supabaseClient';
 import {
   fetchMobilePurchases,
   MobilePurchase,
   PurchaseFilters,
   PURCHASE_PAGE_SIZE,
 } from '../mobilePurchaseService';
-import { createPurchaseRealtimeStatusHandler } from '../purchaseRealtimeStatus';
 
 export const usePurchases = (filters: PurchaseFilters = {}) => {
   const [purchases, setPurchases] = useState<MobilePurchase[]>([]);
@@ -18,7 +16,6 @@ export const usePurchases = (filters: PurchaseFilters = {}) => {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const realtimeReloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
@@ -101,8 +98,6 @@ export const usePurchases = (filters: PurchaseFilters = {}) => {
   const reload = useCallback(() => {
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     searchTimerRef.current = null;
-    if (realtimeReloadTimerRef.current) clearTimeout(realtimeReloadTimerRef.current);
-    realtimeReloadTimerRef.current = null;
     return loadPurchases(true, 0);
   }, [loadPurchases]);
 
@@ -127,38 +122,6 @@ export const usePurchases = (filters: PurchaseFilters = {}) => {
       searchTimerRef.current = null;
     };
   }, [filters.search, filters.supplierId, reload]);
-
-  useEffect(() => {
-    let active = true;
-    const scheduleReload = () => {
-      if (!active) return;
-      if (realtimeReloadTimerRef.current) clearTimeout(realtimeReloadTimerRef.current);
-      realtimeReloadTimerRef.current = setTimeout(() => {
-        realtimeReloadTimerRef.current = null;
-        void reload();
-      }, 1000);
-    };
-    const handleStatus = createPurchaseRealtimeStatusHandler(scheduleReload);
-    const channel = supabase
-      .channel(`mobile-purchases-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'purchases' },
-        scheduleReload
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'purchase_items' },
-        scheduleReload
-      )
-      .subscribe(handleStatus);
-    return () => {
-      active = false;
-      if (realtimeReloadTimerRef.current) clearTimeout(realtimeReloadTimerRef.current);
-      realtimeReloadTimerRef.current = null;
-      void supabase.removeChannel(channel);
-    };
-  }, [reload]);
 
   return {
     purchases,

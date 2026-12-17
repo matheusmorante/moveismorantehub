@@ -19,8 +19,10 @@ vi.mock('@/pages/utils/customerSupport/query/customerSupportService', () => ({ f
   fetchConversationReplyTarget: mocks.fetchConversationReplyTarget,
   mapRowToMessage: (row: unknown) => row }));
 vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: {
-  channel: () => ({ on(_event: string, filter: { table: string }, callback: (payload: any) => unknown) {
-    if (filter.table === 'whatsapp_messages') mocks.messageListener = callback;
+  channel: () => ({ on(_event: string, filter: { table?: string; event?: string }, callback: (payload: any) => unknown) {
+    if (filter.table === 'whatsapp_messages' || filter.event === 'whatsapp_message') {
+      mocks.messageListener = callback;
+    }
     return this;
   }, subscribe() { return this; } }), removeChannel: vi.fn(),
 } }));

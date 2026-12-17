@@ -1,5 +1,6 @@
 import React from 'react';
 import Person from '@/pages/types/person.type';
+import { hasCustomerPhoneValue } from '@/pages/utils/personService/personFormValidation';
 import { PatternFormat as PatternFormatBase } from 'react-number-format';
 const PatternFormat = PatternFormatBase as any;
 
@@ -10,6 +11,10 @@ interface PersonContactsSectionProps {
   person?: Person | null;
   collectionName: string;
   settings: any;
+  phoneConfirmed?: boolean;
+  phoneConfirmationError?: string;
+  onTogglePhoneConfirmed?: (confirmed: boolean) => void;
+  onToggleNoPhone?: () => void;
   handleEmployeeEmailBlur: () => Promise<void>;
   addAdditionalContact: () => void;
   removeAdditionalContact: (index: number) => void;
@@ -23,11 +28,19 @@ export const PersonContactsSection: React.FC<PersonContactsSectionProps> = ({
   person,
   collectionName,
   settings,
+  phoneConfirmed = false,
+  phoneConfirmationError,
+  onTogglePhoneConfirmed,
+  onToggleNoPhone,
   handleEmployeeEmailBlur,
   addAdditionalContact,
   removeAdditionalContact,
   updateAdditionalContact,
 }) => {
+  const hasPhone = hasCustomerPhoneValue(formData.phone);
+  const canConfirmPhone = collectionName === 'customers' && !formData.noPhone && hasPhone;
+  const isPhoneChecked = Boolean(canConfirmPhone && phoneConfirmed);
+
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -43,13 +56,17 @@ export const PersonContactsSection: React.FC<PersonContactsSectionProps> = ({
           {collectionName !== 'suppliers' && collectionName !== 'employees' && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (onToggleNoPhone) {
+                  onToggleNoPhone();
+                  return;
+                }
                 setFormData({
                   ...formData,
                   noPhone: !formData.noPhone,
                   phone: !formData.noPhone ? '' : formData.phone,
-                })
-              }
+                });
+              }}
               className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg transition-all ${formData.noPhone ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}`}
             >
               {formData.noPhone ? (
@@ -71,9 +88,52 @@ export const PersonContactsSection: React.FC<PersonContactsSectionProps> = ({
               setFormData({ ...formData, phone: e.target.value })
             }
             disabled={formData.noPhone}
-            className={`w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-bold dark:text-slate-100 ${formData.noPhone ? 'opacity-50 grayscale' : ''}`}
+            className={`w-full min-w-0 flex-1 px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-bold dark:text-slate-100 ${formData.noPhone ? 'opacity-50 grayscale' : ''}`}
             placeholder={formData.noPhone ? 'NÃO POSSUI TELEFONE' : '(00) 00000-0000'}
           />
+          {collectionName === 'customers' && (
+            <label
+              title={
+                !canConfirmPhone
+                  ? 'Informe um número para conferir'
+                  : isPhoneChecked
+                    ? 'Número conferido'
+                    : 'Confirmar que o número para contato está correto'
+              }
+              className={`shrink-0 w-12 flex items-center justify-center rounded-2xl border-2 transition-all select-none focus-within:ring-2 focus-within:ring-blue-500 ${
+                !canConfirmPhone
+                  ? 'opacity-50 grayscale cursor-not-allowed bg-slate-50 dark:bg-slate-950 border-slate-100 dark:border-slate-800'
+                  : isPhoneChecked
+                    ? 'cursor-pointer bg-emerald-500 border-emerald-500 text-white shadow-sm shadow-emerald-500/30 active:scale-95'
+                    : phoneConfirmationError
+                      ? 'cursor-pointer bg-red-50 dark:bg-red-950/30 border-red-500 ring-2 ring-red-500/20 active:scale-95'
+                      : 'cursor-pointer bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 hover:border-emerald-400 active:scale-95'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={isPhoneChecked}
+                disabled={!canConfirmPhone}
+                onChange={(e) => onTogglePhoneConfirmed?.(e.target.checked)}
+                aria-label="Confirmar número para contato"
+                aria-invalid={Boolean(phoneConfirmationError)}
+                aria-describedby={phoneConfirmationError ? 'person-phone-confirmation-error' : undefined}
+                className="sr-only"
+              />
+              {isPhoneChecked ? (
+                <i className="bi bi-check-lg text-lg text-white" aria-hidden="true" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`w-4 h-4 rounded border-2 ${
+                    phoneConfirmationError
+                      ? 'border-red-500 bg-white dark:bg-slate-900'
+                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                  }`}
+                />
+              )}
+            </label>
+          )}
           {collectionName !== 'employees' && (
             <button
               type="button"
@@ -94,6 +154,15 @@ export const PersonContactsSection: React.FC<PersonContactsSectionProps> = ({
             </button>
           )}
         </div>
+        {collectionName === 'customers' && phoneConfirmationError && (
+          <p
+            id="person-phone-confirmation-error"
+            role="alert"
+            className="text-[11px] font-bold text-red-600 dark:text-red-400"
+          >
+            {phoneConfirmationError}
+          </p>
+        )}
       </div>
 
       <div className="md:col-span-2 flex flex-col gap-2">

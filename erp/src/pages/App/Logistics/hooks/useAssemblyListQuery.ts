@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase } from '@/pages/utils/supabaseConfig';
 import { getSettings, subscribeToSettings, AppSettings } from '@/pages/utils/settingsService';
 import { getShowcaseAssemblies } from '@/pages/utils/showcaseAssemblyService';
 import { subscribeToOrderSignals } from '@/pages/utils/orderSyncQueries/sharedOrdersRealtime';
@@ -203,7 +202,6 @@ export function useAssemblyListQuery(filters: Record<string, unknown> = {}) {
     if (!settingsLoaded) return;
 
     let stopped = false;
-    let showroomWasSubscribed = false;
     const requestSourceRefresh = (source: keyof PendingAssemblySources, recovered = false) => {
       if (stopped) return;
       pendingSources.current[source] = true;
@@ -224,18 +222,6 @@ export function useAssemblyListQuery(filters: Record<string, unknown> = {}) {
         requestSourceRefresh('orders', signal === 'reconnected');
       }
     });
-    const showroomChannel = supabase
-      .channel(`assembly-list-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'showroom_assemblies' },
-        () => requestSourceRefresh('showcase')
-      )
-      .subscribe((status) => {
-        if (stopped || status !== 'SUBSCRIBED') return;
-        if (showroomWasSubscribed) requestSourceRefresh('showcase', true);
-        showroomWasSubscribed = true;
-      });
 
     return () => {
       stopped = true;
@@ -243,7 +229,6 @@ export function useAssemblyListQuery(filters: Record<string, unknown> = {}) {
       debounceTimer.current = null;
       pendingSources.current = emptyPendingAssemblySources();
       stopOrders();
-      void supabase.removeChannel(showroomChannel);
     };
   }, [settingsLoaded]);
 

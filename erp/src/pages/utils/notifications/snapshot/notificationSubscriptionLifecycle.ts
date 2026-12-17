@@ -12,6 +12,10 @@ import {
   releaseIfIdle,
 } from './notificationSnapshotFetcher';
 import {
+  OPERATIONAL_REFRESH_EVENT,
+  OPERATIONAL_REFRESH_TOPICS,
+} from '../../../../../../shared-utils/realtime/operationalRefreshTopics';
+import {
   NOTIFICATION_FOCUS_REFRESH_COOLDOWN_MS,
   NOTIFICATION_RECONNECT_BATCH_WINDOW_MS,
 } from './notificationTypes';
@@ -157,29 +161,42 @@ export const startNotificationListeners = () => {
 
   let hasSubscribedOnce = false;
   let hadIssueBeforeFirstSubscription = false;
-  const channel = supabase
-    .channel(`notification-snapshot-updates-${s.generation}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'products', select: ['id'] }, () => refresh(true, false))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variations', select: ['id'] }, () => refresh(true, false))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'desire_matches' }, () => refresh(false, false, true))
-    .subscribe((status) => {
-      if (stopped) return;
-      if (status === 'SUBSCRIBED') {
-        channelReady = true;
-        if (!hasSubscribedOnce) {
-          hasSubscribedOnce = true;
-          if (hadIssueBeforeFirstSubscription) refreshAfterReconnect(3_250);
-          return;
-        }
-        refreshAfterReconnect(3_250);
+  let stockChannelReady = false;
+  let matchChannelReady = false;
+
+  const updateChannelReady = (status: string, which: 'stock' | 'match') => {
+    if (stopped) return;
+    const isSubscribed = status === 'SUBSCRIBED';
+    if (which === 'stock') stockChannelReady = isSubscribed;
+    else matchChannelReady = isSubscribed;
+
+    if (isSubscribed) {
+      channelReady = stockChannelReady && matchChannelReady;
+      if (!channelReady) return;
+      if (!hasSubscribedOnce) {
+        hasSubscribedOnce = true;
+        if (hadIssueBeforeFirstSubscription) refreshAfterReconnect(3_250);
         return;
       }
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-        channelReady = false;
-        if (releaseIfIdle()) return;
-        hadIssueBeforeFirstSubscription = true;
-      }
-    });
+      refreshAfterReconnect(3_250);
+      return;
+    }
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      channelReady = false;
+      if (releaseIfIdle()) return;
+      hadIssueBeforeFirstSubscription = true;
+    }
+  };
+
+  const stockChannel = supabase
+    .channel(OPERATIONAL_REFRESH_TOPICS.STOCK, { config: { private: true } })
+    .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, () => refresh(true, false))
+    .subscribe((status) => updateChannelReady(status, 'stock'));
+
+  const matchChannel = supabase
+    .channel(OPERATIONAL_REFRESH_TOPICS.DESIRE_MATCHES, { config: { private: true } })
+    .on('broadcast', { event: OPERATIONAL_REFRESH_EVENT }, () => refresh(false, false, true))
+    .subscribe((status) => updateChannelReady(status, 'match'));
 
   let conditionKey = JSON.stringify(getSettings().stockNotificationConditions || ['novo']);
   const stopSettings = subscribeToSettings((settings) => {
@@ -246,7 +263,8 @@ export const startNotificationListeners = () => {
     stopOrders();
     stopOrderSignals();
     auth.data.subscription.unsubscribe();
-    void supabase.removeChannel(channel);
+    void supabase.removeChannel(stockChannel);
+    void supabase.removeChannel(matchChannel);
     document.removeEventListener('visibilitychange', focus);
     window.removeEventListener('focus', focus);
   };

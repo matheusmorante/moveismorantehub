@@ -57,7 +57,6 @@ export const fetchPurchaseById = async (
 export const subscribeToPurchasePageChanges = (callback: () => void) => {
   let active = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let hasConnected = false;
   const notify = () => { if (active) callback(); };
   const schedule = () => {
     if (!active) return;
@@ -65,20 +64,11 @@ export const subscribeToPurchasePageChanges = (callback: () => void) => {
     timer = setTimeout(notify, 3000);
   };
   const unsubscribeMutations = subscribeToPurchaseMutations(notify);
-  const channel = supabase.channel('purchase_page_changes_' + Date.now())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, schedule)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_items' }, schedule)
-    .subscribe((status) => {
-      if (status !== 'SUBSCRIBED') return;
-      if (hasConnected) schedule();
-      hasConnected = true;
-    });
   if (typeof window !== 'undefined') window.addEventListener('online', schedule);
   return () => {
     active = false;
     if (timer) clearTimeout(timer);
     unsubscribeMutations();
     if (typeof window !== 'undefined') window.removeEventListener('online', schedule);
-    void supabase.removeChannel(channel);
   };
 };

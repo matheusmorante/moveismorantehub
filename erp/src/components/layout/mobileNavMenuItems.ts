@@ -81,13 +81,6 @@ export const mobileNavMenuItems: any[] = [
       { type: 'header', label: 'FISCAL' },
       {
         type: 'link',
-        to: '/fiscal-documents',
-        icon: 'bi-receipt',
-        iconColor: 'text-emerald-500',
-        label: 'NF de saída',
-      },
-      {
-        type: 'link',
         to: '/estoque/notas-fiscais-entrada',
         icon: 'bi-receipt-cutoff',
         iconColor: 'text-indigo-500',
@@ -161,7 +154,6 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-blue-500',
     bg: 'bg-blue-50 dark:bg-blue-900/20',
     links: [
-      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/sales-order',
         icon: 'bi-receipt',
@@ -185,6 +177,12 @@ export const mobileNavMenuItems: any[] = [
         icon: 'bi-arrow-return-left',
         iconColor: 'text-orange-500',
         label: 'Devoluções',
+      },
+      {
+        to: '/fiscal-documents',
+        icon: 'bi-receipt',
+        iconColor: 'text-emerald-500',
+        label: 'NF de saída',
       },
     ],
   },
@@ -216,7 +214,6 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-amber-500',
     bg: 'bg-amber-50 dark:bg-amber-900/20',
     links: [
-      { type: 'header', label: 'OPERAÇÃO' },
       {
         to: '/finance/transactions',
         icon: 'bi-arrow-left-right',
@@ -250,7 +247,6 @@ export const mobileNavMenuItems: any[] = [
     color: 'text-pink-500',
     bg: 'bg-pink-50 dark:bg-pink-900/20',
     links: [
-      { type: 'header', label: 'CRIAÇÃO' },
       {
         to: '/marketing/site-elements',
         icon: 'bi-images',

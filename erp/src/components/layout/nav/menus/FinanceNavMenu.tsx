@@ -1,7 +1,6 @@
 import React from 'react';
 import type { NavMenuProps } from '../navTypes';
 import NavDropdown from '../NavDropdown';
-import DropdownGroup from '../DropdownGroup';
 import DropdownItem from '../DropdownItem';
 import { useNavMenuClose } from '../useNavMenuClose';
 
@@ -17,10 +16,6 @@ export const FinanceNavMenu: React.FC<Required<NavMenuProps>> = ({
       Beta
     </span>
   ) : null;
-  const hasOperations =
-    permissions.canViewFinanceTransactions ||
-    permissions.canViewFinancePayables ||
-    permissions.canViewFinanceReceivables;
 
   return (
     <NavDropdown
@@ -33,36 +28,32 @@ export const FinanceNavMenu: React.FC<Required<NavMenuProps>> = ({
       disabledTooltip="Em beta: disponível somente para administradores."
       betaBadge={betaBadge}
     >
-      {hasOperations && (
-        <DropdownGroup title="Operação" storageKey="erp-nav-finance-operation">
-          {permissions.canViewFinanceTransactions && (
-            <DropdownItem
-              to="/finance/transactions"
-              icon="bi-arrow-left-right"
-              title="Movimentações"
-              description="Lançamentos financeiros"
-              onClick={close}
-            />
-          )}
-          {permissions.canViewFinancePayables && (
-            <DropdownItem
-              to="/finance/payables"
-              icon="bi-box-arrow-up-right"
-              title="Contas a pagar"
-              description="Compromissos financeiros"
-              onClick={close}
-            />
-          )}
-          {permissions.canViewFinanceReceivables && (
-            <DropdownItem
-              to="/finance/receivables"
-              icon="bi-box-arrow-in-down-left"
-              title="Contas a receber"
-              description="Recebimentos pendentes"
-              onClick={close}
-            />
-          )}
-        </DropdownGroup>
+      {permissions.canViewFinanceTransactions && (
+        <DropdownItem
+          to="/finance/transactions"
+          icon="bi-arrow-left-right"
+          title="Movimentações"
+          description="Lançamentos financeiros"
+          onClick={close}
+        />
+      )}
+      {permissions.canViewFinancePayables && (
+        <DropdownItem
+          to="/finance/payables"
+          icon="bi-box-arrow-up-right"
+          title="Contas a pagar"
+          description="Compromissos financeiros"
+          onClick={close}
+        />
+      )}
+      {permissions.canViewFinanceReceivables && (
+        <DropdownItem
+          to="/finance/receivables"
+          icon="bi-box-arrow-in-down-left"
+          title="Contas a receber"
+          description="Recebimentos pendentes"
+          onClick={close}
+        />
       )}
       {permissions.canViewFinanceSettings && (
         <DropdownItem

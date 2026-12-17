@@ -124,12 +124,17 @@ export function useCustomerSupportRealtimeSync({
       const isCurrent = () => active && generation === channelGeneration;
       if (channel) void supabase.removeChannel(channel);
       channel = supabase
-        .channel(`whatsapp-messages-realtime-${Date.now()}`)
+        .channel(`erp-whatsapp-messages:${selectedConversationId}`, { config: { private: true } })
         .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'whatsapp_messages', filter: `conversation_id=eq.${selectedConversationId}` },
-          (payload) => {
+          'broadcast',
+          { event: 'whatsapp_message' },
+          (msg: any) => {
             if (!isCurrent()) return;
+            const payload = msg?.payload ?? msg;
+            if (!payload?.new) {
+              void syncMessages();
+              return;
+            }
             if (payload.eventType === 'INSERT') {
               const newMessage = mapRowToMessage(payload.new);
               if (activeConvIdRef.current !== newMessage.conversationId) return;
