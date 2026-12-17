@@ -25,7 +25,7 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
   const isSale = state.currentOrder.orderType === 'sale';
   const itemsForOperations = state.items.filter((item) => item.orderItemId && item.description.trim());
   const operations = isSale
-    ? getAppointments(state.shipping, itemsForOperations, state.isNewSaleFlow)
+    ? getAppointments(state.shipping, itemsForOperations, state.isNewSaleFlow, state.items)
     : [];
   const operationOptions: OperationPaymentOption[] | undefined = isSale
     ? operations.map((operation, index) => ({
@@ -47,6 +47,7 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
         previous,
         itemsForOperations,
         state.isNewSaleFlow,
+        state.items,
       );
       if (currentOperations.length !== 1) return previous;
 
@@ -76,6 +77,7 @@ export const PaymentsStepSection: React.FC<PaymentsStepSectionProps> = ({
         previous,
         itemsForOperations,
         state.isNewSaleFlow,
+        state.items,
       );
       const nextOperations = assignPaymentToOperation(currentOperations, payment, operationId);
       return {

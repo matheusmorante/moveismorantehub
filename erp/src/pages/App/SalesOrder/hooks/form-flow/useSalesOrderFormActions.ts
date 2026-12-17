@@ -97,13 +97,22 @@ export function useSalesOrderFormActions({
 
   const clearValidationErrors = useCallback((shouldClear: (key: string) => boolean) => {
     setErrors((previous) => {
+      let changed = false;
       const next = { ...previous };
       Object.keys(next).forEach((key) => {
-        if (shouldClear(key)) delete next[key];
+        if (shouldClear(key)) {
+          delete next[key];
+          changed = true;
+        }
       });
-      return next;
+      return changed ? next : previous;
     });
   }, [setErrors]);
+
+  const setOrderShipping = useCallback((val: React.SetStateAction<Shipping>) => {
+    setShipping(val);
+    clearValidationErrors((key) => key.startsWith('shipping_'));
+  }, [clearValidationErrors, setShipping]);
 
   const jumpToStep = useCallback((step: number) => {
     if (step === 4 && !canAccessLogistics) return;
@@ -167,12 +176,14 @@ export function useSalesOrderFormActions({
     () => ({
       setItems: (update: React.SetStateAction<Item[]>) => {
         setItemsWithHandlingReset(update);
-        clearValidationErrors((key) => key.startsWith('item_') || key === 'items_summary');
+        clearValidationErrors((key) =>
+          key.startsWith('item_') ||
+          key === 'items_summary' ||
+          (key.startsWith('shipping_appointment_') &&
+            (key.endsWith('_items') || key.includes('_handling_') || key.includes('_assembly_')))
+        );
       },
-      setShipping: (val: React.SetStateAction<Shipping>) => {
-        setShipping(val);
-        clearValidationErrors((key) => key.startsWith('shipping_'));
-      },
+      setShipping: setOrderShipping,
       setDeliveryMethod,
       setPayments: setOrderPayments,
       setCustomerData: (...args: any[]) => {
@@ -183,12 +194,19 @@ export function useSalesOrderFormActions({
       handleItemChange: (...args: any[]) => {
         handleItemChange(...args);
         const [index] = args;
-        clearValidationErrors((key) => key.startsWith(`item_${index}_`));
+        clearValidationErrors((key) =>
+          key.startsWith(`item_${index}_`) ||
+          (key.startsWith('shipping_appointment_') && key.endsWith('_items'))
+        );
       },
       handleSelectProduct: (...args: any[]) => {
         handleSelectProduct(...args);
         const [index] = args;
-        clearValidationErrors((key) => key.startsWith(`item_${index}_`));
+        clearValidationErrors((key) =>
+          key.startsWith(`item_${index}_`) ||
+          (key.startsWith('shipping_appointment_') &&
+            (key.endsWith('_items') || key.includes('_handling_') || key.includes('_assembly_')))
+        );
       },
       setSeller: (val: string) => {
         setSeller(val);
@@ -223,6 +241,7 @@ export function useSalesOrderFormActions({
       setItemsWithHandlingReset,
       clearValidationErrors,
       setShipping,
+      setOrderShipping,
       setDeliveryMethod,
       setOrderPayments,
       handleCustomerDataChange,

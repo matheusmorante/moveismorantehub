@@ -43,10 +43,119 @@ export const hasRoutableAddress = (address?: FullAddress) => Boolean(
   )
 );
 
-export const getAppointments = (shipping: Shipping, items: Item[], isNewSale = false): Appointment[] => {
+export const syncAppointmentsWithItems = (
+  appointments: Appointment[],
+  items: Item[],
+): { appointments: Appointment[]; changed: boolean } => {
+  if (!appointments.length) return { appointments, changed: false };
+
+  const itemsWithId = items.filter(
+    (item): item is Item & { orderItemId: string } => Boolean(item.orderItemId),
+  );
+  if (items.length > 0 && itemsWithId.length === 0) {
+    return { appointments, changed: false };
+  }
+
+  const itemById = new Map(itemsWithId.map((item) => [item.orderItemId, item]));
+  const remainingById = new Map<string, number>();
+  for (const item of itemsWithId) {
+    if (Number.isFinite(item.quantity) && item.quantity > 0) {
+      remainingById.set(item.orderItemId, item.quantity);
+    }
+  }
+
+  let changed = false;
+  const nextAppointments = appointments.map((appointment) => {
+    const rawItemIds = Array.isArray(appointment.itemIds) ? appointment.itemIds : [];
+    const seenIds = new Set<string>();
+    const nextItemIds: string[] = [];
+    const hasQuantitiesObj = appointment.itemQuantities !== undefined;
+    const rawQuantities = appointment.itemQuantities || {};
+    const nextQuantities: Record<string, number> = {};
+    let needsQuantitiesObj = hasQuantitiesObj;
+    let appointmentChanged = !Array.isArray(appointment.itemIds);
+
+    for (const itemId of rawItemIds) {
+      if (seenIds.has(itemId) || !itemById.has(itemId)) {
+        appointmentChanged = true;
+        continue;
+      }
+      seenIds.add(itemId);
+
+      const item = itemById.get(itemId)!;
+      const hasExplicitQty = Object.prototype.hasOwnProperty.call(rawQuantities, itemId);
+      const remaining = remainingById.get(itemId);
+
+      if (remaining !== undefined) {
+        if (remaining <= 0) {
+          appointmentChanged = true;
+          continue;
+        }
+        const requested = hasExplicitQty ? rawQuantities[itemId] : item.quantity;
+        if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
+          const assigned = Math.min(requested, remaining);
+          remainingById.set(itemId, Math.max(0, remaining - assigned));
+          nextItemIds.push(itemId);
+          if (hasExplicitQty) {
+            nextQuantities[itemId] = assigned;
+            if (assigned !== requested) appointmentChanged = true;
+          } else if (assigned !== item.quantity) {
+            needsQuantitiesObj = true;
+            nextQuantities[itemId] = assigned;
+            appointmentChanged = true;
+          }
+        } else {
+          nextItemIds.push(itemId);
+          if (hasExplicitQty) nextQuantities[itemId] = requested;
+        }
+      } else {
+        nextItemIds.push(itemId);
+        if (hasExplicitQty) nextQuantities[itemId] = rawQuantities[itemId];
+      }
+    }
+
+    if (hasQuantitiesObj && Object.keys(rawQuantities).length !== Object.keys(nextQuantities).length) {
+      appointmentChanged = true;
+    }
+
+    let nextHandlings = appointment.itemHandlings;
+    if (appointment.itemHandlings !== undefined) {
+      const keptItemSet = new Set(nextItemIds);
+      const filteredHandlings: NonNullable<Appointment['itemHandlings']> = {};
+      for (const key of Object.keys(appointment.itemHandlings)) {
+        if (keptItemSet.has(key)) {
+          filteredHandlings[key] = appointment.itemHandlings[key];
+        } else {
+          appointmentChanged = true;
+        }
+      }
+      nextHandlings = filteredHandlings;
+    }
+
+    if (!appointmentChanged) return appointment;
+    changed = true;
+    return {
+      ...appointment,
+      itemIds: nextItemIds,
+      ...(needsQuantitiesObj ? { itemQuantities: nextQuantities } : {}),
+      ...(appointment.itemHandlings !== undefined ? { itemHandlings: nextHandlings } : {}),
+    };
+  });
+
+  return { appointments: changed ? nextAppointments : appointments, changed };
+};
+
+export const getAppointments = (
+  shipping: Shipping,
+  items: Item[],
+  isNewSale = false,
+  validItems: Item[] = items,
+): Appointment[] => {
   const normalizedShipping = isNewSale ? shipping : normalizeSingleOperationMethod(shipping);
   const schedule = normalizedShipping.scheduling as ScheduleWithAppointments;
-  const appointments: Appointment[] = schedule.appointments?.length ? schedule.appointments : [{
+  const appointments: Appointment[] = schedule.appointments?.length
+    ? syncAppointmentsWithItems(schedule.appointments, validItems).appointments
+    : [{
     id: 'principal',
     deliveryMethod: isNewSale ? undefined : normalizedShipping.deliveryMethod,
     itemIds: items.map((item) => item.orderItemId!),

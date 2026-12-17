@@ -27,6 +27,7 @@ import { hydrateOrderFormForEditing } from '../drafts/orderFormHydration';
 import { useOrderFormSubmission } from './useOrderFormSubmission';
 import type { SchedulingSessionMemory } from '../../ShippingComponents/Agendamento';
 import { resolveFirstItemHandlingType } from '../../orderItemHandling';
+import { syncAppointmentsWithItems } from '../../ShippingComponents/orderAppointmentsNormalization';
 import { useSalesOrderFormActions } from './useSalesOrderFormActions';
 
 export { parseStorageDateToLocal };
@@ -135,6 +136,25 @@ export const useSalesOrderForm = (
   useEffect(() => {
     rememberItemHandlings(shipping.deliveryMethod, items);
   }, [items, rememberItemHandlings, shipping.deliveryMethod]);
+
+  // Mantém os vínculos de itens das operações coerentes quando um item é removido,
+  // substituído por composição ou tem sua quantidade reduzida em outra etapa da venda.
+  useEffect(() => {
+    if (orderType !== 'sale') return;
+    setShipping((previous) => {
+      const appointments = previous.scheduling.appointments;
+      if (!appointments?.length) return previous;
+      const synced = syncAppointmentsWithItems(appointments, items);
+      if (!synced.changed) return previous;
+      return {
+        ...previous,
+        scheduling: {
+          ...previous.scheduling,
+          appointments: synced.appointments,
+        },
+      };
+    });
+  }, [items, orderType, setShipping]);
 
   const getOrderData = useCallback(
     (newStatus?: Order['status']): Order =>

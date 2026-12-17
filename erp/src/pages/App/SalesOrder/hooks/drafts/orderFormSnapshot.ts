@@ -13,7 +13,7 @@ import type { SchedulingSessionMemory } from '../../ShippingComponents/Agendamen
 import { resolveFirstItemHandlingType } from '../../orderItemHandling';
 import { getOperationsFreightTotal, getPrimaryOperationDistance, normalizeOperationFreight } from '../../ShippingComponents/operationFreight';
 import { normalizeSingleOperationMethod } from '../../ShippingComponents/normalizeSingleOperationMethod';
-import { getAppointments } from '../../ShippingComponents/orderAppointmentsNormalization';
+import { getAppointments, syncAppointmentsWithItems } from '../../ShippingComponents/orderAppointmentsNormalization';
 import { assignUnassignedPendingPaymentsToFirstOperation } from '../../components/steps/operationPaymentAssignments';
 
 type CurrentOrderFormValues = Pick<
@@ -154,7 +154,11 @@ export const buildSalesOrderSnapshot = (
   let operationDistance: number | undefined;
   if (s.orderType === 'sale' && resolvedScheduling?.appointments?.length) {
     const defaultDeliveryMethod = s.shipping?.deliveryMethod || 'delivery';
-    const operationAppointments = resolvedScheduling.appointments.map((appointment: NonNullable<Shipping['scheduling']['appointments']>[number]) => ({
+    const syncedAppointments = syncAppointmentsWithItems(
+      resolvedScheduling.appointments,
+      Array.isArray(s.items) ? s.items : [],
+    ).appointments;
+    const operationAppointments = syncedAppointments.map((appointment: NonNullable<Shipping['scheduling']['appointments']>[number]) => ({
       ...appointment,
       ...(!s.isNewSaleFlow && !appointment.deliveryMethod
         ? { deliveryMethod: defaultDeliveryMethod }
@@ -327,7 +331,7 @@ export const prepareOrderForFormEditing = (order: Order) => {
       return { ...payment, id };
     });
     const appointments = normalizedShipping.scheduling.appointments?.length
-      ? normalizedShipping.scheduling.appointments
+      ? syncAppointmentsWithItems(normalizedShipping.scheduling.appointments, normalizedItems).appointments
       : getAppointments(normalizedShipping, normalizedItems, false);
     const hasOperationPaymentAssignments = appointments.some((appointment) =>
       Array.isArray(appointment.payments),

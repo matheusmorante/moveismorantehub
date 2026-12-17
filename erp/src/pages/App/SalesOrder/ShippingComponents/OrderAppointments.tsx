@@ -24,6 +24,7 @@ import {
   getAppointments,
   hasRoutableAddress,
   removeAutoServiceToolNoticesForAppointments,
+  syncAppointmentsWithItems,
 } from './orderAppointmentsNormalization';
 
 interface Props {
@@ -52,7 +53,7 @@ export const OrderAppointments: React.FC<Props> = ({
   const [activeOperationSteps, setActiveOperationSteps] = useState<Record<string, OperationStep>>({});
   const memoryRefs = useRef<Record<string, React.MutableRefObject<SchedulingSessionMemory | null>>>({});
   const selectableItems = items.filter((item) => item.orderItemId && item.description.trim());
-  const appointments = getAppointments(shipping, selectableItems, isNewSaleFlow);
+  const appointments = getAppointments(shipping, selectableItems, isNewSaleFlow, items);
   const schedulingValidationErrors = validateShippingScheduling(
     { ...shipping.scheduling, appointments },
     shipping.deliveryMethod,
@@ -77,10 +78,11 @@ export const OrderAppointments: React.FC<Props> = ({
     if (currentItems.length === 0) {
       if (!shipping.scheduling.appointments?.length) return;
       setShipping((previous) => {
+        const syncedItems = syncAppointmentsWithItems(previous.scheduling.appointments || [], items);
         const serviceNotices = removeAutoServiceToolNoticesForAppointments(
-          previous.scheduling.appointments || [],
+          syncedItems.appointments,
         );
-        let changed = serviceNotices.changed;
+        let changed = syncedItems.changed || serviceNotices.changed;
         const appointmentsWithPaymentNotices = serviceNotices.appointments.map((appointment) => {
           const paymentNoticeSync = syncOperationPaymentNotices(
             appointment.notices,
@@ -100,13 +102,16 @@ export const OrderAppointments: React.FC<Props> = ({
     }
     setShipping((previous) => {
       const hasStoredAppointments = Boolean(previous.scheduling.appointments?.length);
+      const syncedExistingItems = hasStoredAppointments
+        ? syncAppointmentsWithItems(previous.scheduling.appointments || [], items)
+        : { appointments: [], changed: false };
       const hasSingleMethodMismatch = !isNewSaleFlow && previous.scheduling.appointments?.length === 1 &&
         previous.scheduling.appointments[0].deliveryMethod !== previous.deliveryMethod;
       const hasLegacyNotices = previous.callBeforeDelivery !== undefined ||
         previous.bringCardMachine !== undefined || previous.callOnArrival !== undefined;
-      const current = getAppointments(previous, currentItems, isNewSaleFlow);
+      const current = getAppointments(previous, currentItems, isNewSaleFlow, items);
       const serviceNotices = removeAutoServiceToolNoticesForAppointments(current);
-      let changed = !hasStoredAppointments || hasSingleMethodMismatch || hasLegacyNotices || serviceNotices.changed;
+      let changed = !hasStoredAppointments || syncedExistingItems.changed || hasSingleMethodMismatch || hasLegacyNotices || serviceNotices.changed;
       const next = serviceNotices.appointments.map((appointment, index) => {
         const notices = { ...appointment.notices };
         let noticesChanged = false;
@@ -168,7 +173,7 @@ export const OrderAppointments: React.FC<Props> = ({
     options: { autoCalculateValue?: boolean; clearRoute?: boolean } = {},
   ) => {
     setShipping((previous) => {
-      const current = getAppointments(previous, selectableItems, isNewSaleFlow);
+      const current = getAppointments(previous, selectableItems, isNewSaleFlow, items);
       const normalizedAppointments = normalizeOperationFreight(
         update(current),
         previous.deliveryMethod,

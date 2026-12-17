@@ -765,5 +765,112 @@ describe('vinculação de cliente e toggle de usar mesmo endereço (useCustomerA
     });
     expect(result.current.state.isSaving).toBe(false);
   });
+
+  it('limpa itens removidos das operações anteriores para não marcar dados faltantes ao criar novo item e nova operação', async () => {
+    const base = valid();
+    const itemA = { ...base.items[0], orderItemId: 'item-a', description: 'Mesa', unitPrice: 100 };
+    const itemB = { ...base.items[0], orderItemId: 'item-b', description: 'Cadeira', unitPrice: 50 };
+    const itemC = { ...base.items[0], orderItemId: 'item-c', description: 'Sofá', unitPrice: 200 };
+    const op1 = {
+      id: 'principal',
+      deliveryMethod: 'pickup' as const,
+      itemIds: ['item-a', 'item-b'],
+      itemQuantities: { 'item-a': 1, 'item-b': 1 },
+      itemHandlings: {
+        'item-a': { handlingType: 'Na caixa', assemblyResponsible: '' as const },
+        'item-b': { handlingType: 'Na caixa', assemblyResponsible: '' as const },
+      },
+      scheduling: base.shipping.scheduling,
+    };
+    const existing = {
+      ...base,
+      id: 'venda-existente',
+      orderIndex: 1201,
+      items: [itemA, itemB],
+      payments: [{ method: 'Dinheiro', status: 'Pago', amount: 300 }],
+      shipping: {
+        ...base.shipping,
+        orderType: 'Na caixa',
+        scheduling: { ...base.shipping.scheduling, appointments: [op1] },
+      },
+    };
+
+    let formRef!: Owner;
+    const FlowHarness = () => {
+      const form = useSalesOrderForm();
+      formRef = form;
+      React.useEffect(() => { form.actions.loadOrderForEditing(existing); }, []);
+      if (!form.state.currentOrderId) return null;
+      return (
+        <OrderAppointments
+          shipping={form.state.shipping}
+          setShipping={form.actions.setShipping}
+          items={form.state.items}
+          customerData={form.state.customerData}
+          errors={form.state.errors}
+          isNewSale={form.state.isNewSaleFlow}
+          isSale
+        />
+      );
+    };
+
+    render(<FlowHarness />);
+    expect(screen.queryByText('Falta preencher')).toBeNull();
+
+    // 1. Tira item-b e cria novo item-c
+    act(() => {
+      formRef.actions.setItems([itemA, itemC]);
+    });
+    expect(formRef.state.shipping.scheduling.appointments?.[0].itemIds).toEqual(['item-a']);
+    expect(formRef.state.shipping.scheduling.appointments?.[0].itemQuantities).toEqual({ 'item-a': 1 });
+    expect(formRef.state.shipping.scheduling.appointments?.[0].itemHandlings).toEqual({
+      'item-a': { handlingType: 'Na caixa', assemblyResponsible: '' },
+    });
+
+    // 2. Cria uma segunda operação vinculando o novo item-c
+    act(() => {
+      formRef.actions.setShipping((previous) => ({
+        ...previous,
+        scheduling: {
+          ...previous.scheduling,
+          appointments: [
+            ...(previous.scheduling.appointments || []),
+            {
+              id: 'op-2',
+              deliveryMethod: 'pickup',
+              itemIds: ['item-c'],
+              itemQuantities: { 'item-c': 1 },
+              itemHandlings: { 'item-c': { handlingType: 'Na caixa', assemblyResponsible: '' } },
+              scheduling: base.shipping.scheduling,
+            },
+          ],
+        },
+      }));
+    });
+
+    // 3. Nenhuma operação (especialmente a anterior) deve acusar "Falta preencher"
+    expect(screen.queryByText('Falta preencher')).toBeNull();
+    expect(screen.getAllByText('1 item').length).toBeGreaterThanOrEqual(2);
+
+    // 4. A finalização deve concluir sem erro de item removido na operação anterior
+    let completed: unknown;
+    await act(async () => {
+      completed = await formRef.actions.handleCompleteOrder();
+    });
+    expect(completed).toBeTruthy();
+    expect(formRef.state.errors).toEqual({});
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shipping: expect.objectContaining({
+          scheduling: expect.objectContaining({
+            appointments: [
+              expect.objectContaining({ id: 'principal', itemIds: ['item-a'], itemQuantities: { 'item-a': 1 } }),
+              expect.objectContaining({ id: 'op-2', itemIds: ['item-c'], itemQuantities: { 'item-c': 1 } }),
+            ],
+          }),
+        }),
+      }),
+    );
+  });
 });
 
