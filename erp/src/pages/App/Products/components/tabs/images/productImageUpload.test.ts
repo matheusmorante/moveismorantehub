@@ -50,12 +50,29 @@ describe('optimized image upload boundary', () => {
     const url = await uploadOptimizedProductImage(oversized);
     expect(url).toMatch(/\.jpg$/);
     expect(mocks.compress).toHaveBeenCalledTimes(3);
-    expect(mocks.compress.mock.calls[0][1]).toMatchObject({ maxMB: 2.5, maxWidth: 2048, fileType: 'image/jpeg' });
+    expect(mocks.compress.mock.calls[0][1]).toMatchObject({ maxMB: 2, maxWidth: 2048, fileType: 'image/jpeg' });
     expect(mocks.upload.mock.calls[0][0]).toBe(compressed);
   });
-  it('blocks upload when an oversized image still exceeds 5 MB after compression fallback', async () => {
+  it('progressively steps down resolution and format until fitting the catalog target size', async () => {
+    const oversized = new File([new Uint8Array(6 * 1024 * 1024)], '200mp.jpg', { type: 'image/jpeg' });
+    const firstPassStillBig = new File([new Uint8Array(2.6 * 1024 * 1024)], '200mp.jpg', { type: 'image/jpeg' });
+    const secondPassAccepted = new File([new Uint8Array(1.1 * 1024 * 1024)], '200mp.webp', { type: 'image/webp' });
+    mocks.compress
+      .mockResolvedValueOnce(firstPassStillBig)
+      .mockResolvedValueOnce(secondPassAccepted)
+      .mockResolvedValueOnce(new File(['medium'], '200mp.webp', { type: 'image/webp' }))
+      .mockResolvedValueOnce(new File(['thumb'], '200mp.webp', { type: 'image/webp' }));
+
+    const url = await uploadOptimizedProductImage(oversized);
+    expect(url).toMatch(/\.webp$/);
+    expect(mocks.compress).toHaveBeenCalledTimes(4);
+    expect(mocks.compress.mock.calls[1][1]).toMatchObject({ maxMB: 1.8, maxWidth: 1600, fileType: 'image/webp' });
+    expect(mocks.upload.mock.calls[0][0]).toBe(secondPassAccepted);
+  });
+  it('blocks upload when an oversized image still exceeds 4.5 MB after all compression passes', async () => {
     const giant = new File([new Uint8Array(6 * 1024 * 1024)], 'giant.jpg', { type: 'image/jpeg' });
     await expect(uploadOptimizedProductImage(giant)).rejects.toMatchObject({ knownFailure: true });
+    expect(mocks.compress).toHaveBeenCalledTimes(4);
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 });

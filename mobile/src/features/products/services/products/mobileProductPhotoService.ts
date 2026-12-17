@@ -131,30 +131,41 @@ async function prepareCatalogSafeMobileOriginal(
     return { blob, contentType };
   }
 
-  let preparedBlob = blob;
-  let preparedContentType = contentType;
-  let extensionOverride: string | undefined;
+  let bestBlob = blob;
+  let bestContentType = contentType;
+  let bestExtensionOverride: string | undefined;
 
   if (sourceUri) {
-    const keepJpeg = contentType.toLowerCase().includes('jpeg') && Boolean(SaveFormat.JPEG);
-    const format = keepJpeg ? SaveFormat.JPEG : SaveFormat.WEBP;
-    preparedBlob = await createOptimizedImageBlob(sourceUri, {
-      maxDimension: CATALOG_SAFE_ORIGINAL_IMAGE.maxDimension,
-      maxSizeBytes: CATALOG_SAFE_ORIGINAL_IMAGE.targetSizeBytes,
-      initialQuality: CATALOG_SAFE_ORIGINAL_IMAGE.initialQuality,
-      format,
-    });
-    preparedContentType = keepJpeg ? 'image/jpeg' : 'image/webp';
-    extensionOverride = keepJpeg ? 'jpg' : 'webp';
+    for (const step of CATALOG_SAFE_ORIGINAL_IMAGE.progressiveSteps) {
+      const keepJpeg = !step.forceWebp && contentType.toLowerCase().includes('jpeg') && Boolean(SaveFormat.JPEG);
+      const format = keepJpeg ? SaveFormat.JPEG : SaveFormat.WEBP;
+      const candidate = await createOptimizedImageBlob(sourceUri, {
+        maxDimension: step.maxDimension,
+        maxSizeBytes: step.targetSizeBytes,
+        initialQuality: step.initialQuality,
+        format,
+      });
+      const candidateType = keepJpeg ? 'image/jpeg' : 'image/webp';
+      const candidateExt = keepJpeg ? 'jpg' : 'webp';
+
+      if (candidate.size < bestBlob.size || bestBlob === blob) {
+        bestBlob = candidate;
+        bestContentType = candidateType;
+        bestExtensionOverride = candidateExt;
+      }
+      if (candidate.size <= step.targetSizeBytes) {
+        return { blob: candidate, contentType: candidateType, extensionOverride: candidateExt };
+      }
+    }
   }
 
-  if (preparedBlob.size > CATALOG_SAFE_ORIGINAL_IMAGE.maxUploadBytes) {
-    throw new Error(
-      'A foto ultrapassa o limite máximo de 5 MB para publicação no catálogo. Selecione uma foto menor ou recorte-a antes de enviar.'
-    );
+  if (bestBlob.size <= CATALOG_SAFE_ORIGINAL_IMAGE.maxUploadBytes) {
+    return { blob: bestBlob, contentType: bestContentType, extensionOverride: bestExtensionOverride };
   }
 
-  return { blob: preparedBlob, contentType: preparedContentType, extensionOverride };
+  throw new Error(
+    'Não foi possível reduzir a foto para o limite aceito pelo catálogo (4,5 MB).'
+  );
 }
 
 async function uploadPhotoObject(blob: Blob, objectKey: string, contentType: string): Promise<string> {

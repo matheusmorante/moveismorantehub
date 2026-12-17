@@ -3,11 +3,17 @@
  * O nome original continua sendo a referência para montar os caminhos irmãos.
  */
 export const CATALOG_SAFE_ORIGINAL_IMAGE = {
-  compressThresholdBytes: 3 * 1024 * 1024,
-  maxUploadBytes: 5 * 1024 * 1024,
+  compressThresholdBytes: 2.5 * 1024 * 1024,
+  maxUploadBytes: 4.5 * 1024 * 1024,
   maxDimension: 2048,
-  targetSizeBytes: 2.5 * 1024 * 1024,
+  targetSizeBytes: 2 * 1024 * 1024,
   initialQuality: 0.88,
+  progressiveSteps: [
+    { maxDimension: 2048, targetSizeBytes: 2 * 1024 * 1024, initialQuality: 0.88, forceWebp: false },
+    { maxDimension: 1600, targetSizeBytes: 1.8 * 1024 * 1024, initialQuality: 0.82, forceWebp: true },
+    { maxDimension: 1280, targetSizeBytes: 1.2 * 1024 * 1024, initialQuality: 0.75, forceWebp: true },
+    { maxDimension: 1000, targetSizeBytes: 0.8 * 1024 * 1024, initialQuality: 0.7, forceWebp: true },
+  ],
 } as const;
 
 export const PRODUCT_IMAGE_DERIVATIVES = {

@@ -8,8 +8,9 @@ import {
   PRODUCT_IMAGE_DERIVATIVES,
 } from '../../../../../../../../shared-utils/productImageDerivatives';
 
-function resolveOriginalCompressionMime(mimeType: string): 'image/jpeg' | 'image/webp' {
-  return mimeType.toLowerCase() === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+function resolveOriginalCompressionMime(mimeType: string, forceWebp: boolean): 'image/jpeg' | 'image/webp' {
+  if (!forceWebp && mimeType.toLowerCase() === 'image/jpeg') return 'image/jpeg';
+  return 'image/webp';
 }
 
 function resolveFileExtension(file: File): string {
@@ -19,39 +20,54 @@ function resolveFileExtension(file: File): string {
   return nameExt || 'webp';
 }
 
-async function prepareCatalogSafeOriginal(file: File): Promise<File> {
+async function prepareCatalogSafeOriginal(file: File, isCurrent: () => boolean): Promise<File> {
   if (file.size <= CATALOG_SAFE_ORIGINAL_IMAGE.compressThresholdBytes) return file;
 
-  const targetMime = resolveOriginalCompressionMime(file.type);
-  const prepared = await withTimeout(
-    compressImageToFile(file, {
-      maxMB: CATALOG_SAFE_ORIGINAL_IMAGE.targetSizeBytes / (1024 * 1024),
-      maxWidth: CATALOG_SAFE_ORIGINAL_IMAGE.maxDimension,
-      fileType: targetMime,
-      initialQuality: CATALOG_SAFE_ORIGINAL_IMAGE.initialQuality,
-    }),
-    15_000,
-    null,
-    'Otimizar foto original'
-  ).catch(() => {
-    throw Object.assign(new Error('Não foi possível otimizar a foto para o limite do catálogo.'), { knownFailure: true });
-  });
+  let smallestCandidate = file;
 
-  if (!prepared) {
-    throw Object.assign(new Error('A otimização da foto demorou demais.'), { knownFailure: true });
+  for (const step of CATALOG_SAFE_ORIGINAL_IMAGE.progressiveSteps) {
+    if (!isCurrent()) {
+      throw Object.assign(new Error('O contexto da foto mudou.'), { knownFailure: true });
+    }
+    const targetMime = resolveOriginalCompressionMime(file.type, step.forceWebp);
+    const compressed = await withTimeout(
+      compressImageToFile(smallestCandidate, {
+        maxMB: step.targetSizeBytes / (1024 * 1024),
+        maxWidth: step.maxDimension,
+        fileType: targetMime,
+        initialQuality: step.initialQuality,
+      }),
+      25_000,
+      null,
+      'Otimizar foto original'
+    ).catch(() => {
+      throw Object.assign(new Error('Não foi possível otimizar a foto para o limite do catálogo.'), { knownFailure: true });
+    });
+
+    if (!compressed) {
+      throw Object.assign(new Error('A otimização da foto demorou demais.'), { knownFailure: true });
+    }
+    if (compressed.size < smallestCandidate.size) {
+      smallestCandidate = compressed;
+    }
+    if (compressed.size <= step.targetSizeBytes) {
+      return compressed;
+    }
   }
-  if (prepared.size > CATALOG_SAFE_ORIGINAL_IMAGE.maxUploadBytes) {
-    throw Object.assign(
-      new Error('A foto ultrapassa o limite de 5 MB mesmo após otimização. Reduza ou recorte a imagem antes de enviar.'),
-      { knownFailure: true }
-    );
+
+  if (smallestCandidate.size <= CATALOG_SAFE_ORIGINAL_IMAGE.maxUploadBytes) {
+    return smallestCandidate;
   }
-  return prepared;
+
+  throw Object.assign(
+    new Error('Não foi possível reduzir a foto para o limite aceito pelo catálogo (4,5 MB).'),
+    { knownFailure: true }
+  );
 }
 
 /**
  * Faz compressão e upload otimizado de uma imagem de produto para o R2,
- * garantindo que a versão principal fique dentro do limite seguro para o catálogo Meta/WhatsApp
+ * ajustando progressivamente dimensões e qualidade quando necessário para caber no catálogo Meta/WhatsApp
  * e gerando a versão média em webp (1000px) e thumbnail em webp (200px).
  *
  * @param file Arquivo da imagem a ser processada
@@ -63,7 +79,7 @@ export async function uploadOptimizedProductImage(file: File, options?: { isCurr
   const assertCurrent = () => { if (!current()) throw Object.assign(new Error('O contexto da foto mudou.'), { knownFailure: true }); };
   assertCurrent();
 
-  const originalFile = await prepareCatalogSafeOriginal(file);
+  const originalFile = await prepareCatalogSafeOriginal(file, current);
   assertCurrent();
 
   const fileExt = resolveFileExtension(originalFile);

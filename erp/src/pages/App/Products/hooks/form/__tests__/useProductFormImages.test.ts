@@ -194,7 +194,7 @@ describe('useProductFormImages', () => {
       await result.current.handleFileChange({ files: [giant] });
     });
 
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('limite de 5 MB'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('4,5 MB'));
     expect(uploadFile).not.toHaveBeenCalled();
     expect(formData.images).toHaveLength(0);
   });
