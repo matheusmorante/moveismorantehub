@@ -147,12 +147,12 @@ export const applyProductFiltersAndSort = async (
   if (options?.categoryIds?.length) {
     const categoryFilters = await Promise.all(
       Array.from(new Set(options.categoryIds.filter(Boolean))).map((categoryId) =>
-        fetchProductListCategoryFilter(supabase, categoryId)
+        fetchProductListCategoryFilter(supabase, categoryId, signal)
       )
     );
     q = q.or(categoryFilters.join(','));
   } else if (options?.category && options.category !== 'Serviços' && options.category !== 'Produtos') {
-    q = q.or(await fetchProductListCategoryFilter(supabase, options.category));
+    q = q.or(await fetchProductListCategoryFilter(supabase, options.category, signal));
   } else if (options?.category === 'Serviços') {
     q = q.eq('item_type', 'service');
   } else if (options?.category === 'Produtos') {

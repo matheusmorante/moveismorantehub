@@ -23,19 +23,26 @@ export const buildProductListCategoryFilter = (
 
 export const fetchProductListCategoryFilter = async (
   client: { from: (table: string) => any },
-  categoryId: string
+  categoryId: string,
+  signal?: AbortSignal,
 ): Promise<string> => {
+  if (signal?.aborted) throw new Error('Busca de produtos cancelada.');
   const [categoryResult, categoryLinksResult] = await Promise.all([
     withAbortTimeout(
       client.from('categories').select('name').eq('id', categoryId).maybeSingle(),
       'products:category-name',
+      undefined,
+      signal,
     ),
     withAbortTimeout(
       client.from('product_categories').select('product_id').eq('category_id', categoryId),
       'products:category-links',
+      undefined,
+      signal,
     ),
   ]);
 
+  if (signal?.aborted) throw new Error('Busca de produtos cancelada.');
   if (categoryResult.error) throw categoryResult.error;
   if (categoryLinksResult.error) throw categoryLinksResult.error;
 

@@ -43,15 +43,16 @@ export function useMobileProductsQueryState({
     canViewCompositions,
     isAdministrator,
   });
+  const { currentPage, requestFiltersKey, setCurrentPage } = filters;
 
   const loadRequestGuardRef = useRef(createMobileProductListRequestGuard());
   const successfulSnapshotKeyRef = useRef<string | null>(null);
   const reloadCurrentProductPageRef = useRef<() => Promise<void>>(async () => undefined);
-  const previousRequestFiltersKeyRef = useRef(filters.requestFiltersKey);
+  const previousRequestFiltersKeyRef = useRef(requestFiltersKey);
 
   const requestPage = resolveMobileProductListRequestPage(
-    filters.currentPage,
-    filters.requestFiltersKey,
+    currentPage,
+    requestFiltersKey,
     previousRequestFiltersKeyRef.current
   );
 
@@ -73,6 +74,7 @@ export function useMobileProductsQueryState({
   const loadProducts = useCallback(
     async (pull = false, page = 1) => {
       const requestId = loadRequestGuardRef.current.begin();
+      const signal = loadRequestGuardRef.current.signal;
       const requestedSnapshotKey = JSON.stringify([
         filters.requestFiltersKey,
         page,
@@ -129,6 +131,7 @@ export function useMobileProductsQueryState({
         const { data, total } = await retryMobileProductListReadOnce(
           () =>
             fetchMobileProductsPage(values.page, values.itemsPerPage, {
+              signal,
               search: values.search,
               statusFilter: resolveMobileProductStatusFilter(values.statusFilter, values.search),
               includeDeactivated:
@@ -203,16 +206,17 @@ export function useMobileProductsQueryState({
   }, [filters.currentPage, loadProducts]);
 
   useEffect(() => {
-    const filtersChanged = previousRequestFiltersKeyRef.current !== filters.requestFiltersKey;
+    const guard = loadRequestGuardRef.current;
+    const filtersChanged = previousRequestFiltersKeyRef.current !== requestFiltersKey;
     if (filtersChanged) {
-      previousRequestFiltersKeyRef.current = filters.requestFiltersKey;
-      filters.setCurrentPage(1);
+      previousRequestFiltersKeyRef.current = requestFiltersKey;
+      setCurrentPage(1);
     }
 
     if (enabled && profileReady) {
       loadProducts(false, requestPage);
     } else {
-      loadRequestGuardRef.current.invalidate();
+      guard.invalidate();
       setProducts([]);
       setTotalItems(0);
       successfulSnapshotKeyRef.current = null;
@@ -221,9 +225,9 @@ export function useMobileProductsQueryState({
       setRefreshing(false);
     }
     return () => {
-      loadRequestGuardRef.current.invalidate();
+      guard.invalidate();
     };
-  }, [enabled, filters.requestFiltersKey, filters.setCurrentPage, loadProducts, profileReady, requestPage]);
+  }, [enabled, requestFiltersKey, setCurrentPage, loadProducts, profileReady, requestPage]);
 
   const totalPages = Math.max(1, Math.ceil(totalItems / filters.itemsPerPage));
   const hasSuccessfulCurrentPageSnapshot =
@@ -236,10 +240,10 @@ export function useMobileProductsQueryState({
   );
 
   useEffect(() => {
-    if (pageAfterCurrentResult !== filters.currentPage) {
-      filters.setCurrentPage(pageAfterCurrentResult);
+    if (pageAfterCurrentResult !== currentPage) {
+      setCurrentPage(pageAfterCurrentResult);
     }
-  }, [filters.currentPage, filters.setCurrentPage, pageAfterCurrentResult]);
+  }, [currentPage, setCurrentPage, pageAfterCurrentResult]);
 
   const reloadCurrentProductPage = useCallback(() => reloadCurrentProductPageRef.current(), []);
   const refresh = useCallback(

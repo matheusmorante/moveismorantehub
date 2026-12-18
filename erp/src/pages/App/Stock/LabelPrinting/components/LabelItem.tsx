@@ -40,14 +40,15 @@ export const LabelItem: React.FC<LabelItemProps> = ({
   const isPriceLabel = config.category === 'precos';
 
   const canOverflowLabel = config.category === 'logos' || config.category === 'precos';
+  const isDefaultWhiteLogoBg =
+    config.category === 'logos' &&
+    (!config.bg_color || /^#(?:fff|ffffff)$/i.test(config.bg_color.trim()) || config.bg_color === 'white');
   const bleedStyle: React.CSSProperties = {
     width: '100%',
     height: '100%',
-    backgroundColor: hideContent
+    backgroundColor: hideContent || isPriceLabel || isDefaultWhiteLogoBg
       ? 'transparent'
-      : isPriceLabel
-        ? 'transparent'
-        : config.bg_color || 'white',
+      : config.bg_color || 'white',
     boxSizing: 'border-box',
     display: isPriceLabel ? 'block' : 'flex',
     alignItems: isPriceLabel ? undefined : 'center',
@@ -74,11 +75,9 @@ export const LabelItem: React.FC<LabelItemProps> = ({
     overflow: canOverflowLabel ? 'visible' : 'hidden',
     boxSizing: 'border-box',
     borderRadius: isRound ? '50%' : undefined,
-    backgroundColor: hideContent
+    backgroundColor: hideContent || isPriceLabel || isDefaultWhiteLogoBg
       ? 'transparent'
-      : isPriceLabel
-        ? 'transparent'
-        : config.bg_color || 'white',
+      : config.bg_color || 'white',
     padding: 0,
     margin: 0,
   };

@@ -157,6 +157,31 @@ describe('useProducts query snapshot', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('cancela a página anterior na troca de filtro e a página atual ao sair', async () => {
+    mocks.fetchProductsPage.mockImplementation((_page, _size, _filters, { signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('Cancelada', 'AbortError')), {
+          once: true,
+        });
+      })
+    );
+    const { rerender, unmount } = renderHook(
+      ({ search }: { search: string }) => useProducts({ search }),
+      { initialProps: { search: 'mesa' }, wrapper: createWrapper() }
+    );
+
+    await waitFor(() => expect(mocks.fetchProductsPage).toHaveBeenCalledTimes(1));
+    const first = mocks.fetchProductsPage.mock.calls[0][3].signal;
+    expect(first.aborted).toBe(false);
+    rerender({ search: 'cadeira' });
+    await waitFor(() => expect(mocks.fetchProductsPage).toHaveBeenCalledTimes(2));
+    const second = mocks.fetchProductsPage.mock.calls[1][3].signal;
+    expect(first.aborted).toBe(true);
+    expect(second.aborted).toBe(false);
+    unmount();
+    expect(second.aborted).toBe(true);
+  });
+
   it('starts filtered queries on page one without requesting the old page first', async () => {
     mocks.fetchProductsPage.mockResolvedValue({ data: [], total: 40 });
     const { result, rerender } = renderHook(
@@ -176,7 +201,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ search: 'acabamento' }),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
   });
 
@@ -192,7 +217,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: 'category-a', itemType: 'composition' }),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
 
     act(() => result.current.setCurrentPage(3));
@@ -206,7 +231,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: 'category-b', itemType: 'composition' }),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
     expect(result.current.currentPage).toBe(1);
 
@@ -221,7 +246,7 @@ describe('useProducts query snapshot', () => {
       1,
       15,
       expect.objectContaining({ category: '', itemType: 'composition' }),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
     expect(result.current.currentPage).toBe(1);
   });
@@ -297,7 +322,7 @@ describe('useProducts query snapshot', () => {
         status: 'hidden',
         itemType: 'composition',
       }),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
     expect(result.current.currentPage).toBe(1);
   });
@@ -315,7 +340,7 @@ describe('useProducts query snapshot', () => {
       3,
       15,
       expect.any(Object),
-      { throwOnError: true, includeTrashEligibility: false }
+      { throwOnError: true, includeTrashEligibility: false, signal: expect.any(AbortSignal) }
     );
     expect(result.current.currentPage).toBe(3);
     expect(result.current.itemsPerPage).toBe(15);

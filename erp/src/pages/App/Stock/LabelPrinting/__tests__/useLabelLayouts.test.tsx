@@ -389,4 +389,87 @@ describe('useLabelLayouts', () => {
       logos_round: customRound24.id,
     });
   });
+
+  it('isola o modelo fixo por tipo de etiqueta e evita lista vazia ao sair de logos redondo para preço', async () => {
+    const { saveSettings, subscribeToSettings } = await import('../../../../utils/settingsService');
+    let settingsListener: ((settings: Record<string, unknown>) => void) | undefined;
+    vi.mocked(subscribeToSettings).mockImplementation((cb) => {
+      settingsListener = cb as (settings: Record<string, unknown>) => void;
+      return () => undefined;
+    });
+    vi.mocked(saveSettings).mockResolvedValue({ confirmed: true, cached: true });
+
+    const { result, rerender } = renderHook(
+      ({ category }: { category: 'logos' | 'precos' | 'identificacao' | 'posts' }) =>
+        useLabelLayouts({ selectedCategory: category }),
+      { initialProps: { category: 'logos' } }
+    );
+
+    act(() => {
+      settingsListener?.({
+        defaultLabelLayoutIds: { logos: 'logo_round_4x6', logos_round: 'logo_round_4x6' },
+      });
+    });
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe('logo_round_4x6');
+      expect(result.current.config.type).toBe('round');
+    });
+
+    // Ir para preços não deve manter logo redondo nem deixar layoutModels vazio
+    rerender({ category: 'precos' });
+    await waitFor(() => {
+      expect(result.current.layoutModels.length).toBeGreaterThan(0);
+      expect(result.current.layoutModels.every((m) => m.category === 'precos')).toBe(true);
+      expect(result.current.config.category).toBe('precos');
+      expect(result.current.config.type).toBe('rect');
+      expect(result.current.config.layoutId).toBe('preco_2x5_restored');
+    });
+
+    // Fixar modelo em preços preserva o pin de logos
+    await act(async () => {
+      expect(await result.current.toggleDefaultLayout('preco_1x1', 'precos')).toBe(true);
+    });
+    expect(result.current.defaultLayoutIds).toEqual({
+      logos: 'logo_round_4x6',
+      logos_round: 'logo_round_4x6',
+      precos_rect: 'preco_1x1',
+    });
+
+    // Identificação continua sem pin e não herda logos nem preços
+    rerender({ category: 'identificacao' });
+    await waitFor(() => {
+      expect(result.current.layoutModels.length).toBeGreaterThan(0);
+      expect(result.current.config.category).toBe('identificacao');
+      expect(result.current.config.type).toBe('rect');
+      expect(result.current.config.layoutId).toBe('ident_2x5');
+    });
+
+    // Posts não herda pin de logos
+    rerender({ category: 'posts' });
+    await waitFor(() => {
+      expect(result.current.layoutModels.map((m) => m.id)).toEqual(['post_square']);
+      expect(result.current.config.category).toBe('posts');
+      expect(result.current.config.layoutId).toBe('post_square');
+    });
+
+    // Desafixar em preços remove apenas o pin de preços
+    rerender({ category: 'precos' });
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe('preco_1x1');
+    });
+    await act(async () => {
+      expect(await result.current.toggleDefaultLayout('preco_1x1', 'precos')).toBe(true);
+    });
+    expect(result.current.defaultLayoutIds).toEqual({
+      logos: 'logo_round_4x6',
+      logos_round: 'logo_round_4x6',
+    });
+
+    // Voltar para logos reaplica o pin redondo de logos
+    rerender({ category: 'logos' });
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe('logo_round_4x6');
+      expect(result.current.config.type).toBe('round');
+    });
+  });
 });

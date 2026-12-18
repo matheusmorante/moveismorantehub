@@ -9,6 +9,7 @@ import {
   type LabelType,
 } from '../../../utils/LabelConstants';
 import type { CategoryType } from '../useLabelCategory';
+import { getPinnedLabelLayoutId } from './defaultLabelLayout';
 
 interface UseLabelLayoutSelectionParams {
   selectedCategory: CategoryType | null;
@@ -149,8 +150,7 @@ export function useLabelLayoutSelection({
   );
 
   const layoutModels = useMemo(() => {
-    const matchesCategory = (m: GridModel) =>
-      m.category === selectedCategory && (selectedCategory === 'logos' || m.type === config.type);
+    const matchesCategory = (m: GridModel) => m.category === selectedCategory;
     const defaults = DEFAULT_LAYOUT_MODELS.filter(
       (m) => matchesCategory(m) && !hiddenDefaultIds.includes(m.id)
     );
@@ -159,7 +159,7 @@ export function useLabelLayoutSelection({
     defaults.forEach((def) => finalMap.set(def.id, def));
     customs.forEach((c) => finalMap.set(c.baseModelId || c.id, c));
     return Array.from(finalMap.values());
-  }, [selectedCategory, config.type, hiddenDefaultIds, customLayouts]);
+  }, [selectedCategory, hiddenDefaultIds, customLayouts]);
 
   useEffect(() => {
     const cat = selectedCategory || catFromUrl;
@@ -176,12 +176,8 @@ export function useLabelLayoutSelection({
       appliedDefaultKeyRef.current = '';
     }
 
-    const pinnedId =
-      cat === 'precos'
-        ? defaultLayoutIds['precos_rect'] || defaultLayoutIds['precos']
-        : cat === 'identificacao'
-          ? defaultLayoutIds['identificacao_rect'] || defaultLayoutIds['identificacao']
-          : defaultLayoutIds[cat] || defaultLayoutIds[`${cat}_${type}`];
+    const preferredType: LabelType = categoryChanged && cat !== 'logos' ? 'rect' : type;
+    const pinnedId = getPinnedLabelLayoutId(defaultLayoutIds, cat, preferredType);
     const isCurrentModelValid = layoutModels.some((m) => m.id === currentConfig.layoutId);
     const currentRemote = layoutModels.find((model) => model.id === currentConfig.layoutId);
     const needsHydration =
@@ -214,7 +210,7 @@ export function useLabelLayoutSelection({
     } else if (pinnedModel) {
       targetModel = pinnedModel;
     }
-    if (!targetModel) targetModel = layoutModels.find((m) => m.type === type) || layoutModels[0];
+    if (!targetModel) targetModel = layoutModels.find((m) => m.type === preferredType) || layoutModels[0];
     if (needsHydration && !categoryChanged && !typeChanged && !shouldApplyPinned) {
       targetModel = currentRemote;
     }
@@ -223,11 +219,12 @@ export function useLabelLayoutSelection({
       appliedDefaultKeyRef.current = `${cat}:${pinnedId}`;
     }
 
+    const targetType = targetModel?.type || 'rect';
     if (
       targetModel &&
       (currentConfig.layoutId !== targetModel.id ||
         currentConfig.category !== cat ||
-        currentConfig.type !== type ||
+        currentConfig.type !== targetType ||
         needsHydration)
     ) {
       void applyLayout(targetModel, false);
@@ -244,7 +241,7 @@ export function useLabelLayoutSelection({
   ]);
 
   const selectModelId = (modelId: string) => {
-    const model = [...DEFAULT_LAYOUT_MODELS, ...customLayouts].find((m) => m.id === modelId);
+    const model = layoutModels.find((m) => m.id === modelId);
     if (!model) return;
     void selectLayout(model);
     if (model.type === 'round') setLastSelectedRoundModelId(modelId);
@@ -252,16 +249,20 @@ export function useLabelLayoutSelection({
   };
 
   const handleTypeChange = (type: LabelType) => {
-    setConfig({ ...config, type });
-    const targetId =
-      defaultLayoutIds[`${selectedCategory}_${type}`] ||
-      (type === 'round' ? lastSelectedRoundModelId : lastSelectedRectModelId);
-    const allModels = [...DEFAULT_LAYOUT_MODELS, ...customLayouts];
+    const targetCategory = selectedCategory || 'logos';
+    const categoryModels = [...DEFAULT_LAYOUT_MODELS, ...customLayouts].filter(
+      (m) => m.category === targetCategory
+    );
+    const pinnedId = getPinnedLabelLayoutId(defaultLayoutIds, targetCategory, type);
+    const pinnedModel = pinnedId
+      ? categoryModels.find((m) => m.id === pinnedId && (m.type || 'rect') === type)
+      : undefined;
+    const lastSelectedId = type === 'round' ? lastSelectedRoundModelId : lastSelectedRectModelId;
     const targetModel =
-      allModels.find((m) => m.id === targetId) ||
-      DEFAULT_LAYOUT_MODELS.find(
-        (m) => m.category === (selectedCategory || 'logos') && m.type === type
-      );
+      pinnedModel ||
+      categoryModels.find((m) => m.id === lastSelectedId && (m.type || 'rect') === type) ||
+      categoryModels.find((m) => (m.type || 'rect') === type);
+    setConfig({ ...config, type });
     if (targetModel) void selectLayout(targetModel);
   };
 

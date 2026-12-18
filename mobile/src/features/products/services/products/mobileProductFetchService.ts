@@ -74,7 +74,7 @@ const productProjection = (options?: MobileProductFilterOptions) => {
   return options?.summaryOnly ? MOBILE_PRODUCT_SUMMARY_COLUMNS : MOBILE_PRODUCT_LIST_COLUMNS;
 };
 
-const applyMobileTrashEligibility = async (products: any[], showTrash = false) => {
+const applyMobileTrashEligibility = async (products: any[], showTrash = false, signal?: AbortSignal) => {
   const productIds = products
     .filter((product) => !showTrash && !product.isDraft && product.id)
     .map((product) => String(product.id))
@@ -89,8 +89,11 @@ const applyMobileTrashEligibility = async (products: any[], showTrash = false) =
 
   const lookup = await withAbortTimeout(
     supabase.rpc('get_products_trash_eligibility', { p_product_ids: productIds }),
-    'mobile:elegibilidade-lixeira'
+    'mobile:elegibilidade-lixeira',
+    undefined,
+    signal,
   ).then((result) => ({ result })).catch(() => null);
+  if (signal?.aborted) throw new Error('Busca de produtos cancelada.');
   if (!lookup || lookup.result.error || !Array.isArray(lookup.result.data)) {
     console.warn('[MobileProductService] Não foi possível confirmar a elegibilidade da lixeira.');
     return products.map((product) => ({
@@ -222,7 +225,8 @@ export const fetchMobileProductsPage = async (
     if (options?.category) {
       // Mantém registros antigos pelo campo products.category e também consulta
       // a coluna direta e a relação normalizada product_categories.
-      query = query.or(await fetchProductListCategoryFilter(supabase, options.category));
+      query = query.or(await fetchProductListCategoryFilter(supabase, options.category, signal));
+      throwIfAborted();
     }
 
     if (filters?.useEmbed) {
@@ -336,12 +340,15 @@ export const fetchMobileProductsPage = async (
         const { data: categoryRows, error: categoryError } = await withAbortTimeout(
           supabase.from('categories').select('id, name').in('id', categoryIds),
           'mobile:category-names',
+          undefined,
+          signal,
         );
         if (categoryError) throw categoryError;
         (categoryRows || []).forEach((category: any) => {
           categoryNames.set(String(category.id), category.name);
         });
       } catch {
+        throwIfAborted();
         // O nome da categoria é enriquecimento; mantenha as linhas da consulta principal.
         console.warn(
           '[MobileProductService] Falha ao carregar nomes de categorias; usando fallback.'
@@ -349,6 +356,7 @@ export const fetchMobileProductsPage = async (
       }
     }
 
+    throwIfAborted();
     if (options?.summaryOnly) {
       const summaries = mapMobileProductSummaries(
         visibleData,
@@ -356,11 +364,12 @@ export const fetchMobileProductsPage = async (
         options?.includeMerged === true
       );
 
-      const withCompositionAvailability = await applyMobileCompositionAvailability(summaries);
+      const withCompositionAvailability = await applyMobileCompositionAvailability(summaries, signal);
+      throwIfAborted();
       return {
         data: options?.includeTrashEligibility === false
           ? withCompositionAvailability
-          : await applyMobileTrashEligibility(withCompositionAvailability, options?.showTrash),
+          : await applyMobileTrashEligibility(withCompositionAvailability, options?.showTrash, signal),
         total,
       };
     }
@@ -379,7 +388,7 @@ export const fetchMobileProductsPage = async (
     return {
       data: options?.includeTrashEligibility === false
         ? withCompositionAvailability
-        : await applyMobileTrashEligibility(withCompositionAvailability, options?.showTrash),
+        : await applyMobileTrashEligibility(withCompositionAvailability, options?.showTrash, signal),
       total,
     };
   } catch (err) {

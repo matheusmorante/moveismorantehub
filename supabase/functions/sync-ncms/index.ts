@@ -65,6 +65,19 @@ function mapSourceItem(item: NcmOfficialItem) {
   };
 }
 
+async function catalogFingerprint(records: NonNullable<ReturnType<typeof mapSourceItem>>[]) {
+  // Match confirm_unchanged_ncm_sync. Preserve nulls and escape separators
+  // with JSON. Codes are unique, fixed-width strings of eight digits.
+  const canonical = records.slice()
+    .sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
+    .map((row) => JSON.stringify([
+      row.code, row.official_description, row.start_date, row.end_date, row.legal_act,
+    ]))
+    .join("\n");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ success: false, error: "Método não permitido." }, 405);
@@ -187,28 +200,41 @@ serve(async (req) => {
     }).eq("id", syncRunId);
     if (updateRunError) throw updateRunError;
 
+    if (isScheduled) {
+      const { data, error } = await adminClient.rpc("confirm_unchanged_ncm_sync", {
+        p_sync_run_id: syncRunId,
+        p_source_sha256: await catalogFingerprint(records),
+      });
+      if (error) throw error;
+      if (data?.success === true && data.sync_run_id === syncRunId) return jsonResponse(data);
+      // Only an explicit negative result permits the staged path. A lost
+      // response may mean that the transaction already committed.
+      if (data?.unchanged !== false) throw new Error("Resultado inconclusivo na conferência do catálogo NCM.");
+    }
+
     for (let offset = 0; offset < records.length; offset += BATCH_SIZE) {
       const batch = records.slice(offset, offset + BATCH_SIZE).map((row) => ({ ...row, sync_run_id: syncRunId }));
       const { error } = await adminClient.from("ncm_sync_staging").upsert(batch, { onConflict: "sync_run_id,code" });
       if (error) throw error;
     }
 
-    const { data: preview, error: previewError } = await adminClient.rpc("preview_ncm_catalog_sync", {
-      p_sync_run_id: syncRunId,
-    });
-    if (previewError) throw previewError;
-
     if (mode === "sync") {
       const { data, error } = await adminClient.rpc("apply_ncm_catalog_sync", { p_sync_run_id: syncRunId });
       if (error) throw error;
       return jsonResponse(data);
     }
+
+    const { data: preview, error: previewError } = await adminClient.rpc("preview_ncm_catalog_sync", {
+      p_sync_run_id: syncRunId,
+    });
+    if (previewError) throw previewError;
     return jsonResponse({ success: true, preview });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[sync-ncms]", message);
     if (syncRunId) {
-      await adminClient.from("ncm_sync_runs").update({ status: "failed", error_message: message }).eq("id", syncRunId);
+      await adminClient.from("ncm_sync_runs").update({ status: "failed", error_message: message })
+        .eq("id", syncRunId).neq("status", "completed");
       await adminClient.from("ncm_sync_staging").delete().eq("sync_run_id", syncRunId);
     }
     return jsonResponse({ success: false, error: message }, 500);

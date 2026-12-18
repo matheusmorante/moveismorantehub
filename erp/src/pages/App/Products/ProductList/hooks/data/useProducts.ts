@@ -88,14 +88,16 @@ export const useProducts = (filters?: ProductListFilters) => {
 
   const { data: queryResult, isLoading: serverLoading, error: queryError } = useQuery({
     queryKey: productPageQueryKey,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const validatedFilters = await validateProductListQueryFilters(queryFilters);
+      if (signal.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
       if (validatedFilters === false) {
         throw new Error('Os filtros da lista de produtos são inválidos.');
       }
       return fetchProductsPage(queryPage, itemsPerPage, validatedFilters, {
         throwOnError: true,
         includeTrashEligibility: Boolean(trashEligibilityProfileId),
+        signal,
       });
     },
     staleTime: 60 * 1000,

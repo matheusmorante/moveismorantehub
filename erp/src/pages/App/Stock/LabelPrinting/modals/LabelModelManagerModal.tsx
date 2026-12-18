@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import type { CategoryType } from '../hooks/label-printing/useLabelCategory';
+import { getPinnedLabelLayoutId } from '../hooks/label-printing/layouts/defaultLabelLayout';
 import type { GridModel } from '../types/LabelGridModelTypes';
 import type { LabelConfig } from '../utils/LabelConstants';
 import { calculateLabelDimensions } from '../utils/calculateLabelDimensions';
@@ -52,17 +53,7 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { setShapeFilter('all'); }, [selectedCategory]);
   const showShapeFilter = selectedCategory === 'logos';
-  const pinnedModelId = selectedCategory
-    ? selectedCategory === 'precos'
-      ? defaultLayoutIds['precos_rect'] || defaultLayoutIds['precos'] || ''
-      : selectedCategory === 'identificacao'
-        ? defaultLayoutIds['identificacao_rect'] || defaultLayoutIds['identificacao'] || ''
-        : defaultLayoutIds[selectedCategory] ||
-          defaultLayoutIds[`${selectedCategory}_${config.type || 'rect'}`] ||
-          defaultLayoutIds['logos_round'] ||
-          defaultLayoutIds['logos_rect'] ||
-          ''
-    : '';
+  const pinnedModelId = getPinnedLabelLayoutId(defaultLayoutIds, selectedCategory, config.type);
   const visibleModels = showShapeFilter && shapeFilter !== 'all'
     ? layoutModels.filter((model) => (model.type || 'rect') === shapeFilter)
     : layoutModels;
@@ -319,8 +310,8 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
                         }`}
                         title={
                           isPinned
-                            ? 'Desafixar modelo padrão'
-                            : 'Fixar para sempre começar com este modelo'
+                            ? 'Desafixar modelo padrão deste tipo de etiqueta'
+                            : 'Fixar como padrão apenas para este tipo de etiqueta'
                         }
                       >
                         <i className={`bi ${isPinned ? 'bi-pin-angle-fill' : 'bi-pin-angle'} text-xs`} />

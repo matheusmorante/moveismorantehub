@@ -122,3 +122,111 @@ export const assignUnassignedPendingPaymentsToFirstOperation = <TOperation exten
     return assignPaymentToOperation(currentOperations, { ...payment, id }, firstOperation.id);
   }, operations);
 };
+
+/** Resolve os pagamentos pendentes da operação e os exibidos na impressão da entrega/retirada. */
+export const resolvePaymentsForOperation = <TOperation extends OperationPaymentGroup>({
+  orderPayments = [],
+  appointments = [],
+  appointmentId,
+  operationIndex,
+  operationCount,
+  legacyPaymentIdPrefix = 'legacy-payment',
+}: {
+  orderPayments?: Payment[];
+  appointments?: TOperation[];
+  appointmentId?: string;
+  operationIndex: number;
+  operationCount?: number;
+  legacyPaymentIdPrefix?: string;
+}): {
+  appointment: TOperation | undefined;
+  assignedPendingPayments: Payment[];
+  documentPayments: Payment[];
+} => {
+  const totalOperations = Math.max(operationCount || 0, appointments.length, 1);
+  // Só atribui pagamentos pendentes legados à Operação 1 quando todas as operações estão presentes;
+  // caso contrário, uma operação posterior isolada em [appointment] seria confundida com a primeira.
+  const canResolveLegacyPending = appointments.length >= totalOperations;
+  const resolvedAppointments = canResolveLegacyPending
+    ? assignUnassignedPendingPaymentsToFirstOperation(
+        appointments,
+        orderPayments,
+        legacyPaymentIdPrefix,
+      )
+    : appointments;
+  const appointment =
+    (appointmentId
+      ? resolvedAppointments.find((entry) => entry.id === appointmentId)
+      : undefined) ||
+    resolvedAppointments[operationIndex] ||
+    (resolvedAppointments.length === 1 ? resolvedAppointments[0] : undefined);
+  if (!appointment) {
+    return {
+      appointment: undefined,
+      assignedPendingPayments: [],
+      documentPayments: [],
+    };
+  }
+
+  const assignedPendingPayments = appointment.payments || [];
+  if (totalOperations <= 1) {
+    return {
+      appointment,
+      assignedPendingPayments,
+      documentPayments: orderPayments.length > 0 ? orderPayments : assignedPendingPayments,
+    };
+  }
+
+  const assignedPendingIds = new Set<string>();
+  const assignedPendingSignatureCounts = new Map<string, number>();
+  let hasLegacyAssignedWithoutId = false;
+  assignedPendingPayments.forEach((payment) => {
+    const id = typeof payment.id === 'string' ? payment.id.trim() : '';
+    if (id) assignedPendingIds.add(id);
+    else hasLegacyAssignedWithoutId = true;
+    const signature = paymentSignature(payment);
+    assignedPendingSignatureCounts.set(signature, (assignedPendingSignatureCounts.get(signature) || 0) + 1);
+  });
+
+  const matchedAssignedIndices = new Set<number>();
+  const documentPaymentsFromOrder = orderPayments.filter((payment) => {
+    if (!canAssignPaymentToOperation(payment)) return true;
+
+    const id = typeof payment.id === 'string' ? payment.id.trim() : '';
+    const signature = paymentSignature(payment);
+    if (id && assignedPendingIds.has(id)) {
+      const currentCount = assignedPendingSignatureCounts.get(signature) || 0;
+      if (currentCount > 0) assignedPendingSignatureCounts.set(signature, currentCount - 1);
+      const assignedIdx = assignedPendingPayments.findIndex((entry) => entry.id?.trim() === id);
+      if (assignedIdx >= 0) matchedAssignedIndices.add(assignedIdx);
+      return true;
+    }
+
+    if (!id || hasLegacyAssignedWithoutId) {
+      const remaining = assignedPendingSignatureCounts.get(signature) || 0;
+      if (remaining > 0) {
+        assignedPendingSignatureCounts.set(signature, remaining - 1);
+        const assignedIdx = assignedPendingPayments.findIndex(
+          (entry, idx) =>
+            !matchedAssignedIndices.has(idx) &&
+            (!id || !entry.id) &&
+            paymentSignature(entry) === signature,
+        );
+        if (assignedIdx >= 0) matchedAssignedIndices.add(assignedIdx);
+        return true;
+      }
+    }
+
+    return false;
+  });
+
+  const extraAssignedPayments = assignedPendingPayments.filter(
+    (_, idx) => !matchedAssignedIndices.has(idx),
+  );
+
+  return {
+    appointment,
+    assignedPendingPayments,
+    documentPayments: [...documentPaymentsFromOrder, ...extraAssignedPayments],
+  };
+};

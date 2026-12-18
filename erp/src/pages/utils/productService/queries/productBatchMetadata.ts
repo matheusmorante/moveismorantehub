@@ -59,6 +59,8 @@ export async function fetchProductsBatchMetadata(
     ),
   ]);
 
+  if (signal?.aborted) throw new DOMException('Busca de produtos cancelada.', 'AbortError');
+
   if (
     eligibilityResult.status === 'fulfilled' &&
     !eligibilityResult.value.error &&

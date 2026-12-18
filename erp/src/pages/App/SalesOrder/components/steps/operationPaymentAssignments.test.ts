@@ -5,6 +5,7 @@ import {
   assignUnassignedPendingPaymentsToFirstOperation,
   canAssignPaymentToOperation,
   getPaymentOperationAssignments,
+  resolvePaymentsForOperation,
 } from './operationPaymentAssignments';
 
 const pending: Payment = {
@@ -55,5 +56,39 @@ describe('vínculo de pagamentos às operações', () => {
 
     expect(updated[0].payments).toEqual([pending]);
     expect(updated[1].payments).toEqual([]);
+  });
+
+  it('resolve todos os pagamentos do pedido na operação única mesmo com appointment.payments vazio', () => {
+    const paid: Payment = {
+      id: 'paid-1', method: 'Cartão de Crédito 10x', amount: 778, fee: 0, feeType: 'fixed', status: 'Pago',
+    };
+
+    const resolved = resolvePaymentsForOperation({
+      orderPayments: [paid],
+      appointments: [{ id: 'principal', payments: [] }],
+      appointmentId: 'principal',
+      operationIndex: 0,
+      operationCount: 1,
+    });
+
+    expect(resolved.assignedPendingPayments).toEqual([]);
+    expect(resolved.documentPayments).toEqual([paid]);
+  });
+
+  it('não reatribui pendente de outra operação quando a lista já veio fatiada para uma única operação', () => {
+    const paid: Payment = {
+      id: 'paid-1', method: 'Pix', amount: 500, fee: 0, feeType: 'fixed', status: 'Pago',
+    };
+
+    const resolved = resolvePaymentsForOperation({
+      orderPayments: [paid, pending],
+      appointments: [{ id: 'operation-1', payments: [] }],
+      appointmentId: 'operation-1',
+      operationIndex: 0,
+      operationCount: 2,
+    });
+
+    expect(resolved.assignedPendingPayments).toEqual([]);
+    expect(resolved.documentPayments).toEqual([paid]);
   });
 });

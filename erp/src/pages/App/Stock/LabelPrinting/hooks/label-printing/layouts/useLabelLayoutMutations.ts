@@ -17,6 +17,7 @@ import { deleteRemoteLabelLayout, loadCompleteLabelModels } from '../../../servi
 import type { GridModel } from '../../../types/LabelGridModelTypes';
 import { DEFAULT_LAYOUT_MODELS, type LabelConfig } from '../../../utils/LabelConstants';
 import type { CategoryType } from '../useLabelCategory';
+import { togglePinnedLabelLayoutIds } from './defaultLabelLayout';
 
 interface UseLabelLayoutMutationsParams {
   selectedCategory: CategoryType | null;
@@ -204,32 +205,12 @@ export function useLabelLayoutMutations({
         async (values) => {
           if (!current()) return false;
           if (model.category !== values.category) throw new Error('O modelo não pertence à categoria selecionada.');
-          const currentDefaults = getDefaultLayoutIds();
-          const categoryTypeKey = `${values.category}_${values.type}`;
-          const pinnedId =
-            values.category === 'logos'
-              ? currentDefaults[values.category] ||
-                currentDefaults[categoryTypeKey] ||
-                currentDefaults['logos_round'] ||
-                currentDefaults['logos_rect']
-              : currentDefaults[categoryTypeKey] || currentDefaults[values.category];
-          const isUnpinning = pinnedId === values.modelId;
-          const newDefaults: Record<string, string> = { ...currentDefaults };
-          if (isUnpinning) {
-            delete newDefaults[values.category];
-            delete newDefaults[categoryTypeKey];
-            if (values.category === 'logos') {
-              delete newDefaults['logos_rect'];
-              delete newDefaults['logos_round'];
-            }
-          } else {
-            if (values.category === 'logos') {
-              delete newDefaults['logos_rect'];
-              delete newDefaults['logos_round'];
-              newDefaults[values.category] = values.modelId;
-            }
-            newDefaults[categoryTypeKey] = values.modelId;
-          }
+          const { nextDefaults: newDefaults, isUnpinning } = togglePinnedLabelLayoutIds(
+            getDefaultLayoutIds(),
+            values.category,
+            values.type,
+            values.modelId
+          );
           const result = await saveSettings({ ...getSettings(), defaultLabelLayoutIds: newDefaults }, { confirm: true, isCurrent: current });
           if (!result?.confirmed || !current()) {
             throw Object.assign(new Error('O padrão foi confirmado em outro contexto. Recarregue antes de alterar os modelos.'), { requiresRefresh: true });

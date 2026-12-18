@@ -33,7 +33,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   const activeModel =
     selectedCategory && selectedCategory !== 'posts'
       ? [...DEFAULT_LAYOUT_MODELS, ...(customLayouts || [])].find(
-          (m) => m.id === config?.layoutId
+          (m) => m.id === config?.layoutId && m.category === selectedCategory
         ) ||
         DEFAULT_LAYOUT_MODELS.find((m) => m.category === selectedCategory) ||
         DEFAULT_LAYOUT_MODELS[0]
@@ -128,7 +128,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                     (() => {
                       const activeModel =
                         [...DEFAULT_LAYOUT_MODELS, ...customLayouts].find(
-                          (m) => m.id === config.layoutId
+                          (m) => m.id === config.layoutId && m.category === selectedCategory
                         ) ||
                         DEFAULT_LAYOUT_MODELS.find((m) => m.category === selectedCategory) ||
                         DEFAULT_LAYOUT_MODELS[0];

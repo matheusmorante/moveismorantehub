@@ -17,7 +17,7 @@ import {
   getEffectiveOrderDeliveryMapUrl,
 } from '@/pages/utils/orderDeliveryAddress';
 import { calcItemsSummary, calcPaymentsSummary } from '@/pages/utils/sales/calculations';
-import { assignUnassignedPendingPaymentsToFirstOperation } from '@/pages/App/SalesOrder/components/steps/operationPaymentAssignments';
+import { resolvePaymentsForOperation } from '@/pages/App/SalesOrder/components/steps/operationPaymentAssignments';
 
 interface OrderPrintDocumentProps {
   order: Order;
@@ -31,17 +31,20 @@ const scopeOrderToSelectedOperation = (order: Order): Order => {
 
   const shipping = order.shipping;
   const appointments = shipping.scheduling?.appointments || [];
-  const appointmentsWithLegacyPendingPayments = assignUnassignedPendingPaymentsToFirstOperation(
-    appointments,
-    order.payments || [],
-    `legacy-payment-${order.id || 'sale'}`,
-  );
   const operationIndex = context.operationNumber - 1;
-  const appointment =
-    appointmentsWithLegacyPendingPayments.find((entry) => entry.id === context.appointmentId) ||
-    appointmentsWithLegacyPendingPayments[operationIndex];
-  const originalAppointment =
-    appointments.find((entry) => entry.id === context.appointmentId) || appointments[operationIndex];
+  const operationCount = Math.max(context.operationCount || 0, appointments.length, 1);
+  const {
+    appointment,
+    assignedPendingPayments,
+    documentPayments,
+  } = resolvePaymentsForOperation({
+    orderPayments: order.payments || [],
+    appointments,
+    appointmentId: context.appointmentId,
+    operationIndex,
+    operationCount,
+    legacyPaymentIdPrefix: `legacy-payment-${order.id || 'sale'}`,
+  });
   if (!appointment) return order;
 
   const useCustomerAddress = appointment.useCustomerAddress ??
@@ -66,22 +69,15 @@ const scopeOrderToSelectedOperation = (order: Order): Order => {
       })
     : order.items;
   const itemsSummary = calcItemsSummary(items);
-  const payments = originalAppointment?.payments !== undefined
-    ? appointment.payments || []
-    : appointments.length === 1
-      ? order.payments
-      : operationIndex === 0
-        ? appointment.payments || []
-        : [];
-  const scopedAppointment = { ...appointment, payments };
+  const scopedAppointment = { ...appointment, payments: assignedPendingPayments };
   const operationShippingValue = appointment.freightValue ??
     (operationIndex === 0 ? shipping.value : 0);
 
   return {
     ...order,
     items,
-    payments,
-    paymentsSummary: calcPaymentsSummary(payments, itemsSummary, operationShippingValue),
+    payments: documentPayments,
+    paymentsSummary: calcPaymentsSummary(documentPayments, itemsSummary, operationShippingValue),
     shipping: {
       ...shipping,
       deliveryMethod: appointment.deliveryMethod ?? shipping.deliveryMethod,

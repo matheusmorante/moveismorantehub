@@ -120,12 +120,16 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
         collapsed ? 'w-[68px]' : 'w-64'
       }`}
     >
-      <div className={`flex h-16 shrink-0 items-center border-b border-slate-700 ${collapsed ? 'justify-between px-1' : 'justify-between px-4'}`}>
+      <div
+        className={`flex shrink-0 items-center border-b border-slate-700 ${
+          collapsed ? 'flex-col justify-center gap-1.5 px-2 py-2.5' : 'h-16 justify-between px-4'
+        }`}
+      >
         <Link to="/" className={`flex min-w-0 items-center text-white ${collapsed ? 'gap-0' : 'gap-2'}`} aria-label="Móveis Morante, início">
           <img
             src={logoMoranteMark}
             alt=""
-            className={`shrink-0 object-contain ${collapsed ? 'h-6 w-6' : 'h-8 w-8'}`}
+            className="h-8 w-8 shrink-0 object-contain"
           />
           {!collapsed && <span className="text-sm font-black tracking-tight">ERP</span>}
         </Link>

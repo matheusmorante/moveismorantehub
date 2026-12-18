@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { supabaseMock } = vi.hoisted(() => ({ supabaseMock: { from: vi.fn() } }));
+const { supabaseMock } = vi.hoisted(() => ({ supabaseMock: { from: vi.fn(), rpc: vi.fn() } }));
 
 vi.mock('../../../../services/supabaseClient', () => ({ supabase: supabaseMock }));
 
@@ -45,6 +45,37 @@ describe('fetchMobileProductsPage', () => {
       expect(query.or).toHaveBeenCalledWith(expect.stringContaining('sku.imatch'), { referencedTable: 'search_variations' });
       expect(query.or).toHaveBeenCalledWith(expect.stringContaining('search_variations.not.is.null'));
       expect(query.or.mock.invocationCallOrder.at(-1)).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+    }
+  );
+
+  it.each([true, false])(
+    'cancela a elegibilidade da Lixeira quando a página sai de uso (resumo %s)',
+    async (summaryOnly) => {
+      const controller = new AbortController();
+      const query: any = {};
+      for (const method of ['select', 'or', 'eq', 'order']) query[method] = vi.fn(() => query);
+      const id = '01234567-89ab-4cde-8fab-0123456789ab';
+      query.range = vi.fn().mockResolvedValue({
+        data: [{ id, name: 'Mesa', active: true, product_variations: [] }],
+        count: 1,
+        error: null,
+      });
+      supabaseMock.from.mockReturnValue(query);
+      const abortSignal = vi.fn((signal: AbortSignal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve({ data: [], error: null }), { once: true });
+      }));
+      supabaseMock.rpc.mockReturnValueOnce({ abortSignal });
+
+      const pending = fetchMobileProductsPage(1, 15, {
+        signal: controller.signal, summaryOnly, includeTrashEligibility: true,
+      });
+      await vi.waitFor(() => expect(abortSignal).toHaveBeenCalledOnce());
+      expect(supabaseMock.rpc).toHaveBeenCalledWith('get_products_trash_eligibility', {
+        p_product_ids: [id],
+      });
+      controller.abort();
+      await expect(pending).rejects.toThrow('cancelada');
+      expect(abortSignal.mock.calls[0][0].aborted).toBe(true);
     }
   );
 

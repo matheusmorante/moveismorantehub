@@ -2,6 +2,7 @@ import type Order from '@/pages/types/order.type';
 import type Shipping from '@/pages/types/Shipping.type';
 import type Item from '@/pages/types/items.type';
 import { formatDate, stringifyFullAddressWithObservation } from '@/pages/utils/shared/formatters';
+import { resolvePaymentsForOperation } from '../components/steps/operationPaymentAssignments';
 
 export type OrderAppointment = NonNullable<Shipping['scheduling']['appointments']>[number];
 
@@ -106,6 +107,20 @@ export const createOrderForOperation = (
   const freightValue = appointment.freightValue ?? (entry.index === 0 ? order.shipping?.value : 0) ?? 0;
   const distance = appointment.distance ?? (entry.index === 0 ? order.shipping?.distance : undefined);
   const notices = appointment.notices;
+  const rawAppointments = order.shipping?.scheduling?.appointments || [];
+  const appointmentsForResolution = rawAppointments.length > 0 ? rawAppointments : [appointment];
+  const { appointment: resolvedAppointment, assignedPendingPayments } = resolvePaymentsForOperation({
+    orderPayments: order.payments || [],
+    appointments: appointmentsForResolution,
+    appointmentId: entry.id,
+    operationIndex: rawAppointments.length > 0 ? entry.index : 0,
+    operationCount,
+    legacyPaymentIdPrefix: `legacy-payment-${order.id || 'sale'}`,
+  });
+  const scopedAppointment: OrderAppointment = {
+    ...(resolvedAppointment || appointment),
+    payments: assignedPendingPayments,
+  };
 
   return {
     ...order,
@@ -127,7 +142,7 @@ export const createOrderForOperation = (
         (entry.index === 0 ? order.shipping?.callOnArrival : undefined),
       scheduling: {
         ...appointment.scheduling,
-        appointments: [appointment],
+        appointments: [scopedAppointment],
       },
     },
     operationContext: {

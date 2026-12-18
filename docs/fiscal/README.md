@@ -6,6 +6,20 @@
 
 ## Referências atuais
 
+- [Memória na consulta das rotas — 18/12](historico-correcoes-2026-12-18.md#memória-na-consulta-das-rotas). Os contadores de logística aproveitam as datas de cada compromisso sem manter a cópia do pedido completo na rota.
+- [Datas na conclusão dos pedidos agendados — 18/12](historico-correcoes-2026-12-18.md#datas-na-conclusão-dos-pedidos-agendados). O cron usa a data de cada operação de venda e conserva as verificações fiscais.
+- [Sincronização agendada de NCM sem alterações — 18/12](historico-correcoes-2026-12-18.md#sincronização-agendada-de-ncm-sem-alterações). O sistema compara todo o catálogo antes de criar os lotes intermediários e mantém a conferência diária por código.
+- [Campos antigos na lista de pedidos — 18/12](historico-correcoes-2026-12-18.md#campos-antigos-na-lista-de-pedidos). O ERP e o app usam a linha já autorizada para ler campos de pedidos antigos.
+- [Leitura de itens por compromisso — 18/12](historico-correcoes-2026-12-18.md#leitura-de-itens-por-compromisso). O filtro de logística conserva os testes de vínculo e de montagem e lê cada item quando necessário.
+- [Planejamento dos alertas e da conclusão automática de pedidos — 18/12](historico-correcoes-2026-12-18.md#planejamento-dos-alertas-e-da-conclusão-automática-de-pedidos). Reduz o trabalho de preparação das consultas e mantém as regras de teste e homologação.
+- [Verificação de variações na Lixeira de Produtos — 18/12](historico-correcoes-2026-12-18.md#verificação-de-variações-na-lixeira-de-produtos). Reaproveita as relações entre produto e variação nas verificações de documentos e histórico de uma mesma chamada.
+
+- [Prévia diária de NCM — 18/12](historico-correcoes-2026-12-18.md#prévia-diária-de-ncm). Uma única comparação do catálogo fornece os totais e identifica os códigos a verificar nos produtos.
+
+- [Contribuição de vendas no painel — 18/12](historico-correcoes-2026-12-18.md#contribuição-de-vendas-no-painel). Reutiliza o instante e os critérios de elegibilidade por pedido, preservando os filtros de homologação.
+
+- [Custo diário por pedido — 17/12](historico-correcoes-2026-12-17.md#custo-diário-por-pedido). Apura os custos de cada pedido sem reagrupar os itens do dia inteiro.
+
 - [NF-e de entrada automática da SEFAZ completa com itens — 17/12](historico-correcoes-2026-12-17.md#nf-e-de-entrada-automática-da-sefaz-completa-com-itens-tls-ambiente-nacional--persistência-procnfe--fila-conschnfe). Corrige a confiança TLS do Ambiente Nacional (`ISRG Root YR by ISRG Root X1`), restaura a persistência completa de `procNFe` + `inbound_invoice_items` + reaproveitamento de vínculos na `sefaz-inbound-sync` (v30) e na RPC `persist_sefaz_inbound_invoice` (migration `20261217184522`), e reativa a busca automática pós-Ciência (`consChNFe` com trava de 5 min e janela de 90 dias), substituindo a restrição de 30/10 que descartava itens automáticos.
 
 - [Leitura de itens antigos nos resumos de pedidos — 17/12](historico-correcoes-2026-12-17.md#leitura-de-itens-antigos-nos-resumos-de-pedidos). A lista e a Agenda consultam os itens antigos somente quando o pedido não tem itens normalizados visíveis.

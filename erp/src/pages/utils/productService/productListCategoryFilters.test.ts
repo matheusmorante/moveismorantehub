@@ -53,6 +53,31 @@ describe('buildProductListCategoryFilter', () => {
     expect(client.from).toHaveBeenNthCalledWith(2, 'product_categories');
   });
 
+  it('cancela a busca do nome e dos vínculos sem devolver um filtro parcial', async () => {
+    const controller = new AbortController();
+    const signals: AbortSignal[] = [];
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn((signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise((resolve) => {
+          signal.addEventListener('abort', () => resolve({ data: null, error: null }), { once: true });
+        });
+      }),
+    };
+    const client = { from: vi.fn(() => query) };
+    const pending = fetchProductListCategoryFilter(client, 'category-1', controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toThrow('cancelada');
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+
+    await expect(fetchProductListCategoryFilter(client, 'category-2', controller.signal))
+      .rejects.toThrow('cancelada');
+    expect(client.from).toHaveBeenCalledTimes(2);
+  });
+
   it('propaga erros das consultas auxiliares em vez de aplicar um filtro parcial', async () => {
     const lookupError = new Error('Falha ao carregar categoria');
     const categoryQuery: any = {

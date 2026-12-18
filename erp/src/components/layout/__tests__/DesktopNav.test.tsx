@@ -178,6 +178,32 @@ describe('DesktopNav Component', () => {
     expect(download.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('posiciona o botão de hambúrguer abaixo do logo quando recolhido', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} collapsed />
+      </MemoryRouter>
+    );
+
+    const logoLink = screen.getByRole('link', { name: 'Móveis Morante, início' });
+    const expandButton = screen.getByRole('button', { name: 'Expandir menu de navegação' });
+    const header = logoLink.parentElement;
+
+    expect(header).toBe(expandButton.parentElement);
+    expect(header?.className).toContain('flex-col');
+    expect(logoLink.compareDocumentPosition(expandButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    const collapseButton = screen.getByRole('button', { name: 'Recolher menu de navegação' });
+    expect(collapseButton.parentElement?.className).not.toContain('flex-col');
+    expect(collapseButton.parentElement?.className).toContain('justify-between');
+  });
+
   it('não monta o sino desktop em largura mobile', () => {
     render(
       <MemoryRouter>

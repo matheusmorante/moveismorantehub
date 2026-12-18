@@ -45,12 +45,24 @@ export const shouldClearMobileProductListSnapshot = (
 
 export const createMobileProductListRequestGuard = () => {
   let currentRequestId = 0;
+  let controller: AbortController | undefined;
+
+  const invalidate = () => {
+    currentRequestId += 1;
+    controller?.abort();
+    controller = undefined;
+  };
 
   return {
-    begin: () => ++currentRequestId,
-    isCurrent: (requestId: number) => requestId === currentRequestId,
-    invalidate: () => {
-      currentRequestId += 1;
+    begin: () => {
+      invalidate();
+      controller = new AbortController();
+      return currentRequestId;
     },
+    get signal() {
+      return controller?.signal;
+    },
+    isCurrent: (requestId: number) => requestId === currentRequestId,
+    invalidate,
   };
 };

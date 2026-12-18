@@ -151,8 +151,11 @@ describe('createMobileProductListRequestGuard', () => {
   it('keeps only the newest overlapping list request current', () => {
     const requests = createMobileProductListRequestGuard();
     const oldRequest = requests.begin();
+    const oldSignal = requests.signal;
     const currentRequest = requests.begin();
 
+    expect(oldSignal?.aborted).toBe(true);
+    expect(requests.signal?.aborted).toBe(false);
     expect(requests.isCurrent(oldRequest)).toBe(false);
     expect(requests.isCurrent(currentRequest)).toBe(true);
   });
@@ -160,9 +163,12 @@ describe('createMobileProductListRequestGuard', () => {
   it('invalidates outstanding work when the list is disabled or unmounted', () => {
     const requests = createMobileProductListRequestGuard();
     const request = requests.begin();
+    const signal = requests.signal;
 
     requests.invalidate();
 
+    expect(signal?.aborted).toBe(true);
+    expect(requests.signal).toBeUndefined();
     expect(requests.isCurrent(request)).toBe(false);
   });
 });
