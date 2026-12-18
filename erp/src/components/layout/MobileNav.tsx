@@ -145,6 +145,7 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
       '/estoque/fornecedores': 'viewSuppliers',
       '/estoque/etiquetas': 'viewStockLabels',
       '/sales-order': 'viewOrders',
+      '/credit-applications': 'viewOrders',
       '/budgets': 'viewBudgets',
       '/assistance-orders': 'viewAssistanceOrders',
       '/returns': 'viewReturns',

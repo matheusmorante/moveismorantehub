@@ -40,7 +40,7 @@ function getRouteMenu(pathname: string, search: string): MenuKey {
     pathname === '/registrations/whatsapp-marketplace'
   ) return 'marketing';
   if (
-    ['/sales-order', '/budgets', '/assistance-orders', '/returns', '/fiscal-documents']
+    ['/sales-order', '/credit-applications', '/budgets', '/assistance-orders', '/returns', '/fiscal-documents']
       .some((path) => isPathWithin(pathname, path))
   ) return 'salesOrder';
   if (pathname.startsWith('/delivery-schedule') || pathname.startsWith('/logistics')) return 'logistics';

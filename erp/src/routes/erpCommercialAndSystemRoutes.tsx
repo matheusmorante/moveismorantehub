@@ -5,6 +5,7 @@ import ApiUsagePage from '../pages/App/ApiUsage/Index';
 import DeliverySchedule from '../pages/App/DeliverySchedule';
 import FiscalDocumentsPage from '../pages/App/FiscalDocuments';
 import SalesOrder from '../pages/App/SalesOrder';
+import CreditApplicationsPage from '../pages/App/CreditApplications';
 import OrderRouteMap from '../pages/App/SalesOrder/components/maps/OrderRouteMap';
 import OrderEditModal from '../pages/App/SalesOrder/modals/OrderEditModal';
 import NewSaleOrder from '../pages/App/SalesOrder/pages/NewSaleOrder';
@@ -23,6 +24,7 @@ export function renderErpCommercialAndSystemRoutes(fallback: JSX.Element) {
     <>
       <Route element={<PermissionRoute action="viewOrders" />}>
         <Route path="/sales-order" element={<SalesOrder />} />
+        <Route path="/credit-applications" element={<CreditApplicationsPage />} />
         <Route path="/sales-order/freight-calculation" element={<OrderRouteMap />} />
         <Route path="/warranty-term" element={<WarrantyTermPage />} />
       </Route>

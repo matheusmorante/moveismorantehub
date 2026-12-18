@@ -24023,3 +24023,39 @@ A projeção de comparação eliminou 104 buscas na chave primária. Os acertos 
 ### Fechamento da rodada
 
 Às 14h33min22s, o banco tinha 18.963 arquivos e 94.029.075.587 bytes temporários acumulados. Foram mais 21 arquivos e 157.459.192 bytes desde 14h20. Após a janela original dos 930,51 MiB, o total adicional até 14h33 foi de 429 arquivos e 3.133.845.013 bytes (2,92 GiB), ainda com os mesmos 73.864 blocos nas consultas rastreadas. A redução de trabalho da aplicação não comprova redução das gravações do coletor. A verificação final de saúde, segurança e desempenho não retornou problemas críticos. Os cinco registros de migration, as definições implantadas, os acessos, as configurações e as cópias locais foram conferidos. Não houve mudança de plano, de limites permanentes, de permissões ou de políticas de acesso. Não se dispararam rotinas de escrita para medir desempenho. Nenhum teste de interface ou suíte automatizada foi executado.
+
+## 18/12/2026 — Memória da vitrine e recuperação do painel do catálogo (SCE-494 e SCE-495)
+
+Ciclo manual solicitado pelo operador. A [migration 20261218223203](../../supabase/migrations/20261218223203_reduce_catalog_page_and_visitor_sort_memory.sql) foi aplicada às 19h32min03s de Brasília em `hkoxhourxwlddgsfdgws`. O operador aprovou também a correção da verificação de acesso do painel. Os contadores cumulativos de `extensions.pg_stat_statements(false)` abaixo cobrem de 10/12 até 19h27 de 18/12 e misturam versões e filtros.
+
+### SCE-494 — Seleção de uma página da vitrine
+
+**Executada.** A consulta anônima `-3917809685587362502` registrava 889 chamadas e 209,403 s. [A grade](../../digital-catalog/src/features/products/components/product-grid.tsx#L59) pede [15 produtos por vez](../../digital-catalog/src/features/products/hooks/useCatalogProductsQuery.ts#L127). Sem texto de busca, a função guardava os candidatos, separava pais e variações e juntava os preços aos candidatos novamente. Numerava e reordenava a lista inteira para extrair a página.
+
+A [seleção revisada](../../supabase/migrations/20261218223203_reduce_catalog_page_and_visitor_sort_memory.sql#L90) usa uma junção com variações e agrupa pela chave do produto. Aplica o status da variação depois da junção para evitar que um produto com apenas filhos ocultos apareça como produto simples. Conserva os critérios de campanha, a faixa de preços e os desempates. A contagem usa todos os elegíveis mesmo quando a página está vazia. A ordenação final da primeira página reteve 15 de 149 produtos. A alternativa com nova junção e agrupamento por nome, datas e preço exigiu uma ordenação de 51 KiB na amostra de 17/12, contra 41 KiB pela chave.
+
+As 17 comparações sob `anon` tiveram os mesmos IDs na mesma ordem e os mesmos totais. As 18 respostas completas da RPC, incluindo busca textual, coincidiram por MD5 e tamanho do JSON serializado antes e depois. A primeira tinha 23.305 bytes. Havia um produto publicado só com filhos ocultos. Não havia produto publicado sem variações nem campanha cadastrada para validar esses dois casos com dados reais. Para reverter, restaurar somente [a definição anterior da vitrine](../../supabase/migrations/20261216161008_optimize_catalog_rpcs_and_order_summaries.sql#L293) em nova migration.
+
+### SCE-495 — Contagem de visitantes e acesso ao painel
+
+**Executada.** A consulta autenticada `2070826686899725551` acumulava 48 chamadas e 40,203 s. O [painel do ERP](../../erp/src/pages/App/Dashboard/components/DigitalCatalogPanel.tsx#L111) usa [uma RPC com cache por usuário e papéis](../../erp/src/pages/App/Dashboard/hooks/useDashboardDigitalCatalog.ts#L40). Não há chamada direta dessas duas RPCs no app móvel. A função recusava a [política de leitura vigente](../../supabase/migrations/20261216143654_optimize_rls_catalog_and_duplicates.sql#L24) por comparar a escrita de `auth.role()` sem reconhecer a subconsulta. A [verificação](../../supabase/migrations/20261218223203_reduce_catalog_page_and_visitor_sort_memory.sql#L351) aceita também essa expressão exata, limitada ao nome, comando e papéis da política instalada. Mantidos o perfil administrador ou gerente, o bloqueio de acesso anônimo e as demais verificações de isolamento.
+
+A [consulta](../../supabase/migrations/20261218223203_reduce_catalog_page_and_visitor_sort_memory.sql#L432) guarda o dia UTC e três indicadores por evento. Soma os 30 totais diários e ordena somente os identificadores para contar visitantes únicos no período inteiro. Os cálculos anterior e novo produziram JSON idêntico com a janela atual e com o recorte de eventos recentes vazio. Pela API REST, uma leitura de operador retornou HTTP 200, 13 campos, 3.647 bytes, 30 dias distintos e três somas corretas em 704 ms. A sessão temporária foi encerrada. Para reverter só a otimização, repor o cálculo da [versão anterior](../../supabase/migrations/20261210160440_reduce_catalog_alert_and_dashboard_work.sql#L89) preservando a verificação corrigida. Restaurar a função inteira voltaria a bloquear o painel.
+
+### Medições e limites
+
+Planos de leitura limitados por volume conferido e tempo, com `EXPLAIN (ANALYZE, BUFFERS, MEMORY, TIMING OFF)` em 18/12. A comparação do painel usa o SQL interno, pois a verificação anterior bloqueava a RPC antes do cálculo.
+
+| Etapa | Antes | Instalada |
+| --- | ---: | ---: |
+| Vitrine, memória usada no planejamento | 812 KiB | 519 KiB |
+| Vitrine, acertos na execução e tempo pontual | 713 em 15,974 ms | 662 em 1,883 ms |
+| Painel, ordenação de 1.924 eventos para visitantes únicos | 184 KiB | 49 KiB |
+| Painel, memória usada no planejamento | 803 KiB | 842 KiB |
+| Painel, acertos na execução e tempo pontual | 3.487 em 272,622 ms | 3.482 em 28,904 ms |
+
+A memória alocada para planejamento permaneceu em 1.024 KiB por consulta. Os planos não leram blocos fora do cache compartilhado nem usaram blocos temporários. Os tempos dependem de cache e carga. As etapas não devem ser somadas como pico de RAM. O painel voltou a executar o cálculo. Não se estima queda de consumo agregado frente à situação bloqueada. Mantidos os contratos e uma chamada por consulta, sem alteração de Realtime, Storage ou cache dos clientes.
+
+Entre 19h26min59s e 19h34min28s, o banco registrou mais 12 arquivos temporários e 96.093.793 bytes. A soma de blocos escritos nas instruções de nível superior, incluindo os diagnósticos, ficou em 73.864, sem reinício nem descarte. O intervalo não identifica o autor desses arquivos. Ver SCE-477. A [API de métricas](https://supabase.com/docs/guides/observability/metrics) não tinha a chave exigida disponível nos ambientes consultados. Sem medição de RAM física, memória comprometida, swap ou economia faturada.
+
+Histórico, corpos instalados, assinaturas, proprietários, permissões e políticas conferidos. Sem alerta crítico nos três verificadores. O aviso preexistente de [função com privilégios do proprietário acessível ao papel autenticado](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable) permanece. Sem DML em dados comerciais, alteração de RLS, plano, pool, memória global, suíte automatizada, teste de interface ou OTA.

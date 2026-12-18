@@ -44,6 +44,12 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
       >
         {toTitleCase(order.customerData?.fullName || 'Cliente não informado')}
       </h3>
+      {order.orderType === 'sale' && order.status === 'draft' && (
+        <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <i className="bi bi-clock text-[10px]" aria-hidden="true" />
+          Rascunho
+        </span>
+      )}
 
       {fiscalCancellationDocuments?.length ? (
         <div className="mt-1 flex flex-col items-start gap-1">

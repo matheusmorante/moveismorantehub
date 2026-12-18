@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { CalendarCheck, Link2 } from 'lucide-react-native';
+import { CalendarCheck, Clock, Link2 } from 'lucide-react-native';
 import { formatOrderTotal, toTitleCase } from '../../../../utils/orderUtils';
 import { OrderCardDeliveryFooter } from '../../../../components/cards/OrderCardDeliveryFooter';
 import { OrderFiscalCancellationState } from '../../domain/types';
@@ -55,6 +55,11 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
   const data = order?.order_data || {};
   const rawCustomer = data.customerData?.fullName || order?.customer_name || 'Cliente';
   const customerName = toTitleCase(rawCustomer);
+  const orderType = String(
+    order?.order_type || order?.orderType || data.orderType || 'sale'
+  ).toLowerCase();
+  const orderStatus = String(order?.status || data.status || '').toLowerCase();
+  const isDraftSale = orderType === 'sale' && /draft|rascunh/.test(orderStatus);
 
   const isScheduledReturn =
     isReturn &&
@@ -66,6 +71,15 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
     <View style={styles.body}>
       {/* Nome do Cliente com Title Case (idêntico ao ERP) */}
       <Text style={[styles.customer, dark && styles.light]}>{customerName}</Text>
+      {isDraftSale && (
+        <View
+          style={[styles.draftBadge, dark && styles.draftBadgeDark]}
+          accessibilityLabel="Status: Rascunho"
+        >
+          <Clock size={11} color={dark ? '#cbd5e1' : '#475569'} />
+          <Text style={[styles.draftBadgeText, dark && styles.draftBadgeTextDark]}>Rascunho</Text>
+        </View>
+      )}
 
       {/* Alerta de Falha/Pendência de Cancelamento Fiscal (FISCAL-023) */}
       {Boolean(fiscalCancellationState) && (

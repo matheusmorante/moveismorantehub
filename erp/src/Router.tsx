@@ -11,6 +11,7 @@ import DeliverySchedule from './pages/App/DeliverySchedule';
 import AssemblyListPage from './pages/App/Logistics/AssemblyListPage';
 import AssemblyPrintPage from './pages/App/Logistics/AssemblyPrintPage';
 import SalesOrder from './pages/App/SalesOrder';
+import PublicCreditApplication from './pages/App/CreditApplications/PublicCreditApplication';
 import MobileLabelsPage from './pages/App/Stock/LabelPrinting/MobileLabelsPage';
 import Login from './pages/Login';
 import OrderPage from './pages/OrderPage';
@@ -76,6 +77,7 @@ function Router() {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/ficha-crediario" element={<PublicCreditApplication />} />
             <Route path="/mobile/etiquetas" element={<MobileLabelsPage />} />
 
             <Route path="/receipt" element={<ReceiptPage />} />

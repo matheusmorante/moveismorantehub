@@ -189,19 +189,21 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
 
                 return (
                   <View key={entry.id} style={styles.appointmentRow}>
-                    <View
-                      style={[
-                        styles.appointmentStatusBadge,
-                        {
-                          backgroundColor: entryStatusConfig.bg,
-                          borderColor: entryStatusConfig.border,
-                        },
-                      ]}
-                      accessibilityLabel={`Status: ${appointmentStatusLabel}`}
-                    >
-                      {renderAppointmentStatusIcon(entryStatusConfig.icon)}
-                      <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
-                    </View>
+                    {statusKey !== 'draft' && (
+                      <View
+                        style={[
+                          styles.appointmentStatusBadge,
+                          {
+                            backgroundColor: entryStatusConfig.bg,
+                            borderColor: entryStatusConfig.border,
+                          },
+                        ]}
+                        accessibilityLabel={`Status: ${appointmentStatusLabel}`}
+                      >
+                        {renderAppointmentStatusIcon(entryStatusConfig.icon)}
+                        <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
+                      </View>
+                    )}
                     <View
                       style={[
                         styles.appointmentMethodBadge,

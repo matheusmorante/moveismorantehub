@@ -128,7 +128,9 @@ export const OrderCardHeader: React.FC<OrderCardHeaderProps> = ({
             order={order}
             showTrash={showTrash}
             showMethodBadge={order.orderType !== 'sale'}
-            showStatusBadge={!hasSaleScheduleRow}
+            showStatusBadge={
+              !hasSaleScheduleRow && !(order.orderType === 'sale' && order.status === 'draft')
+            }
             isPaidTraffic={isPaidTraffic}
             statusConfig={statusConfig}
             onStatusUpdate={onStatusUpdate}

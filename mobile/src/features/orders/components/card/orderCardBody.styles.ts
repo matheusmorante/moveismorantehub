@@ -10,6 +10,30 @@ export const orderCardBodyStyles = StyleSheet.create({
     fontWeight: '900',
     color: '#0f172a',
   },
+  draftBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderRadius: 6,
+    backgroundColor: '#f1f5f9',
+    borderColor: '#cbd5e1',
+  },
+  draftBadgeDark: {
+    backgroundColor: 'rgba(51, 65, 85, 0.6)',
+    borderColor: '#475569',
+  },
+  draftBadgeText: {
+    color: '#475569',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  draftBadgeTextDark: {
+    color: '#cbd5e1',
+  },
   light: {
     color: '#f8fafc',
   },

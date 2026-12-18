@@ -139,7 +139,10 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
             statusOrder,
             appointmentStatusFallback
           );
-          const statusBadge = order.orderType === 'sale' || (isTable && isAssistanceOrder) ? (
+          const showAppointmentStatusBadge =
+            (order.orderType === 'sale' && statusKey !== 'draft') ||
+            (isTable && isAssistanceOrder);
+          const statusBadge = showAppointmentStatusBadge ? (
             <span
               className={`inline-flex h-4 shrink-0 items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 ${appointmentStatusColor}`}
               title={`Status: ${appointmentStatusLabel}`}

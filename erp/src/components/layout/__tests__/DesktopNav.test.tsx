@@ -53,7 +53,8 @@ describe('DesktopNav Component', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Pedidos de venda')).toBeTruthy();
+    expect(screen.getAllByText('Vendas').length).toBeGreaterThan(0);
+    expect(screen.getByText('Fichas de crediário')).toBeTruthy();
     expect(screen.getByText('Orçamentos')).toBeTruthy();
     expect(screen.getByText('Assistências')).toBeTruthy();
     expect(screen.getByText('Devoluções')).toBeTruthy();
@@ -69,6 +70,18 @@ describe('DesktopNav Component', () => {
       </MemoryRouter>
     );
 
+    expect(setActiveMenu).toHaveBeenCalledWith('salesOrder');
+  });
+
+  it('destaca somente fichas de crediário na sua rota', () => {
+    render(
+      <MemoryRouter initialEntries={['/credit-applications']}>
+        <DesktopNav activeMenu="salesOrder" setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Fichas de crediário').closest('a')?.getAttribute('aria-current')).toBe('page');
+    const saleLink = screen.getAllByText('Vendas').map((element) => element.closest('a')).find(Boolean);
+    expect(saleLink?.getAttribute('aria-current')).toBeNull();
     expect(setActiveMenu).toHaveBeenCalledWith('salesOrder');
   });
 

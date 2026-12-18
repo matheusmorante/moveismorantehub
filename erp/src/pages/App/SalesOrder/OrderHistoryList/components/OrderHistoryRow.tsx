@@ -309,6 +309,12 @@ const OrderHistoryRow = ({
               >
                 {toTitleCase(order.customerData?.fullName || 'Não informado')}
               </span>
+              {isDraft && order.orderType === 'sale' && (
+                <span className="mb-1 inline-flex w-fit items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <i className="bi bi-clock text-[10px]" aria-hidden="true" />
+                  Rascunho
+                </span>
+              )}
               <OrderCancellationFailureNotice state={fiscalCancellationState} />
               <div className="flex flex-wrap items-center gap-1">
                 {order.orderType !== 'return' && !isDraft && (
@@ -349,7 +355,9 @@ const OrderHistoryRow = ({
                   order={order}
                   showTrash={showTrash}
                   showMethodBadge={order.orderType !== 'sale'}
-                  showStatusBadge={!hasScheduleStatusRow}
+                  showStatusBadge={
+                    !hasScheduleStatusRow && !(isDraft && order.orderType === 'sale')
+                  }
                   isPaidTraffic={isPaidTraffic}
                   statusConfig={statusConfig}
                   onStatusUpdate={onStatusUpdate}

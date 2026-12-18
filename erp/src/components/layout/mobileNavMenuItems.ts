@@ -161,6 +161,12 @@ export const mobileNavMenuItems: any[] = [
         label: 'Vendas',
       },
       {
+        to: '/credit-applications',
+        icon: 'bi-clipboard2-check',
+        iconColor: 'text-blue-500',
+        label: 'Fichas de crediário',
+      },
+      {
         to: '/budgets',
         icon: 'bi-file-earmark-text-fill',
         iconColor: 'text-sky-500',

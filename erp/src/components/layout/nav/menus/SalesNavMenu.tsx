@@ -23,10 +23,13 @@ export const SalesNavMenu: React.FC<Required<NavMenuProps>> = ({
         <DropdownItem
           to="/sales-order"
           icon="bi-cart-fill"
-          title="Pedidos de venda"
+          title="Vendas"
           description="Gerenciar pedidos"
           onClick={close}
         />
+      )}
+      {permissions.canViewOrdersList && (
+        <DropdownItem to="/credit-applications" icon="bi-clipboard2-check" title="Fichas de crediário" description="Formulários dos clientes" onClick={close} />
       )}
       {permissions.canViewBudgets && (
         <DropdownItem
