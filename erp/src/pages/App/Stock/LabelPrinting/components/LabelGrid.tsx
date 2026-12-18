@@ -34,6 +34,7 @@ const LabelGrid: React.FC<Props> = ({
   const totalCells = config.columns * config.rows;
 
   const isLogos = config.category === 'logos';
+  const isRound = config.type === 'round';
   const sourceItems = isLogos ? logoItems || [] : labelItems || [];
   const itemsToRender = expandLabelItems(sourceItems, isLogos ? 'logo' : 'product');
   const finalItems = getLabelGridPageItems(itemsToRender, totalCells, currentPage);
@@ -164,9 +165,9 @@ const LabelGrid: React.FC<Props> = ({
                 minWidth: 0,
                 minHeight: 0,
                 position: 'relative',
-                overflow: 'visible',
                 border: previewMode ? '1px solid #cbd5e1' : 'none',
-                borderRadius: previewMode ? '4px' : 0,
+                borderRadius: previewMode ? (isRound ? '50%' : '4px') : 0,
+                overflow: previewMode && isRound ? 'hidden' : 'visible',
                 boxSizing: 'border-box',
               }}
             >

@@ -153,6 +153,7 @@ export const LabelGridSheetPreview: React.FC<LabelGridSheetPreviewProps> = ({
           {Array.from({ length: layout.columns * layout.rows }).map((_, index) => (
             <div key={index} className="relative flex items-center justify-center overflow-visible">
               <div
+                className={layout.layoutType === 'round' ? 'relative overflow-hidden rounded-full' : undefined}
                 style={{
                   width: '100%',
                   height: '100%',

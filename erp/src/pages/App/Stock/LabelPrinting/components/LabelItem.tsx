@@ -56,6 +56,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
     transformOrigin: 'center center',
     zIndex: 5,
     overflow: 'hidden',
+    borderRadius: isRound && previewMode ? '50%' : undefined,
     padding: 0,
     margin: 0,
   };
@@ -63,7 +64,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
   const labelStyle: React.CSSProperties = {
     width: '100%',
     height: '100%',
-    border: hidePhysicalBorder ? 'none' : isPriceLabel ? 'none' : '1px solid #e2e8f0',
+    border: hidePhysicalBorder || isPriceLabel || (previewMode && isRound) ? 'none' : '1px solid #e2e8f0',
     position: 'relative',
     display: isPriceLabel ? 'block' : 'flex',
     flexDirection: isPriceLabel ? undefined : config.layout === 'horizontal' ? 'row' : 'column',
