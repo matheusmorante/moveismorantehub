@@ -28,12 +28,16 @@ describe('LabelGrid - borda conforme formato da etiqueta', () => {
     const cells = Array.from(sheet.children) as HTMLElement[];
     expect(cells).toHaveLength(24);
     expect(cells[0].style.borderRadius).toBe('50%');
-    expect(cells[0].style.overflow).toBe('hidden');
+    expect(cells[0].style.overflow).toBe('visible');
+    expect(Number(cells[0].style.zIndex)).toBeGreaterThan(Number(cells[4].style.zIndex));
+    expect(Number(cells[4].style.zIndex)).toBeGreaterThan(Number(cells[23].style.zIndex));
     expect(cells[1].style.borderRadius).toBe('50%');
 
     const bleed = container.querySelector('.label-item-bleed-container') as HTMLElement;
     const inner = container.querySelector('.label-item-container') as HTMLElement;
     expect(bleed.style.borderRadius).toBe('50%');
+    expect(bleed.style.overflow).toBe('visible');
+    expect(inner.style.overflow).toBe('visible');
     expect(inner.style.borderStyle).toBe('none');
   });
 

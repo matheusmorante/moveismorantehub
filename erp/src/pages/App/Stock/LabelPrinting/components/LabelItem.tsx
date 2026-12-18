@@ -39,6 +39,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
   const isRound = config.type === 'round';
   const isPriceLabel = config.category === 'precos';
 
+  const canOverflowLabel = config.category === 'logos' || config.category === 'precos';
   const bleedStyle: React.CSSProperties = {
     width: '100%',
     height: '100%',
@@ -55,7 +56,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
     transform: `rotate(${rotation || 0}deg)`,
     transformOrigin: 'center center',
     zIndex: 5,
-    overflow: 'hidden',
+    overflow: canOverflowLabel ? 'visible' : 'hidden',
     borderRadius: isRound && previewMode ? '50%' : undefined,
     padding: 0,
     margin: 0,
@@ -70,7 +71,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
     flexDirection: isPriceLabel ? undefined : config.layout === 'horizontal' ? 'row' : 'column',
     alignItems: isPriceLabel ? undefined : 'center',
     justifyContent: isPriceLabel ? undefined : 'flex-start',
-    overflow: 'hidden',
+    overflow: canOverflowLabel ? 'visible' : 'hidden',
     boxSizing: 'border-box',
     borderRadius: isRound ? '50%' : undefined,
     backgroundColor: hideContent

@@ -89,7 +89,7 @@ export const PriceLabelArtCanvasStage: React.FC<PriceLabelArtCanvasStageProps> =
         backgroundColor: effectiveBgColor,
         position: 'absolute',
         inset: 0,
-        overflow: 'hidden',
+        overflow: 'visible',
         boxSizing: 'border-box',
         padding: 0,
         margin: 0,

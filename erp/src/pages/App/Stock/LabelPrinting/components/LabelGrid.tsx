@@ -165,9 +165,10 @@ const LabelGrid: React.FC<Props> = ({
                 minWidth: 0,
                 minHeight: 0,
                 position: 'relative',
+                zIndex: totalCells - i,
                 border: previewMode ? '1px solid #cbd5e1' : 'none',
                 borderRadius: previewMode ? (isRound ? '50%' : '4px') : 0,
-                overflow: previewMode && isRound ? 'hidden' : 'visible',
+                overflow: 'visible',
                 boxSizing: 'border-box',
               }}
             >
