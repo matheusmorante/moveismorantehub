@@ -136,7 +136,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                       return (
                         <div className="mb-2 mt-2">
                           <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">
-                            Modelo de Impressão
+                            Modelos de Papel e Etiquetas
                           </span>
                           <button
                             type="button"

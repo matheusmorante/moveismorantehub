@@ -85,7 +85,7 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Gerenciador de modelos" onKeyDown={(event) => { if (event.key === 'Escape') close(); }} className="fixed inset-0 z-[100] flex items-center justify-center p-0 md:p-6 bg-slate-950/70 backdrop-blur-md animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label="Modelos de Papel e Etiquetas" onKeyDown={(event) => { if (event.key === 'Escape') close(); }} className="fixed inset-0 z-[100] flex items-center justify-center p-0 md:p-6 bg-slate-950/70 backdrop-blur-md animate-fade-in">
       <div className="bg-white dark:bg-slate-950 w-full h-full md:w-[95vw] md:h-[92vh] rounded-none md:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slide-up border-0 md:border border-white/20 dark:border-slate-800/50">
         {/* Header do Modal */}
         <div className="px-6 py-5 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
@@ -96,7 +96,7 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base md:text-lg font-black uppercase tracking-tight text-slate-800 dark:text-white">
-                  Gerenciador de Modelos de Etiqueta
+                  Modelos de Papel e Etiquetas
                 </h2>
                 <span className="px-2.5 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 text-[10px] font-black uppercase rounded-full">
                   {selectedCategory === 'precos'
@@ -130,7 +130,7 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
               type="button"
               onClick={close}
               disabled={busy}
-              aria-label="Fechar gerenciador de modelos"
+              aria-label="Fechar Modelos de Papel e Etiquetas"
               className="w-10 h-10 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 flex items-center justify-center transition-colors cursor-pointer"
             >
               <i className="bi bi-x-lg text-base" />

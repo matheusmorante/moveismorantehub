@@ -164,13 +164,13 @@ describe('comandos de modelos pela fachada e seção reais', () => {
     fireEvent.click(submit); fireEvent.click(submit);
     await waitFor(() => expect(transport.remove).toHaveBeenCalledWith(firstId));
     expect(confirmation).toHaveBeenCalledTimes(1); expect(submit.disabled).toBe(true); expect(screen.getByRole('status').textContent).toContain('Atualizando');
-    fireEvent.keyDown(dialog, { key: 'Escape' }); fireEvent.click(screen.getByLabelText('Fechar gerenciador de modelos'));
+    fireEvent.keyDown(dialog, { key: 'Escape' }); fireEvent.click(screen.getByLabelText('Fechar Modelos de Papel e Etiquetas'));
     expect(dialog.isConnected).toBe(true); expect(within(dialog).getByText(first.name)).toBeTruthy();
     await act(async () => { pending.resolve(deleteAck(firstId)); });
     await waitFor(() => expect(within(dialog).queryByText(first.name)).toBeNull());
     expect(within(dialog).getByText(second.name)).toBeTruthy(); expect(layouts().map((model) => model.id)).toEqual([secondId]);
     expect(screen.getByRole('dialog')).toBe(dialog); expect(transport.remove).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByLabelText('Fechar gerenciador de modelos')); expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Fechar Modelos de Papel e Etiquetas')); expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it.each(['cópia', 'exclusão'])('resposta antiga de %s não fecha uma nova abertura', async (kind) => {
