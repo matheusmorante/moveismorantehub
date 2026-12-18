@@ -110,6 +110,8 @@ export interface ModalsSectionProps {
   isImageModalOpen: boolean;
   setIsImageModalOpen: Dispatch<SetStateAction<boolean>>;
   handleDeleteLayout: (id: string, stillCurrent?: () => boolean) => Promise<boolean>;
+  defaultLayoutIds?: Record<string, string>;
+  toggleDefaultLayout?: (modelId: string, category: string) => Promise<boolean>;
   setSelectedImage: Dispatch<SetStateAction<string | null>>;
   publishPriceLabelTemplateUpdate: (update: PriceLabelTemplateUpdate) => void;
   selectedProductToAdd: Product | null;

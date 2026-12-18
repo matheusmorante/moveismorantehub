@@ -191,6 +191,7 @@ export const useLabelLayouts = ({
     handleTypeChange: selection.handleTypeChange,
     handleDuplicateLayout: mutations.handleDuplicateLayout,
     handleSaveGridModel: mutations.handleSaveGridModel,
+    defaultLayoutIds,
     toggleDefaultLayout: mutations.toggleDefaultLayout,
     handleDeleteLayout: mutations.handleDeleteLayout,
     confirmDeleteLayout: mutations.confirmDeleteLayout,

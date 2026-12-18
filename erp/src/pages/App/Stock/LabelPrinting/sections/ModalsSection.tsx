@@ -73,6 +73,8 @@ export const ModalsSection: React.FC<ModalsSectionProps> = (props) => {
     isLabelModalOpen,
     setIsLabelModalOpen,
     handleDeleteLayout,
+    defaultLayoutIds,
+    toggleDefaultLayout,
     setSelectedImage,
     publishPriceLabelTemplateUpdate,
     selectedProductToAdd,
@@ -177,6 +179,8 @@ export const ModalsSection: React.FC<ModalsSectionProps> = (props) => {
         setEditingGridModel={setEditingGridModel}
         setGridModalOpen={setGridModalOpen}
         handleDeleteLayout={handleDeleteLayout}
+        defaultLayoutIds={defaultLayoutIds}
+        toggleDefaultLayout={toggleDefaultLayout}
       />
 
       <LabelImageModal

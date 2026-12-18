@@ -61,6 +61,8 @@ export function useLabelLayoutSelection({
   const selectionRequest = useRef(0);
   const prevCategoryRef = useRef<CategoryType | null>(null);
   const prevTypeRef = useRef<LabelType>(config.type || 'rect');
+  const manualSelectionRef = useRef(false);
+  const appliedDefaultKeyRef = useRef('');
 
   const ensureLayoutModel = useCallback(
     async (model: GridModel) => {
@@ -86,8 +88,9 @@ export function useLabelLayoutSelection({
     [applyCustomLayouts, getCustomLayouts, getMutationRevision, isMounted]
   );
 
-  const selectLayout = useCallback(
-    (source: GridModel): Promise<boolean> => {
+  const applyLayout = useCallback(
+    (source: GridModel, isManual: boolean): Promise<boolean> => {
+      if (isManual) manualSelectionRef.current = true;
       const request = ++selectionRequest.current;
       const apply = (model: GridModel) => {
         setCurrentModel(model);
@@ -133,6 +136,11 @@ export function useLabelLayoutSelection({
     ]
   );
 
+  const selectLayout = useCallback(
+    (source: GridModel): Promise<boolean> => applyLayout(source, true),
+    [applyLayout]
+  );
+
   const applyPresetWithConfig = useCallback(
     (preset: LabelPreset, baseConfig: LabelConfig) => {
       setConfig(applyPresetToConfig(preset, baseConfig));
@@ -163,29 +171,57 @@ export function useLabelLayoutSelection({
     const typeChanged = prevTypeRef.current !== type;
     prevCategoryRef.current = cat;
     prevTypeRef.current = type;
+    if (categoryChanged) {
+      manualSelectionRef.current = false;
+      appliedDefaultKeyRef.current = '';
+    }
 
+    const pinnedId =
+      cat === 'precos'
+        ? defaultLayoutIds['precos_rect'] || defaultLayoutIds['precos']
+        : cat === 'identificacao'
+          ? defaultLayoutIds['identificacao_rect'] || defaultLayoutIds['identificacao']
+          : defaultLayoutIds[cat] || defaultLayoutIds[`${cat}_${type}`];
     const isCurrentModelValid = layoutModels.some((m) => m.id === currentConfig.layoutId);
     const currentRemote = layoutModels.find((model) => model.id === currentConfig.layoutId);
     const needsHydration =
       currentRemote?.__layoutSummary &&
       currentRemote.remoteUpdatedAt !== currentModel?.remoteUpdatedAt;
-    if (!categoryChanged && (!typeChanged || cat === 'logos') && isCurrentModelValid && !needsHydration) return;
+    const pinnedModel = pinnedId ? layoutModels.find((m) => m.id === pinnedId) : undefined;
+    const shouldApplyPinned = Boolean(
+      !manualSelectionRef.current &&
+        pinnedModel &&
+        appliedDefaultKeyRef.current !== `${cat}:${pinnedId}`
+    );
+    if (
+      !categoryChanged &&
+      (!typeChanged || cat === 'logos') &&
+      isCurrentModelValid &&
+      !needsHydration &&
+      !shouldApplyPinned
+    ) {
+      return;
+    }
 
     let targetModel: GridModel | undefined;
     if (cat === 'precos') {
-      const targetId = defaultLayoutIds['precos_rect'] || defaultLayoutIds['precos'] || 'preco_2x5_restored';
+      const targetId = pinnedId || 'preco_2x5_restored';
       targetModel = layoutModels.find((m) => m.id === targetId);
     } else if (cat === 'identificacao') {
-      const defaultId = defaultLayoutIds['identificacao_rect'] || defaultLayoutIds['identificacao'];
       targetModel =
-        (defaultId ? layoutModels.find((m) => m.id === defaultId) : undefined) ||
+        pinnedModel ||
         layoutModels.find((m) => m.id === 'ident_2x5' || m.baseModelId === 'ident_2x5');
-    } else {
-      const savedId = defaultLayoutIds[`${cat}_${type}`] || defaultLayoutIds[cat];
-      if (savedId) targetModel = layoutModels.find((m) => m.id === savedId);
+    } else if (pinnedModel) {
+      targetModel = pinnedModel;
     }
     if (!targetModel) targetModel = layoutModels.find((m) => m.type === type) || layoutModels[0];
-    if (needsHydration && !categoryChanged && !typeChanged) targetModel = currentRemote;
+    if (needsHydration && !categoryChanged && !typeChanged && !shouldApplyPinned) {
+      targetModel = currentRemote;
+    }
+
+    if (targetModel && pinnedId && targetModel.id === pinnedId) {
+      appliedDefaultKeyRef.current = `${cat}:${pinnedId}`;
+    }
 
     if (
       targetModel &&
@@ -194,7 +230,7 @@ export function useLabelLayoutSelection({
         currentConfig.type !== type ||
         needsHydration)
     ) {
-      void selectLayout(targetModel);
+      void applyLayout(targetModel, false);
     }
   }, [
     catFromUrl,
@@ -202,7 +238,7 @@ export function useLabelLayoutSelection({
     config.type,
     defaultLayoutIds,
     layoutModels,
-    selectLayout,
+    applyLayout,
     currentModel,
     getCurrentConfig,
   ]);

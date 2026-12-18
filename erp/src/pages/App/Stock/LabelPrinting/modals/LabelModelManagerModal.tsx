@@ -21,6 +21,8 @@ interface LabelModelManagerModalProps {
   setEditingGridModel: (model: GridModel | null) => void;
   setGridModalOpen: (open: boolean) => void;
   handleDeleteLayout: (id: string, stillCurrent?: () => boolean) => Promise<boolean>;
+  defaultLayoutIds?: Record<string, string>;
+  toggleDefaultLayout?: (modelId: string, category: string) => Promise<boolean>;
   isSaving?: boolean;
   error?: string;
   blocked?: boolean;
@@ -37,6 +39,8 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
   setEditingGridModel,
   setGridModalOpen,
   handleDeleteLayout,
+  defaultLayoutIds = {},
+  toggleDefaultLayout,
   isSaving = false,
   error = '',
   blocked = false,
@@ -48,6 +52,17 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { setShapeFilter('all'); }, [selectedCategory]);
   const showShapeFilter = selectedCategory === 'logos';
+  const pinnedModelId = selectedCategory
+    ? selectedCategory === 'precos'
+      ? defaultLayoutIds['precos_rect'] || defaultLayoutIds['precos'] || ''
+      : selectedCategory === 'identificacao'
+        ? defaultLayoutIds['identificacao_rect'] || defaultLayoutIds['identificacao'] || ''
+        : defaultLayoutIds[selectedCategory] ||
+          defaultLayoutIds[`${selectedCategory}_${config.type || 'rect'}`] ||
+          defaultLayoutIds['logos_round'] ||
+          defaultLayoutIds['logos_rect'] ||
+          ''
+    : '';
   const visibleModels = showShapeFilter && shapeFilter !== 'all'
     ? layoutModels.filter((model) => (model.type || 'rect') === shapeFilter)
     : layoutModels;
@@ -73,6 +88,23 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
       }, (errors) => setLocalError(Object.values(flattenFormErrors(errors))[0] || 'Selecione um modelo válido.'));
     } catch (cause) { if (mounted.current) setLocalError(cause instanceof Error ? cause.message : 'Não foi possível carregar o modelo.'); }
     finally { locked.current = false; if (mounted.current) setPending(false); }
+  };
+  const pin = async (model: GridModel) => {
+    if (!toggleDefaultLayout || !selectedCategory || locked.current || isSaving || blocked) return;
+    locked.current = true; setPending(true); setLocalError('');
+    try {
+      const confirmed = await toggleDefaultLayout(model.id, selectedCategory);
+      if (mounted.current && !confirmed) {
+        setLocalError('Não foi possível confirmar a fixação deste modelo.');
+      }
+    } catch (cause) {
+      if (mounted.current) {
+        setLocalError(cause instanceof Error ? cause.message : 'Não foi possível fixar o modelo.');
+      }
+    } finally {
+      locked.current = false;
+      if (mounted.current) setPending(false);
+    }
   };
   const remove = async (model: GridModel) => {
     if (locked.current || isSaving || blocked) return;
@@ -185,6 +217,7 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
             ) : visibleModels.map((model) => {
               const dims = calculateLabelDimensions(model);
               const isActive = config.layoutId === model.id;
+              const isPinned = Boolean(pinnedModelId && pinnedModelId === model.id);
               const isCustom = customLayouts.some((c) => c.id === model.id);
 
               return (
@@ -217,11 +250,18 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
                         </div>
                       </div>
 
-                      {isActive && (
-                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 text-[9px] font-black uppercase rounded-lg flex items-center gap-1">
-                          <i className="bi bi-check-circle-fill text-[10px]" /> Ativo
-                        </span>
-                      )}
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        {isActive && (
+                          <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 text-[9px] font-black uppercase rounded-lg flex items-center gap-1">
+                            <i className="bi bi-check-circle-fill text-[10px]" /> Ativo
+                          </span>
+                        )}
+                        {isPinned && (
+                          <span className="px-2.5 py-1 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[9px] font-black uppercase rounded-lg flex items-center gap-1">
+                            <i className="bi bi-pin-angle-fill text-[10px]" /> Fixado
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-1 text-[10px] font-bold text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-800">
@@ -260,6 +300,32 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
                       <i className={`bi ${isActive ? 'bi-check-lg' : 'bi-check2-circle'}`} />
                       {isActive ? 'Selecionado' : 'Usar Modelo'}
                     </button>
+
+                    {toggleDefaultLayout && selectedCategory && (
+                      <button
+                        type="button"
+                        disabled={busy || blocked}
+                        aria-pressed={isPinned}
+                        aria-label={
+                          isPinned
+                            ? `Desafixar modelo ${model.name}`
+                            : `Fixar modelo ${model.name} como padrão`
+                        }
+                        onClick={() => void pin(model)}
+                        className={`p-2.5 rounded-2xl transition-colors cursor-pointer ${
+                          isPinned
+                            ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-200 dark:hover:bg-amber-900/60'
+                            : 'bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-700'
+                        }`}
+                        title={
+                          isPinned
+                            ? 'Desafixar modelo padrão'
+                            : 'Fixar para sempre começar com este modelo'
+                        }
+                      >
+                        <i className={`bi ${isPinned ? 'bi-pin-angle-fill' : 'bi-pin-angle'} text-xs`} />
+                      </button>
+                    )}
 
                     <button
                       type="button"

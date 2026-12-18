@@ -34,7 +34,7 @@ vi.mock('../services/priceLabelTemplateSync', () => ({
 vi.mock('../../../../utils/settingsService', () => ({
   getSettings: () => ({}),
   saveSettings: vi.fn().mockResolvedValue(undefined),
-  subscribeToSettings: () => () => undefined,
+  subscribeToSettings: vi.fn(() => () => undefined),
 }));
 
 describe('useLabelLayouts', () => {
@@ -324,6 +324,69 @@ describe('useLabelLayouts', () => {
       expect(result.current.config.layoutId).toBe(customRound24.id);
       expect(result.current.config.type).toBe('round');
       expect(result.current.config.paperSize).toBe('Letter');
+    });
+  });
+
+  it('fixa e desafixa modelo redondo em logos e respeita seleção manual sem sobrescrever', async () => {
+    const { saveSettings, subscribeToSettings } = await import('../../../../utils/settingsService');
+    let settingsListener: ((settings: Record<string, unknown>) => void) | undefined;
+    vi.mocked(subscribeToSettings).mockImplementation((cb) => {
+      settingsListener = cb as (settings: Record<string, unknown>) => void;
+      return () => undefined;
+    });
+    vi.mocked(saveSettings).mockResolvedValue({ confirmed: true, cached: true });
+
+    const customRound24 = {
+      ...DEFAULT_LAYOUT_MODELS.find((m) => m.id === 'logo_round_4x6')!,
+      id: '39d9c7cc-26dd-4632-bc2e-9a414ffd5d69',
+      paperSize: 'Letter' as const,
+      baseModelId: undefined,
+    };
+    vi.mocked(fetchRemoteLabelLayouts).mockResolvedValue({ data: [customRound24], error: null });
+
+    const { result } = renderHook(() => useLabelLayouts({ selectedCategory: 'logos' }));
+    await waitFor(() => {
+      expect(result.current.layoutModels.some((m) => m.id === customRound24.id)).toBe(true);
+    });
+
+    // Simula chegada assíncrona do padrão salvo na nuvem antes de qualquer seleção manual
+    act(() => {
+      settingsListener?.({
+        defaultLabelLayoutIds: { logos: customRound24.id, logos_round: customRound24.id },
+      });
+    });
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe(customRound24.id);
+      expect(result.current.config.type).toBe('round');
+    });
+
+    // Selecionar outro modelo só seleciona na sessão atual (não desafixa o pin)
+    const rectModel = DEFAULT_LAYOUT_MODELS.find((m) => m.id === 'logo_rect_2x2')!;
+    act(() => {
+      result.current.selectLayout(rectModel);
+    });
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe('logo_rect_2x2');
+      expect(result.current.defaultLayoutIds.logos).toBe(customRound24.id);
+    });
+
+    // Clicar no pin do mesmo modelo fixado desafixa
+    await act(async () => {
+      expect(await result.current.toggleDefaultLayout(customRound24.id, 'logos')).toBe(true);
+    });
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultLabelLayoutIds: {} }),
+      expect.objectContaining({ confirm: true })
+    );
+    expect(result.current.defaultLayoutIds).toEqual({});
+
+    // Fixar novamente grava logos e logos_round
+    await act(async () => {
+      expect(await result.current.toggleDefaultLayout(customRound24.id, 'logos')).toBe(true);
+    });
+    expect(result.current.defaultLayoutIds).toEqual({
+      logos: customRound24.id,
+      logos_round: customRound24.id,
     });
   });
 });

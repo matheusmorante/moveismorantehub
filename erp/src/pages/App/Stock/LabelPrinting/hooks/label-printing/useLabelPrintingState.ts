@@ -247,6 +247,7 @@ export const useLabelPrintingState = () => {
     handleTypeChange: layouts.handleTypeChange,
     handleDuplicateLayout: layouts.handleDuplicateLayout,
     handleSaveGridModel: layouts.handleSaveGridModel,
+    defaultLayoutIds: layouts.defaultLayoutIds,
     toggleDefaultLayout: layouts.toggleDefaultLayout,
     handleDeleteLayout: layouts.handleDeleteLayout,
     confirmDeleteLayout: layouts.confirmDeleteLayout,

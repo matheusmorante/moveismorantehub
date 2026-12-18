@@ -14,8 +14,9 @@ import { DEFAULT_LAYOUT_MODELS } from '../utils/LabelConstants';
 
 vi.mock('@/pages/utils/supabaseConfig', () => ({ supabase: { from: vi.fn() } }));
 vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+import * as settingsService from '../../../../utils/settingsService';
 vi.mock('../../../../utils/settingsService', () => ({
-  getSettings: () => ({}), saveSettings: vi.fn().mockResolvedValue(undefined), subscribeToSettings: () => () => undefined,
+  getSettings: () => ({}), saveSettings: vi.fn().mockResolvedValue({ confirmed: true, cached: true }), subscribeToSettings: () => () => undefined,
 }));
 vi.mock('../services/priceLabelTemplateSync', () => ({
   subscribeToPriceLabelTemplateUpdates: () => () => undefined, publishPriceLabelTemplateUpdate: vi.fn(),
@@ -171,6 +172,24 @@ describe('comandos de modelos pela fachada e seção reais', () => {
     expect(within(dialog).getByText(second.name)).toBeTruthy(); expect(layouts().map((model) => model.id)).toEqual([secondId]);
     expect(screen.getByRole('dialog')).toBe(dialog); expect(transport.remove).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByLabelText('Fechar Modelos de Papel e Etiquetas')); expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('exibe botão de pin no gerenciador para fixar e desafixar o modelo padrão sem fechar o modal', async () => {
+    vi.mocked(settingsService.saveSettings).mockResolvedValue({ confirmed: true, cached: true });
+    await openPage(); fireEvent.click(screen.getByText('Abrir gerenciador'));
+    const dialog = screen.getByRole('dialog');
+    const pinBtn = within(dialog).getByLabelText(`Fixar modelo ${first.name} como padrão`);
+    fireEvent.click(pinBtn);
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText(`Desafixar modelo ${first.name}`)).toBeTruthy();
+    });
+    expect(within(dialog).getByText('Fixado')).toBeTruthy();
+    expect(dialog.isConnected).toBe(true);
+    await waitFor(() => expect(within(dialog).queryByRole('status')).toBeNull());
+    fireEvent.click(within(dialog).getByLabelText(`Desafixar modelo ${first.name}`));
+    await waitFor(() => {
+      expect(within(dialog).queryByText('Fixado')).toBeNull();
+    });
   });
 
   it.each(['cópia', 'exclusão'])('resposta antiga de %s não fecha uma nova abertura', async (kind) => {
