@@ -54,4 +54,53 @@ describe('LabelGrid - borda conforme formato da etiqueta', () => {
     expect(firstCell.style.borderRadius).toBe('4px');
     expect(firstCell.style.overflow).toBe('visible');
   });
+
+  it('aplica escala de conteúdo na arte de preço avançada mantendo o fundo da etiqueta', () => {
+    const config = {
+      ...createInitialLabelConfig(),
+      category: 'precos' as const,
+      type: 'rect' as const,
+      columns: 2,
+      rows: 5,
+      artConfig: {
+        globalSnapshot: {
+          bgColor: '#ffffff',
+          showTitle: true,
+          title: 'Produto Teste',
+          showPromoPrice: true,
+        },
+      },
+    };
+    const readScale = (itemScale: number) => {
+      const view = render(
+        <LabelGrid
+          config={config}
+          image={null}
+          labelItems={[
+            {
+              printingMode: 'advanced',
+              name: 'Produto Teste',
+              price: '100,00',
+              scale: itemScale,
+              quantity: 1,
+            },
+          ]}
+          previewMode
+        />
+      );
+      const itemContainer = view.container.querySelector('.label-item-container')!;
+      const node = Array.from(itemContainer.querySelectorAll('div')).find((el) =>
+        el.style.transform?.includes('scale(')
+      );
+      const match = node?.style.transform?.match(/scale\(([^)]+)\)/);
+      const value = match ? Number(match[1]) : Number.NaN;
+      view.unmount();
+      return value;
+    };
+
+    const baseScale = readScale(1);
+    const reducedScale = readScale(0.8);
+    expect(baseScale).toBeGreaterThan(0);
+    expect(reducedScale / baseScale).toBeCloseTo(0.8, 5);
+  });
 });

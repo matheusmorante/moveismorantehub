@@ -14,7 +14,10 @@ interface PriceLabelArtItemConfig extends LabelConfig {
   opportunity?: string | { id?: string; slug?: string } | null;
 }
 
-export const PriceLabelArtItem: React.FC<{ config: PriceLabelArtItemConfig }> = ({ config }) => {
+export const PriceLabelArtItem: React.FC<{
+  config: PriceLabelArtItemConfig;
+  contentScale?: number;
+}> = ({ config, contentScale = 1 }) => {
   // GUARD: Sem artConfig do BD, não renderizar com fallbacks genéricos
   if (!config.artConfig) {
     return (
@@ -138,6 +141,7 @@ export const PriceLabelArtItem: React.FC<{ config: PriceLabelArtItemConfig }> = 
   const artData: PriceLabelArtData = {
     artWidthMm: Number(config.labelWidth) || undefined,
     artHeightMm: Number(config.labelHeight) || undefined,
+    contentScale,
     fabricTemplateJson:
       t.fabricTemplateJson || (config.artConfig as any)?.fabricTemplateJson || undefined,
     title: titleText,

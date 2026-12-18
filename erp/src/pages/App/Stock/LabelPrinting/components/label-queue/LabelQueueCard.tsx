@@ -48,6 +48,10 @@ export const LabelQueueCard: React.FC<LabelQueueCardProps> = ({
   handleDrop,
 }) => {
   const isIdentificationQueue = selectedCategory === 'identificacao';
+  const isScaleEnabled = selectedCategory === 'logos' || selectedCategory === 'precos';
+  const currentScale =
+    Number.isFinite(Number(item.scale)) && Number(item.scale) > 0 ? Number(item.scale) : 1;
+  const [scaleDraft, setScaleDraft] = React.useState<string | null>(null);
   const isEmbeddedMobile = typeof window !== 'undefined' && window.location.pathname === '/mobile/etiquetas';
   const hasSelectedProduct =
     !item.isBlank && Boolean(item.productId || item.variationId);
@@ -341,47 +345,65 @@ export const LabelQueueCard: React.FC<LabelQueueCardProps> = ({
           </div>
         </div>
 
-        {/* OPÇÕES DE LOGO / IMAGEM LIVRE (Zoom) */}
-        {selectedCategory === 'logos' && !item.isBlank && item.printingMode === 'simple' && (
+        {/* OPÇÕES DE ESCALA DO CONTEÚDO (Preços e Logotipos) */}
+        {isScaleEnabled && (
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-1">
             <div className="flex items-center gap-2 w-max bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg px-1.5 py-1">
-              <span className="text-[8px] font-black uppercase tracking-widest text-slate-400 mr-1 hidden md:inline">
+              <span className="text-[8px] font-black uppercase tracking-widest text-slate-400 mr-1">
                 Escala
               </span>
               <button
-                onClick={() =>
+                type="button"
+                aria-label="Diminuir escala"
+                onClick={() => {
+                  setScaleDraft(null);
                   updateItem(idx, {
-                    scale: Math.max(0.1, parseFloat(((item.scale || 1) - 0.05).toFixed(2))),
-                  })
-                }
-                className="w-5 h-5 rounded bg-white dark:bg-slate-900 border border-slate-200 shadow-sm flex items-center justify-center text-slate-500 hover:text-blue-500"
+                    scale: Math.max(0.1, parseFloat((currentScale - 0.05).toFixed(2))),
+                  });
+                }}
+                className="w-6 h-6 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center text-slate-500 hover:text-blue-500"
               >
                 <i className="bi bi-dash text-xs" />
               </button>
               <input
                 type="number"
+                aria-label="Escala da etiqueta (%)"
                 step="5"
                 min="10"
                 max="2000"
-                value={Math.round((item.scale || 1) * 100)}
-                onChange={(e) =>
-                  updateItem(idx, {
-                    scale: Math.max(
-                      0.1,
-                      Math.min(20, (parseFloat(e.target.value) || 100) / 100)
-                    ),
-                  })
-                }
-                className="w-10 bg-transparent text-[10px] font-black outline-none text-center"
+                value={scaleDraft ?? String(Math.round(currentScale * 100))}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setScaleDraft(raw);
+                  const next = parseFloat(raw);
+                  if (Number.isFinite(next) && next >= 10 && next <= 2000) {
+                    updateItem(idx, { scale: parseFloat((next / 100).toFixed(2)) });
+                  }
+                }}
+                onBlur={() => {
+                  if (scaleDraft !== null) {
+                    const next = parseFloat(scaleDraft);
+                    if (Number.isFinite(next)) {
+                      updateItem(idx, {
+                        scale: Math.max(0.1, Math.min(20, parseFloat((next / 100).toFixed(2)))),
+                      });
+                    }
+                    setScaleDraft(null);
+                  }
+                }}
+                className="w-11 bg-transparent text-[10px] font-black outline-none text-center tabular-nums text-slate-700 dark:text-slate-200"
               />
               <span className="text-[9px] font-black text-slate-400">%</span>
               <button
-                onClick={() =>
+                type="button"
+                aria-label="Aumentar escala"
+                onClick={() => {
+                  setScaleDraft(null);
                   updateItem(idx, {
-                    scale: Math.min(20, parseFloat(((item.scale || 1) + 0.05).toFixed(2))),
-                  })
-                }
-                className="w-5 h-5 rounded bg-white dark:bg-slate-900 border border-slate-200 shadow-sm flex items-center justify-center text-slate-500 hover:text-blue-500"
+                    scale: Math.min(20, parseFloat((currentScale + 0.05).toFixed(2))),
+                  });
+                }}
+                className="w-6 h-6 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center text-slate-500 hover:text-blue-500"
               >
                 <i className="bi bi-plus text-xs" />
               </button>

@@ -67,8 +67,11 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
     installmentsPos = { x: 0, y: 0 },
     installmentsRotation = 0,
     bgColor,
+    contentScale = 1,
     selectedMagnitude = 'hundreds',
   } = data;
+  const safeContentScale =
+    Number.isFinite(contentScale) && contentScale > 0 ? contentScale : 1;
 
   const canvasWidth =
     artWidthMm && artHeightMm ? Math.round(mmToPx(artWidthMm, RENDER_DPI)) : BASE_ART_WIDTH;
@@ -95,7 +98,7 @@ export const PriceLabelArtRenderer: React.FC<PriceLabelArtRendererProps> = ({
         position: 'absolute',
         left: '50%',
         top: '50%',
-        transform: `translate(-50%, -50%) scale(${isPrinting ? printScale : scale})`,
+        transform: `translate(-50%, -50%) scale(${(isPrinting ? printScale : scale) * safeContentScale})`,
         transformOrigin: 'center center',
         overflow: 'visible',
         boxSizing: 'border-box',

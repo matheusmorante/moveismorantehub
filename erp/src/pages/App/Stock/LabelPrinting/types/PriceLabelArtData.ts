@@ -1,6 +1,7 @@
 export interface PriceLabelArtData {
   artWidthMm?: number;
   artHeightMm?: number;
+  contentScale?: number;
   fabricTemplateJson?: any;
   fabricDataUrl?: string;
   title: string;

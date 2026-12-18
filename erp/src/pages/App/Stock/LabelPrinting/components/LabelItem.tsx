@@ -309,7 +309,7 @@ export const LabelItem: React.FC<LabelItemProps> = ({
       )}
       <div className="label-item-container" style={labelStyle}>
         {isAdvancedPriceMode && !isBlank && !hideContent ? (
-          <PriceLabelArtItem config={config} />
+          <PriceLabelArtItem config={config} contentScale={activeScale} />
         ) : config.category === 'identificacao' && !isBlank && !hideContent ? (
           <LabelIdentificationLayout
             config={config}
