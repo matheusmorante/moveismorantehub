@@ -162,6 +162,8 @@ const LabelGridModelDialog: React.FC<LabelGridModelModalProps> = ({
     marginB: session.marginB,
     marginL: session.marginL,
     marginR: session.marginR,
+    showFormatSelector: (editingModel?.category || currentCategory) === 'logos',
+    layoutType: session.layoutType,
   };
 
   const settingsPanelHandlers = {
@@ -191,6 +193,7 @@ const LabelGridModelDialog: React.FC<LabelGridModelModalProps> = ({
     onMarginBChange: session.setMarginB,
     onMarginLChange: session.setMarginL,
     onMarginRChange: session.setMarginR,
+    onLayoutTypeChange: session.setLayoutType,
   };
 
   return (

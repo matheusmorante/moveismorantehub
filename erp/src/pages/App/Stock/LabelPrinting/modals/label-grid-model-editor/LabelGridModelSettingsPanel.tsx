@@ -24,6 +24,8 @@ interface LabelGridModelSettingsPanelState {
   readonly marginB: number;
   readonly marginL: number;
   readonly marginR: number;
+  readonly showFormatSelector?: boolean;
+  readonly layoutType?: 'rect' | 'round';
 }
 
 interface LabelGridModelSettingsPanelHandlers {
@@ -42,6 +44,7 @@ interface LabelGridModelSettingsPanelHandlers {
   readonly onMarginBChange: (value: number) => void;
   readonly onMarginLChange: (value: number) => void;
   readonly onMarginRChange: (value: number) => void;
+  readonly onLayoutTypeChange?: (type: 'rect' | 'round') => void;
 }
 
 interface LabelGridModelSettingsPanelProps {
@@ -74,6 +77,44 @@ export const LabelGridModelSettingsPanel: React.FC<LabelGridModelSettingsPanelPr
       <p className="text-[9px] text-slate-400 italic">
         Deixe em branco para usar o nome padrão gerado pela grade: <b>{state.generatedName}</b>
       </p>
+      {state.showFormatSelector && (
+        <fieldset className="pt-2">
+          <legend className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">
+            Formato da Etiqueta
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'rect', label: 'Retangular', icon: 'bi-square' },
+                { id: 'round', label: 'Redonda', icon: 'bi-circle' },
+              ] as const
+            ).map((option) => {
+              const selected = (state.layoutType || 'rect') === option.id;
+              return (
+                <label
+                  key={option.id}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-all ${
+                    selected
+                      ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                      : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="label-layout-type"
+                    value={option.id}
+                    checked={selected}
+                    onChange={() => handlers.onLayoutTypeChange?.(option.id)}
+                    className="sr-only"
+                  />
+                  <i className={`bi ${option.icon}`} aria-hidden="true" />
+                  <span>{option.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
     </div>
 
     <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:rounded-3xl sm:p-6 lg:p-8">

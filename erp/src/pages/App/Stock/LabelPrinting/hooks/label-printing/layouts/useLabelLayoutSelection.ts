@@ -141,12 +141,12 @@ export function useLabelLayoutSelection({
   );
 
   const layoutModels = useMemo(() => {
+    const matchesCategory = (m: GridModel) =>
+      m.category === selectedCategory && (selectedCategory === 'logos' || m.type === config.type);
     const defaults = DEFAULT_LAYOUT_MODELS.filter(
-      (m) => m.category === selectedCategory && m.type === config.type && !hiddenDefaultIds.includes(m.id)
+      (m) => matchesCategory(m) && !hiddenDefaultIds.includes(m.id)
     );
-    const customs = customLayouts.filter(
-      (m) => m.category === selectedCategory && m.type === config.type
-    );
+    const customs = customLayouts.filter(matchesCategory);
     const finalMap = new Map<string, GridModel>();
     defaults.forEach((def) => finalMap.set(def.id, def));
     customs.forEach((c) => finalMap.set(c.baseModelId || c.id, c));
@@ -169,7 +169,7 @@ export function useLabelLayoutSelection({
     const needsHydration =
       currentRemote?.__layoutSummary &&
       currentRemote.remoteUpdatedAt !== currentModel?.remoteUpdatedAt;
-    if (!categoryChanged && !typeChanged && isCurrentModelValid && !needsHydration) return;
+    if (!categoryChanged && (!typeChanged || cat === 'logos') && isCurrentModelValid && !needsHydration) return;
 
     let targetModel: GridModel | undefined;
     if (cat === 'precos') {
@@ -184,7 +184,7 @@ export function useLabelLayoutSelection({
       const savedId = defaultLayoutIds[`${cat}_${type}`] || defaultLayoutIds[cat];
       if (savedId) targetModel = layoutModels.find((m) => m.id === savedId);
     }
-    if (!targetModel) targetModel = layoutModels[0];
+    if (!targetModel) targetModel = layoutModels.find((m) => m.type === type) || layoutModels[0];
     if (needsHydration && !categoryChanged && !typeChanged) targetModel = currentRemote;
 
     if (

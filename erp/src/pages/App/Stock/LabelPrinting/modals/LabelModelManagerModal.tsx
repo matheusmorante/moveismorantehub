@@ -43,8 +43,14 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
 }) => {
   const mounted = useRef(false), locked = useRef(false);
   const [pending, setPending] = useState(false), [localError, setLocalError] = useState('');
+  const [shapeFilter, setShapeFilter] = useState<'all' | 'rect' | 'round'>('all');
   const selectionForm = useZodForm(labelModelSelectionFormSchema, { modelId: '', action: 'select' });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => { setShapeFilter('all'); }, [selectedCategory]);
+  const showShapeFilter = selectedCategory === 'logos';
+  const visibleModels = showShapeFilter && shapeFilter !== 'all'
+    ? layoutModels.filter((model) => (model.type || 'rect') === shapeFilter)
+    : layoutModels;
   const busy = pending || isSaving;
   const close = () => { if (!locked.current && !isSaving) onClose(); };
   const choose = async (model: GridModel, action: 'select' | 'edit') => {
@@ -142,8 +148,41 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
         {busy && <p role="status" className="flex items-center gap-2 px-6 pt-3 text-sm text-blue-600"><span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />Atualizando modelos…</p>}
         {/* Conteúdo / Lista de Modelos em Grid */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/30">
+          {showShapeFilter && (
+            <div role="group" aria-label="Filtrar por formato" className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'all', label: 'Todos', icon: 'bi-grid' },
+                  { id: 'rect', label: 'Retangular', icon: 'bi-square' },
+                  { id: 'round', label: 'Redonda', icon: 'bi-circle' },
+                ] as const
+              ).map((option) => {
+                const active = shapeFilter === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setShapeFilter(option.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer border ${
+                      active
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-300'
+                    }`}
+                  >
+                    <i className={`bi ${option.icon}`} aria-hidden="true" />
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {layoutModels.map((model) => {
+            {visibleModels.length === 0 ? (
+              <p className="col-span-full text-sm font-semibold text-slate-500 dark:text-slate-400">
+                Nenhum modelo encontrado para este formato.
+              </p>
+            ) : visibleModels.map((model) => {
               const dims = calculateLabelDimensions(model);
               const isActive = config.layoutId === model.id;
               const isCustom = customLayouts.some((c) => c.id === model.id);
@@ -171,6 +210,9 @@ const LabelModelManagerDialog: React.FC<LabelModelManagerModalProps> = ({
                           </h4>
                           <span className="text-[10px] font-bold text-slate-400">
                             {model.paperSize} &bull; {dims.width} x {dims.height} mm
+                            {showShapeFilter && (
+                              <> &bull; {model.type === 'round' ? 'Redonda' : 'Retangular'}</>
+                            )}
                           </span>
                         </div>
                       </div>

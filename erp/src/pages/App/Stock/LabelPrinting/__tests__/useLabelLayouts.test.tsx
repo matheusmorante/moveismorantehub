@@ -286,4 +286,44 @@ describe('useLabelLayouts', () => {
       expect(result.current.config.artConfig).toEqual(testArtConfig);
     });
   });
+
+  it('exibe modelos retangulares e redondos em logos e preserva a etiqueta redonda de 24 escolhida', async () => {
+    const customRound24 = {
+      ...DEFAULT_LAYOUT_MODELS.find((m) => m.id === 'logo_round_4x6')!,
+      id: '39d9c7cc-26dd-4632-bc2e-9a414ffd5d69',
+      paperSize: 'Letter' as const,
+      gapH: 10,
+      gapV: 2,
+      baseModelId: undefined,
+    };
+    vi.mocked(fetchRemoteLabelLayouts).mockResolvedValue({ data: [customRound24], error: null });
+
+    const { result } = renderHook(() => useLabelLayouts({ selectedCategory: 'logos' }));
+
+    await waitFor(() => {
+      expect(result.current.layoutModels.map((m) => m.id)).toEqual(
+        expect.arrayContaining([
+          'logo_rect_2x2',
+          'logo_round_3x3',
+          'logo_round_4x6',
+          customRound24.id,
+        ])
+      );
+    });
+
+    // Mantém o padrão retangular ao entrar em logos sem preferência salva
+    expect(result.current.config.layoutId).toBe('logo_rect_2x2');
+    expect(result.current.config.type).toBe('rect');
+
+    // Selecionar a etiqueta redonda personalizada não deve sobrescrever por outro modelo redondo
+    act(() => {
+      result.current.selectLayout(customRound24);
+    });
+
+    await waitFor(() => {
+      expect(result.current.config.layoutId).toBe(customRound24.id);
+      expect(result.current.config.type).toBe('round');
+      expect(result.current.config.paperSize).toBe('Letter');
+    });
+  });
 });
