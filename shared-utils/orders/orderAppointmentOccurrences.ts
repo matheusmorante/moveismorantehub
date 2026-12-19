@@ -1,4 +1,27 @@
+import { isValidScheduleDate } from '../commercialScheduling/formattingUtils';
+
 type OrderLike = Record<string, any>;
+
+const DRAFT_STATUSES = new Set(['draft', 'rascunho', 'drafts']);
+
+export const isDraftOrder = (order: OrderLike): boolean =>
+  DRAFT_STATUSES.has(String(order?.status || order?.order_data?.status || '').trim().toLowerCase());
+
+export const isBudgetOrder = (order: OrderLike): boolean =>
+  String(order?.order_type || order?.orderType || order?.order_data?.orderType || '').trim().toLowerCase() === 'budget';
+
+export const hasConfiguredAppointmentSchedule = (appointment: OrderLike): boolean => {
+  const scheduling = appointment?.scheduling && typeof appointment.scheduling === 'object'
+    ? appointment.scheduling
+    : {};
+  if (scheduling.pendingScheduling === true || scheduling.pendingScheduling === 'true') return false;
+  if (scheduling.notInformed === true && scheduling.immediatePickup !== true) return false;
+  const primaryDate = scheduling.date || scheduling.startDate || scheduling.scheduledDate || scheduling.scheduled_date;
+  if (isValidScheduleDate(primaryDate)) return true;
+  return Array.isArray(scheduling.alternatives) && scheduling.alternatives.some((alt: any) =>
+    isValidScheduleDate(alt?.date || alt?.startDate)
+  );
+};
 
 const asFiniteNumber = (value: unknown): number | undefined => {
   if (value === null || value === undefined || value === '') return undefined;
@@ -75,7 +98,11 @@ export const expandOrderAppointments = <T extends OrderLike>(order: T): T[] => {
       }];
     });
 
-    if (appointmentItems.length === 0) return [];
+    const keepScheduledDraftWithoutItems =
+      isDraftOrder(order) &&
+      !isBudgetOrder(order) &&
+      hasConfiguredAppointmentSchedule(appointment);
+    if (appointmentItems.length === 0 && !keepScheduledDraftWithoutItems) return [];
     return [{ appointment, originalIndex: index, items: appointmentItems }];
   });
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { Drill } from '@/components/shared/DrillIcon';
 import { ShowcaseAssembly } from '@/pages/utils/showcaseAssemblyService';
 import { getOrderTypeClasses } from '@/pages/utils/orderTypeColorUtils';
+import { isDraftOrder } from '../../../../../../shared-utils/orderAppointmentOccurrences';
 
 interface AssemblyCardProps {
   item: any;
@@ -20,6 +21,7 @@ const AssemblyCard: React.FC<AssemblyCardProps> = ({
 }) => {
   const isShowcase = item.origin === 'showcase';
   const isFulfilled = item.status === 'fulfilled';
+  const isDraft = !isShowcase && isDraftOrder(item);
 
   // Cores dinâmicas como no cronograma
   const cls = getOrderTypeClasses(isShowcase ? 'rose' : 'orange');
@@ -86,10 +88,12 @@ const AssemblyCard: React.FC<AssemblyCardProps> = ({
               className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest border ${
                 isFulfilled
                   ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                  : 'bg-amber-50 text-amber-600 border-amber-100'
+                  : isDraft
+                    ? 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    : 'bg-amber-50 text-amber-600 border-amber-100'
               }`}
             >
-              {isFulfilled ? 'Finalizado' : 'Agendado'}
+              {isFulfilled ? 'Finalizado' : isDraft ? 'Rascunho' : 'Agendado'}
             </span>
 
             {/* botões mostruário */}

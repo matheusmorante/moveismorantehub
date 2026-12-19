@@ -241,13 +241,70 @@ describe('operações do pedido na agenda e no cronograma', () => {
     expect(groups.find((group) => group.dateKey === 'sem_data')?.orders).toEqual([pending]);
   });
 
-  it('não envia rascunhos para o cronograma de entregas nem para montagens', () => {
+  it('inclui vendas em rascunho com agendamento configurado no cronograma e nas montagens', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-15T10:00:00'));
     const draft = { ...order, status: 'draft' };
     expect(expandOrderAppointments(draft)).toHaveLength(3);
-    expect(buildDeliveryRouteItems(expandOrderAppointments(draft), 'today', date)).toEqual([]);
-    expect(getAssemblyTasks([draft])).toEqual([]);
+    expect(buildDeliveryRouteItems(expandOrderAppointments(draft), 'today', date)).toHaveLength(2);
+    expect(getAssemblyTasks([draft])).toHaveLength(2);
+    expect(getOrderAssemblyTasks([draft], {} as AppSettings)).toHaveLength(2);
+  });
+
+  it('inclui operação agendada de venda em rascunho mesmo sem itens vinculados, mantendo orçamento e pendente fora', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-15T10:00:00'));
+    const draftWithoutLinkedItems = {
+      id: 'draft-unlinked',
+      order_number: '14770',
+      status: 'draft',
+      order_type: 'sale',
+      order_data: {
+        items: [{ orderItemId: 'line-x', description: 'Item', quantity: 1 }],
+        shipping: {
+          deliveryMethod: 'delivery',
+          scheduling: {
+            date,
+            time: '13:00 às 18:00',
+            type: 'range',
+            appointments: [
+              {
+                id: 'principal',
+                deliveryMethod: 'delivery',
+                itemIds: [],
+                itemQuantities: {},
+                scheduling: { date, time: '13:00 às 18:00', type: 'range' },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const expanded = expandOrderAppointments(draftWithoutLinkedItems);
+    expect(expanded).toHaveLength(1);
+    expect(expanded[0].order_data.items).toEqual([]);
+    expect(buildDeliveryRouteItems(expanded, 'today', date)).toHaveLength(1);
+
+    const pendingDraft = {
+      ...draftWithoutLinkedItems,
+      order_data: {
+        ...draftWithoutLinkedItems.order_data,
+        shipping: {
+          deliveryMethod: 'delivery',
+          scheduling: {
+            appointments: [
+              { id: 'principal', deliveryMethod: 'delivery', itemIds: [], itemQuantities: {}, scheduling: { pendingScheduling: true } },
+            ],
+          },
+        },
+      },
+    };
+    expect(expandOrderAppointments(pendingDraft)).toEqual([]);
+
+    const budgetWithSchedule = { ...draftWithoutLinkedItems, order_type: 'budget' };
+    expect(expandOrderAppointments(budgetWithSchedule)).toEqual([]);
+    expect(buildDeliveryRouteItems([budgetWithSchedule], 'today', date)).toEqual([]);
+    expect(getOrderAssemblyTasks([budgetWithSchedule], {} as AppSettings)).toEqual([]);
   });
 
   it('separa também as montagens no ERP por operação', () => {

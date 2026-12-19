@@ -7,6 +7,7 @@ import { getOperationActivityPresentation } from '../utils/operationActivity';
 import { resolveEffectiveSchedule } from '../../../../../shared-utils/commercialOrderRules';
 import { getOperationalScheduleDate } from '../../../utils/operationalSchedule';
 import { formatOrderCode } from '../../../utils/orderUtils';
+import { isDraftOrder } from '../../../../../shared-utils/orderAppointmentOccurrences';
 
 interface AgendaItemCardProps {
   item: any;
@@ -20,6 +21,7 @@ export const AgendaItemCard: React.FC<AgendaItemCardProps> = ({
   onSelectOrder,
 }) => {
   const isOrder = Boolean(item.order);
+  const isDraft = isOrder && isDraftOrder(item.order);
   const orderCode = isOrder ? formatOrderCode(item.order) : '—';
   const scheduleRes = isOrder ? resolveEffectiveSchedule(item.order) : null;
   const effective = scheduleRes?.effective;
@@ -83,6 +85,13 @@ export const AgendaItemCard: React.FC<AgendaItemCardProps> = ({
         <View style={styles.titleRow}>
           <Text style={[styles.itemTitle, isDarkMode && styles.textDark]}>{item.title}</Text>
           {orderCode !== '—' && <Text style={[styles.orderCode, isDarkMode && styles.subtitleDark]}>#{orderCode}</Text>}
+          {isDraft && (
+            <View style={[styles.draftPill, isDarkMode && styles.draftPillDark]}>
+              <Text style={[styles.draftPillText, isDarkMode && styles.draftPillTextDark]}>
+                RASCUNHO
+              </Text>
+            </View>
+          )}
           {isUsingAlternative && (
             <View style={styles.alternativoPill}>
               <Text style={styles.alternativoPillText}>ALTERNATIVO</Text>
@@ -221,6 +230,24 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#ffffff',
     letterSpacing: 0.5,
+  },
+  draftPill: {
+    backgroundColor: '#e2e8f0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  draftPillDark: {
+    backgroundColor: '#334155',
+  },
+  draftPillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#334155',
+    letterSpacing: 0.5,
+  },
+  draftPillTextDark: {
+    color: '#e2e8f0',
   },
   appointmentPill: {
     backgroundColor: '#eff6ff',

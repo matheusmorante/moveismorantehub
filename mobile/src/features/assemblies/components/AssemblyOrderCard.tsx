@@ -4,7 +4,7 @@ import { ChevronRight, Clock3, UserRound } from 'lucide-react-native';
 import { MobileDrill } from '../../../components/shared/MobileDrill';
 import { OperationItemsList } from '../../../components/orders/OperationItemsList';
 import { formatOrderCode } from '../../../utils/orderUtils';
-import { getOrderOperationLabel } from '../../../../../shared-utils/orderAppointmentOccurrences';
+import { getOrderOperationLabel, isDraftOrder } from '../../../../../shared-utils/orderAppointmentOccurrences';
 import { presentOperationCardItems } from '../../../../../shared-utils/orders/operationCardItems';
 
 interface AssemblyOrderCardProps {
@@ -29,6 +29,7 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
   const itemList = presentOperationCardItems([item], { assemblyKind: isOutside ? 'outside' : 'depot' });
   const orderCode = formatOrderCode(order);
   const operationLabel = getOrderOperationLabel(order);
+  const isDraft = isDraftOrder(order);
   const customer = String(
     order?.order_data?.customerData?.fullName ||
       order?.order_data?.customerData?.name ||
@@ -65,6 +66,13 @@ export const AssemblyOrderCard: React.FC<AssemblyOrderCardProps> = ({
           <View style={styles.metadataRow}>
             {orderCode !== '—' && <Text style={[styles.metadataText, isDarkMode && styles.metadataTextDark]}>#{orderCode}</Text>}
             {operationLabel && <Text style={[styles.metadataText, isDarkMode && styles.metadataTextDark]}>{operationLabel}</Text>}
+            {isDraft && (
+              <View style={[styles.draftBadge, isDarkMode && styles.draftBadgeDark]}>
+                <Text style={[styles.draftBadgeText, isDarkMode && styles.draftBadgeTextDark]}>
+                  RASCUNHO
+                </Text>
+              </View>
+            )}
             <View
               style={[
                 styles.typeBadge,
@@ -152,6 +160,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   typeBadgeText: { color: '#ffffff', fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
+  draftBadge: {
+    backgroundColor: '#e2e8f0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  draftBadgeDark: { backgroundColor: '#334155' },
+  draftBadgeText: { color: '#334155', fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
+  draftBadgeTextDark: { color: '#e2e8f0' },
   metadataItem: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' },
   metadataText: { color: '#475569', fontSize: 11, fontWeight: '600' },
   metadataTextDark: { color: '#cbd5e1' },

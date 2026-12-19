@@ -6,6 +6,7 @@ import {
   isCancelledOrder,
 } from '../../../utils/orderUtils';
 import { getOperationActivityType } from '../../schedule/utils/operationActivity';
+import { isBudgetOrder, isDraftOrder } from '../../../../../shared-utils/orderAppointmentOccurrences';
 
 export type DeliveryPeriodFilter = 'today' | 'tomorrow' | 'next_days';
 
@@ -41,8 +42,7 @@ export function calculateDeliverySummaryMetrics(
       return false;
     const orderStatus = (order.status || oData.status || '').toLowerCase();
     if (
-      orderStatus === 'draft' ||
-      orderStatus === 'rascunho' ||
+      isBudgetOrder(order) ||
       orderStatus === 'cancelled' ||
       orderStatus === 'cancelado' ||
       isCancelledOrder(order)
@@ -61,6 +61,7 @@ export function calculateDeliverySummaryMetrics(
     const sched = shipping.scheduling || oData.schedule || oData.scheduling || order.schedule || {};
     if (
       sched.pendingScheduling ||
+      (isDraftOrder(order) && sched.notInformed && !sched.immediatePickup) ||
       oData.pendingScheduling ||
       order.pending_scheduling ||
       orderStatus === 'pending_scheduling' ||

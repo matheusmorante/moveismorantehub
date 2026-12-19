@@ -2,7 +2,7 @@ import { AppSettings } from '@/pages/utils/settingsService';
 import { formatOrderCode } from '@/pages/utils/orderCode';
 import { shouldShowOrderInSchedule } from '@/pages/utils/scheduleOrderVisibility';
 import { getOperationalScheduleDate } from '@/pages/utils/operationalSchedule';
-import { expandOrderAppointments, getOrderOperationLabel } from '../../../../../../shared-utils/orderAppointmentOccurrences';
+import { expandOrderAppointments, getOrderOperationLabel, isBudgetOrder, isDraftOrder } from '../../../../../../shared-utils/orderAppointmentOccurrences';
 
 export const parseOrderDate = (rawDate: unknown): string => {
   if (!rawDate) return '';
@@ -196,10 +196,17 @@ export const getOrderAssemblyTasks = (rows: any[], settings: AppSettings) => {
     const date = parseOrderDate(
       operationalDate || schedule.date || schedule.startDate || row.scheduled_date || row.date
     );
-    const status = normalizeLabel(
-      row.status || data.status || row.order_status || data.order_status
+    const pendingScheduling = Boolean(
+      schedule.pendingScheduling ||
+        (schedule.notInformed && !schedule.immediatePickup) ||
+        data.pendingScheduling ||
+        row.pending_scheduling
     );
-    if (!shouldShowOrderInSchedule(row) || status === 'draft' || status === 'rascunho') {
+    if (
+      !shouldShowOrderInSchedule(row) ||
+      isBudgetOrder(row) ||
+      (isDraftOrder(row) && (pendingScheduling || !date))
+    ) {
       return [];
     }
 

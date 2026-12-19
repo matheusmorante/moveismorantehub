@@ -165,4 +165,43 @@ describe('calculateDeliverySummaryMetrics - Resumo de Entregas Hoje vs Dias Segu
     expect(metrics.defaultSummaryText).toContain('Assistência: Cliente Assistência');
     expect(metrics.defaultSummaryText).toContain('Devolução: Cliente Devolução');
   });
+
+  it('inclui venda em rascunho com agendamento configurado e ignora rascunho pendente ou orçamento', () => {
+    const metrics = calculateDeliverySummaryMetrics(
+      [
+        {
+          id: 'draft-scheduled',
+          status: 'draft',
+          order_type: 'sale',
+          customer_name: 'Cliente Rascunho',
+          order_data: {
+            customerData: { fullName: 'Cliente Rascunho' },
+            shipping: { deliveryMethod: 'delivery', scheduling: { date: referenceToday, time: '13:00 às 18:00' } },
+            items: [],
+          },
+        },
+        {
+          id: 'draft-pending',
+          status: 'draft',
+          order_type: 'sale',
+          order_data: {
+            shipping: { deliveryMethod: 'delivery', scheduling: { date: referenceToday, pendingScheduling: true } },
+          },
+        },
+        {
+          id: 'budget-scheduled',
+          status: 'draft',
+          order_type: 'budget',
+          order_data: {
+            shipping: { deliveryMethod: 'delivery', scheduling: { date: referenceToday, time: '10:00' } },
+          },
+        },
+      ],
+      'today',
+      referenceToday
+    );
+
+    expect(metrics.totalCount).toBe(1);
+    expect(metrics.defaultSummaryText).toContain('Cliente Rascunho');
+  });
 });

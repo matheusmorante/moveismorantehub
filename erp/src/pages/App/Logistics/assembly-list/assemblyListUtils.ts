@@ -49,11 +49,8 @@ export function buildAssemblyListSections(
 ): AssemblySectionGroup[] {
   const scopedAssemblies = filteredAssemblies.filter((item) => {
     if (item.origin === 'order') {
-      const status = String(item.status || '').trim().toLowerCase();
       if (
         item.pendingScheduling ||
-        status === 'draft' ||
-        status === 'rascunho' ||
         !item.date ||
         item.date < todayKey
       ) {

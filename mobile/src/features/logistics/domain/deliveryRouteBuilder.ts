@@ -15,6 +15,7 @@ import {
 import { classifyDeliveryService } from './deliveryServiceClassification';
 import { resolveOperationAddress } from '../../../../../shared-utils/orders/operationAddress';
 import { collectOrderImportantNotices } from '../../../../../shared-utils/orders/orderNotices';
+import { isBudgetOrder, isDraftOrder } from '../../../../../shared-utils/orderAppointmentOccurrences';
 
 export interface DeliveryRouteItem {
   id: string;
@@ -82,11 +83,19 @@ const filterOrdersByDateScope = (
   const tomorrowStr = addDaysToLocalDateString(todayStr, 1);
   return orders.filter((o) => {
     const oData = o.order_data || {};
-    if (oData.deleted || o.deleted || isCancelledOrder(o)) return false;
-    const orderStatus = (o.status || oData.status || '').toLowerCase();
-    if (orderStatus === 'draft' || orderStatus === 'rascunho') return false;
+    if (oData.deleted || o.deleted || isCancelledOrder(o) || isBudgetOrder(o)) return false;
 
     const shipping = oData.shipping || o.shipping || {};
+    const sched = shipping.scheduling || oData.schedule || oData.scheduling || o.schedule || {};
+    if (
+      isDraftOrder(o) &&
+      (sched.pendingScheduling ||
+        oData.pendingScheduling ||
+        o.pending_scheduling ||
+        (sched.notInformed && !sched.immediatePickup))
+    ) {
+      return false;
+    }
     const isLegacyPickup = String(shipping.deliveryType || '')
       .toLowerCase()
       .includes('retirada');

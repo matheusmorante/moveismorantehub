@@ -7,6 +7,7 @@ import type { AssemblyHandlingOption } from '../../../../utils/aiSummaryHelper';
 import { OperationItemsList } from '../../../../components/orders/OperationItemsList';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../shared-utils/orders/operationCardItems';
+import { isDraftOrder } from '../../../../../../shared-utils/orderAppointmentOccurrences';
 import { formatFullAddress } from '../../../../utils/orderUtils';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import { ScheduleCardBadges } from './ScheduleCardBadges';
@@ -59,10 +60,16 @@ export const ScheduleCard: React.FC<Props> = ({
         : undefined;
   const durationText = durationMinutes ? `~ ${durationMinutes} min` : undefined;
   const isDeliveryActivity = item.activityType === 'delivery';
+  const isDraft = isDraftOrder(item.order);
   const isPreparationStarted = Boolean(oData.deliveryPreparationStartedAt);
   const timelineMarker = getDeliveryTimelineMarker(item, isDarkMode);
-  const statusBadge =
-    item.status === 'pending'
+  const statusBadge = isDraft
+    ? {
+        label: 'Rascunho',
+        backgroundColor: isDarkMode ? '#334155' : '#e2e8f0',
+        color: isDarkMode ? '#e2e8f0' : '#334155',
+      }
+    : item.status === 'pending'
       ? isPreparationStarted
         ? null
         : {
@@ -207,7 +214,7 @@ export const ScheduleCard: React.FC<Props> = ({
       />
 
       <View style={styles.cardFooter}>
-        {isDeliveryActivity && (item.status !== 'pending' || isPreparationStarted) ? (
+        {!isDraft && isDeliveryActivity && (item.status !== 'pending' || isPreparationStarted) ? (
           <View
             style={styles.flowStageRow}
             accessible

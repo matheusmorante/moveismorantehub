@@ -84,6 +84,23 @@ describe('ScheduleCard - cartões compactos do cronograma', () => {
     expect(html).not.toContain('Iniciar fluxo operacional');
   });
 
+  it('exibe Rascunho e oculta etapa ativa para venda em rascunho no cronograma', () => {
+    const html = renderToStaticMarkup(
+      <ScheduleCard
+        item={{
+          ...deliveryItem,
+          status: 'in_progress',
+          order: { ...deliveryItem.order, status: 'draft' },
+        }}
+        onViewOrder={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('Rascunho');
+    expect(html).not.toContain('Agendada');
+    expect(html).not.toContain('Deslocamento');
+  });
+
   it('mostra o endereço completo da operação no cartão', () => {
     const html = renderToStaticMarkup(
       <ScheduleCard item={{ ...deliveryItem, fullAddress: 'Rua da Operação, 20, Curitiba', order: {

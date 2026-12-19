@@ -5,7 +5,7 @@ import {
 } from '../../utils/aiSummaryHelper';
 import { getLocalDateString, isCancelledOrder, parseOrderDateStr } from '../../utils/orderUtils';
 import { getOperationalScheduleDate } from '../../utils/operationalSchedule';
-import { expandOrderAppointments } from '../../../../shared-utils/orderAppointmentOccurrences';
+import { expandOrderAppointments, isBudgetOrder } from '../../../../shared-utils/orderAppointmentOccurrences';
 
 export type AssemblyTask = {
   id: string;
@@ -65,7 +65,6 @@ export const getAssemblyTasks = (
     const shipping = data.shipping || {};
     const schedule = getSchedule(order);
     const dateKey = getScheduleDate(order);
-    const status = String(order.status || data.status || '').toLowerCase();
     const hasPendingSchedule =
       schedule.pendingScheduling ||
       (schedule.notInformed && !schedule.immediatePickup) ||
@@ -76,8 +75,7 @@ export const getAssemblyTasks = (
       data.deleted ||
       order.deleted ||
       isCancelledOrder(order) ||
-      status === 'draft' ||
-      status === 'rascunho'
+      isBudgetOrder(order)
     )
       return [];
     if (hasPendingSchedule || !dateKey || dateKey === 'sem_data' || dateKey < today) return [];
