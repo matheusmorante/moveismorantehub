@@ -41,5 +41,6 @@ describe('ncmService.searchNcms', () => {
       search_term: 'móvel',
       max_results: 100,
     });
+    expect(mocks.from).not.toHaveBeenCalledWith('ncms');
   });
 });

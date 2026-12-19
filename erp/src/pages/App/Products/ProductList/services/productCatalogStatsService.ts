@@ -1,9 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
-import {
-  calculateVariationCatalogStats,
-  type VariationCatalogStats,
-} from '../utils/catalog/registeredVariationCount';
-import { NON_TEST_PRODUCT_ARTIFACT_FILTER } from '../../../../../../../shared-utils/testing/testArtifactQueries';
+import { type VariationCatalogStats } from '../utils/catalog/registeredVariationCount';
 import { registerSessionCacheInvalidator } from '@/context/auth/sessionCacheRegistry';
 
 export interface LoadProductCatalogStatsOptions {
@@ -60,28 +56,24 @@ export const loadProductCatalogStats = async (
   let request: InFlightStats | null = null;
   const fetchPromise = (async () => {
     try {
-      let query: any = supabase
-        .from('products')
-        .select(
-          'id, status, active, is_draft, deleted, product_variations(id, sku, status, active)'
-        )
-        .eq('deleted', false);
-
-      if (options.mode === 'composition' && typeof query.eq === 'function') {
-        query = query.eq('item_type', 'composition');
-      }
-
-      if (options.showTestProducts === false && typeof query.or === 'function') {
-        query = query.or(NON_TEST_PRODUCT_ARTIFACT_FILTER);
-      }
-
-      const { data, error } = await query;
+      const { data, error } = await supabase.rpc('get_product_catalog_stats', {
+        p_show_test_products: options.showTestProducts !== false,
+        p_mode: options.mode === 'composition' ? 'composition' : 'standard',
+      });
 
       if (error) {
         throw error;
       }
 
-      const stats = calculateVariationCatalogStats(data ?? []);
+      const raw = (data && typeof data === 'object' ? data : {}) as Partial<VariationCatalogStats>;
+      const stats: VariationCatalogStats = {
+        total: Number(raw.total || 0),
+        published: Number(raw.published || 0),
+        hidden: Number(raw.hidden || 0),
+        active: Number(raw.active || 0),
+        disabled: Number(raw.disabled || 0),
+        drafts: Number(raw.drafts || 0),
+      };
       if (requestGeneration === cacheGeneration) {
         cachedStats[cacheKey] = { data: stats, timestamp: Date.now() };
       }

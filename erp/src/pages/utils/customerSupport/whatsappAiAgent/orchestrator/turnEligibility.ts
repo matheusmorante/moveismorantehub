@@ -25,15 +25,27 @@ export async function evaluateTurnPreconditions(
   supabase: SupabaseClient,
   inbound: InboundMessageParams
 ): Promise<TurnEligibilityResult> {
+  // Projeção estreita: evita transferir aiPrompts (~42,7 KB) em cada turno de atendimento.
   const { data: settingsRow, error: settingsError } = await supabase
     .from('settings')
-    .select('data')
+    .select(
+      'whatsappAiAgent:data->whatsappAiAgent,whatsappConfig:data->whatsappConfig,companyName:data->companyName,companyCnpj:data->companyCnpj,companyAddress:data->companyAddress,companyPhone:data->companyPhone'
+    )
     .eq('id', 'app')
     .maybeSingle();
 
   if (settingsError) throw new Error('Não foi possível consultar as configurações do atendimento.');
 
-  const settings = settingsRow?.data;
+  const settings = settingsRow
+    ? {
+        whatsappAiAgent: settingsRow.whatsappAiAgent,
+        whatsappConfig: settingsRow.whatsappConfig,
+        companyName: settingsRow.companyName,
+        companyCnpj: settingsRow.companyCnpj,
+        companyAddress: settingsRow.companyAddress,
+        companyPhone: settingsRow.companyPhone,
+      }
+    : undefined;
   const config = settings?.whatsappAiAgent as WhatsAppAiAgentConfig | undefined;
 
   if (!config || config.enabled !== true) {

@@ -34,7 +34,11 @@ export const getPersonByIdentifiers = async (
 
   if (conditions.length === 0) return null;
 
-  let query = supabase.from(TABLE_NAME).select('*').or(conditions.join(','));
+  let query = supabase
+    .from(TABLE_NAME)
+    .select('id,person_type')
+    .or(conditions.join(','))
+    .limit(1);
 
   if (collectionName) {
     query = query.ilike('person_type', `${collectionName.slice(0, -1)}%`);

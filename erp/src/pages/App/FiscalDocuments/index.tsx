@@ -5,7 +5,6 @@ import { getProfileRoles } from '@/pages/utils/auth/accessRoles';
 import { canPerform } from '@/pages/utils/auth/permissionService';
 import { hasFiscalOperationRole } from '@/pages/utils/nfe/fiscalAuthorization';
 import { prefetchNfeNumberPreviews } from '@/pages/utils/nfe/nfeNumberPreviewPrefetch';
-import { FiscalIssueCard } from '@/pages/App/shared/components/FiscalIssueCard';
 import type { NfeDocumentRecord } from './types/fiscalDocuments.types';
 import type { FiscalPendencyItem } from './types/fiscalPendencies.types';
 import type { ReplacementPendingAction } from '@/pages/utils/nfe/orderFiscalBadgeRules';
@@ -14,7 +13,6 @@ import { fetchOrderById } from '@/pages/utils/orderHistoryService';
 import { beginFiscalEmissionReplacement } from '@/pages/utils/nfe/nfeEmissionRequestState';
 import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
 
-import OrderDetailsModal from '../DeliverySchedule/OrderDetailsModal';
 import { useFiscalDocumentsList } from './hooks/useFiscalDocumentsList';
 import { useFiscalDocumentDetails } from './hooks/useFiscalDocumentDetails';
 import { useFiscalCancelModal } from './hooks/useFiscalCancelModal';
@@ -26,12 +24,9 @@ import { FiscalDocumentsFilterBar } from './components/FiscalDocumentsFilterBar'
 import { FiscalDocumentsSummary } from './components/FiscalDocumentsSummary';
 import { FiscalDocumentsTable } from './components/FiscalDocumentsTable';
 import { FiscalDocumentsPagination } from './components/FiscalDocumentsPagination';
+import { FiscalDocumentsFeedbackBanner } from './components/FiscalDocumentsFeedbackBanner';
+import { FiscalDocumentsModalsHost } from './components/FiscalDocumentsModalsHost';
 import { FiscalPendenciesView } from './components/pendencies/FiscalPendenciesView';
-import { FiscalCancelModal } from './modals/FiscalCancelModal';
-import { FiscalExportModal } from './modals/FiscalExportModal';
-import NfeOperationDraftModal from './modals/NfeOperationDraftModal';
-import { IssuedFiscalDocumentDetailsModal } from './modals/IssuedFiscalDocumentDetailsModal';
-import NfeEmissionModal from '@/pages/App/SalesOrder/OrderActions/NfeEmissionModal';
 import './FiscalDocumentsResponsive.css';
 
 const FISCAL_SUMMARY_COLLAPSED_KEY = 'morantehub:fiscal-documents:summary-collapsed';
@@ -223,52 +218,7 @@ export default function FiscalDocumentsPage() {
         />
       ) : (
         <>
-          {sefaz.fiscalIssueFeedback && (
-            <FiscalIssueCard
-              tone={sefaz.fiscalIssueFeedback.presentation.tone}
-              title={sefaz.fiscalIssueFeedback.presentation.title}
-              description={sefaz.fiscalIssueFeedback.presentation.description}
-              nextStep={sefaz.fiscalIssueFeedback.presentation.nextStep}
-              technicalDetails={sefaz.fiscalIssueFeedback.technicalDetails}
-              onClose={() => sefaz.setFiscalIssueFeedback(null)}
-            >
-              {canOperateFiscal && sefaz.fiscalIssueFeedback.presentation.action === 'consult' && (
-                <button
-                  type="button"
-                  onClick={() => void sefaz.handleConsultSituation(sefaz.fiscalIssueFeedback!.document)}
-                  disabled={!canOperateFiscal || sefaz.isConsulting}
-                  className="rounded-xl bg-amber-600 px-4 py-2 font-black text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
-                >
-                  {sefaz.isConsulting ? 'Consultando a SEFAZ…' : 'Consultar SEFAZ agora'}
-                </button>
-              )}
-              {canOperateFiscal && sefaz.fiscalIssueFeedback.presentation.action === 'retransmit-same-document' && (
-                <button
-                  type="button"
-                  onClick={() => void sefaz.handleRetryHmlDocument(sefaz.fiscalIssueFeedback!.document)}
-                  disabled={
-                    !canOperateFiscal ||
-                    Boolean(sefaz.retryingHmlDocumentId) ||
-                    sefaz.fiscalIssueFeedback.document.ambiente !== 2 ||
-                    !sefaz.fiscalIssueFeedback.document.fiscal_ruleset_version?.startsWith('HML_')
-                  }
-                  className="rounded-xl bg-blue-700 px-4 py-2 font-black text-white transition-colors hover:bg-blue-800 disabled:opacity-50"
-                >
-                  {sefaz.retryingHmlDocumentId === sefaz.fiscalIssueFeedback.document.id
-                    ? 'Verificando a mesma tentativa…'
-                    : 'Retomar esta tentativa confirmada'}
-                </button>
-              )}
-              {canOperateFiscal && sefaz.fiscalIssueFeedback.presentation.action === 'configure-certificate' && (
-                <a
-                  href="/settings/fiscal"
-                  className="inline-flex rounded-xl bg-blue-700 px-4 py-2 font-black text-white transition-colors hover:bg-blue-800"
-                >
-                  Verificar certificado
-                </a>
-              )}
-            </FiscalIssueCard>
-          )}
+          <FiscalDocumentsFeedbackBanner canOperateFiscal={canOperateFiscal} sefaz={sefaz} />
 
           <FiscalDocumentsFilterBar
             filters={filters}
@@ -355,103 +305,35 @@ export default function FiscalDocumentsPage() {
         </>
       )}
 
-      <FiscalCancelModal
-        isOpen={cancelModal.showCancelModal}
-        document={cancelModal.selectedDoc}
-        eligibility={
-          cancelModal.selectedDoc
-            ? cancellationEligibility[cancelModal.selectedDoc.id]
-            : undefined
-        }
-        orderNumber={
-          cancelModal.selectedDoc?.order_id
-            ? orderNumbers[cancelModal.selectedDoc.order_id]
-            : undefined
-        }
-        cancelReason={cancelModal.cancelReason}
-        onCancelReasonChange={cancelModal.setCancelReason}
-        isCanceling={cancelModal.isCanceling}
-        isConsulting={sefaz.isConsulting}
-        productionConfirmed={cancelModal.productionCancelConfirmed}
-        onProductionConfirmedChange={cancelModal.setProductionCancelConfirmed}
-        onClose={cancelModal.closeCancel}
-        onConsultSituation={() => {
-          if (cancelModal.selectedDoc) {
-            sefaz.handleConsultSituation(cancelModal.selectedDoc);
-          }
-        }}
-        onConfirmCancel={() => {
-          if (cancelModal.selectedDoc) {
-            cancelModal.handleConfirmCancel(
-              cancellationEligibility[cancelModal.selectedDoc.id]
-            );
-          }
-        }}
-      />
-
-      <NfeOperationDraftModal
-        sourceDocument={operationSourceDoc}
-        initialDraftId={automaticDraftId}
-        mode="estorno"
-        onClose={() => {
+      <FiscalDocumentsModalsHost
+        accountantView={accountantView}
+        cancelModal={cancelModal}
+        sefaz={sefaz}
+        cancellationEligibility={cancellationEligibility}
+        orderNumbers={orderNumbers}
+        operationSourceDoc={operationSourceDoc}
+        automaticDraftId={automaticDraftId}
+        onClearOperationDraft={() => {
           setOperationSourceDoc(null);
           setAutomaticDraftId(null);
         }}
-        onAuthorized={() => {
-          setOperationSourceDoc(null);
-          setAutomaticDraftId(null);
+        onReloadAll={() => {
           void loadDocuments();
           void pendenciesHook.reload();
         }}
-      />
-
-      {selectedDocument && (
-        <IssuedFiscalDocumentDetailsModal
-          documentId={selectedDocument.id}
-          initialEnvironment={selectedDocument.ambiente}
-          orderNumber={selectedDocument.order_id ? orderNumbers[selectedDocument.order_id] : undefined}
-          onClose={() => setSelectedDocument(null)}
-          onIssueNfe={(targetOrder, env, actionKind, originalDocumentId) => {
-            setSelectedDocument(null);
-            if (actionKind === 'awaiting_new_invoice') {
-              beginFiscalEmissionReplacement(
-                String(targetOrder.id),
-                env,
-                originalDocumentId
-              );
-            }
-            setEmissionModalEnv(env);
-            setEmissionModalOrder(targetOrder);
-          }}
-        />
-      )}
-
-      {linkedOrderDetails && (
-        <OrderDetailsModal
-          order={linkedOrderDetails}
-          isReadOnly
-          onClose={() => setLinkedOrderDetails(null)}
-        />
-      )}
-
-      {emissionModalOrder && (
-        <NfeEmissionModal
-          isOpen
-          order={emissionModalOrder}
-          initialEnvironment={emissionModalEnv}
-          onClose={() => setEmissionModalOrder(null)}
-          onSuccess={() => {
-            setEmissionModalOrder(null);
-            void loadDocuments();
-            void pendenciesHook.reload();
-          }}
-        />
-      )}
-
-      <FiscalExportModal
-        isOpen={showFiscalExportModal}
-        accountantView={accountantView}
-        onClose={() => setShowFiscalExportModal(false)}
+        selectedDocument={selectedDocument}
+        onCloseSelectedDocument={() => setSelectedDocument(null)}
+        onOpenEmissionModal={(targetOrder, env) => {
+          setEmissionModalEnv(env);
+          setEmissionModalOrder(targetOrder);
+        }}
+        linkedOrderDetails={linkedOrderDetails}
+        onCloseLinkedOrderDetails={() => setLinkedOrderDetails(null)}
+        emissionModalOrder={emissionModalOrder}
+        emissionModalEnv={emissionModalEnv}
+        onCloseEmissionModal={() => setEmissionModalOrder(null)}
+        showFiscalExportModal={showFiscalExportModal}
+        onCloseFiscalExportModal={() => setShowFiscalExportModal(false)}
       />
     </div>
   );

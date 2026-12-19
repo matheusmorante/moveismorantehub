@@ -7,8 +7,6 @@ import {
 } from '@/pages/utils/nfe/fiscalIssuePresentation';
 import type { NfeEmissionResult } from '@/pages/utils/nfe/nfeService';
 import type { DeliveryMethod } from '../../../../../../shared-utils/fiscalTransportModel';
-import { fiscalPresence } from '../../../../../../shared-utils/fiscalDocumentModel';
-import { isValidRecipientTaxId } from '../../../../../../shared-utils/recipientTaxId';
 import { NfeEmissionFooter } from './nfe-modal/components/NfeEmissionFooter';
 import { NfeEmissionHeader } from './nfe-modal/components/NfeEmissionHeader';
 import { NfeEmissionPanels } from './nfe-modal/components/NfeEmissionPanels';
@@ -27,13 +25,12 @@ import {
   resolveNumberPreviewContext,
   resolveRecipientRequirementsForModal,
 } from './nfe-modal/utils/nfeModalCalculations';
+import {
+  buildNfeModalFiscalEvidence,
+  collectOrderSensitiveValues,
+} from './nfe-modal/utils/nfeModalIssueEvidence';
 
 export type { NfeTabId };
-
-const recipientDocumentStatus = (value?: string) => {
-  if (!value?.trim()) return 'Ausente';
-  return isValidRecipientTaxId(value) ? 'Presente, válido' : 'Presente, inválido';
-};
 
 export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
   isOpen,
@@ -46,22 +43,7 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
   const { isRealAdministrator, activeRoleMode } = useAuth();
   const canPreviewXml = isRealAdministrator && !activeRoleMode;
   const orderId = order?.id;
-  const orderSensitiveValues = [
-    order?.customerData?.fullName,
-    order?.customerData?.phone,
-    order?.customerData?.email,
-    order?.customerData?.cpfCnpj,
-    order?.customerData?.document,
-    order?.customerData?.ie,
-    order?.customerData?.rgIe,
-    ...Object.values(order?.customerData?.fullAddress || {}).filter(
-      (value): value is string => typeof value === 'string'
-    ),
-    ...(order?.customerData?.additionalContacts || []).flatMap((contact) => [
-      contact.name,
-      contact.phone,
-    ]),
-  ].filter((value): value is string => typeof value === 'string' && value.trim().length >= 3);
+  const orderSensitiveValues = collectOrderSensitiveValues(order);
   const { customerPersonType, isLoadingCustomerType, emissionOrder } =
     useNfeCustomerPersonType(order);
   const [deliveryMethodOverride, setDeliveryMethodOverride] =
@@ -386,41 +368,17 @@ export const NfeEmissionModal: React.FC<NfeEmissionModalProps> = ({
         orderId={order?.id}
         orderNumber={order?.orderIndex ?? order?.orderNumber}
         orderSensitiveValues={orderSensitiveValues}
-        fiscalEvidence={{
-          model: selectedModel,
+        fiscalEvidence={buildNfeModalFiscalEvidence({
+          selectedModel,
           invoiceTotal,
           deliveryMethod,
-          presence: selectedModel
-            ? fiscalPresence(
-                selectedModel,
-                deliveryMethod,
-                (fiscalEmissionOrder ?? order)?.fiscalContext?.presence
-              )
-            : undefined,
+          order: fiscalEmissionOrder ?? order,
           hasTransport: resolvedTransport.hasTransport,
-          recipientPersonType:
-            customerPersonType === 'PF' || customerPersonType === 'PJ'
-              ? customerPersonType
-              : 'Não identificado',
-          customerRecipientDocumentStatus: recipientDocumentStatus(
-            order?.customerData?.cpfCnpj || order?.customerData?.document
-          ),
-          draftRecipientDocumentStatus: recipientDocumentStatus(
-            orderWithFiscalDraft?.nfeDraft?.['2']?.recipientTaxId || orderWithFiscalDraft?.nfeDraft?.['1']?.recipientTaxId
-          ),
-          emissionRecipientDocumentStatus: recipientDocumentStatus(recipientTaxId),
-          recipientDocumentRequirement: !selectedModel
-            ? undefined
-            : !recipientRequirements.supported
-              ? 'Não determinada'
-              : recipientRequirements.documentRequired
-                ? 'Obrigatória'
-                : 'Opcional',
-          recipientRequirementReasons:
-            selectedModel && recipientRequirements.supported
-              ? recipientRequirements.reasonCodes
-              : undefined,
-        }}
+          customerPersonType,
+          orderWithFiscalDraft,
+          recipientTaxId,
+          recipientRequirements,
+        })}
         environment={environment}
         productionConfirmed={productionConfirmed}
         retryNumber={retryNumber}

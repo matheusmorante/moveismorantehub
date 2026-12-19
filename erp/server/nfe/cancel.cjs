@@ -1533,44 +1533,6 @@ function getFiscalCancellationPolicy(input) {
   };
 }
 
-// api/nfe/fiscalXmlAuditHelpers.ts
-var FiscalXmlAuditError = class extends Error {
-  mismatches;
-  constructor(mismatches) {
-    const detail = mismatches.map(({ field, expected, actual }) => `${field}: esperado ${expected}; encontrado ${actual}`).join("\n");
-    super(`O XML assinado diverge do snapshot fiscal confirmado:
-${detail}`);
-    this.name = "FiscalXmlAuditError";
-    this.mismatches = mismatches;
-  }
-};
-function normalizeTaxId(value) {
-  return normalizeFiscalIdentifier(value);
-}
-function addTextMismatch(mismatches, field, expected, actual, normalize3) {
-  if (expected === void 0) return;
-  const wanted = normalize3 ? normalize3(expected) : expected;
-  const found = normalize3 ? normalize3(actual) : actual;
-  if (wanted !== found)
-    mismatches.push({ field, expected: wanted, actual: found || "(ausente)" });
-}
-function addOptionalTextMismatch(mismatches, field, expected, actual) {
-  if (expected === void 0 || expected === "") {
-    if (actual !== "") mismatches.push({ field, expected: "(ausente)", actual });
-    return;
-  }
-  addTextMismatch(mismatches, field, expected, actual);
-}
-function addNumberMismatch(mismatches, field, expected, actualText, tolerance = 5e-3) {
-  const actual = actualText ? Number(actualText.replace(",", ".")) : NaN;
-  if (!Number.isFinite(actual) || Math.abs(actual - expected) > tolerance)
-    mismatches.push({
-      field,
-      expected,
-      actual: Number.isFinite(actual) ? actual : actualText || "(ausente)"
-    });
-}
-
 // api/nfe/normal-sale/values.ts
 var obj = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1943,6 +1905,44 @@ function resolveNormalSalePayments(params) {
   return { payments, payment, billingInstallments };
 }
 
+// api/nfe/fiscalXmlAuditHelpers.ts
+var FiscalXmlAuditError = class extends Error {
+  mismatches;
+  constructor(mismatches) {
+    const detail = mismatches.map(({ field, expected, actual }) => `${field}: esperado ${expected}; encontrado ${actual}`).join("\n");
+    super(`O XML assinado diverge do snapshot fiscal confirmado:
+${detail}`);
+    this.name = "FiscalXmlAuditError";
+    this.mismatches = mismatches;
+  }
+};
+function normalizeTaxId(value) {
+  return normalizeFiscalIdentifier(value);
+}
+function addTextMismatch(mismatches, field, expected, actual, normalize3) {
+  if (expected === void 0) return;
+  const wanted = normalize3 ? normalize3(expected) : expected;
+  const found = normalize3 ? normalize3(actual) : actual;
+  if (wanted !== found)
+    mismatches.push({ field, expected: wanted, actual: found || "(ausente)" });
+}
+function addOptionalTextMismatch(mismatches, field, expected, actual) {
+  if (expected === void 0 || expected === "") {
+    if (actual !== "") mismatches.push({ field, expected: "(ausente)", actual });
+    return;
+  }
+  addTextMismatch(mismatches, field, expected, actual);
+}
+function addNumberMismatch(mismatches, field, expected, actualText, tolerance = 5e-3) {
+  const actual = actualText ? Number(actualText.replace(",", ".")) : NaN;
+  if (!Number.isFinite(actual) || Math.abs(actual - expected) > tolerance)
+    mismatches.push({
+      field,
+      expected,
+      actual: Number.isFinite(actual) ? actual : actualText || "(ausente)"
+    });
+}
+
 // api/nfe/fiscalCommercialSnapshotAudit.ts
 function objectValue(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -2100,39 +2100,10 @@ var allDescendants = (node, name) => {
   return result;
 };
 
-// api/nfe/fiscalXmlSignatureAudit.ts
-var import_xml_crypto2 = require("xml-crypto");
-function assertNfeSignature(xml, expectedCertificatePem) {
-  const parseErrors = [];
-  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
-  if (parseErrors.length || !parsed.documentElement)
-    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
-  const signatures = allDescendants(parsed.documentElement, "Signature");
-  const infNfes = allDescendants(parsed.documentElement, "infNFe");
-  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
-    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
-  const elementId = infNfes[0].getAttribute("Id");
-  const signature = signatures[0];
-  const references = allDescendants(signature, "Reference");
-  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
-  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
-  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
-  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
-    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
-  const verifier = new import_xml_crypto2.SignedXml({
-    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
-    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
-  });
-  verifier.loadSignature(signature.toString());
-  if (!verifier.checkSignature(xml))
-    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
-}
-
-// api/nfe/fiscalXmlAudit.ts
+// api/nfe/fiscalXmlAuditItemComparison.ts
 function compareAddress(mismatches, field, actual, expected) {
   if (!expected) {
-    if (actual)
-      mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
+    if (actual) mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
     return;
   }
   for (const [xmlName, value] of [
@@ -2306,6 +2277,36 @@ function compareItem(mismatches, item, actual, environment, model) {
       });
   }
 }
+
+// api/nfe/fiscalXmlSignatureAudit.ts
+var import_xml_crypto2 = require("xml-crypto");
+function assertNfeSignature(xml, expectedCertificatePem) {
+  const parseErrors = [];
+  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
+  if (parseErrors.length || !parsed.documentElement)
+    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
+  const signatures = allDescendants(parsed.documentElement, "Signature");
+  const infNfes = allDescendants(parsed.documentElement, "infNFe");
+  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
+    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
+  const elementId = infNfes[0].getAttribute("Id");
+  const signature = signatures[0];
+  const references = allDescendants(signature, "Reference");
+  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
+  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
+  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
+  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
+    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
+  const verifier = new import_xml_crypto2.SignedXml({
+    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
+    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
+  });
+  verifier.loadSignature(signature.toString());
+  if (!verifier.checkSignature(xml))
+    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
+}
+
+// api/nfe/fiscalXmlAudit.ts
 function assertSignedFiscalXmlMatchesSnapshot(snapshot, document, xml, identity, expectedCertificatePem) {
   assertFiscalDocumentMatchesCommercialSnapshot(snapshot, document);
   assertNfeSignature(xml, expectedCertificatePem);
@@ -2885,6 +2886,101 @@ function findFiscalOrderEditChanges(snapshot, proposedOrderData, document) {
   return changes;
 }
 
+// api/nfe/cancellation-preflight/validateOrderEditCancellation.ts
+async function validateOrderEditCancellation(params) {
+  const { supabase, doc, linkedOrder, orderEditOrderId, replacementId } = params;
+  let orderEditVersion = params.orderEditVersion;
+  let proposedOrder = params.proposedOrder;
+  if (!linkedOrder || orderEditOrderId !== String(doc.order_id)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A edi\xE7\xE3o fiscal n\xE3o corresponde ao pedido vinculado \xE0 nota."
+    };
+  }
+  if (!replacementId) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Registre a substitui\xE7\xE3o fiscal antes de cancelar a nota por edi\xE7\xE3o."
+    };
+  }
+  const { data: replacement, error } = await supabase.from("nfe_order_edit_replacements").select("id,edited_order_data,expected_updated_at,original_order_data").eq("id", replacementId).eq("order_id", doc.order_id).eq("original_document_id", doc.id).eq("environment", doc.ambiente).eq("reversal_kind", "cancel").eq("status", "awaiting_reversal").maybeSingle();
+  if (error || !replacement || linkedOrder?.status !== "scheduled" || new Date(linkedOrder.updated_at).getTime() !== new Date(replacement.expected_updated_at).getTime()) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Substitui\xE7\xE3o fiscal n\xE3o registrada ou pedido indispon\xEDvel."
+    };
+  }
+  proposedOrder = replacement.edited_order_data;
+  orderEditVersion = replacement.expected_updated_at;
+  if (String(linkedOrder?.updated_at || "") !== orderEditVersion) {
+    return {
+      ok: false,
+      status: 409,
+      error: "O pedido foi alterado desde a confer\xEAncia. Confira novamente os dados antes de cancelar a nota."
+    };
+  }
+  const currentOrderData = linkedOrder?.order_data || {};
+  const proposedOrderData = projectOrderDataForFiscalEdit(
+    currentOrderData,
+    proposedOrder
+  );
+  if (!replacementId && !hasPotentialFiscalOrderEdit(currentOrderData, proposedOrderData)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A edi\xE7\xE3o proposta n\xE3o altera dados fiscais; a nota n\xE3o ser\xE1 cancelada."
+    };
+  }
+  const { data: pendingDocuments, error: pendingDocumentsError } = await supabase.from("nfe_documents").select("id,status").eq("order_id", doc.order_id).in("status", ["processando", "pendente", "unknown", "transmitting"]);
+  if (pendingDocumentsError) {
+    return {
+      ok: false,
+      status: 503,
+      error: "N\xE3o foi poss\xEDvel verificar tentativas fiscais em andamento para o pedido."
+    };
+  }
+  if (pendingDocuments?.length) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Existe uma tentativa fiscal sem resultado confirmado. Consulte a SEFAZ antes de alterar o pedido."
+    };
+  }
+  const { data: snapshotRow, error: snapshotError } = await supabase.from("nfe_fiscal_snapshots").select("snapshot_data").eq("emission_request_id", doc.emission_request_id).eq("order_id", doc.order_id).maybeSingle();
+  if (snapshotError || !snapshotRow?.snapshot_data) {
+    return {
+      ok: false,
+      status: 409,
+      error: "N\xE3o existe fotografia fiscal imut\xE1vel para validar o cancelamento desta edi\xE7\xE3o."
+    };
+  }
+  try {
+    const snapshot = snapshotRow.snapshot_data;
+    const fiscalDocument = assertAuthorizedFiscalSnapshot(
+      snapshot,
+      doc
+    );
+    const changes = findFiscalOrderEditChanges(snapshot, proposedOrderData, fiscalDocument);
+    if (!changes.length) {
+      return {
+        ok: false,
+        status: 409,
+        error: "O pedido proposto corresponde ao XML autorizado; a nota n\xE3o ser\xE1 cancelada."
+      };
+    }
+  } catch (error2) {
+    return {
+      ok: false,
+      status: 409,
+      error: error2 instanceof Error ? error2.message : "N\xE3o foi poss\xEDvel validar a edi\xE7\xE3o contra o XML autorizado."
+    };
+  }
+  return { ok: true, proposedOrder, orderEditVersion };
+}
+
 // api/nfe/cancellationPreflight.ts
 async function recordCancellationPreflightFailure(params) {
   try {
@@ -3071,96 +3167,19 @@ async function validateCancellationOrderAndCirculation(params) {
       error: "O pedido vinculado n\xE3o \xE9 uma venda eleg\xEDvel para este cancelamento fiscal."
     };
   }
-  if (viaOrderEdit && (!linkedOrder || params.orderEditOrderId !== String(doc.order_id))) {
-    return {
-      ok: false,
-      status: 409,
-      error: "A edi\xE7\xE3o fiscal n\xE3o corresponde ao pedido vinculado \xE0 nota."
-    };
-  }
-  if (viaOrderEdit && !replacementId) {
-    return {
-      ok: false,
-      status: 409,
-      error: "Registre a substitui\xE7\xE3o fiscal antes de cancelar a nota por edi\xE7\xE3o."
-    };
-  }
-  if (viaOrderEdit && replacementId) {
-    const { data: replacement, error } = await supabase.from("nfe_order_edit_replacements").select("id,edited_order_data,expected_updated_at,original_order_data").eq("id", replacementId).eq("order_id", doc.order_id).eq("original_document_id", doc.id).eq("environment", doc.ambiente).eq("reversal_kind", "cancel").eq("status", "awaiting_reversal").maybeSingle();
-    if (error || !replacement || linkedOrder?.status !== "scheduled" || new Date(linkedOrder.updated_at).getTime() !== new Date(replacement.expected_updated_at).getTime()) {
-      return {
-        ok: false,
-        status: 409,
-        error: "Substitui\xE7\xE3o fiscal n\xE3o registrada ou pedido indispon\xEDvel."
-      };
-    }
-    proposedOrder = replacement.edited_order_data;
-    orderEditVersion = replacement.expected_updated_at;
-  }
   if (viaOrderEdit) {
-    if (String(linkedOrder?.updated_at || "") !== orderEditVersion) {
-      return {
-        ok: false,
-        status: 409,
-        error: "O pedido foi alterado desde a confer\xEAncia. Confira novamente os dados antes de cancelar a nota."
-      };
-    }
-    const currentOrderData = linkedOrder?.order_data || {};
-    const proposedOrderData = projectOrderDataForFiscalEdit(
-      currentOrderData,
-      proposedOrder
-    );
-    if (!replacementId && !hasPotentialFiscalOrderEdit(currentOrderData, proposedOrderData)) {
-      return {
-        ok: false,
-        status: 409,
-        error: "A edi\xE7\xE3o proposta n\xE3o altera dados fiscais; a nota n\xE3o ser\xE1 cancelada."
-      };
-    }
-    const { data: pendingDocuments, error: pendingDocumentsError } = await supabase.from("nfe_documents").select("id,status").eq("order_id", doc.order_id).in("status", ["processando", "pendente", "unknown", "transmitting"]);
-    if (pendingDocumentsError) {
-      return {
-        ok: false,
-        status: 503,
-        error: "N\xE3o foi poss\xEDvel verificar tentativas fiscais em andamento para o pedido."
-      };
-    }
-    if (pendingDocuments?.length) {
-      return {
-        ok: false,
-        status: 409,
-        error: "Existe uma tentativa fiscal sem resultado confirmado. Consulte a SEFAZ antes de alterar o pedido."
-      };
-    }
-    const { data: snapshotRow, error: snapshotError } = await supabase.from("nfe_fiscal_snapshots").select("snapshot_data").eq("emission_request_id", doc.emission_request_id).eq("order_id", doc.order_id).maybeSingle();
-    if (snapshotError || !snapshotRow?.snapshot_data) {
-      return {
-        ok: false,
-        status: 409,
-        error: "N\xE3o existe fotografia fiscal imut\xE1vel para validar o cancelamento desta edi\xE7\xE3o."
-      };
-    }
-    try {
-      const snapshot = snapshotRow.snapshot_data;
-      const fiscalDocument = assertAuthorizedFiscalSnapshot(
-        snapshot,
-        doc
-      );
-      const changes = findFiscalOrderEditChanges(snapshot, proposedOrderData, fiscalDocument);
-      if (!changes.length) {
-        return {
-          ok: false,
-          status: 409,
-          error: "O pedido proposto corresponde ao XML autorizado; a nota n\xE3o ser\xE1 cancelada."
-        };
-      }
-    } catch (error) {
-      return {
-        ok: false,
-        status: 409,
-        error: error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel validar a edi\xE7\xE3o contra o XML autorizado."
-      };
-    }
+    const orderEditValidation = await validateOrderEditCancellation({
+      supabase,
+      doc,
+      linkedOrder,
+      orderEditOrderId: params.orderEditOrderId,
+      orderEditVersion,
+      proposedOrder,
+      replacementId
+    });
+    if (!orderEditValidation.ok) return orderEditValidation;
+    proposedOrder = orderEditValidation.proposedOrder;
+    orderEditVersion = orderEditValidation.orderEditVersion;
   }
   if (physicalCirculationConfirmed) {
     const errorMsg = "H\xE1 confirma\xE7\xE3o de circula\xE7\xE3o/entrega. A NF-e original deve permanecer v\xE1lida; siga o fluxo fiscal de devolu\xE7\xE3o.";

@@ -1444,7 +1444,7 @@ var import_node_crypto6 = require("node:crypto");
 var import_node_crypto5 = require("node:crypto");
 var import_supabase_js2 = __toESM(require_dist(), 1);
 
-// shared-utils/meta/metaCatalogPayload.ts
+// shared-utils/meta/metaCatalogConstants.ts
 var META_CATALOG_GLOBAL_PREFIX = `\u{1F69A}\u{1F4E6} Entrega r\xE1pida (1 a 5 dias \xFAteis) para Curitiba e Regi\xE3o, consulte conosco a disponibilidade e o valor do frete
 
 \u{1F4B3} Pagamento parcelado nas bandeiras VISA, MASTER, MASTERCARD, MAESTRO, HIPERCARD, ELO, em at\xE9 10x sem juros no cart\xE3o de cr\xE9dito
@@ -1488,6 +1488,8 @@ var META_CATALOG_WHATSAPP_BASE_DESCRIPTION = `\u{1F3E0} *M\xF3veis Morante*
 \u{1F4DE} (41) 99749-3547
 
 \u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015`;
+
+// shared-utils/meta/metaCatalogPayload.ts
 function buildMetaCatalogDescription(productDescription, whatsappBaseDescription) {
   const globalPrefix = META_CATALOG_GLOBAL_PREFIX.trim();
   const productText = String(productDescription ?? "").trim();

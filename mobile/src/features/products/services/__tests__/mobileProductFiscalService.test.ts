@@ -35,8 +35,13 @@ beforeEach(() => {
 
 describe('exemplos internos de NCM no aplicativo', () => {
   it('mostra conjunto e mesas distintas na consulta por código e na pesquisa', async () => {
+    mocks.from.mockClear();
     const entry = await fetchMobileNcmCatalogEntry('94036000');
+    const fromAfterEntry = mocks.from.mock.calls.filter(([table]) => table === 'ncms').length;
     const results = await searchMobileNcms('mesa');
+    const fromAfterSearch = mocks.from.mock.calls.filter(([table]) => table === 'ncms').length;
+    expect(fromAfterEntry).toBe(1);
+    expect(fromAfterSearch).toBe(1);
     for (const description of [entry?.internal_description, results[0].internal_description]) {
       expect(description).toContain('Conjunto de mesa e duas cadeiras de madeira em caixa');
       expect(description).toContain('Mesa de jantar de madeira');

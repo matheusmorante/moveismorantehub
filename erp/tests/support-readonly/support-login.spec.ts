@@ -1,11 +1,12 @@
 import { chromium, expect, test } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
-import { resolve } from 'node:path';
 import { readSupportReadonlyOptions } from './supportReadonlyOptions';
 import { SUPPORT_READONLY_RPC_ALLOWLIST } from './supportReadonlyRpcAllowlist';
 import { createWaveformWav } from './supportReadonlyWaveformAudio';
 import { verifySupportInboxResponsiveLayout } from './supportReadonlyResponsiveLayout';
+import { ensureOperatorSessionReadonly } from './supportReadonlyLogin';
+import { verifySupportMetaIntegrationsReadonly } from './supportReadonlyMetaChecks';
+import { verifySupportConversationChecksReadonly } from './supportReadonlyConversationChecks';
+import { verifySupportMultiChatAndAudioReadonly } from './supportReadonlyAudioAndLayoutChecks';
 
 test('login autônomo e consulta da Inbox sem gravações de negócio', async () => {
   if (process.env.MORANTE_ENV_SOURCE !== 'vercel-development' || process.env.VERCEL_ENV !== 'development') {
@@ -214,209 +215,15 @@ test('login autônomo e consulta da Inbox sem gravações de negócio', async ()
   await context.route('**/*', guard);
   try {
     if (verifyOrdersPanel) await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto('http://localhost:5173/login', { waitUntil: 'domcontentloaded' });
-    try {
-      const sameOperator = await page.evaluate(async (expected) => {
-        const modulePath = '/src/pages/utils/supabaseConfig.ts';
-        const { supabase } = await import(modulePath);
-        const auth = await supabase.auth.getUser();
-        const same = !auth.error && auth.data.user?.email?.trim().toLowerCase() === expected.toLowerCase();
-        if (!same) await supabase.auth.signOut({ scope: 'local' });
-        return same;
-      }, email);
-      if (!sameOperator) {
-        await page.goto('http://localhost:5173/login', { waitUntil: 'domcontentloaded' });
-        await page.getByRole('textbox', { name: 'exemplo@email.com' }).fill(email);
-        await page.getByRole('textbox', { name: '••••••••' }).fill(password);
-        await page.getByRole('button', { name: /Entrar no Sistema/ }).click();
-        await page.waitForURL((url) => url.pathname !== '/login', { timeout: 30_000 });
-      }
-    } catch (error) {
-      const feedback = await page.locator('[role="alert"], [data-sonner-toast], .Toastify__toast-body')
-        .allTextContents().catch(() => []);
-      const safeFeedback = feedback.map((message) => message.replace(email, '[operador]').trim().slice(0, 140));
-      console.info('[support-readonly] Login diagnostic:', JSON.stringify({
-        errorType: error instanceof Error ? error.name : 'unknown',
-        path: new URL(page.url()).pathname,
-        feedback: safeFeedback,
-      }));
-      await page.locator('input[type="email"], input[type="password"]').evaluateAll((inputs) => {
-        for (const input of inputs) if (input instanceof HTMLInputElement) input.value = '';
-      }).catch(() => undefined);
-      throw new Error('O fluxo de login não concluiu. Investigar a sessão sem expor credenciais.');
-    }
+    await ensureOperatorSessionReadonly(page, email, password);
 
-    const operatorGateStatus = await page.evaluate(async () => {
-      const modulePath = '/src/pages/utils/supabaseConfig.ts';
-      const { supabase } = await import(modulePath);
-      const session = await supabase.auth.getSession();
-      if (!session.data.session) return 0;
-      return (await fetch('/api/testing/test-artifact-operator', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + session.data.session.access_token },
-      })).status;
+    await verifySupportMetaIntegrationsReadonly(page, {
+      verifyDevelopmentMetaCredentials,
+      verifyProductionMetaConnection,
+      verifyProductionMetaCredentialsOnly,
+      verifyProductionSignedWebhook,
+      verifyProductionWabaSubscription,
     });
-    expect(operatorGateStatus, 'A identidade deve passar pelo gate real do operador.').toBe(204);
-    console.info('[support-readonly] Identidade e gate do operador confirmados.');
-
-    if (verifyDevelopmentMetaCredentials) {
-      const verification = await page.evaluate(async () => {
-        const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-        const session = await supabase.auth.getSession();
-        if (!session.data.session) return { status: 0, valid: false };
-
-        const response = await fetch('/api/meta-graph', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${session.data.session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ operation: 'verify_app_credentials' }),
-        });
-        const body = await response.json().catch(() => ({}));
-        return { status: response.status, valid: body.valid === true };
-      });
-      expect(verification.status, 'A rota local deve verificar as credenciais Meta pelo servidor Development.').toBe(200);
-      expect(verification.valid, 'Development deve usar credenciais aceitas pela Graph API.').toBe(true);
-      console.info('[support-readonly] Credenciais Meta de Development confirmadas pela rota protegida; nenhum segredo exposto.');
-    }
-
-    if (verifyProductionMetaConnection || verifyProductionMetaCredentialsOnly || verifyProductionSignedWebhook
-      || verifyProductionWabaSubscription) {
-      const deploymentId = process.env.SUPPORT_READONLY_META_PRODUCTION_DEPLOYMENT?.trim() || '';
-      if (!/^dpl_[A-Za-z0-9]+$/.test(deploymentId)) {
-        throw new Error('Informe um ID de deployment de produção válido para a consulta Meta somente leitura.');
-      }
-      const accessToken = await page.evaluate(async () => {
-        const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-        const session = await supabase.auth.getSession();
-        return session.data.session?.access_token || null;
-      });
-      if (!accessToken) throw new Error('A sessão autenticada não está disponível para a consulta Meta.');
-
-      const projectRoot = resolve(process.cwd(), '..');
-      const requestProductionMetaOperation = (
-        operation: 'verify_app_credentials' | 'connection_test' | 'verify_waba_subscription'
-      ) => {
-        const curlConfig = [
-          'request = "POST"',
-          `header = "Authorization: Bearer ${accessToken}"`,
-          'header = "Content-Type: application/json"',
-          `data = "{\\"operation\\":\\"${operation}\\"}"`,
-          'write-out = "\\n__HTTP_STATUS__:%{http_code}"',
-        ].join('\n');
-        let output = '';
-        try {
-          output = execFileSync('cmd.exe', [
-            '/d', '/s', '/c',
-            `vercel.cmd curl /api/meta-graph --deployment ${deploymentId} -- --config -`,
-          ], {
-            cwd: projectRoot,
-            input: curlConfig,
-            encoding: 'utf8',
-            timeout: 45_000,
-            windowsHide: true,
-            maxBuffer: 256 * 1024,
-          });
-        } catch {
-          throw new Error('A consulta somente leitura à rota Meta de produção falhou no Vercel CLI.');
-        }
-
-        const statusMatch = output.match(/__HTTP_STATUS__:(\d{3})\s*$/);
-        if (!statusMatch) throw new Error('A resposta da consulta Meta não incluiu o status HTTP.');
-        const status = Number(statusMatch[1]);
-        const responseText = output.slice(0, statusMatch.index).split(/\r?\n/).filter(line => line.trim()).at(-1) || '{}';
-        try {
-          return { status, body: JSON.parse(responseText) as Record<string, unknown> };
-        } catch {
-          throw new Error(`A consulta Meta respondeu HTTP ${status} com formato inesperado.`);
-        }
-      };
-
-      const appCredentials = requestProductionMetaOperation('verify_app_credentials');
-      if (appCredentials.status !== 200 || appCredentials.body.valid !== true) {
-        const reason = typeof appCredentials.body.reason === 'string' ? appCredentials.body.reason : 'unknown';
-        const graphStatus = typeof appCredentials.body.graphStatus === 'number'
-          ? appCredentials.body.graphStatus : 'n/a';
-        const graphCode = typeof appCredentials.body.graphCode === 'string'
-          || typeof appCredentials.body.graphCode === 'number' ? appCredentials.body.graphCode : 'n/a';
-        const graphSubcode = typeof appCredentials.body.graphSubcode === 'number'
-          ? appCredentials.body.graphSubcode : 'n/a';
-        const graphErrorKind = typeof appCredentials.body.graphErrorKind === 'string'
-          ? appCredentials.body.graphErrorKind : 'unknown';
-        throw new Error(`Verificação Meta falhou: HTTP ${appCredentials.status}, motivo=${reason}, Graph HTTP=${graphStatus}, código=${graphCode}, subcódigo=${graphSubcode}, classe=${graphErrorKind}.`);
-      }
-      console.info('[support-readonly] App ID, App Secret e token Meta de produção confirmados sem expor credenciais.');
-
-      if (verifyProductionWabaSubscription) {
-        const subscription = requestProductionMetaOperation('verify_waba_subscription');
-        expect(subscription.status, 'Production deve concluir a consulta Graph da inscrição do WABA.').toBe(200);
-        expect(subscription.body.valid, 'A resposta da consulta Graph deve ser válida.').toBe(true);
-        expect(subscription.body.subscribed, 'O app configurado precisa estar inscrito no WABA.').toBe(true);
-        console.info('[support-readonly] App ID atual confirmado como inscrito no WABA configurado; nenhum identificador ou payload de outros apps foi registrado.');
-      }
-
-      if (verifyProductionMetaConnection) {
-        const connection = requestProductionMetaOperation('connection_test');
-        const { status, body: responseBody } = connection;
-        if (status !== 200 || responseBody.error || typeof responseBody.id !== 'string') {
-          const error = responseBody.error && typeof responseBody.error === 'object'
-            ? responseBody.error as Record<string, unknown> : {};
-          const code = typeof error.code === 'number' || typeof error.code === 'string' ? error.code : 'n/a';
-          const type = typeof error.type === 'string' ? error.type : 'n/a';
-          throw new Error(`Meta connection_test falhou: HTTP ${status}, code=${code}, type=${type}.`);
-        }
-        console.info('[support-readonly] Conexão Graph de produção confirmada; metadados da linha telefônica omitidos.');
-      }
-
-      if (verifyProductionSignedWebhook) {
-        const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
-        if (!appSecret) throw new Error('App Secret de Vercel Development ausente para a prova HMAC.');
-        const rawBody = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
-        const requestProductionWebhook = (signature?: string) => {
-          const curlConfig = [
-            'request = "POST"',
-            'header = "Content-Type: application/json"',
-            ...(signature ? [`header = "X-Hub-Signature-256: ${signature}"`] : []),
-            `data = ${JSON.stringify(rawBody)}`,
-            'write-out = "\\n__HTTP_STATUS__:%{http_code}"',
-          ].join('\n');
-          let output = '';
-          try {
-            output = execFileSync('cmd.exe', [
-              '/d', '/s', '/c',
-              `vercel.cmd curl /api/whatsapp-webhook --deployment ${deploymentId} -- --config -`,
-            ], {
-              cwd: projectRoot,
-              input: curlConfig,
-              encoding: 'utf8',
-              timeout: 45_000,
-              windowsHide: true,
-              maxBuffer: 256 * 1024,
-            });
-          } catch {
-            throw new Error('A prova de assinatura do webhook em Production falhou no Vercel CLI.');
-          }
-          const statusMatch = output.match(/__HTTP_STATUS__:(\d{3})\s*$/);
-          if (!statusMatch) throw new Error('A prova do webhook não incluiu o status HTTP.');
-          const status = Number(statusMatch[1]);
-          const responseText = output.slice(0, statusMatch.index).split(/\r?\n/).filter(line => line.trim()).at(-1) || '{}';
-          try {
-            return { status, body: JSON.parse(responseText) as Record<string, unknown> };
-          } catch {
-            throw new Error(`A prova do webhook respondeu HTTP ${status} com formato inesperado.`);
-          }
-        };
-
-        expect(requestProductionWebhook().status, 'Production deve recusar a ausência da assinatura.').toBe(401);
-        expect(requestProductionWebhook(`sha256=${'0'.repeat(64)}`).status,
-          'Production deve recusar uma assinatura HMAC inválida.').toBe(401);
-        const signature = `sha256=${createHmac('sha256', appSecret).update(rawBody).digest('hex')}`;
-        const accepted = requestProductionWebhook(signature);
-        expect(accepted.status, 'O webhook de Production deve aceitar HMAC válida no payload sem eventos.').toBe(200);
-        expect(accepted.body.status).toBe('EVENT_RECEIVED');
-        console.info('[support-readonly] Webhook Production recusou assinatura ausente/inválida e aceitou HMAC válida no payload vazio; nenhum evento ou dado comercial foi processado.');
-      }
-    }
 
     failFolderReads = true;
     failAgentReads = true;
@@ -559,198 +366,29 @@ test('login autônomo e consulta da Inbox sem gravações de negócio', async ()
       await expect(page.getByText('Não foi possível confirmar a leitura. Atualize a conversa para tentar novamente.', { exact: true })).toBeVisible();
       const history = page.getByRole('region', { name: 'Histórico da conversa', exact: true });
       await expect(history.locator('[data-message-id]').first()).toBeVisible();
-      if (verifyMessagePaging) {
-        await expect(history.getByText('Mensagem sintética 80', { exact: true })).toBeVisible();
-        await expect(history.getByText('Carregando mensagens anteriores…', { exact: true })).toHaveCount(0);
-        await expect(history.locator('[data-message-id]')).toHaveCount(80);
-        expect(syntheticOlderMessageRequests, 'Abrir o chat não deve carregar uma página antiga antes do scroll.').toBe(0);
-        const [olderPage] = await Promise.all([
-          page.waitForResponse(response => {
-            const url = new URL(response.url());
-            return url.pathname === '/rest/v1/whatsapp_messages' && response.request().method() === 'GET'
-              && url.searchParams.get('conversation_id') === `eq.${ownedReadConversationId}`
-              && url.searchParams.get('limit') === '50' && url.searchParams.has('or');
-          }),
-          history.evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); }),
-        ]);
-        expect(olderPage.status()).toBe(200);
-        expect(syntheticOlderMessageRequests).toBe(1);
-        await expect(history.getByText('Mensagem sintética 0', { exact: true })).toBeVisible();
-        await expect(history.locator('[data-message-id]')).toHaveCount(81);
-        simulateMessagePaging = false;
-        test.info().annotations.push({ type: 'message-history-pagination-ui',
-          description: 'A conversa iniciou com 80 mensagens; scroll manual até o topo carregou uma mensagem anterior pela UI. Apenas respostas sintéticas foram interceptadas no cliente, sem escrita no banco.' });
-        console.info('[support-readonly] Scroll manual no topo carregou uma mensagem anterior; 80 → 81 itens, sem gravações.');
-      }
-      expect(agentDirectoryReads, 'Abrir o chat deve reutilizar o diretório já carregado pela Inbox.').toBe(agentDirectoryReadsBeforeChat);
-      for (const title of [
-        'Emojis',
-        'Gravar áudio',
-        'Anexar arquivo',
-        'Inserir Variável / Tag',
-        'Canal WhatsApp',
-        'Assistente de IA / Respostas Inteligentes',
-        'Expandir editor',
-      ]) {
-        await expect(page.getByRole('button').and(page.getByTitle(title, { exact: true }))).toHaveCount(0);
-      }
-      await expect(page.getByText('Whatsapp', { exact: true })).toBeVisible();
-      await expect(page.getByTitle('Modelos Rápidos / Snippets', { exact: true })).toBeVisible();
-      await expect(page.getByTitle('O envio de mensagens para o cliente está bloqueado pela política da empresa', { exact: true })).toBeDisabled();
-      await expect(page.getByText('Envio bloqueado pela política da empresa', { exact: true })).toBeVisible();
-      expect(rejectedReadWrites).toBeGreaterThan(0);
-      if (verifyMessageSearch) {
-        const searchProof = await page.evaluate(async (conversationId) => {
-          const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-          const result = await supabase.from('whatsapp_messages')
-            .select('id,text_content,media_filename,media_caption').eq('conversation_id', conversationId).limit(69);
-          if (result.error || !result.data || result.data.length > 68) throw new Error('Histórico próprio não confirmado para a busca.');
-          const term = result.data.map(row => row.text_content?.match(/[A-Za-z]{4,24}/)?.[0]).find(Boolean);
-          if (!term) throw new Error('Fixture própria sem texto pesquisável.');
-          const expectedIds = result.data.filter(row => [row.text_content, row.media_filename, row.media_caption]
-            .some(value => value?.toLowerCase().includes(term.toLowerCase()))).map(row => row.id).sort();
-          return { term, expectedIds };
-        }, ownedReadConversationId!);
-        await page.getByRole('button', { name: 'Pesquisar na conversa', exact: true }).click();
-        const searchInput = page.getByRole('searchbox', { name: 'Pesquisar nesta conversa', exact: true });
-        const searchForm = searchInput.locator('..');
-        await searchInput.fill('x'.repeat(101));
-        await searchForm.getByRole('button', { name: 'Buscar', exact: true }).click();
-        await expect(searchForm.locator('..').getByRole('alert')).toHaveText('A busca deve ter no máximo 100 caracteres.');
-        await searchInput.fill(searchProof.term);
-        const [searchResponse] = await Promise.all([
-          page.waitForResponse(response => {
-            const url = new URL(response.url());
-            return url.pathname === '/rest/v1/whatsapp_messages' && url.searchParams.has('text_content');
-          }),
-          searchForm.getByRole('button', { name: 'Buscar', exact: true }).click(),
-        ]);
-        expect(searchResponse.status()).toBe(200);
-        await expect(history.getByRole('status')).toHaveCount(0);
-        const moreResults = history.getByRole('button', { name: 'Carregar mais resultados', exact: true });
-        for (let pageIndex = 0; pageIndex < 3 && await moreResults.isVisible(); pageIndex++) {
-          await moreResults.click();
-          await expect(history.getByRole('button', { name: 'Pesquisando mensagens…', exact: true })).toHaveCount(0);
-        }
-        await expect.poll(async () => (await history.locator('[data-message-id]').evaluateAll(elements =>
-          elements.map(element => (element as HTMLElement).dataset.messageId).sort()))).toEqual(searchProof.expectedIds);
-        const [repeatedSearch] = await Promise.all([
-          page.waitForResponse(response => {
-            const url = new URL(response.url());
-            return url.pathname === '/rest/v1/whatsapp_messages' && url.searchParams.has('text_content');
-          }),
-          searchForm.getByRole('button', { name: 'Buscar', exact: true }).click(),
-        ]);
-        expect(repeatedSearch.status()).toBe(200);
-        await expect.poll(async () => (await history.locator('[data-message-id]').evaluateAll(elements =>
-          elements.map(element => (element as HTMLElement).dataset.messageId).sort()))).toEqual(searchProof.expectedIds);
-        await searchForm.getByRole('button', { name: 'Fechar', exact: true }).click();
-        await expect(searchInput).toHaveCount(0);
-        test.info().annotations.push({ type: 'message-search-readonly', description: 'Resolver e busca paginada pela UI comparados aos IDs de mensagens da fixture própria sob RLS, com todas as escritas bloqueadas. Não prova uma correspondência além de 80 mensagens.' });
-        console.info('[support-readonly] Busca da conversa própria e validação do formulário confirmadas sem escritas.');
-      }
-      if (verifyHistoryPanels) {
-        const persistedCounts = await page.evaluate(async (conversationId) => {
-          const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-          const activities = await supabase.from('whatsapp_messages').select('id', { count: 'exact', head: true })
-            .eq('conversation_id', conversationId).in('message_type', ['internal_note', 'system_event']);
-          const attachments = await supabase.from('whatsapp_messages').select('id', { count: 'exact', head: true })
-            .eq('conversation_id', conversationId).not('media_id', 'is', null);
-          if (activities.error || attachments.error) throw new Error('RLS recusou a leitura da timeline ou galeria própria.');
-          return { activities: activities.count || 0, attachments: attachments.count || 0 };
-        }, ownedReadConversationId!);
-        await page.getByRole('button', { name: 'Linha do tempo de atividades', exact: true }).click();
-        const timeline = page.getByRole('complementary', { name: 'Linha do tempo de atividades', exact: true });
-        await expect(timeline).toBeVisible();
-        await expect(timeline.getByText('Atividades persistidas da conversa', { exact: true })).toBeVisible();
-        await expect(timeline.locator('h4')).toHaveCount(persistedCounts.activities);
-        if (persistedCounts.activities > 0) {
-          await expect(timeline.getByText('Comentário interno', { exact: true })).toBeVisible();
-          await expect(timeline.getByText('Evento do atendimento', { exact: true }).first()).toBeVisible();
-        }
-        await page.getByRole('button', { name: 'Fechar linha do tempo', exact: true }).click();
-        await page.getByRole('button', { name: 'Painel de informações do cliente', exact: true }).click();
-        const panel = page.locator('aside').filter({ has: page.getByRole('heading', { name: /Informações Comerciais/ }) });
-        await expect(panel).toBeVisible();
-        await panel.getByRole('button', { name: 'Mídias', exact: true }).click();
-        await expect(panel.getByText(`Anexos carregados: ${persistedCounts.attachments}`, { exact: true })).toBeVisible();
-        if (persistedCounts.attachments === 0) {
-          await expect(panel.getByText('Nenhum anexo compartilhado.', { exact: true })).toBeVisible();
-        }
-        await panel.getByRole('button', { name: 'Fechar painel', exact: true }).click();
-        test.info().annotations.push({ type: 'persisted-activity-and-attachments',
-          description: `Timeline e galeria abertas pela UI sob RLS; ${persistedCounts.activities} atividades e ${persistedCounts.attachments} anexos persistidos comparados, sem escritas.` });
-        console.info('[support-readonly] Timeline e galeria conferidas com a conversa própria.');
-      }
-      await page.getByRole('button', { name: 'Recarregar mensagens', exact: true }).click();
-      await expect.poll(() => rejectedReadWrites).toBeGreaterThan(1);
-      await expect(page.getByText('Não foi possível confirmar a leitura. Atualize a conversa para tentar novamente.', { exact: true })).toBeVisible();
-      test.info().annotations.push({ type: 'read-receipt-refused', description: 'Histórico próprio retido renderizado; PATCH bloqueado antes do banco, erro de leitura visível e nova tentativa também bloqueada.' });
-      console.info('[support-readonly] Histórico próprio e recusa de gravação confirmados.');
-      if (verifyMissedReadRecovery) {
-        const refusedBeforeRecovery = rejectedReadWrites;
-        simulateReadAcknowledgement = true;
-        await page.getByRole('button', { name: 'Recarregar mensagens', exact: true }).click();
-        await expect.poll(() => simulatedReadAcknowledgements).toBe(1);
-        const readError = page.getByText('Não foi possível confirmar a leitura. Atualize a conversa para tentar novamente.', { exact: true });
-        await expect(readError).toHaveCount(0);
-        // The database was not written: its next normal list poll still reports unread messages.
-        await expect.poll(() => rejectedReadWrites, { timeout: 15_000 }).toBeGreaterThan(refusedBeforeRecovery);
-        await expect(readError).toBeVisible();
-        test.info().annotations.push({ type: 'missed-realtime-read', description: 'Um ACK de leitura foi simulado somente no navegador da fixture com ownership comprovado; nenhum PATCH foi enviado ao banco. A lista remota real voltou a informar não lidas, sem novo INSERT, e a UI tentou confirmar leitura novamente (tentativa bloqueada).' });
-        console.info('[support-readonly] Recuperação de leitura por atualização da lista confirmada, sem escritas.');
-      }
-      if (verifyOrdersPanel) {
-        await page.getByRole('button', { name: 'Painel de informações do cliente', exact: true }).click();
-        const panel = page.locator('aside').filter({ has: page.getByRole('heading', { name: /Informações Comerciais/ }) });
-        await expect(panel).toBeVisible();
-        await panel.getByRole('button', { name: /^Pedidos/ }).click();
-        await expect(panel.getByText('Vincule um cliente à conversa para visualizar seus pedidos de venda.', { exact: true })).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Tentar carregar pedidos novamente', exact: true })).toHaveCount(0);
-        expect(customerOrderRequests, 'Conversa própria sem cliente não pode consultar pedidos comerciais.').toBe(0);
-        await panel.getByRole('button', { name: 'Fechar painel', exact: true }).click();
-        await expect(panel).toHaveCount(0);
-        test.info().annotations.push({ type: 'orders-panel-unlinked', description: 'Painel e aba Pedidos abertos pela UI na conversa própria sem cliente; zero consultas comerciais e zero escritas. Erro/retry comercial coberto somente em RTL.' });
-      }
-      if (verifySnippets) {
-        const pixText = 'Olá! Para orientar seu pagamento via PIX, vou conferir as instruções oficiais vinculadas ao seu pedido. Aguarde a confirmação dos dados antes de realizar a transferência.';
-        const noteCountBefore = await page.evaluate(async (conversationId) => {
-          const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-          const result = await supabase.from('whatsapp_messages').select('id', { count: 'exact', head: true })
-            .eq('conversation_id', conversationId).eq('message_type', 'internal_note');
-          if (result.error) throw new Error('RLS recusou a contagem de comentários da conversa própria.');
-          return result.count || 0;
-        }, ownedReadConversationId!);
-        await page.bringToFront();
-        await context.grantPermissions(['clipboard-write'], { origin: 'http://localhost:5173' });
-        clipboardGranted = true;
-        await page.getByTitle('Modelos Rápidos / Snippets', { exact: true }).click();
-        const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Orientação de Pagamento via PIX', exact: true }) });
-        await expect(dialog.getByText(pixText, { exact: true })).toBeVisible();
-        await dialog.getByRole('button', { name: /Copiar/ }).first().click();
-        await expect(page.getByText('Modelo "Orientação de Pagamento via PIX" copiado para a área de transferência.', { exact: true })).toBeVisible();
-        const noteCountAfter = await page.evaluate(async (conversationId) => {
-          const { supabase } = await import('/src/pages/utils/supabaseConfig.ts');
-          const result = await supabase.from('whatsapp_messages').select('id', { count: 'exact', head: true })
-            .eq('conversation_id', conversationId).eq('message_type', 'internal_note');
-          if (result.error) throw new Error('RLS recusou a conferência dos comentários da conversa própria.');
-          return result.count || 0;
-        }, ownedReadConversationId!);
-        expect(noteCountAfter, 'Copiar um snippet não deve criar comentário interno.').toBe(noteCountBefore);
-        console.info('[support-readonly] Cópia nativa do modelo público confirmada pela UI.');
-        await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
-        await expect(dialog).toHaveCount(0);
-        test.info().annotations.push({ type: 'neutral-snippet-copy', description: 'Modelo público neutro aberto e writeText nativo confirmado pela UI; contagem de comentários ficou igual antes/depois. Conteúdo do clipboard do sistema não relido. Todas as escritas de negócio bloqueadas.' });
-      }
-      if (verifyPhoneCopy) {
-        await page.bringToFront();
-        await context.grantPermissions(['clipboard-write'], { origin: 'http://localhost:5173' });
-        clipboardGranted = true;
-        await page.getByTitle('Mais opções da conversa', { exact: true }).click();
-        await page.getByRole('button', { name: /Copiar telefone/ }).click();
-        await expect(page.getByText('Telefone copiado para a área de transferência.', { exact: true })).toBeVisible();
-        test.info().annotations.push({ type: 'copy-own-phone', description: 'writeText nativo confirmado pela UI usando somente telefone sintético próprio; argumento coberto em RTL, conteúdo do sistema não relido. Sem mensagens ou notas.' });
-      }
+      await verifySupportConversationChecksReadonly({
+        page,
+        context,
+        history,
+        ownedReadConversationId,
+        agentDirectoryReadsBeforeChat,
+        verifyMessagePaging,
+        verifyMessageSearch,
+        verifyHistoryPanels,
+        verifyMissedReadRecovery,
+        verifyOrdersPanel,
+        verifySnippets,
+        verifyPhoneCopy,
+        state: {
+          getAgentDirectoryReads: () => agentDirectoryReads,
+          getRejectedReadWrites: () => rejectedReadWrites,
+          getSyntheticOlderMessageRequests: () => syntheticOlderMessageRequests,
+          getSimulatedReadAcknowledgements: () => simulatedReadAcknowledgements,
+          getCustomerOrderRequests: () => customerOrderRequests,
+          setSimulateReadAcknowledgement: (value) => { simulateReadAcknowledgement = value; },
+          setClipboardGranted: (value) => { clipboardGranted = value; },
+        },
+      });
     }
 
     if (verifyMobileLayout) {
@@ -787,209 +425,21 @@ test('login autônomo e consulta da Inbox sem gravações de negócio', async ()
       }
     }
 
-    if (verifyMultiChatLayout) {
-      await page.setViewportSize({ width: 1280, height: 900 });
-      const history = page.getByRole('region', { name: 'Histórico da conversa', exact: true });
-      if (await history.isVisible().catch(() => false)) {
-        await page.getByRole('button', { name: 'Voltar para a lista', exact: true }).click();
-      }
-      const list = page.getByRole('region', { name: 'Lista de conversas', exact: true });
-      if (!(await list.isVisible().catch(() => false))) {
-        await page.getByRole('button', { name: 'Mostrar ou recolher lista de conversas', exact: true }).click();
-      }
-      await expect(list).toBeVisible();
-      const cards = list.locator('[role="button"]');
-      expect(await cards.count(), 'São necessárias quatro conversas já existentes para validar o teto de abertura.').toBeGreaterThanOrEqual(4);
-
-      await cards.nth(0).click();
-      await page.getByRole('button', { name: 'Abrir chats lado a lado', exact: true }).click();
-      const panes = page.getByTestId('customer-support-chat-pane');
-      await expect(panes).toHaveCount(1);
-      await cards.nth(1).click();
-      await expect(panes).toHaveCount(2);
-      await expect(page.getByRole('tablist', { name: 'Chats abertos', exact: true })).toHaveCount(0);
-      await page.setViewportSize({ width: 1120, height: 900 });
-      await expect(panes).toHaveCount(2);
-      await expect(page.getByRole('tablist', { name: 'Chats abertos', exact: true })).toHaveCount(0);
-      const twoPaneBounds = await panes.evaluateAll(elements => elements.map((element) => {
-        const bounds = element.getBoundingClientRect();
-        return { left: bounds.left, right: bounds.right, width: bounds.width };
-      }));
-      const twoPaneLayoutBounds = await page.getByTestId('customer-support-layout').boundingBox();
-      expect(twoPaneLayoutBounds).toBeTruthy();
-      expect(twoPaneBounds).toHaveLength(2);
-      for (const bounds of twoPaneBounds) {
-        expect(bounds.width).toBeGreaterThan(0);
-        expect(bounds.left).toBeGreaterThanOrEqual(twoPaneLayoutBounds!.x - 1);
-        expect(bounds.right).toBeLessThanOrEqual(twoPaneLayoutBounds!.x + twoPaneLayoutBounds!.width + 1);
-      }
-      expect(twoPaneBounds[1].left).toBeGreaterThan(twoPaneBounds[0].left);
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await cards.nth(2).click();
-      await expect(panes).toHaveCount(3);
-      await expect(page.getByRole('tablist', { name: 'Chats abertos', exact: true })).toHaveCount(0);
-
-      const threePaneBounds = await panes.evaluateAll(elements => elements.map((element) => {
-        const bounds = element.getBoundingClientRect();
-        return { left: bounds.left, right: bounds.right, width: bounds.width };
-      }));
-      const layoutBounds = await page.getByTestId('customer-support-layout').boundingBox();
-      expect(layoutBounds).toBeTruthy();
-      expect(threePaneBounds).toHaveLength(3);
-      for (const bounds of threePaneBounds) {
-        expect(bounds.width).toBeGreaterThan(0);
-        expect(bounds.left).toBeGreaterThanOrEqual(layoutBounds!.x - 1);
-        expect(bounds.right).toBeLessThanOrEqual(layoutBounds!.x + layoutBounds!.width + 1);
-      }
-
-      await cards.nth(3).click();
-      await expect(panes).toHaveCount(3);
-      await expect(page.getByText('Você pode manter até 3 chats abertos ao mesmo tempo.', { exact: true })).toBeVisible();
-
-      await page.setViewportSize({ width: 1120, height: 900 });
-      const tabs = page.getByRole('tablist', { name: 'Chats abertos', exact: true });
-      await expect(tabs).toBeVisible();
-      await expect(tabs.getByRole('tab')).toHaveCount(3);
-      await expect(panes).toHaveCount(1);
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(tabs).toBeVisible();
-      await expect(panes).toHaveCount(1);
-      await tabs.getByRole('tab').nth(1).click();
-      await expect(tabs.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
-      const layoutOverflow = await page.getByTestId('customer-support-layout').evaluate((element) =>
-        element.scrollWidth > element.clientWidth
-      );
-      expect(layoutOverflow, 'A Central não deve criar rolagem horizontal em tela pequena.').toBe(false);
-
-      await page.getByRole('button', { name: 'Mostrar ou recolher lista de conversas', exact: true }).click();
-      await expect(list).toBeVisible();
-      await cards.nth(3).click();
-      await expect(panes).toHaveCount(1);
-      await expect(tabs.getByRole('tab')).toHaveCount(3);
-      await expect(page.getByText('Você pode manter até 3 chats abertos ao mesmo tempo.', { exact: true })).toBeVisible();
-      test.info().annotations.push({ type: 'multi-chat-responsive-layout', description: 'Três chats próprios já existentes foram abertos pela UI, teto de 3 verificado e colunas conferidas no viewport desktop; em tablet/celular os três alternam por abas, sem overflow horizontal. Guard bloqueou escritas de negócio.' });
-      console.info('[support-readonly] Layout de até três chats, abas responsivas e teto de abertura confirmados sem gravações.');
-    }
-
-    if (verifyAudioPlayer) {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto('http://localhost:5173/atendimento');
-      const list = page.getByRole('region', { name: 'Lista de conversas', exact: true });
-      await expect(page.getByTestId('customer-support-layout')).toBeVisible();
-      await expect(list).toBeVisible();
-      const cards = list.locator('[role="button"]');
-      await expect(cards.first(), 'Aguardar uma conversa existente antes de abrir o player.').toBeVisible({ timeout: 15_000 });
-      simulateAudioMessage = true;
-      simulateAudioMediaFailure = true;
-      await cards.first().click();
-
-      const history = page.getByRole('region', { name: 'Histórico da conversa', exact: true });
-      const composer = page.getByRole('textbox', { name: 'Mensagem', exact: true });
-      const attachmentsButton = page.getByRole('button', { name: 'Abrir menu de anexos', exact: true });
-      await expect(history.locator('[data-message-id]')).toHaveCount(80);
-      await expect(history.getByText('Mensagem sem prévia: a integração não salvou o tipo nem o conteúdo original. Peça ao cliente para reenviar como texto, imagem, áudio ou documento.', { exact: true })).toBeVisible();
-      await expect(composer).toBeVisible();
-      await expect(attachmentsButton).toBeVisible();
-      expect(await history.evaluate(element => element.scrollHeight > element.clientHeight),
-        'O histórico longo deve rolar dentro do painel do chat.').toBe(true);
-      const composerBox = await composer.boundingBox();
-      expect(composerBox).not.toBeNull();
-      expect(composerBox!.y + composerBox!.height).toBeLessThanOrEqual(800);
-
-      await expect(page.getByText('Não foi possível conectar ao serviço de mídia. Verifique sua conexão e tente novamente.', { exact: true })).toBeVisible();
-      await expect(composer, 'Falha ao buscar mídia individual não deve ocultar o compositor.').toBeVisible();
-      audioMediaResponsePending = true;
-      await page.getByRole('button', { name: 'Tentar novamente', exact: true }).click();
-      const playButton = page.getByRole('button', { name: 'Reproduzir áudio', exact: true });
-      await expect(playButton).toBeVisible();
-      await expect(page.getByText('0:00 / 0:10', { exact: true })).toBeVisible();
-      const waveform = page.getByTestId('audio-waveform').locator('span');
-      await expect.poll(() => waveform.evaluateAll(elements => elements.map(element => Number.parseInt((element as HTMLElement).style.height, 10)))).toContain(26);
-      const waveformHeights = await waveform.evaluateAll(elements => elements.map(element => Number.parseInt((element as HTMLElement).style.height, 10)));
-      expect(waveformHeights).toContain(4);
-      expect(new Set(waveformHeights).size).toBeGreaterThan(1);
-      expect(simulatedAudioMediaRequests).toBe(2);
-      const audioSource = await page.locator('audio').evaluate(element => (element as HTMLAudioElement).currentSrc);
-      expect(audioSource).toMatch(/^blob:/);
-      await expect(page.locator('audio[controls]')).toHaveCount(0);
-
-      await playButton.click();
-      const pauseButton = page.getByRole('button', { name: 'Pausar áudio', exact: true });
-      await expect(pauseButton).toBeVisible();
-      await pauseButton.click();
-      await expect(page.getByRole('button', { name: 'Reproduzir áudio', exact: true })).toBeVisible();
-
-      await page.getByRole('button', { name: 'Velocidade 1x', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Velocidade 1.5x', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Velocidade 1.5x', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Velocidade 2x', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Velocidade 2x', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Velocidade 1x', exact: true })).toBeVisible();
-
-      await attachmentsButton.click();
-      const attachmentMenu = page.getByRole('menu', { name: 'Anexos e catálogo', exact: true });
-      await expect(attachmentMenu.getByRole('menuitem', { name: /Catálogo de produtos/ })).toBeVisible();
-      await expect(attachmentMenu.getByRole('menuitem', { name: /Fotos e vídeos/ })).toBeVisible();
-      await expect(attachmentMenu.getByRole('menuitem', { name: /Documentos e áudio/ })).toBeVisible();
-      await attachmentsButton.click();
-
-      const chatPanel = history.locator('..');
-      await chatPanel.locator('h3').first().evaluate(element => { element.textContent = 'Cliente de teste'; });
-      await chatPanel.screenshot({ path: test.info().outputPath('central-compositor-corrigido.png') });
-
-      const timelineScroll = await history.evaluate(element => {
-        const maxScroll = element.scrollHeight - element.clientHeight;
-        element.scrollTop = Math.max(25, Math.floor(maxScroll / 2));
-        return { scrollTop: element.scrollTop, maxScroll };
-      });
-      expect(timelineScroll.maxScroll).toBeGreaterThan(0);
-      expect(timelineScroll.scrollTop).toBeGreaterThan(24);
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.getByRole('button', { name: 'Voltar para a lista', exact: true })).toBeVisible();
-      await expect(composer).toBeVisible();
-      await expect(attachmentsButton).toBeVisible();
-      const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-      expect(mobileOverflow, 'A Central não deve criar rolagem horizontal no celular.').toBe(false);
-      const mobileComposerBox = await composer.boundingBox();
-      expect(mobileComposerBox).not.toBeNull();
-      expect(mobileComposerBox!.y + mobileComposerBox!.height).toBeLessThanOrEqual(844);
-      test.info().annotations.push({ type: 'audio-player-browser-synthetic', description: 'Chromium exibiu 80 mensagens sintéticas no histórico; falha de transporte da mídia foi simulada, o texto de erro localizado e a repetição bem-sucedida foram conferidos. Compositor, rolagem interna, catálogo/anexos e viewport desktop/celular foram verificados. Nenhuma mensagem foi enviada, nenhum dado de negócio foi gravado e nenhuma chamada real à Meta foi feita.' });
-      console.info('[support-readonly] Histórico longo, falha/repetição de mídia, compositor e anexos conferidos em desktop e celular, sem escritas de negócio.');
-    }
-
-    if (verifyRealAudioMedia) {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto('http://localhost:5173/atendimento');
-      const list = page.getByRole('region', { name: 'Lista de conversas', exact: true });
-      await expect(page.getByTestId('customer-support-layout')).toBeVisible();
-      await expect(list).toBeVisible();
-      const conversation = page.locator(`[data-conversation-id="${realAudioConversationId}"]`);
-      await expect(conversation, 'A conversa de áudio autorizada deve estar na página atual da Inbox.').toBeVisible({ timeout: 15_000 });
-      const mediaResponsePromise = page.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return response.request().method() === 'GET' && url.pathname === '/api/whatsapp-media'
-          && url.searchParams.get('id') === realAudioMediaId;
-      }, { timeout: 30_000 });
-      await conversation.click();
-      const mediaResponse = await mediaResponsePromise;
-      expect(mediaResponse.status(), 'A API protegida deve carregar a mídia real da Meta.').toBe(200);
-      await expect(page.getByRole('button', { name: 'Reproduzir áudio', exact: true })).toBeVisible({ timeout: 15_000 });
-      const audio = page.locator('audio');
-      await expect.poll(() => audio.evaluate((element) => (element as HTMLAudioElement).duration), { timeout: 15_000 })
-        .toBeGreaterThan(0);
-      const audioState = await audio.evaluate((element) => {
-        const player = element as HTMLAudioElement;
-        return { source: player.currentSrc, paused: player.paused, currentTime: player.currentTime, duration: player.duration };
-      });
-      expect(audioState.source).toMatch(/^blob:/);
-      expect(audioState.paused).toBe(true);
-      expect(audioState.currentTime).toBe(0);
-      await expect(page.locator('audio[controls]')).toHaveCount(0);
-      await expect.poll(() => blockedRealAudioReadReceipts, { timeout: 5_000 }).toBeGreaterThan(0);
-      console.info(`[support-readonly] Mídia real carregada pela UI: HTTP ${mediaResponse.status()}, duração ${Math.round(audioState.duration)}s; reprodução não iniciada e confirmação de leitura bloqueada.`);
-      test.info().annotations.push({ type: 'audio-real-read-only', description: 'Conversa existente selecionada pela UI; mídia Meta retornou HTTP 200, player recebeu blob e metadados sem iniciar reprodução. PATCH de confirmação de leitura foi bloqueado pelo guard de rede.' });
-    }
+    await verifySupportMultiChatAndAudioReadonly({
+      page,
+      verifyMultiChatLayout,
+      verifyAudioPlayer,
+      verifyRealAudioMedia,
+      realAudioConversationId,
+      realAudioMediaId,
+      audioState: {
+        setSimulateAudioMessage: (value) => { simulateAudioMessage = value; },
+        setSimulateAudioMediaFailure: (value) => { simulateAudioMediaFailure = value; },
+        setAudioMediaResponsePending: (value) => { audioMediaResponsePending = value; },
+        getSimulatedAudioMediaRequests: () => simulatedAudioMediaRequests,
+        getBlockedRealAudioReadReceipts: () => blockedRealAudioReadReceipts,
+      },
+    });
 
     const anonymousMediaStatus = await page.evaluate(async () => {
       return (await fetch('/api/whatsapp-media?id=12345', { cache: 'no-store' })).status;

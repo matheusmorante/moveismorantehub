@@ -36,15 +36,13 @@ export const fetchMobileProductFiscalDefaults = async (): Promise<
 > => {
   const { data, error } = await supabase
     .from('settings')
-    .select('data')
+    .select('fiscalDefaults:data->fiscalDefaults')
     .eq('id', 'app')
     .maybeSingle();
 
   if (error) throw error;
-  const settings = data?.data;
-  if (!isRecord(settings) || !isRecord(settings.fiscalDefaults)) return undefined;
-
-  const defaults = settings.fiscalDefaults;
+  const defaults = data?.fiscalDefaults;
+  if (!isRecord(defaults)) return undefined;
   return {
     ncm: getString(defaults.ncm),
     cest: getString(defaults.cest),
@@ -64,18 +62,9 @@ export const searchMobileNcms = async (query: string) => {
   });
   if (error) throw error;
   const candidates = data ?? [];
-  const codes = [...new Set(candidates.map((entry: any) => entry.code).filter(Boolean))];
-  if (!codes.length) return candidates;
-  const { data: usableNcms, error: catalogError } = await supabase
-    .from('ncms')
-    .select('code')
-    .in('code', codes)
-    .eq('active', true)
-    .eq('is_active', true);
-  if (catalogError) throw catalogError;
-  const usableCodes = new Set((usableNcms || []).map((entry: any) => String(entry.code)));
-  const topCandidates = candidates
-    .filter((entry: any) => usableCodes.has(String(entry.code)))
+  if (!candidates.length) return candidates;
+  // search_ncms já filtra active = true, is_active = true e vigência no banco.
+  const topCandidates = [...candidates]
     .sort((left: any, right: any) => Number(right.rank || 0) - Number(left.rank || 0))
     .slice(0, 10);
   const usableCodesForAliases = [...new Set(topCandidates.map((entry: any) => String(entry.code)))];

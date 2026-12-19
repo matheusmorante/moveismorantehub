@@ -38,7 +38,7 @@ export async function authorizeLabelPrintUser(
     const [{ data: profile, error: profileError }, { data: settings, error: settingsError }] =
       await Promise.all([
         db.from('profiles').select('role,roles').eq('id', auth.user.id).maybeSingle(),
-        db.from('settings').select('data').eq('id', 'app').maybeSingle(),
+        db.from('settings').select('rolePermissions:data->rolePermissions').eq('id', 'app').maybeSingle(),
       ]);
     if (profileError || settingsError)
       return { ok: false, status: 503, message: 'Não foi possível validar a permissão para etiquetas.' };
@@ -50,7 +50,7 @@ export async function authorizeLabelPrintUser(
         : []),
     ]);
     const administrator = roles.has('administrator');
-    const rolePermissions = settings?.data?.rolePermissions;
+    const rolePermissions = (settings as { rolePermissions?: Record<string, unknown> } | null)?.rolePermissions;
     const allowed = (action: keyof typeof defaultRoles) => {
       if (administrator) return true;
       const configured = rolePermissions?.[action];

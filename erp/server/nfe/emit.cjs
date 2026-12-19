@@ -210,280 +210,28 @@ function signFiscalEventXml(xml, privateKeyPem, certDerBase64, elementName) {
   return signer.getSignedXml();
 }
 
-// api/nfe/sefazClient.ts
-var import_axios = __toESM(require("axios"));
-var import_node_perf_hooks = require("node:perf_hooks");
-
-// api/nfe/sefazTransportDiagnostic.ts
-function buildSefazTransportDiagnostic(error, contextOverride) {
-  const item = error && typeof error === "object" ? error : {};
-  const allowed = [
-    "EPROTO",
-    "ECONNRESET",
-    "ECONNABORTED",
-    "ECONNREFUSED",
-    "ETIMEDOUT",
-    "ENOTFOUND",
-    "EAI_AGAIN",
-    "ERR_BAD_RESPONSE",
-    "ERR_BAD_REQUEST",
-    "ERR_CANCELED",
-    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-    "CERT_HAS_EXPIRED",
-    "DEPTH_ZERO_SELF_SIGNED_CERT",
-    "SELF_SIGNED_CERT_IN_CHAIN",
-    "ERR_TLS_CERT_ALTNAME_INVALID",
-    "A1_KEY_MISMATCH",
-    "A1_CERTIFICATE_EXPIRED",
-    "SEFAZ_SOAP_FAULT",
-    "SEFAZ_ENDPOINT_INVALID"
-  ];
-  const safeCode = (value) => typeof value === "string" && (allowed.includes(value) || /^(?:ERR_(?:SSL|TLS|OSSL)_[A-Z0-9_]{1,64}|UND_ERR_[A-Z0-9_]{1,64})$/.test(value)) ? value : "UNKNOWN_TRANSPORT_ERROR";
-  const code = typeof item.response?.data === "string" && /<(?:[\w-]+:)?Fault\b/i.test(item.response.data) ? "SEFAZ_SOAP_FAULT" : safeCode(item.code);
-  const status = item.response?.status;
-  const message = typeof item.message === "string" ? item.message.toLowerCase() : "";
-  const tlsReason = message.includes("alert unknown ca") ? "PEER_UNKNOWN_CA" : message.includes("alert certificate expired") ? "PEER_CERTIFICATE_EXPIRED" : message.includes("alert bad certificate") ? "PEER_BAD_CERTIFICATE" : message.includes("alert handshake failure") ? "PEER_HANDSHAKE_FAILURE" : void 0;
-  const category = code === "SEFAZ_SOAP_FAULT" ? "SOAP_FAULT" : ["A1_KEY_MISMATCH", "A1_CERTIFICATE_EXPIRED"].includes(code) || tlsReason === "PEER_BAD_CERTIFICATE" ? "MTLS_CLIENT_CERTIFICATE" : [
-    "ETIMEDOUT",
-    "ECONNABORTED",
-    "UND_ERR_CONNECT_TIMEOUT",
-    "UND_ERR_HEADERS_TIMEOUT",
-    "UND_ERR_BODY_TIMEOUT"
-  ].includes(code) ? "TIMEOUT" : code === "ECONNRESET" ? "SOCKET_RESET" : ["ENOTFOUND", "EAI_AGAIN"].includes(code) ? "DNS_FAILURE" : ["ECONNREFUSED"].includes(code) ? "TCP_FAILURE" : code === "EPROTO" || /^(?:ERR_(?:SSL|TLS|OSSL)_|CERT_|UNABLE_|DEPTH_|SELF_SIGNED)/.test(code) ? "TLS_FAILURE" : Number.isInteger(status) ? "HTTP_ERROR" : "TRANSPORT_UNKNOWN";
-  const name = ["Error", "AxiosError", "TypeError", "SystemError"].includes(item.name) ? item.name : "Error";
-  const context = contextOverride || item.sefazTransportContext || {};
-  let endpoint;
-  let hostname;
-  try {
-    const url = new URL(context.endpoint);
-    if (url.protocol === "https:" && [
-      "nfe.sefa.pr.gov.br",
-      "nfce.sefa.pr.gov.br",
-      "homologacao.nfe.sefa.pr.gov.br",
-      "homologacao.nfce.sefa.pr.gov.br",
-      "www.nfe.fazenda.gov.br",
-      "www1.nfe.fazenda.gov.br",
-      "hom1.nfe.fazenda.gov.br"
-    ].includes(url.hostname) && /^\/(?:(?:nfe|nfce)\/[A-Za-z0-9]+|NFe(?:RecepcaoEvento4|DistribuicaoDFe)\/NFe(?:RecepcaoEvento4|DistribuicaoDFe)\.asmx)$/.test(url.pathname)) {
-      endpoint = `${url.origin}${url.pathname}`;
-      hostname = url.hostname;
-    }
-  } catch {
-  }
-  const errno = typeof item.errno === "number" && Number.isInteger(item.errno) ? item.errno : allowed.includes(item.errno) ? item.errno : void 0;
-  const syscall = ["getaddrinfo", "connect", "read", "write", "send", "recv"].includes(item.syscall) ? item.syscall : void 0;
-  const causes = [];
-  let cause = item.cause;
-  for (let depth = 0; cause && typeof cause === "object" && depth < 2; depth++) {
-    causes.push({
-      code: safeCode(cause.code),
-      ...Number.isInteger(cause.errno) ? { errno: cause.errno } : {},
-      ...["getaddrinfo", "connect", "read", "write"].includes(cause.syscall) ? { syscall: cause.syscall } : {}
-    });
-    cause = cause.cause;
-  }
-  const peer = context.peerCertificate || {};
-  const safeCN = (value) => typeof value === "string" && /^[\w .,*()/:-]{1,160}$/.test(value) ? value : void 0;
-  const safeDate = (value) => typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : void 0;
-  const peerCertificate = {
-    subjectCN: safeCN(peer.subjectCN),
-    issuerCN: safeCN(peer.issuerCN),
-    validFrom: safeDate(peer.validFrom),
-    validTo: safeDate(peer.validTo),
-    fingerprint256: typeof peer.fingerprint256 === "string" && /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(peer.fingerprint256) ? peer.fingerprint256 : void 0
+// erp/src/pages/utils/nfe/fiscalEnvelope.ts
+function validateOrdinaryOutboundEnvelope(input) {
+  const { xml } = input;
+  const ide = [...xml.matchAll(/<ide>([\s\S]*?)<\/ide>/g)];
+  if (ide.length !== 1) return "Identifica\xE7\xE3o fiscal ausente ou duplicada.";
+  const only = (tag2) => {
+    const matches = [...ide[0][1].matchAll(new RegExp(`<${tag2}>([^<]*)</${tag2}>`, "g"))];
+    return matches.length === 1 ? matches[0][1].trim() : null;
   };
-  return {
-    name,
-    code,
-    category,
-    message: `${category}: ${tlsReason || code}`,
-    ...Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {},
-    ...tlsReason ? { tlsReason } : {},
-    ...errno !== void 0 ? { errno } : {},
-    ...syscall ? { syscall } : {},
-    ...endpoint ? { endpoint, hostname } : {},
-    ...["dns", "connect", "tls", "request", "response"].includes(context.phase) ? { phase: context.phase } : {},
-    ...context.tlsProtocol === "TLSv1.2" || context.tlsProtocol === "TLSv1.3" ? { tlsProtocol: context.tlsProtocol } : {},
-    ...["55", "65"].includes(context.model) ? { model: context.model } : {},
-    ...[1, 2].includes(context.environment) ? { environment: context.environment } : {},
-    ...Object.values(peerCertificate).some((value) => value !== void 0) ? { peerCertificate } : {},
-    ...Number.isFinite(context.durationMs) && context.durationMs >= 0 ? { durationMs: Math.min(Math.round(context.durationMs), 6e5) } : {},
-    ...Number.isFinite(context.timeoutMs) && context.timeoutMs > 0 ? { timeoutMs: Math.min(Math.round(context.timeoutMs), 6e5) } : {},
-    ...causes.length ? { cause: causes } : {}
-  };
-}
-var SefazTransportError = class extends Error {
-  code;
-  diagnostic;
-  constructor(error, context) {
-    const diagnostic = buildSefazTransportDiagnostic(error, context);
-    super(diagnostic.message);
-    this.name = diagnostic.name;
-    this.code = diagnostic.code;
-    this.diagnostic = diagnostic;
+  if (only("finNFe") !== "1" || only("tpNF") !== "1") {
+    return "Esta rota transmite somente nota de sa\xEDda normal. Estorno e devolu\xE7\xE3o exigem revis\xE3o fiscal pr\xF3pria.";
   }
-};
-function sefazTransportDiagnostic(error) {
-  return error instanceof SefazTransportError ? error.diagnostic : buildSefazTransportDiagnostic(error);
-}
-
-// api/nfe/sefazE2eSimulator.ts
-var OPERATIONAL_SUPABASE_REFS = /* @__PURE__ */ new Set([
-  "hkoxhourxwlddgsfdgws",
-  "wzpdfmihnwcrgkyagwkd"
-]);
-var APPROVED_SEFAZ_HOSTS = /* @__PURE__ */ new Set([
-  "homologacao.nfe.sefa.pr.gov.br",
-  "homologacao.nfce.sefa.pr.gov.br"
-]);
-function projectRef(supabaseUrl2) {
-  if (!supabaseUrl2) return null;
-  try {
-    const url = new URL(supabaseUrl2);
-    if (url.protocol !== "https:" || !url.hostname.endsWith(".supabase.co")) return null;
-    return url.hostname.split(".")[0] || null;
-  } catch {
-    return null;
+  const referencedAccessKeys = [
+    ...ide[0][1].matchAll(/<(refNFe|refNFeSig)>([0-9]{6}[A-Z0-9]{12}[0-9]{26})<\/\1>/g)
+  ].map(([, , key]) => key);
+  if (input.model === "55" && referencedAccessKeys.some((key) => key.slice(20, 22) === "65")) {
+    return "NF-e de sa\xEDda modelo 55 n\xE3o pode referenciar chave de NFC-e modelo 65 nesta rota.";
   }
-}
-function assertSimulatorEnvironment(env) {
-  const actualRef = projectRef(env.SUPABASE_URL || env.VITE_SUPABASE_URL);
-  const allowedRef = env.FISCAL_E2E_ALLOWED_SUPABASE_REF;
-  if (env.NFE_E2E_SEFAZ_MODE !== "simulated" || env.FISCAL_E2E_SIMULATOR_ENABLED !== "1" || env.MORANTE_ENV_SOURCE !== "vercel-development" || env.VERCEL_ENV !== "development" || !actualRef || !allowedRef || actualRef !== allowedRef || OPERATIONAL_SUPABASE_REFS.has(actualRef)) {
-    throw Object.assign(
-      new Error("Simulador fiscal E2E bloqueado: projeto operacional ou modo de simula\xE7\xE3o n\xE3o aprovado."),
-      { code: "FISCAL_E2E_SIMULATOR_GUARD_FAILED" }
-    );
+  if (only("mod") !== input.model || only("tpAmb") !== String(input.environment) || Number(only("nNF")) !== input.nfeNumber || Number(only("serie")) !== Number(input.series) || !ACCESS_KEY_PATTERN.test(input.accessKey) || !xml.includes(`Id="NFe${input.accessKey}"`)) {
+    return "XML n\xE3o corresponde ao modelo, ambiente, numera\xE7\xE3o ou chave informados.";
   }
-}
-function simulateFiscalE2eSoap(params, env = process.env) {
-  if (env.NFE_E2E_SEFAZ_MODE !== "simulated") return null;
-  assertSimulatorEnvironment(env);
-  const endpoint = new URL(params.url);
-  if (endpoint.protocol !== "https:" || !APPROVED_SEFAZ_HOSTS.has(endpoint.hostname) || !/NFeAutorizacao4\/nfeAutorizacaoLote$/.test(params.action)) {
-    throw Object.assign(
-      new Error("O simulador fiscal E2E aceita somente autoriza\xE7\xE3o em endpoint oficial de Homologa\xE7\xE3o."),
-      { code: "FISCAL_E2E_SIMULATOR_ACTION_NOT_SUPPORTED" }
-    );
-  }
-  const environments = [...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?tpAmb\b[^>]*>\s*([^<]+)\s*<\/(?:[\w.-]+:)?tpAmb>/gi)];
-  const models = [...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?mod\b[^>]*>\s*([^<]+)\s*<\/(?:[\w.-]+:)?mod>/gi)];
-  const invoiceIds = [
-    ...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?infNFe\b[^>]*\bId=["']NFe([0-9]{6}[A-Z0-9]{12}[0-9]{26})["'][^>]*>/gi)
-  ];
-  if (environments.length !== 1 || environments[0][1].trim() !== "2" || models.length !== 1 || !["55", "65"].includes(models[0][1].trim()) || invoiceIds.length !== 1 || models[0][1].trim() === "65" !== endpoint.hostname.includes("nfce.")) {
-    throw Object.assign(
-      new Error("O XML encaminhado ao simulador n\xE3o \xE9 uma \xFAnica NF-e/NFC-e de Homologa\xE7\xE3o v\xE1lida."),
-      { code: "FISCAL_E2E_SIMULATOR_XML_INVALID" }
-    );
-  }
-  const accessKey = invoiceIds[0][1];
-  const protocol = `9${accessKey.slice(-14)}`;
-  const receiptDate = (/* @__PURE__ */ new Date()).toISOString();
-  return `<?xml version="1.0" encoding="UTF-8"?><retEnviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><tpAmb>2</tpAmb><verAplic>MoranteHub-E2E-SIMULATOR</verAplic><cStat>104</cStat><xMotivo>Simulador E2E: lote processado sem contato com a SEFAZ.</xMotivo><protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>MoranteHub-E2E-SIMULATOR</verAplic><chNFe>${accessKey}</chNFe><dhRecbto>${receiptDate}</dhRecbto><nProt>${protocol}</nProt><digVal>E2E-SIMULATED</digVal><cStat>100</cStat><xMotivo>Simulador E2E: autoriza\xE7\xE3o simulada; nenhuma transmiss\xE3o \xE0 SEFAZ ocorreu.</xMotivo></infProt></protNFe></retEnviNFe>`;
-}
-
-// api/nfe/sefazClient.ts
-async function sendSoapToSefaz(params) {
-  const startedAt = import_node_perf_hooks.performance.now();
-  const {
-    url,
-    action,
-    xmlPayload,
-    certPem,
-    privateKeyPem,
-    serviceNamespace = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4"
-  } = params;
-  const simulatedResponse = simulateFiscalE2eSoap({ url, action, xmlPayload });
-  if (simulatedResponse !== null) return simulatedResponse;
-  const target = new URL(url);
-  if (target.protocol !== "https:" || target.username || target.password || target.port && target.port !== "443" || ![
-    "nfe.sefa.pr.gov.br",
-    "nfce.sefa.pr.gov.br",
-    "homologacao.nfe.sefa.pr.gov.br",
-    "homologacao.nfce.sefa.pr.gov.br"
-  ].includes(target.hostname))
-    throw Object.assign(new Error("Endpoint fiscal n\xE3o \xE9 um endere\xE7o HTTPS oficial da SEFAZ-PR."), {
-      code: "SEFAZ_ENDPOINT_INVALID"
-    });
-  const expectedEnvironment = target.hostname.startsWith("homologacao.") ? "2" : "1";
-  const expectedModel = target.hostname.includes("nfce.") ? "65" : "55";
-  const environments = [
-    ...xmlPayload.matchAll(/<(?:[\w-]+:)?tpAmb>\s*([^<]+)\s*<\/(?:[\w-]+:)?tpAmb>/g)
-  ];
-  const models = [...xmlPayload.matchAll(/<(?:[\w-]+:)?mod>\s*([^<]+)\s*<\/(?:[\w-]+:)?mod>/g)];
-  if (environments.some((match) => match[1].trim() !== expectedEnvironment) || models.some((match) => match[1].trim() !== expectedModel))
-    throw Object.assign(
-      new Error("XML fiscal incompat\xEDvel com o ambiente ou modelo do endpoint SEFAZ."),
-      {
-        code: "SEFAZ_ENVIRONMENT_MODEL_MISMATCH"
-      }
-    );
-  const httpsAgent = createSefazHttpsAgent(certPem, privateKeyPem);
-  const context = {
-    endpoint: `${target.origin}${target.pathname}`,
-    phase: "dns",
-    timeoutMs: 25e3,
-    model: target.hostname.includes(".nfce.") || target.hostname === "nfce.sefa.pr.gov.br" ? "65" : "55",
-    environment: target.hostname.startsWith("homologacao.") ? 2 : 1
-  };
-  const createConnection = httpsAgent.createConnection.bind(httpsAgent);
-  httpsAgent.createConnection = (options, callback) => {
-    const socket = createConnection(options, callback);
-    socket?.once("lookup", (error) => {
-      context.phase = error ? "dns" : "connect";
-    });
-    socket?.once("connect", () => {
-      context.phase = "tls";
-    });
-    socket?.once("secureConnect", () => {
-      context.phase = "request";
-      context.tlsProtocol = socket.getProtocol() || void 0;
-      const peer = socket.getPeerCertificate();
-      context.peerCertificate = {
-        subjectCN: peer?.subject?.CN,
-        issuerCN: peer?.issuer?.CN,
-        validFrom: peer?.valid_from,
-        validTo: peer?.valid_to,
-        fingerprint256: peer?.fingerprint256
-      };
-    });
-    return socket;
-  };
-  const soapEnvelope = `<?xml version="1.0" encoding="utf-8"?><soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body><nfeDadosMsg xmlns="${serviceNamespace}">${xmlPayload}</nfeDadosMsg></soap12:Body></soap12:Envelope>`;
-  const deadline = AbortSignal.timeout(25e3);
-  try {
-    const response = await import_axios.default.post(url, soapEnvelope, {
-      httpsAgent,
-      proxy: false,
-      maxRedirects: 0,
-      signal: deadline,
-      headers: {
-        "Content-Type": `application/soap+xml; charset=utf-8; action="${action}"`,
-        "Content-Length": Buffer.byteLength(soapEnvelope, "utf8"),
-        Accept: "application/soap+xml, text/xml"
-      },
-      timeout: 25e3
-    });
-    context.phase = "response";
-    if (typeof response.data === "string" && /<(?:[\w-]+:)?Fault\b/i.test(response.data))
-      throw Object.assign(new Error("A SEFAZ retornou uma falha SOAP sem confirma\xE7\xE3o fiscal."), {
-        code: "SEFAZ_SOAP_FAULT",
-        response: { status: response.status }
-      });
-    return response.data;
-  } catch (error) {
-    const transportError = deadline.aborted ? Object.assign(new Error("Timeout de transporte SEFAZ."), {
-      code: "ETIMEDOUT",
-      cause: error
-    }) : error;
-    context.durationMs = Math.round(import_node_perf_hooks.performance.now() - startedAt);
-    if (import_axios.default.isAxiosError(transportError) && transportError.response) context.phase = "response";
-    throw new SefazTransportError(transportError, context);
-  } finally {
-    httpsAgent.destroy();
-  }
+  return null;
 }
 
 // api/nfe/nfeEmissionPerformance.ts
@@ -528,66 +276,6 @@ async function withNfeEmissionStage(stage, operation, attributes = {}) {
     }
   });
 }
-
-// api/nfe/emit.ts
-var import_node_crypto13 = require("node:crypto");
-
-// erp/src/pages/utils/nfe/sefazResponseParser.ts
-function firstTag(xml, tag2) {
-  const qualifiedTag = `(?:[\\w.-]+:)?${tag2}`;
-  return xml.match(new RegExp(`<${qualifiedTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${qualifiedTag}>`, "i"))?.[1]?.trim() || "";
-}
-function decodeXmlText(value) {
-  return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
-}
-function parseSefazAuthorization(xml) {
-  const protocolXml = xml.match(/<(?:[\w.-]+:)?protNFe\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?protNFe>/i)?.[1] || "";
-  const batchStatus = firstTag(xml, "cStat");
-  const protocolStatus = protocolXml ? firstTag(protocolXml, "cStat") : "";
-  const cStat = protocolStatus || batchStatus;
-  const xMotivo = decodeXmlText(firstTag(protocolXml || xml, "xMotivo"));
-  const protocolNumber = firstTag(protocolXml, "nProt") || void 0;
-  const protocolDate = firstTag(protocolXml, "dhRecbto") || void 0;
-  const authorized = cStat === "100" && Boolean(protocolNumber);
-  const pending = !protocolXml && ["103", "104", "105"].includes(batchStatus);
-  return { authorized, pending, cStat, xMotivo, protocolNumber, protocolDate };
-}
-
-// erp/src/pages/utils/nfe/fiscalEnvelope.ts
-function validateOrdinaryOutboundEnvelope(input) {
-  const { xml } = input;
-  const ide = [...xml.matchAll(/<ide>([\s\S]*?)<\/ide>/g)];
-  if (ide.length !== 1) return "Identifica\xE7\xE3o fiscal ausente ou duplicada.";
-  const only = (tag2) => {
-    const matches = [...ide[0][1].matchAll(new RegExp(`<${tag2}>([^<]*)</${tag2}>`, "g"))];
-    return matches.length === 1 ? matches[0][1].trim() : null;
-  };
-  if (only("finNFe") !== "1" || only("tpNF") !== "1") {
-    return "Esta rota transmite somente nota de sa\xEDda normal. Estorno e devolu\xE7\xE3o exigem revis\xE3o fiscal pr\xF3pria.";
-  }
-  const referencedAccessKeys = [
-    ...ide[0][1].matchAll(/<(refNFe|refNFeSig)>([0-9]{6}[A-Z0-9]{12}[0-9]{26})<\/\1>/g)
-  ].map(([, , key]) => key);
-  if (input.model === "55" && referencedAccessKeys.some((key) => key.slice(20, 22) === "65")) {
-    return "NF-e de sa\xEDda modelo 55 n\xE3o pode referenciar chave de NFC-e modelo 65 nesta rota.";
-  }
-  if (only("mod") !== input.model || only("tpAmb") !== String(input.environment) || Number(only("nNF")) !== input.nfeNumber || Number(only("serie")) !== Number(input.series) || !ACCESS_KEY_PATTERN.test(input.accessKey) || !xml.includes(`Id="NFe${input.accessKey}"`)) {
-    return "XML n\xE3o corresponde ao modelo, ambiente, numera\xE7\xE3o ou chave informados.";
-  }
-  return null;
-}
-
-// api/nfe/fiscalEnvironmentPolicy.ts
-function getNfeServiceEndpoint(model, environment, service) {
-  if (model !== "55" && model !== "65") throw new Error("Unsupported NF-e model.");
-  if (environment !== 1 && environment !== 2) throw new Error("Unsupported fiscal environment.");
-  if (service !== "NFeAutorizacao4" && service !== "NFeConsultaProtocolo4" && service !== "NFeRecepcaoEvento4")
-    throw new Error("Unsupported SEFA/PR fiscal service.");
-  const prefix = model === "65" ? "nfce" : "nfe";
-  const host = environment === 2 ? `homologacao.${prefix}` : prefix;
-  return `https://${host}.sefa.pr.gov.br/${prefix}/${service}`;
-}
-var getNfeAuthorizationEndpoint = (model, environment) => getNfeServiceEndpoint(model, environment, "NFeAutorizacao4");
 
 // erp/src/pages/utils/nfe/fiscalAuthorization.ts
 var FISCAL_OPERATOR_ROLES = ["manager", "administrator"];
@@ -2521,43 +2209,38 @@ async function recoverNormalSale(db, command, reconcileFn) {
 // api/nfe/normal-sale/outboundTransmission.ts
 var import_node_crypto5 = require("node:crypto");
 
-// api/nfe/fiscalXmlAuditHelpers.ts
-var FiscalXmlAuditError = class extends Error {
-  mismatches;
-  constructor(mismatches) {
-    const detail = mismatches.map(({ field, expected, actual }) => `${field}: esperado ${expected}; encontrado ${actual}`).join("\n");
-    super(`O XML assinado diverge do snapshot fiscal confirmado:
-${detail}`);
-    this.name = "FiscalXmlAuditError";
-    this.mismatches = mismatches;
-  }
-};
-function normalizeTaxId(value) {
-  return normalizeFiscalIdentifier(value);
+// erp/src/pages/utils/nfe/sefazResponseParser.ts
+function firstTag(xml, tag2) {
+  const qualifiedTag = `(?:[\\w.-]+:)?${tag2}`;
+  return xml.match(new RegExp(`<${qualifiedTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${qualifiedTag}>`, "i"))?.[1]?.trim() || "";
 }
-function addTextMismatch(mismatches, field, expected, actual, normalize3) {
-  if (expected === void 0) return;
-  const wanted = normalize3 ? normalize3(expected) : expected;
-  const found = normalize3 ? normalize3(actual) : actual;
-  if (wanted !== found)
-    mismatches.push({ field, expected: wanted, actual: found || "(ausente)" });
+function decodeXmlText(value) {
+  return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 }
-function addOptionalTextMismatch(mismatches, field, expected, actual) {
-  if (expected === void 0 || expected === "") {
-    if (actual !== "") mismatches.push({ field, expected: "(ausente)", actual });
-    return;
-  }
-  addTextMismatch(mismatches, field, expected, actual);
+function parseSefazAuthorization(xml) {
+  const protocolXml = xml.match(/<(?:[\w.-]+:)?protNFe\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?protNFe>/i)?.[1] || "";
+  const batchStatus = firstTag(xml, "cStat");
+  const protocolStatus = protocolXml ? firstTag(protocolXml, "cStat") : "";
+  const cStat = protocolStatus || batchStatus;
+  const xMotivo = decodeXmlText(firstTag(protocolXml || xml, "xMotivo"));
+  const protocolNumber = firstTag(protocolXml, "nProt") || void 0;
+  const protocolDate = firstTag(protocolXml, "dhRecbto") || void 0;
+  const authorized = cStat === "100" && Boolean(protocolNumber);
+  const pending = !protocolXml && ["103", "104", "105"].includes(batchStatus);
+  return { authorized, pending, cStat, xMotivo, protocolNumber, protocolDate };
 }
-function addNumberMismatch(mismatches, field, expected, actualText, tolerance = 5e-3) {
-  const actual = actualText ? Number(actualText.replace(",", ".")) : NaN;
-  if (!Number.isFinite(actual) || Math.abs(actual - expected) > tolerance)
-    mismatches.push({
-      field,
-      expected,
-      actual: Number.isFinite(actual) ? actual : actualText || "(ausente)"
-    });
+
+// api/nfe/fiscalEnvironmentPolicy.ts
+function getNfeServiceEndpoint(model, environment, service) {
+  if (model !== "55" && model !== "65") throw new Error("Unsupported NF-e model.");
+  if (environment !== 1 && environment !== 2) throw new Error("Unsupported fiscal environment.");
+  if (service !== "NFeAutorizacao4" && service !== "NFeConsultaProtocolo4" && service !== "NFeRecepcaoEvento4")
+    throw new Error("Unsupported SEFA/PR fiscal service.");
+  const prefix = model === "65" ? "nfce" : "nfe";
+  const host = environment === 2 ? `homologacao.${prefix}` : prefix;
+  return `https://${host}.sefa.pr.gov.br/${prefix}/${service}`;
 }
+var getNfeAuthorizationEndpoint = (model, environment) => getNfeServiceEndpoint(model, environment, "NFeAutorizacao4");
 
 // erp/src/pages/utils/nfe/serviceFiscalComposition.ts
 var toCents = (value) => Math.round((Number(value) || 0) * 100);
@@ -3021,6 +2704,44 @@ function resolveNormalSalePayments(params) {
   return { payments, payment, billingInstallments };
 }
 
+// api/nfe/fiscalXmlAuditHelpers.ts
+var FiscalXmlAuditError = class extends Error {
+  mismatches;
+  constructor(mismatches) {
+    const detail = mismatches.map(({ field, expected, actual }) => `${field}: esperado ${expected}; encontrado ${actual}`).join("\n");
+    super(`O XML assinado diverge do snapshot fiscal confirmado:
+${detail}`);
+    this.name = "FiscalXmlAuditError";
+    this.mismatches = mismatches;
+  }
+};
+function normalizeTaxId(value) {
+  return normalizeFiscalIdentifier(value);
+}
+function addTextMismatch(mismatches, field, expected, actual, normalize3) {
+  if (expected === void 0) return;
+  const wanted = normalize3 ? normalize3(expected) : expected;
+  const found = normalize3 ? normalize3(actual) : actual;
+  if (wanted !== found)
+    mismatches.push({ field, expected: wanted, actual: found || "(ausente)" });
+}
+function addOptionalTextMismatch(mismatches, field, expected, actual) {
+  if (expected === void 0 || expected === "") {
+    if (actual !== "") mismatches.push({ field, expected: "(ausente)", actual });
+    return;
+  }
+  addTextMismatch(mismatches, field, expected, actual);
+}
+function addNumberMismatch(mismatches, field, expected, actualText, tolerance = 5e-3) {
+  const actual = actualText ? Number(actualText.replace(",", ".")) : NaN;
+  if (!Number.isFinite(actual) || Math.abs(actual - expected) > tolerance)
+    mismatches.push({
+      field,
+      expected,
+      actual: Number.isFinite(actual) ? actual : actualText || "(ausente)"
+    });
+}
+
 // api/nfe/fiscalCommercialSnapshotAudit.ts
 function objectValue(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -3178,57 +2899,10 @@ var allDescendants = (node, name) => {
   return result;
 };
 
-// api/nfe/fiscalXmlSignatureAudit.ts
-var import_xml_crypto2 = require("xml-crypto");
-function assertNfeSignature(xml, expectedCertificatePem) {
-  const parseErrors = [];
-  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
-  if (parseErrors.length || !parsed.documentElement)
-    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
-  const signatures = allDescendants(parsed.documentElement, "Signature");
-  const infNfes = allDescendants(parsed.documentElement, "infNFe");
-  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
-    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
-  const elementId = infNfes[0].getAttribute("Id");
-  const signature = signatures[0];
-  const references = allDescendants(signature, "Reference");
-  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
-  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
-  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
-  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
-    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
-  const verifier = new import_xml_crypto2.SignedXml({
-    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
-    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
-  });
-  verifier.loadSignature(signature.toString());
-  if (!verifier.checkSignature(xml))
-    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
-}
-
-// api/nfe/fiscalPreviewFingerprint.ts
-var import_node_crypto4 = require("node:crypto");
-function fiscalPreviewFingerprint(snapshot, document, identity, signedXml) {
-  const frozenFacts = { ...snapshot };
-  delete frozenFacts.capturedAt;
-  delete frozenFacts.persistedHash;
-  delete frozenFacts.decisionTrace;
-  const { snapshotHash: _snapshotHash, ...frozenDocument } = document;
-  return (0, import_node_crypto4.createHash)("sha256").update(
-    canonicalFiscalCommand({
-      snapshot: frozenFacts,
-      document: frozenDocument,
-      identity,
-      signedXmlSha256: (0, import_node_crypto4.createHash)("sha256").update(signedXml).digest("hex")
-    })
-  ).digest("hex");
-}
-
-// api/nfe/fiscalXmlAudit.ts
+// api/nfe/fiscalXmlAuditItemComparison.ts
 function compareAddress(mismatches, field, actual, expected) {
   if (!expected) {
-    if (actual)
-      mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
+    if (actual) mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
     return;
   }
   for (const [xmlName, value] of [
@@ -3402,6 +3076,54 @@ function compareItem(mismatches, item, actual, environment, model) {
       });
   }
 }
+
+// api/nfe/fiscalXmlSignatureAudit.ts
+var import_xml_crypto2 = require("xml-crypto");
+function assertNfeSignature(xml, expectedCertificatePem) {
+  const parseErrors = [];
+  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
+  if (parseErrors.length || !parsed.documentElement)
+    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
+  const signatures = allDescendants(parsed.documentElement, "Signature");
+  const infNfes = allDescendants(parsed.documentElement, "infNFe");
+  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
+    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
+  const elementId = infNfes[0].getAttribute("Id");
+  const signature = signatures[0];
+  const references = allDescendants(signature, "Reference");
+  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
+  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
+  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
+  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
+    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
+  const verifier = new import_xml_crypto2.SignedXml({
+    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
+    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
+  });
+  verifier.loadSignature(signature.toString());
+  if (!verifier.checkSignature(xml))
+    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
+}
+
+// api/nfe/fiscalPreviewFingerprint.ts
+var import_node_crypto4 = require("node:crypto");
+function fiscalPreviewFingerprint(snapshot, document, identity, signedXml) {
+  const frozenFacts = { ...snapshot };
+  delete frozenFacts.capturedAt;
+  delete frozenFacts.persistedHash;
+  delete frozenFacts.decisionTrace;
+  const { snapshotHash: _snapshotHash, ...frozenDocument } = document;
+  return (0, import_node_crypto4.createHash)("sha256").update(
+    canonicalFiscalCommand({
+      snapshot: frozenFacts,
+      document: frozenDocument,
+      identity,
+      signedXmlSha256: (0, import_node_crypto4.createHash)("sha256").update(signedXml).digest("hex")
+    })
+  ).digest("hex");
+}
+
+// api/nfe/fiscalXmlAudit.ts
 function assertSignedFiscalXmlMatchesSnapshot(snapshot, document, xml, identity, expectedCertificatePem) {
   assertFiscalDocumentMatchesCommercialSnapshot(snapshot, document);
   assertNfeSignature(xml, expectedCertificatePem);
@@ -3696,6 +3418,282 @@ async function validatePinnedSchema(xml, relativePath, packageName) {
     document?.dispose();
     validator?.dispose();
     schema?.dispose();
+  }
+}
+
+// api/nfe/sefazClient.ts
+var import_axios = __toESM(require("axios"));
+var import_node_perf_hooks = require("node:perf_hooks");
+
+// api/nfe/sefazTransportDiagnostic.ts
+function buildSefazTransportDiagnostic(error, contextOverride) {
+  const item = error && typeof error === "object" ? error : {};
+  const allowed = [
+    "EPROTO",
+    "ECONNRESET",
+    "ECONNABORTED",
+    "ECONNREFUSED",
+    "ETIMEDOUT",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "ERR_BAD_RESPONSE",
+    "ERR_BAD_REQUEST",
+    "ERR_CANCELED",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "CERT_HAS_EXPIRED",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+    "A1_KEY_MISMATCH",
+    "A1_CERTIFICATE_EXPIRED",
+    "SEFAZ_SOAP_FAULT",
+    "SEFAZ_ENDPOINT_INVALID"
+  ];
+  const safeCode = (value) => typeof value === "string" && (allowed.includes(value) || /^(?:ERR_(?:SSL|TLS|OSSL)_[A-Z0-9_]{1,64}|UND_ERR_[A-Z0-9_]{1,64})$/.test(value)) ? value : "UNKNOWN_TRANSPORT_ERROR";
+  const code = typeof item.response?.data === "string" && /<(?:[\w-]+:)?Fault\b/i.test(item.response.data) ? "SEFAZ_SOAP_FAULT" : safeCode(item.code);
+  const status = item.response?.status;
+  const message = typeof item.message === "string" ? item.message.toLowerCase() : "";
+  const tlsReason = message.includes("alert unknown ca") ? "PEER_UNKNOWN_CA" : message.includes("alert certificate expired") ? "PEER_CERTIFICATE_EXPIRED" : message.includes("alert bad certificate") ? "PEER_BAD_CERTIFICATE" : message.includes("alert handshake failure") ? "PEER_HANDSHAKE_FAILURE" : void 0;
+  const category = code === "SEFAZ_SOAP_FAULT" ? "SOAP_FAULT" : ["A1_KEY_MISMATCH", "A1_CERTIFICATE_EXPIRED"].includes(code) || tlsReason === "PEER_BAD_CERTIFICATE" ? "MTLS_CLIENT_CERTIFICATE" : [
+    "ETIMEDOUT",
+    "ECONNABORTED",
+    "UND_ERR_CONNECT_TIMEOUT",
+    "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT"
+  ].includes(code) ? "TIMEOUT" : code === "ECONNRESET" ? "SOCKET_RESET" : ["ENOTFOUND", "EAI_AGAIN"].includes(code) ? "DNS_FAILURE" : ["ECONNREFUSED"].includes(code) ? "TCP_FAILURE" : code === "EPROTO" || /^(?:ERR_(?:SSL|TLS|OSSL)_|CERT_|UNABLE_|DEPTH_|SELF_SIGNED)/.test(code) ? "TLS_FAILURE" : Number.isInteger(status) ? "HTTP_ERROR" : "TRANSPORT_UNKNOWN";
+  const name = ["Error", "AxiosError", "TypeError", "SystemError"].includes(item.name) ? item.name : "Error";
+  const context = contextOverride || item.sefazTransportContext || {};
+  let endpoint;
+  let hostname;
+  try {
+    const url = new URL(context.endpoint);
+    if (url.protocol === "https:" && [
+      "nfe.sefa.pr.gov.br",
+      "nfce.sefa.pr.gov.br",
+      "homologacao.nfe.sefa.pr.gov.br",
+      "homologacao.nfce.sefa.pr.gov.br",
+      "www.nfe.fazenda.gov.br",
+      "www1.nfe.fazenda.gov.br",
+      "hom1.nfe.fazenda.gov.br"
+    ].includes(url.hostname) && /^\/(?:(?:nfe|nfce)\/[A-Za-z0-9]+|NFe(?:RecepcaoEvento4|DistribuicaoDFe)\/NFe(?:RecepcaoEvento4|DistribuicaoDFe)\.asmx)$/.test(url.pathname)) {
+      endpoint = `${url.origin}${url.pathname}`;
+      hostname = url.hostname;
+    }
+  } catch {
+  }
+  const errno = typeof item.errno === "number" && Number.isInteger(item.errno) ? item.errno : allowed.includes(item.errno) ? item.errno : void 0;
+  const syscall = ["getaddrinfo", "connect", "read", "write", "send", "recv"].includes(item.syscall) ? item.syscall : void 0;
+  const causes = [];
+  let cause = item.cause;
+  for (let depth = 0; cause && typeof cause === "object" && depth < 2; depth++) {
+    causes.push({
+      code: safeCode(cause.code),
+      ...Number.isInteger(cause.errno) ? { errno: cause.errno } : {},
+      ...["getaddrinfo", "connect", "read", "write"].includes(cause.syscall) ? { syscall: cause.syscall } : {}
+    });
+    cause = cause.cause;
+  }
+  const peer = context.peerCertificate || {};
+  const safeCN = (value) => typeof value === "string" && /^[\w .,*()/:-]{1,160}$/.test(value) ? value : void 0;
+  const safeDate = (value) => typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : void 0;
+  const peerCertificate = {
+    subjectCN: safeCN(peer.subjectCN),
+    issuerCN: safeCN(peer.issuerCN),
+    validFrom: safeDate(peer.validFrom),
+    validTo: safeDate(peer.validTo),
+    fingerprint256: typeof peer.fingerprint256 === "string" && /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(peer.fingerprint256) ? peer.fingerprint256 : void 0
+  };
+  return {
+    name,
+    code,
+    category,
+    message: `${category}: ${tlsReason || code}`,
+    ...Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {},
+    ...tlsReason ? { tlsReason } : {},
+    ...errno !== void 0 ? { errno } : {},
+    ...syscall ? { syscall } : {},
+    ...endpoint ? { endpoint, hostname } : {},
+    ...["dns", "connect", "tls", "request", "response"].includes(context.phase) ? { phase: context.phase } : {},
+    ...context.tlsProtocol === "TLSv1.2" || context.tlsProtocol === "TLSv1.3" ? { tlsProtocol: context.tlsProtocol } : {},
+    ...["55", "65"].includes(context.model) ? { model: context.model } : {},
+    ...[1, 2].includes(context.environment) ? { environment: context.environment } : {},
+    ...Object.values(peerCertificate).some((value) => value !== void 0) ? { peerCertificate } : {},
+    ...Number.isFinite(context.durationMs) && context.durationMs >= 0 ? { durationMs: Math.min(Math.round(context.durationMs), 6e5) } : {},
+    ...Number.isFinite(context.timeoutMs) && context.timeoutMs > 0 ? { timeoutMs: Math.min(Math.round(context.timeoutMs), 6e5) } : {},
+    ...causes.length ? { cause: causes } : {}
+  };
+}
+var SefazTransportError = class extends Error {
+  code;
+  diagnostic;
+  constructor(error, context) {
+    const diagnostic = buildSefazTransportDiagnostic(error, context);
+    super(diagnostic.message);
+    this.name = diagnostic.name;
+    this.code = diagnostic.code;
+    this.diagnostic = diagnostic;
+  }
+};
+function sefazTransportDiagnostic(error) {
+  return error instanceof SefazTransportError ? error.diagnostic : buildSefazTransportDiagnostic(error);
+}
+
+// api/nfe/sefazE2eSimulator.ts
+var OPERATIONAL_SUPABASE_REFS = /* @__PURE__ */ new Set([
+  "hkoxhourxwlddgsfdgws",
+  "wzpdfmihnwcrgkyagwkd"
+]);
+var APPROVED_SEFAZ_HOSTS = /* @__PURE__ */ new Set([
+  "homologacao.nfe.sefa.pr.gov.br",
+  "homologacao.nfce.sefa.pr.gov.br"
+]);
+function projectRef(supabaseUrl2) {
+  if (!supabaseUrl2) return null;
+  try {
+    const url = new URL(supabaseUrl2);
+    if (url.protocol !== "https:" || !url.hostname.endsWith(".supabase.co")) return null;
+    return url.hostname.split(".")[0] || null;
+  } catch {
+    return null;
+  }
+}
+function assertSimulatorEnvironment(env) {
+  const actualRef = projectRef(env.SUPABASE_URL || env.VITE_SUPABASE_URL);
+  const allowedRef = env.FISCAL_E2E_ALLOWED_SUPABASE_REF;
+  if (env.NFE_E2E_SEFAZ_MODE !== "simulated" || env.FISCAL_E2E_SIMULATOR_ENABLED !== "1" || env.MORANTE_ENV_SOURCE !== "vercel-development" || env.VERCEL_ENV !== "development" || !actualRef || !allowedRef || actualRef !== allowedRef || OPERATIONAL_SUPABASE_REFS.has(actualRef)) {
+    throw Object.assign(
+      new Error("Simulador fiscal E2E bloqueado: projeto operacional ou modo de simula\xE7\xE3o n\xE3o aprovado."),
+      { code: "FISCAL_E2E_SIMULATOR_GUARD_FAILED" }
+    );
+  }
+}
+function simulateFiscalE2eSoap(params, env = process.env) {
+  if (env.NFE_E2E_SEFAZ_MODE !== "simulated") return null;
+  assertSimulatorEnvironment(env);
+  const endpoint = new URL(params.url);
+  if (endpoint.protocol !== "https:" || !APPROVED_SEFAZ_HOSTS.has(endpoint.hostname) || !/NFeAutorizacao4\/nfeAutorizacaoLote$/.test(params.action)) {
+    throw Object.assign(
+      new Error("O simulador fiscal E2E aceita somente autoriza\xE7\xE3o em endpoint oficial de Homologa\xE7\xE3o."),
+      { code: "FISCAL_E2E_SIMULATOR_ACTION_NOT_SUPPORTED" }
+    );
+  }
+  const environments = [...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?tpAmb\b[^>]*>\s*([^<]+)\s*<\/(?:[\w.-]+:)?tpAmb>/gi)];
+  const models = [...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?mod\b[^>]*>\s*([^<]+)\s*<\/(?:[\w.-]+:)?mod>/gi)];
+  const invoiceIds = [
+    ...params.xmlPayload.matchAll(/<(?:[\w.-]+:)?infNFe\b[^>]*\bId=["']NFe([0-9]{6}[A-Z0-9]{12}[0-9]{26})["'][^>]*>/gi)
+  ];
+  if (environments.length !== 1 || environments[0][1].trim() !== "2" || models.length !== 1 || !["55", "65"].includes(models[0][1].trim()) || invoiceIds.length !== 1 || models[0][1].trim() === "65" !== endpoint.hostname.includes("nfce.")) {
+    throw Object.assign(
+      new Error("O XML encaminhado ao simulador n\xE3o \xE9 uma \xFAnica NF-e/NFC-e de Homologa\xE7\xE3o v\xE1lida."),
+      { code: "FISCAL_E2E_SIMULATOR_XML_INVALID" }
+    );
+  }
+  const accessKey = invoiceIds[0][1];
+  const protocol = `9${accessKey.slice(-14)}`;
+  const receiptDate = (/* @__PURE__ */ new Date()).toISOString();
+  return `<?xml version="1.0" encoding="UTF-8"?><retEnviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><tpAmb>2</tpAmb><verAplic>MoranteHub-E2E-SIMULATOR</verAplic><cStat>104</cStat><xMotivo>Simulador E2E: lote processado sem contato com a SEFAZ.</xMotivo><protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>MoranteHub-E2E-SIMULATOR</verAplic><chNFe>${accessKey}</chNFe><dhRecbto>${receiptDate}</dhRecbto><nProt>${protocol}</nProt><digVal>E2E-SIMULATED</digVal><cStat>100</cStat><xMotivo>Simulador E2E: autoriza\xE7\xE3o simulada; nenhuma transmiss\xE3o \xE0 SEFAZ ocorreu.</xMotivo></infProt></protNFe></retEnviNFe>`;
+}
+
+// api/nfe/sefazClient.ts
+async function sendSoapToSefaz(params) {
+  const startedAt = import_node_perf_hooks.performance.now();
+  const {
+    url,
+    action,
+    xmlPayload,
+    certPem,
+    privateKeyPem,
+    serviceNamespace = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4"
+  } = params;
+  const simulatedResponse = simulateFiscalE2eSoap({ url, action, xmlPayload });
+  if (simulatedResponse !== null) return simulatedResponse;
+  const target = new URL(url);
+  if (target.protocol !== "https:" || target.username || target.password || target.port && target.port !== "443" || ![
+    "nfe.sefa.pr.gov.br",
+    "nfce.sefa.pr.gov.br",
+    "homologacao.nfe.sefa.pr.gov.br",
+    "homologacao.nfce.sefa.pr.gov.br"
+  ].includes(target.hostname))
+    throw Object.assign(new Error("Endpoint fiscal n\xE3o \xE9 um endere\xE7o HTTPS oficial da SEFAZ-PR."), {
+      code: "SEFAZ_ENDPOINT_INVALID"
+    });
+  const expectedEnvironment = target.hostname.startsWith("homologacao.") ? "2" : "1";
+  const expectedModel = target.hostname.includes("nfce.") ? "65" : "55";
+  const environments = [
+    ...xmlPayload.matchAll(/<(?:[\w-]+:)?tpAmb>\s*([^<]+)\s*<\/(?:[\w-]+:)?tpAmb>/g)
+  ];
+  const models = [...xmlPayload.matchAll(/<(?:[\w-]+:)?mod>\s*([^<]+)\s*<\/(?:[\w-]+:)?mod>/g)];
+  if (environments.some((match) => match[1].trim() !== expectedEnvironment) || models.some((match) => match[1].trim() !== expectedModel))
+    throw Object.assign(
+      new Error("XML fiscal incompat\xEDvel com o ambiente ou modelo do endpoint SEFAZ."),
+      {
+        code: "SEFAZ_ENVIRONMENT_MODEL_MISMATCH"
+      }
+    );
+  const httpsAgent = createSefazHttpsAgent(certPem, privateKeyPem);
+  const context = {
+    endpoint: `${target.origin}${target.pathname}`,
+    phase: "dns",
+    timeoutMs: 25e3,
+    model: target.hostname.includes(".nfce.") || target.hostname === "nfce.sefa.pr.gov.br" ? "65" : "55",
+    environment: target.hostname.startsWith("homologacao.") ? 2 : 1
+  };
+  const createConnection = httpsAgent.createConnection.bind(httpsAgent);
+  httpsAgent.createConnection = (options, callback) => {
+    const socket = createConnection(options, callback);
+    socket?.once("lookup", (error) => {
+      context.phase = error ? "dns" : "connect";
+    });
+    socket?.once("connect", () => {
+      context.phase = "tls";
+    });
+    socket?.once("secureConnect", () => {
+      context.phase = "request";
+      context.tlsProtocol = socket.getProtocol() || void 0;
+      const peer = socket.getPeerCertificate();
+      context.peerCertificate = {
+        subjectCN: peer?.subject?.CN,
+        issuerCN: peer?.issuer?.CN,
+        validFrom: peer?.valid_from,
+        validTo: peer?.valid_to,
+        fingerprint256: peer?.fingerprint256
+      };
+    });
+    return socket;
+  };
+  const soapEnvelope = `<?xml version="1.0" encoding="utf-8"?><soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body><nfeDadosMsg xmlns="${serviceNamespace}">${xmlPayload}</nfeDadosMsg></soap12:Body></soap12:Envelope>`;
+  const deadline = AbortSignal.timeout(25e3);
+  try {
+    const response = await import_axios.default.post(url, soapEnvelope, {
+      httpsAgent,
+      proxy: false,
+      maxRedirects: 0,
+      signal: deadline,
+      headers: {
+        "Content-Type": `application/soap+xml; charset=utf-8; action="${action}"`,
+        "Content-Length": Buffer.byteLength(soapEnvelope, "utf8"),
+        Accept: "application/soap+xml, text/xml"
+      },
+      timeout: 25e3
+    });
+    context.phase = "response";
+    if (typeof response.data === "string" && /<(?:[\w-]+:)?Fault\b/i.test(response.data))
+      throw Object.assign(new Error("A SEFAZ retornou uma falha SOAP sem confirma\xE7\xE3o fiscal."), {
+        code: "SEFAZ_SOAP_FAULT",
+        response: { status: response.status }
+      });
+    return response.data;
+  } catch (error) {
+    const transportError = deadline.aborted ? Object.assign(new Error("Timeout de transporte SEFAZ."), {
+      code: "ETIMEDOUT",
+      cause: error
+    }) : error;
+    context.durationMs = Math.round(import_node_perf_hooks.performance.now() - startedAt);
+    if (import_axios.default.isAxiosError(transportError) && transportError.response) context.phase = "response";
+    throw new SefazTransportError(transportError, context);
+  } finally {
+    httpsAgent.destroy();
   }
 }
 
@@ -4168,27 +4166,7 @@ async function recoverNormalSale2(db, command) {
 }
 
 // api/nfe/emitHmlTechnical.ts
-var import_node_crypto10 = require("node:crypto");
-
-// erp/src/pages/utils/nfe/nfeAccessKey.ts
-function calculateMod11CheckDigit(base43) {
-  return calculateAccessKeyDigit(base43);
-}
-function generateNfeAccessKey(params) {
-  const cleanCnpj = normalizeFiscalIdentifier(params.cnpj);
-  if (!isValidCnpj(cleanCnpj)) throw new Error("CNPJ do emitente inv\xE1lido.");
-  const cleanUf = params.ufCode.replace(/\D/g, "").padStart(2, "0");
-  const cleanAAMM = params.yearMonth.replace(/\D/g, "").padStart(4, "0");
-  const cleanModel = params.model.replace(/\D/g, "").padStart(2, "0");
-  const cleanSeries = String(params.series).replace(/\D/g, "").padStart(3, "0");
-  const cleanNumber = String(params.number).replace(/\D/g, "").padStart(9, "0");
-  const cleanTpEmis = (params.emissionType || "1").replace(/\D/g, "").slice(0, 1) || "1";
-  const cNF = params.randomCode ? params.randomCode.replace(/\D/g, "").padStart(8, "0").slice(-8) : String(Math.floor(1e7 + Math.random() * 9e7));
-  const base43 = `${cleanUf}${cleanAAMM}${cleanCnpj}${cleanModel}${cleanSeries}${cleanNumber}${cleanTpEmis}${cNF}`;
-  const checkDigit = calculateMod11CheckDigit(base43);
-  const accessKey = `${base43}${checkDigit}`;
-  return { accessKey, randomCode: cNF, checkDigit };
-}
+var import_node_crypto11 = require("node:crypto");
 
 // shared-utils/fiscalNumbering.ts
 var MAX_FISCAL_NUMBER = 999999999;
@@ -4458,269 +4436,6 @@ function createHmlTechnicalRuleSet(snapshot, savedDecision, csosnConfiguration) 
   };
 }
 
-// api/nfe/xml/xmlPrimitives.ts
-var escapeXml = (value) => String(value).replace(
-  /[&<>"']/g,
-  (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&apos;"
-  })[char] || char
-);
-var tag = (name, value) => `<${name}>${escapeXml(value)}</${name}>`;
-var money2 = (value) => value.toFixed(2);
-var decimal2 = (value, scale) => value.toFixed(scale);
-var dateOnly = (value, field) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${field} inv\xE1lida.`);
-  const date = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
-    throw new Error(`${field} inv\xE1lida.`);
-  return value;
-};
-function percent(value) {
-  if (!Number.isFinite(value) || value < 0 || value > 100 || Math.abs(value * 1e4 - Math.round(value * 1e4)) > 1e-6)
-    throw new Error("Al\xEDquota fiscal inv\xE1lida.");
-  return value.toFixed(4);
-}
-function accessKeyDigit(base43) {
-  return calculateAccessKeyDigit(base43);
-}
-function requireCode(value, pattern, field) {
-  if (!pattern.test(value)) throw new Error(`${field} inv\xE1lido para serializa\xE7\xE3o fiscal.`);
-  return value;
-}
-function addressXml(address2, name) {
-  requireCode(address2.municipalityCode, /^\d{7}$/, "Munic\xEDpio IBGE");
-  requireCode(address2.uf, /^[A-Z]{2}$/, "UF");
-  if (address2.postalCode) requireCode(address2.postalCode, /^\d{8}$/, "CEP");
-  for (const [field, value] of Object.entries(address2).filter(
-    ([field2]) => field2 !== "postalCode"
-  )) {
-    if (!value?.trim()) throw new Error(`Endere\xE7o fiscal sem ${field}.`);
-  }
-  return `<${name}>${tag("xLgr", address2.street)}${tag("nro", address2.number)}${tag("xBairro", address2.district)}${tag("cMun", address2.municipalityCode)}${tag("xMun", address2.municipality)}${tag("UF", address2.uf)}${address2.postalCode ? tag("CEP", address2.postalCode) : ""}${tag("cPais", "1058")}${tag("xPais", "BRASIL")}</${name}>`;
-}
-
-// api/nfe/xml/fiscalTaxXml.ts
-function taxAmount(tax, field) {
-  const value = tax.values[field];
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-    throw new Error(`${tax.group}.${field} precisa de valor num\xE9rico decidido.`);
-  return value;
-}
-function serializeFiscalTaxes(taxes, origin) {
-  const icms = taxes.find((tax) => tax.group === "ICMS");
-  const pis = taxes.find((tax) => tax.group === "PIS");
-  const cofins = taxes.find((tax) => tax.group === "COFINS");
-  if (!icms || !pis || !cofins || taxes.some((tax) => tax.group === "IPI"))
-    throw new Error("Grupos tribut\xE1rios ausentes ou ainda n\xE3o suportados pelo serializer.");
-  const supportedIcmsFields = icms.codeSystem === "CST" && icms.code === "00" ? ["modBC", "vBC", "pICMS", "vICMS"] : ["vICMS"];
-  if (Object.keys(icms.values).some((field) => !supportedIcmsFields.includes(field)))
-    throw new Error(
-      "INTERSTATE_TAX_TREATMENT_NOT_IMPLEMENTED: campos ICMS/ST/FCP/cr\xE9dito sem serializa\xE7\xE3o suportada."
-    );
-  let icmsGroup;
-  if (icms.codeSystem === "CSOSN" && ZERO_OWN_ICMS_CSOSNS.includes(icms.code)) {
-    if (taxAmount(icms, "vICMS") !== 0) throw new Error("ICMSSN102 n\xE3o destaca ICMS pr\xF3prio.");
-    const group = zeroOwnIcmsGroup(icms.code);
-    icmsGroup = `<${group}>${tag("orig", origin)}${tag("CSOSN", icms.code)}</${group}>`;
-  } else if (icms.codeSystem === "CST" && icms.code === "00") {
-    const base = taxAmount(icms, "vBC");
-    const rate = taxAmount(icms, "pICMS");
-    const amount2 = taxAmount(icms, "vICMS");
-    if (Math.abs(Math.round(base * rate) - Math.round(amount2 * 100)) > 1)
-      throw new Error("ICMS do item n\xE3o reconcilia com base e al\xEDquota.");
-    icmsGroup = `<ICMS00>${tag("orig", origin)}${tag("CST", icms.code)}${tag("modBC", requireCode(String(icms.values.modBC), /^[0-3]$/, "Modalidade da base ICMS"))}${tag("vBC", money2(base))}${tag("pICMS", percent(rate))}${tag("vICMS", money2(amount2))}</ICMS00>`;
-  } else throw new Error(`Grupo ICMS ${icms.codeSystem}/${icms.code} ainda n\xE3o suportado.`);
-  const contribution = (tax, group) => {
-    if (tax.codeSystem !== "CST") throw new Error(`${group} exige CST expl\xEDcito.`);
-    const rateName = group === "PIS" ? "pPIS" : "pCOFINS";
-    const valueName = group === "PIS" ? "vPIS" : "vCOFINS";
-    const amount2 = taxAmount(tax, valueName);
-    if (["04", "05", "06", "07", "08", "09"].includes(tax.code)) {
-      if (amount2 !== 0) throw new Error(`${group} n\xE3o tributado com valor diferente de zero.`);
-      return `<${group}><${group}NT>${tag("CST", tax.code)}</${group}NT></${group}>`;
-    }
-    if (!["01", "02", "49", "99"].includes(tax.code))
-      throw new Error(`${group} CST ${tax.code} ainda n\xE3o suportado.`);
-    const base = taxAmount(tax, "vBC");
-    const rate = taxAmount(tax, rateName);
-    if (Math.abs(Math.round(base * rate) - Math.round(amount2 * 100)) > 1)
-      throw new Error(`${group} do item n\xE3o reconcilia com base e al\xEDquota.`);
-    const variant = ["01", "02"].includes(tax.code) ? `${group}Aliq` : `${group}Outr`;
-    return `<${group}><${variant}>${tag("CST", tax.code)}${tag("vBC", money2(base))}${tag(rateName, percent(rate))}${tag(valueName, money2(amount2))}</${variant}></${group}>`;
-  };
-  return `<imposto><ICMS>${icmsGroup}</ICMS>${contribution(pis, "PIS")}${contribution(cofins, "COFINS")}</imposto>`;
-}
-
-// api/nfe/xml/fiscalItemXml.ts
-function serializeFiscalItems(document) {
-  const operation = document.operation;
-  const destination = operation.destination;
-  if (destination !== "1" && destination !== "2" && destination !== "3")
-    throw new Error("Destino fiscal do item ausente ou inv\xE1lido.");
-  return document.items.map((item) => {
-    const p = item.product;
-    const c = item.classification;
-    requireCode(c.ncm, /^\d{8}$/, `NCM do item ${item.itemNumber}`);
-    requireCode(c.cfop, /^\d{4}$/, `CFOP do item ${item.itemNumber}`);
-    const cfopMatch = validateItemCfopMatch({
-      cfop: c.cfop,
-      destination,
-      model: document.model,
-      direction: operation.direction,
-      itemType: "product",
-      operationType: "sale"
-    });
-    if (!cfopMatch.valid)
-      throw new Error(`CFOP do item ${item.itemNumber} inv\xE1lido: ${cfopMatch.reason}`);
-    requireCode(c.origin, /^[0-8]$/, `Origem do item ${item.itemNumber}`);
-    const printType = document.model === "65" ? "4" : "1";
-    const isHomologationFirstItem = item.itemNumber === 1 && shouldUseHomologationFirstItemDescription({
-      model: document.model,
-      environment: document.environment,
-      printType
-    });
-    const product = `<prod>${tag("cProd", p.code)}${tag("cEAN", p.gtin)}${tag("xProd", isHomologationFirstItem ? HOMOLOGATION_FIRST_ITEM_DESCRIPTION : p.description)}${tag("NCM", c.ncm)}${c.cest ? tag("CEST", requireCode(c.cest, /^\d{7}$/, "CEST")) : ""}${c.benefitCode ? tag("cBenef", c.benefitCode) : ""}${tag("CFOP", c.cfop)}${tag("uCom", c.unit)}${tag("qCom", decimal2(p.quantity, 4))}${tag("vUnCom", decimal2(p.unitValue, 10))}${tag("vProd", money2(p.gross))}${tag("cEANTrib", p.gtin)}${tag("uTrib", c.unit)}${tag("qTrib", decimal2(p.quantity, 4))}${tag("vUnTrib", decimal2(p.unitValue, 10))}${p.freight ? tag("vFrete", money2(p.freight)) : ""}${p.insurance ? tag("vSeg", money2(p.insurance)) : ""}${p.discount ? tag("vDesc", money2(p.discount)) : ""}${p.otherExpenses ? tag("vOutro", money2(p.otherExpenses)) : ""}${tag("indTot", "1")}</prod>`;
-    const taxes = serializeFiscalTaxes(item.taxes, c.origin);
-    const additionalProductInfo = isHomologationFirstItem ? tag("infAdProd", p.description) : "";
-    return `<det nItem="${item.itemNumber}">${product}${taxes}${additionalProductInfo}</det>`;
-  }).join("");
-}
-
-// api/nfe/fiscalXmlSerializer.ts
-function serializeFiscalDocument(snapshot, document, ruleSet, identity) {
-  validateFiscalDocument(snapshot, document, ruleSet);
-  const key = requireCode(identity.accessKey, ACCESS_KEY_PATTERN, "Chave de acesso");
-  requireCode(document.issuer.cnpj, /^[A-Z0-9]{12}[0-9]{2}$/, "CNPJ do emitente");
-  if (document.issuer.address.uf !== "PR" || key.slice(0, 2) !== "41" || document.issuer.municipalityCode !== document.issuer.address.municipalityCode || key.slice(6, 20) !== normalizeRecipientTaxId(document.issuer.cnpj) || key.slice(20, 22) !== document.model || Number(key.slice(22, 25)) !== identity.series || Number(key.slice(25, 34)) !== identity.number || key[34] !== "1" || Number(key[43]) !== accessKeyDigit(key.slice(0, 43)) || !Number.isInteger(identity.number) || identity.number < 1 || !Number.isInteger(identity.series) || identity.series < 0 || identity.series > 999)
-    throw new Error("Chave, emitente, modelo, s\xE9rie ou n\xFAmero fiscal n\xE3o conferem.");
-  const issuedAt = new Date(identity.issuedAt);
-  if (Number.isNaN(issuedAt.getTime()) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(identity.issuedAt) || key.slice(2, 6) !== identity.issuedAt.slice(2, 4) + identity.issuedAt.slice(5, 7))
-    throw new Error("Instante fiscal ou AAMM da chave inv\xE1lidos.");
-  const zoneOffset = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Sao_Paulo",
-    timeZoneName: "longOffset"
-  }).formatToParts(issuedAt).find((part) => part.type === "timeZoneName")?.value.replace("GMT", "");
-  if (zoneOffset !== identity.issuedAt.slice(-6))
-    throw new Error("Offset de emiss\xE3o n\xE3o corresponde ao fuso de S\xE3o Paulo.");
-  const operation = document.operation;
-  const destination = operation.destination;
-  if (operation.direction !== "outbound" || destination !== "1" && destination !== "2" || operation.purpose !== "1" || !/^[0-9]$/.test(operation.presence) || !/^[012349]$/.test(operation.freightMode))
-    throw new Error("Opera\xE7\xE3o fiscal n\xE3o suportada pelo serializer.");
-  if (document.model === "65" && operation.destination !== "1")
-    throw new Error("NFC-e n\xE3o permite opera\xE7\xE3o interestadual.");
-  const orderShipping = snapshot.order.data.shipping || {};
-  const effectiveDeliveryMethod = resolveEffectiveFiscalDeliveryMethod({
-    fiscalModel: document.model,
-    orderDeliveryMethod: String(orderShipping.deliveryMethod || ""),
-    hasTransport: snapshot.emissionRequest.hasTransport,
-    transportResponsible: snapshot.emissionRequest.transportResponsible
-  });
-  if (document.model === "65" && effectiveDeliveryMethod === "delivery" && operation.presence !== "4")
-    throw new Error("NFC-e com entrega em domic\xEDlio exige indPres=4.");
-  if (document.model === "65" && document.recipient.address && document.recipient.address.uf !== "PR")
-    throw new Error("NFC-e n\xE3o permite destinat\xE1rio fora do estado.");
-  if (operation.destination === "1" && document.recipient.address && document.recipient.address.uf !== "PR") {
-    if (effectiveDeliveryMethod !== "pickup") {
-      throw new Error("Opera\xE7\xE3o interna (idDest=1) com entrega fora do estado \xE9 incoerente.");
-    }
-  }
-  if (operation.destination === "2" && document.recipient.address && document.recipient.address.uf === "PR")
-    throw new Error("Opera\xE7\xE3o interestadual (idDest=2) exige destinat\xE1rio com UF diferente de PR.");
-  const recipientDoc = normalizeRecipientTaxId(document.recipient.cpfCnpj);
-  const requirements = decideFiscalRecipientRequirements({
-    model: document.model,
-    presence: operation.presence,
-    total: document.totals.invoice,
-    personType: document.recipient.personType,
-    recipientTaxId: recipientDoc,
-    operationScope: "NORMAL_DOMESTIC_SALE"
-  });
-  if (!requirements.supported)
-    throw new Error(requirements.message || "Matriz fiscal do destinat\xE1rio n\xE3o aplic\xE1vel.");
-  if (requirements.documentRequired && !recipientDoc)
-    throw new Error(requirements.message || "Documento do destinat\xE1rio obrigat\xF3rio.");
-  if (recipientDoc && (!isValidRecipientTaxId(recipientDoc) || !recipientTaxIdMatchesPersonType(recipientDoc, document.recipient.personType)))
-    throw new Error("Documento do destinat\xE1rio inv\xE1lido ou incompat\xEDvel com PF/PJ.");
-  if (requirements.addressRequired && !document.recipient.address)
-    throw new Error("Endere\xE7o do destinat\xE1rio obrigat\xF3rio para esta opera\xE7\xE3o.");
-  if (document.model === "65" && (operation.finalConsumer !== "1" || document.recipient.ieIndicator !== "9" || document.totals.invoice >= 2e5))
-    throw new Error("Opera\xE7\xE3o incompat\xEDvel com NFC-e.");
-  if (!["1", "2", "9"].includes(document.recipient.ieIndicator) || document.recipient.ieIndicator === "1" && !document.recipient.ie)
-    throw new Error("Condi\xE7\xE3o de contribuinte do destinat\xE1rio incompleta.");
-  const effectivePresence = operation.presence;
-  const intermediaryIndicator = document.model === "55" && ["2", "3", "4", "9"].includes(effectivePresence) ? tag("indIntermed", "0") : "";
-  const ide = `<ide>${tag("cUF", "41")}${tag("cNF", key.slice(35, 43))}${tag("natOp", operation.natureOfOperation)}${tag("mod", document.model)}${tag("serie", identity.series)}${tag("nNF", identity.number)}${tag("dhEmi", identity.issuedAt)}${tag("tpNF", "1")}${tag("idDest", operation.destination)}${tag("cMunFG", document.issuer.municipalityCode)}${tag("tpImp", document.model === "65" ? "4" : "1")}${tag("tpEmis", "1")}${tag("cDV", key[43])}${tag("tpAmb", document.environment)}${tag("finNFe", operation.purpose)}${tag("indFinal", operation.finalConsumer)}${tag("indPres", effectivePresence)}${intermediaryIndicator}${tag("procEmi", "0")}${tag("verProc", "MoranteHub_1.0")}</ide>`;
-  const issuer = `<emit>${tag("CNPJ", document.issuer.cnpj)}${tag("xNome", document.issuer.name)}${addressXml(document.issuer.address, "enderEmit")}${tag("IE", document.issuer.ie)}${tag("CRT", document.issuer.crt)}</emit>`;
-  const recipient = !recipientDoc && document.model === "65" ? "" : `<dest>${recipientDoc ? tag(recipientDoc.length === 11 ? "CPF" : "CNPJ", recipientDoc) : ""}${tag("xNome", getHomologationRecipientName({
-    model: document.model,
-    environment: document.environment,
-    recipientName: document.recipient.name
-  }))}${document.recipient.address ? addressXml(document.recipient.address, "enderDest") : ""}${tag("indIEDest", document.model === "65" ? "9" : document.recipient.ieIndicator)}${document.model !== "65" && document.recipient.ie && document.recipient.ieIndicator !== "2" ? tag("IE", document.recipient.ie) : ""}</dest>`;
-  const items = serializeFiscalItems(document);
-  const t = document.totals;
-  const total = `<total><ICMSTot>${tag("vBC", money2(t.icmsBase))}${tag("vICMS", money2(t.icms))}${tag("vICMSDeson", money2(t.icmsExempt))}${tag("vFCP", money2(t.fcp))}${tag("vBCST", money2(t.icmsStBase))}${tag("vST", money2(t.icmsSt))}${tag("vFCPST", money2(t.fcpSt))}${tag("vFCPSTRet", money2(t.fcpStRetained))}${tag("vProd", money2(t.products))}${tag("vFrete", money2(t.freight))}${tag("vSeg", money2(t.insurance))}${tag("vDesc", money2(t.discount))}${tag("vII", money2(t.ii))}${tag("vIPI", money2(t.ipi))}${tag("vIPIDevol", money2(t.ipiReturned))}${tag("vPIS", money2(t.pis))}${tag("vCOFINS", money2(t.cofins))}${tag("vOutro", money2(t.otherExpenses))}${tag("vNF", money2(t.invoice))}</ICMSTot></total>`;
-  const payments = `<pag>${document.payments.map((payment) => {
-    requireCode(payment.methodCode, /^\d{2}$/, "Meio de pagamento");
-    if (document.model === "65" && ["03", "04", "17"].includes(payment.methodCode) && !payment.card)
-      throw new Error("Dados de integra\xE7\xE3o do cart\xE3o/PIX ausentes para NFC-e.");
-    const paymentDescription = payment.description?.trim();
-    if (payment.methodCode === "99" && (!paymentDescription || paymentDescription.length < 2 || paymentDescription.length > 60))
-      throw new Error(
-        "Descreva o meio de pagamento classificado como Outros (2 a 60 caracteres)."
-      );
-    return `<detPag>${payment.paymentIndicator ? tag("indPag", requireCode(payment.paymentIndicator, /^[01]$/, "Indicador do pagamento")) : ""}${tag("tPag", payment.methodCode)}${payment.methodCode === "99" ? tag("xPag", paymentDescription) : ""}${tag("vPag", money2(payment.amount))}${payment.paymentDate ? tag("dPag", dateOnly(payment.paymentDate, "Data real do pagamento")) : ""}${payment.card ? "<card>" + tag(
-      "tpIntegra",
-      requireCode(payment.card.integrationType, /^[12]$/, "Integra\xE7\xE3o cart\xE3o")
-    ) + (payment.card.acquirerCnpj ? tag("CNPJ", requireCode(payment.card.acquirerCnpj, /^[A-Z0-9]{12}[0-9]{2}$/, "CNPJ adquirente")) : "") + (payment.card.brand ? tag("tBand", requireCode(payment.card.brand, /^\d{2}$/, "Bandeira")) : "") + (payment.card.authorization ? tag("cAut", payment.card.authorization) : "") + "</card>" : ""}</detPag>`;
-  }).join("")}${t.change ? tag("vTroco", money2(t.change)) : ""}</pag>`;
-  let billing = "";
-  if (document.model === "55" && document.billingInstallments?.length) {
-    const installments = document.billingInstallments;
-    if (installments.length > 120)
-      throw new Error("A cobran\xE7a excede o limite fiscal de 120 parcelas.");
-    const billingCents = installments.reduce(
-      (sum, installment) => sum + Math.round(installment.amount * 100),
-      0
-    );
-    const deferredCents = document.payments.reduce(
-      (sum, payment) => sum + (payment.paymentIndicator === "1" ? Math.round(payment.amount * 100) : 0),
-      0
-    );
-    if (billingCents !== deferredCents)
-      throw new Error("As duplicatas n\xE3o correspondem aos valores informados a prazo.");
-    const emissionDate = identity.issuedAt.slice(0, 10);
-    const lastDueDate = `${Number(emissionDate.slice(0, 4)) + 10}${emissionDate.slice(4)}`;
-    let previousDueDate = emissionDate;
-    const duplicates = installments.map((installment, index) => {
-      if (installment.number !== String(index + 1).padStart(3, "0"))
-        throw new Error("N\xFAmero da duplicata deve ter tr\xEAs algarismos sequenciais.");
-      if (!Number.isFinite(installment.amount) || installment.amount <= 0)
-        throw new Error("Valor da duplicata inv\xE1lido.");
-      const dueDate = dateOnly(installment.dueDate || "", "Data de vencimento da duplicata");
-      if (dueDate < previousDueDate || dueDate > lastDueDate)
-        throw new Error("Data de vencimento da duplicata deve respeitar a emiss\xE3o, a ordem das parcelas e o limite de dez anos.");
-      if (installments.length === 1 && dueDate === emissionDate)
-        throw new Error("A cobran\xE7a com parcela \xFAnica n\xE3o deve ter vencimento na data da emiss\xE3o.");
-      previousDueDate = dueDate;
-      return `<dup>${tag("nDup", installment.number)}${tag("dVenc", dueDate)}${tag("vDup", money2(installment.amount))}</dup>`;
-    }).join("");
-    const netBilling = money2(billingCents / 100);
-    billing = `<cobr><fat>${tag("nFat", identity.number)}${tag("vOrig", netBilling)}${tag("vLiq", netBilling)}</fat>${duplicates}</cobr>`;
-  }
-  const transporter = operation.transporter;
-  if (transporter && (!transporter.name || !isValidRecipientTaxId(transporter.cnpj || transporter.cpf || "") || (transporter.cnpj ? normalizeRecipientTaxId(transporter.cnpj).length !== 14 : false) || (transporter.cpf ? normalizeRecipientTaxId(transporter.cpf).length !== 11 : false)))
-    throw new Error("Identifica\xE7\xE3o do transportador incompleta.");
-  const requiresHomeDeliveryTransportGroup = document.model === "65" && operation.presence === "4";
-  const transport = `<transp>${tag("modFrete", operation.freightMode)}${transporter ? "<transporta>" + tag(transporter.cnpj ? "CNPJ" : "CPF", transporter.cnpj || transporter.cpf || "") + tag("xNome", transporter.name) + (transporter.ie ? tag("IE", transporter.ie) : "") + (transporter.address ? tag("xEnder", transporter.address) : "") + (transporter.city ? tag("xMun", transporter.city) : "") + (transporter.uf ? tag("UF", transporter.uf) : "") + "</transporta>" : requiresHomeDeliveryTransportGroup ? "<transporta/>" : ""}</transp>`;
-  const supplement = document.model === "65" ? `<infNFeSupl><qrCode><![CDATA[http://www.fazenda.pr.gov.br/nfce/qrcode?p=${key}|3|${document.environment}]]></qrCode><urlChave>http://www.fazenda.pr.gov.br/nfce/consulta</urlChave></infNFeSupl>` : "";
-  const additionalInformation = document.additionalInformation?.trim() ? `<infAdic>${tag("infCpl", document.additionalInformation.trim())}</infAdic>` : "";
-  return `<?xml version="1.0" encoding="UTF-8"?><NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${key}" versao="4.00">${ide}${issuer}${recipient}${items}${total}${transport}${billing}${payments}${additionalInformation}</infNFe>${supplement}</NFe>`;
-}
-
 // api/nfe/responsibleTechnician.ts
 var import_node_crypto7 = require("node:crypto");
 function readResponsibleTechnicianConfig(env = process.env, environment = 2) {
@@ -4759,7 +4474,7 @@ function getResponsibleTechnicianConfig(env = process.env, environment = 2) {
   const config = readResponsibleTechnicianConfig(env, environment);
   return invalidConfigurationFields(config).length ? null : config;
 }
-function escapeXml2(value) {
+function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 function appendResponsibleTechnician(xml, accessKey, config) {
@@ -4769,7 +4484,7 @@ function appendResponsibleTechnician(xml, accessKey, config) {
   const infNfeCloseIndex = xml.lastIndexOf("</infNFe>");
   if (infNfeCloseIndex === -1) throw new Error("Grupo infNFe ausente no XML da NF-e.");
   const hashCSRT = (0, import_node_crypto7.createHash)("sha1").update(`${config.csrt}${accessKey}`, "utf8").digest("base64");
-  const responsibleTechnicianXml = `<infRespTec><CNPJ>${config.cnpj}</CNPJ><xContato>${escapeXml2(config.contact)}</xContato><email>${escapeXml2(config.email)}</email><fone>${config.phone}</fone><idCSRT>${config.csrtId}</idCSRT><hashCSRT>${hashCSRT}</hashCSRT></infRespTec>`;
+  const responsibleTechnicianXml = `<infRespTec><CNPJ>${config.cnpj}</CNPJ><xContato>${escapeXml(config.contact)}</xContato><email>${escapeXml(config.email)}</email><fone>${config.phone}</fone><idCSRT>${config.csrtId}</idCSRT><hashCSRT>${hashCSRT}</hashCSRT></infRespTec>`;
   return `${xml.slice(0, infNfeCloseIndex)}${responsibleTechnicianXml}${xml.slice(infNfeCloseIndex)}`;
 }
 function hasResponsibleTechnicianCsrt(xml) {
@@ -4816,6 +4531,391 @@ function createFiscalItemSnapshot(item, product, variation, options = {}) {
       ...existingFiscal,
       commercialUnit,
       taxableUnit
+    }
+  };
+}
+
+// api/nfe/normal-sale/legacyItemFiscalSource.ts
+function needsLegacyCatalogSource(item) {
+  const productId = item.productId || item.fiscalSnapshotProductId;
+  return item.itemType !== "service" && !hasFiscalItemSnapshot(item) && typeof productId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
+}
+function getLegacyItemCatalogSource(item, inputs) {
+  if (!needsLegacyCatalogSource(item) || !isRecord(inputs) || !isRecord(inputs.legacyItemCatalog)) {
+    return void 0;
+  }
+  const productId = String(item.productId || item.fiscalSnapshotProductId).toLowerCase();
+  const variationId = item.variationId || item.fiscalSnapshotVariationId || "";
+  const source = inputs.legacyItemCatalog[`${productId}:${variationId}`];
+  return isRecord(source) ? source : void 0;
+}
+function resolveLegacyItemFiscal(item, inputs) {
+  const source = getLegacyItemCatalogSource(item, inputs);
+  if (!source) return void 0;
+  return obj(createFiscalItemSnapshot(
+    item,
+    { unit: source.unit, fiscal: source.fiscal },
+    { fiscal: source.variationFiscal },
+    { preserveExisting: true }
+  ).fiscal);
+}
+
+// api/nfe/normal-sale/items.ts
+function determineNormalSaleItems(params) {
+  const {
+    snapshot,
+    composition,
+    selections,
+    expectedCfop,
+    isNonTaxpayerInterstate = false,
+    snapshotScope,
+    contribution,
+    modelDecision,
+    ruleSetVersion,
+    code,
+    freight,
+    paymentFeeTotalCents,
+    paymentFeeItemCents
+  } = params;
+  const catalog = obj(obj(snapshot.fiscalInputs).products);
+  const allowedSavedCfops = ["5101", "5102", "6101", "6102", "6107", "6108"];
+  const commercialUnits = [];
+  const traces = composition.products.map(({ item }, index) => {
+    const selected = selections[String(index + 1)];
+    const itemRecord = item;
+    const legacyFiscal = resolveLegacyItemFiscal(itemRecord, snapshot.fiscalInputs);
+    const saved = legacyFiscal || itemRecord.fiscal || {};
+    const productFiscal = legacyFiscal || hasFiscalItemSnapshot(itemRecord) ? {} : catalog[item.productId || itemRecord.fiscalSnapshotProductId || ""] || {};
+    const commercialUnit = String(
+      saved.commercialUnit || saved.unit || productFiscal.commercialUnit || productFiscal.unit || "UN"
+    );
+    commercialUnits[index] = commercialUnit;
+    const taxableUnit = String(saved.taxableUnit || productFiscal.taxableUnit || commercialUnit);
+    if (commercialUnit !== taxableUnit)
+      throw new Error(
+        `Unidades comercial e tribut\xE1vel do item ${index + 1} exigem fator de convers\xE3o fiscal expl\xEDcito.`
+      );
+    const ownProduction = itemRecord.merchandiseOrigin === "own_production" || saved.merchandiseOrigin === "own_production" || productFiscal.merchandiseOrigin === "own_production" || itemRecord.isOwnProduction === true || saved.isOwnProduction === true || productFiscal.isOwnProduction === true;
+    const hasSt = [
+      itemRecord.hasSt,
+      itemRecord.isSt,
+      saved.hasSt,
+      saved.isSt,
+      productFiscal.hasSt,
+      productFiscal.isSt
+    ].find((value) => typeof value === "boolean");
+    if (hasSt === true)
+      throw new Error(
+        "Venda normal interna com ST exige matriz fiscal espec\xEDfica aprovada."
+      );
+    const itemExpectedCfop = snapshotScope.scope === "internal" ? ownProduction ? "5101" : "5102" : isNonTaxpayerInterstate ? ownProduction ? "6107" : "6108" : ownProduction ? "6101" : "6102";
+    for (const fiscal of [saved, productFiscal]) {
+      if (fiscal.cfop && !allowedSavedCfops.includes(fiscal.cfop) || ["icmsPercent", "pisPercent", "cofinsPercent", "ipiPercent"].some(
+        (field) => Number(fiscal[field] || 0) !== 0
+      ))
+        throw new Error(
+          "Exce\xE7\xE3o tribut\xE1ria do pedido/cadastro exige matriz espec\xEDfica; os dados n\xE3o foram substitu\xEDdos."
+        );
+    }
+    const override = snapshot.emissionRequest.itemCsosnOverrides?.[String(index + 1)];
+    const csosn = validateCsosn(selected.csosn, String(snapshot.issuerProfile.companyCRT));
+    if (override !== void 0 && override !== csosn)
+      throw new Error("CSOSN confirmado diverge da escolha fiscal preparada.");
+    if (selected.cfop === "6933" || selected.cfop === "5933")
+      throw new Error(
+        `CFOP ${selected.cfop} pertence a presta\xE7\xE3o de servi\xE7o (ISSQN) e n\xE3o pode ser aplicado a venda de mercadoria.`
+      );
+    if (!ZERO_OWN_ICMS_CSOSNS.includes(csosn) || selected.cfop !== itemExpectedCfop)
+      throw new Error(
+        `CSOSN ou CFOP escolhido exige matriz fiscal espec\xEDfica (esperado CFOP ${itemExpectedCfop} para opera\xE7\xE3o ${snapshotScope.scope === "internal" ? "interna" : "interestadual"}); nenhuma escolha foi substitu\xEDda.`
+      );
+    const isSupportedContributionCst = (cst) => !cst || cst === contribution.pis.cst || cst === "49" || cst === "99";
+    if (!isSupportedContributionCst(saved.pisCst) || !isSupportedContributionCst(saved.cofinsCst) || !isSupportedContributionCst(productFiscal.pisCst) || !isSupportedContributionCst(productFiscal.cofinsCst))
+      throw new Error("Exce\xE7\xE3o de PIS/COFINS exige regra espec\xEDfica.");
+    return {
+      decisionId: `normal-sale-item-${index + 1}`,
+      ruleSetVersion,
+      effectiveAt: contribution.confirmedAt,
+      inputFacts: {
+        orderId: snapshot.order.id,
+        itemNumber: index + 1,
+        environment: snapshot.emissionRequest.environment,
+        issuerCrt: "1",
+        recipientMunicipalitySource: "IBGE",
+        recipientMunicipalityCode: code
+      },
+      result: {
+        ...selected,
+        csosnSource: "confirmed_item_selection",
+        contributionDecisionId: contribution.decisionId,
+        contributionDecisionModel: contribution.model,
+        ...contribution.sourceUrl ? { contributionSourceUrl: contribution.sourceUrl } : {},
+        pisCst: contribution.pis.cst,
+        cofinsCst: contribution.cofins.cst,
+        modelDecision
+      },
+      reason: modelDecision.reason,
+      approver: contribution.confirmedBy
+    };
+  });
+  const determinedItems = composition.products.map(
+    ({ item, vProdCents, vDescCents, vOutroCents }, index) => {
+      const selected = selections[String(index + 1)];
+      return {
+        itemNumber: index + 1,
+        product: {
+          // The selected variation SKU is stored in `code`; productId is an internal UUID.
+          code: String(item.code || item.sku || `ITEM-${index + 1}`).slice(0, 60),
+          description: required2(item.description, "Descri\xE7\xE3o comercial"),
+          gtin: "SEM GTIN",
+          quantity: item.quantity,
+          unitValue: vProdCents / 100 / item.quantity,
+          gross: vProdCents / 100,
+          discount: vDescCents / 100,
+          freight: index === 0 ? freight / 100 : 0,
+          insurance: 0,
+          otherExpenses: (vOutroCents + (paymentFeeItemCents[index] || 0)) / 100
+        },
+        classification: {
+          ncm: selected.ncm,
+          cfop: selected.cfop,
+          origin: selected.origem,
+          cest: selected.cest || void 0,
+          unit: commercialUnits[index]
+        },
+        taxes: [
+          {
+            group: "ICMS",
+            codeSystem: "CSOSN",
+            code: selected.csosn,
+            values: { vICMS: 0 },
+            decisionId: traces[index].decisionId
+          },
+          {
+            group: "PIS",
+            codeSystem: "CST",
+            code: contribution.pis.cst,
+            values: {
+              vBC: contribution.pis.base,
+              pPIS: contribution.pis.rate,
+              vPIS: contribution.pis.value
+            },
+            decisionId: traces[index].decisionId
+          },
+          {
+            group: "COFINS",
+            codeSystem: "CST",
+            code: contribution.cofins.cst,
+            values: {
+              vBC: contribution.cofins.base,
+              pCOFINS: contribution.cofins.rate,
+              vCOFINS: contribution.cofins.value
+            },
+            decisionId: traces[index].decisionId
+          }
+        ],
+        decisions: [traces[index]]
+      };
+    }
+  );
+  const products = composition.products.reduce((sum, item) => sum + item.vProdCents, 0);
+  const discount = composition.products.reduce((sum, item) => sum + item.vDescCents, 0);
+  const invoice = products - discount + freight + composition.vOutroCents + paymentFeeTotalCents;
+  return { traces, determinedItems, products, discount, invoice };
+}
+
+// api/nfe/normal-sale/determineNormalSaleDocument.ts
+function determineNormalSaleDocument(context, snapshot, hash) {
+  const {
+    environment,
+    deliveryMethod,
+    customer,
+    ieIndicator,
+    recipientIe,
+    personType,
+    recipientAddress,
+    presence,
+    modelDecision,
+    contribution,
+    ruleSetVersion,
+    code
+  } = context;
+  if (snapshot.emissionRequest.environment !== environment || snapshot.order.deleted || snapshot.order.type !== "sale" || ["draft", "cancelled", "cancelado"].includes(snapshot.order.status.toLowerCase())) {
+    throw new Error("Pedido n\xE3o eleg\xEDvel para venda normal neste ambiente.");
+  }
+  const data = snapshot.order.data;
+  const snapshotShipping = data.shipping ? obj(data.shipping) : {};
+  const snapshotCustomer = data.customerData ? obj(data.customerData) : {};
+  const snapshotPersistedDeliveryMethod = String(
+    snapshotShipping.deliveryMethod || ""
+  );
+  const snapshotFiscalDeliveryMethod = resolveFiscalScopeDeliveryMethod({
+    orderDeliveryMethod: snapshotPersistedDeliveryMethod,
+    hasTransport: snapshot.emissionRequest.hasTransport,
+    transportResponsible: snapshot.emissionRequest.transportResponsible
+  });
+  const snapshotFiscalShipping = {
+    ...snapshotShipping,
+    deliveryMethod: snapshotFiscalDeliveryMethod
+  };
+  if (snapshotFiscalDeliveryMethod !== deliveryMethod) {
+    throw new Error("Modalidade fiscal divergiu durante a captura do snapshot.");
+  }
+  const snapshotScope = resolveFiscalCfopOrderScope({
+    issuerUf: String(snapshot.issuerProfile.companyUF || ""),
+    deliveryMethod: snapshotFiscalDeliveryMethod,
+    shipping: snapshotFiscalShipping,
+    customerAddress: snapshotCustomer.fullAddress || snapshotCustomer.address || customer.address || void 0
+  });
+  if (snapshotScope.destination === null) {
+    throw new Error(snapshotScope.reason || "Local f\xEDsico da opera\xE7\xE3o fiscal n\xE3o identificado.");
+  }
+  const recipientCpfCnpj = normalizeRecipientTaxId(
+    String(snapshot.emissionRequest.recipientTaxId ?? customer.cpfCnpj ?? "")
+  );
+  const items = data.items;
+  const selections = parseFiscalItemSelections(snapshot.emissionRequest.itemFiscalSelections);
+  const composition = composeServiceFiscalValues(items, modelDecision.model);
+  const paymentFeeComposition = composePaymentFeeVoutro({
+    snapshot,
+    model: modelDecision.model,
+    itemNetCents: composition.products.map((item) => item.vProdCents - item.vDescCents),
+    paymentFees: resolvePaymentFeeRows(data)
+  });
+  assertServiceFiscalCompositionReady(composition);
+  if (!composition.products.length || Object.keys(selections).length !== composition.products.length) {
+    throw new Error("Campos confirmados n\xE3o cobrem todos os produtos.");
+  }
+  for (const item of items) {
+    if (typeof item.quantity !== "number" || item.quantity <= 0 || !Number.isFinite(item.quantity)) {
+      throw new Error("Quantidade comercial inv\xE1lida.");
+    }
+    money(item.unitPrice, "Pre\xE7o comercial", true);
+    if (item.unitDiscount !== void 0) money(item.unitDiscount, "Desconto comercial");
+    if (item.unitDiscount && !["fixed", "percentage"].includes(item.discountType)) {
+      throw new Error("Tipo de desconto ausente ou n\xE3o suportado.");
+    }
+    if (item.discountType === "percentage" && item.unitDiscount > 100 || item.discountType === "fixed" && item.unitDiscount > item.unitPrice) {
+      throw new Error("Desconto excede o pre\xE7o comercial.");
+    }
+  }
+  const shipping = data.shipping ? obj(data.shipping) : {};
+  const freight = money(shipping.value ?? 0, "Frete comercial");
+  const isNonTaxpayerInterstate = snapshotScope.scope === "interstate" && ieIndicator === "9";
+  const expectedCfop = snapshotScope.scope === "internal" ? "5102" : isNonTaxpayerInterstate ? "6108" : "6102";
+  const { traces, determinedItems, products, discount, invoice } = determineNormalSaleItems({
+    snapshot,
+    composition,
+    selections,
+    expectedCfop,
+    isNonTaxpayerInterstate,
+    snapshotScope,
+    contribution,
+    modelDecision,
+    ruleSetVersion,
+    code,
+    freight,
+    paymentFeeTotalCents: paymentFeeComposition.totalFeeCents,
+    paymentFeeItemCents: paymentFeeComposition.itemFeeCents
+  });
+  const { payments, payment, billingInstallments } = resolveNormalSalePayments({
+    snapshot,
+    data,
+    shipping,
+    modelDecision,
+    traces,
+    invoice,
+    feeCentsByPayment: paymentFeeComposition.feeCentsByPayment
+  });
+  const issuer = snapshot.issuerProfile;
+  const issuerAddress = {
+    street: required2(issuer.companyLogradouro, "Logradouro emitente"),
+    number: required2(issuer.companyNumero, "N\xFAmero emitente"),
+    district: required2(issuer.companyBairro, "Bairro emitente"),
+    municipalityCode: required2(issuer.companyCMun, "IBGE emitente"),
+    municipality: required2(issuer.companyXMun, "Munic\xEDpio emitente"),
+    uf: required2(issuer.companyUF, "UF emitente"),
+    postalCode: required2(issuer.companyCEP, "CEP emitente").replace(/\D/g, "")
+  };
+  const effectiveTransporter = snapshot.emissionRequest.transporter || shipping.transporter;
+  const rawResponsible = snapshot.emissionRequest.transportResponsible || (snapshot.emissionRequest.deliveryByIssuer === true ? "OWN_COMPANY" : snapshot.emissionRequest.deliveryByIssuer === false && effectiveTransporter ? "THIRD_PARTY" : void 0);
+  const resolvedTransport = resolveTransport({
+    fiscalModel: modelDecision.model,
+    deliveryMethod,
+    hasTransport: snapshot.emissionRequest.hasTransport,
+    transportResponsible: rawResponsible,
+    freightContractResponsible: snapshot.emissionRequest.freightContractResponsible
+  });
+  const resolvedTransporter = resolvedTransport.isEmitterTransporter && modelDecision.model === "55" ? {
+    cnpj: normalizeRecipientTaxId(String(issuer.companyCnpj || "")),
+    name: String(issuer.companyName || ""),
+    ie: String(issuer.companyIE || "").replace(/\D/g, ""),
+    city: issuerAddress.municipality,
+    uf: issuerAddress.uf
+  } : resolvedTransport.requiresTransporterData && effectiveTransporter ? effectiveTransporter : void 0;
+  const additionalInformation = joinFiscalAdditionalInformation(
+    composition.additionalInformation,
+    paymentFeeComposition.additionalInformation
+  );
+  return {
+    snapshotHash: hash,
+    ruleSetVersion,
+    model: modelDecision.model,
+    modelDecision,
+    environment: snapshot.emissionRequest.environment,
+    issuer: {
+      cnpj: normalizeRecipientTaxId(required2(issuer.companyCnpj, "CNPJ emitente")),
+      name: required2(issuer.companyName, "Raz\xE3o social"),
+      ie: required2(issuer.companyIE, "IE emitente").replace(/\D/g, ""),
+      crt: "1",
+      municipalityCode: issuerAddress.municipalityCode,
+      address: issuerAddress
+    },
+    recipient: {
+      name: customer.fullName || "CONSUMIDOR FINAL",
+      cpfCnpj: recipientCpfCnpj,
+      ...personType ? { personType } : {},
+      ieIndicator,
+      ...ieIndicator === "1" ? { ie: required2(recipientIe, "IE destinat\xE1rio").replace(/\D/g, "") } : {},
+      address: recipientAddress
+    },
+    operation: {
+      natureOfOperation: "VENDA DE MERCADORIA",
+      direction: "outbound",
+      purpose: "1",
+      destination: snapshotScope.destination || "1",
+      presence,
+      finalConsumer: modelDecision.finalConsumer ? "1" : "0",
+      freightMode: resolvedTransport.modFrete,
+      ...resolvedTransporter ? { transporter: resolvedTransporter } : {}
+    },
+    items: determinedItems,
+    payments,
+    ...additionalInformation ? { additionalInformation } : {},
+    ...billingInstallments?.length ? { billingInstallments } : {},
+    decisions: traces,
+    totals: {
+      icmsBase: 0,
+      products: products / 100,
+      discount: discount / 100,
+      freight: freight / 100,
+      insurance: 0,
+      otherExpenses: (composition.vOutroCents + paymentFeeComposition.totalFeeCents) / 100,
+      icms: 0,
+      icmsExempt: 0,
+      fcp: 0,
+      icmsStBase: 0,
+      icmsSt: 0,
+      fcpSt: 0,
+      fcpStRetained: 0,
+      ii: 0,
+      ipi: 0,
+      ipiReturned: 0,
+      pis: 0,
+      cofins: 0,
+      invoice: invoice / 100,
+      payment: payment / 100,
+      change: 0
     }
   };
 }
@@ -5523,195 +5623,6 @@ function validateInterstateNormalSaleMatrix(params) {
   }
 }
 
-// api/nfe/normal-sale/legacyItemFiscalSource.ts
-function needsLegacyCatalogSource(item) {
-  const productId = item.productId || item.fiscalSnapshotProductId;
-  return item.itemType !== "service" && !hasFiscalItemSnapshot(item) && typeof productId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
-}
-function getLegacyItemCatalogSource(item, inputs) {
-  if (!needsLegacyCatalogSource(item) || !isRecord(inputs) || !isRecord(inputs.legacyItemCatalog)) {
-    return void 0;
-  }
-  const productId = String(item.productId || item.fiscalSnapshotProductId).toLowerCase();
-  const variationId = item.variationId || item.fiscalSnapshotVariationId || "";
-  const source = inputs.legacyItemCatalog[`${productId}:${variationId}`];
-  return isRecord(source) ? source : void 0;
-}
-function resolveLegacyItemFiscal(item, inputs) {
-  const source = getLegacyItemCatalogSource(item, inputs);
-  if (!source) return void 0;
-  return obj(createFiscalItemSnapshot(
-    item,
-    { unit: source.unit, fiscal: source.fiscal },
-    { fiscal: source.variationFiscal },
-    { preserveExisting: true }
-  ).fiscal);
-}
-
-// api/nfe/normal-sale/items.ts
-function determineNormalSaleItems(params) {
-  const {
-    snapshot,
-    composition,
-    selections,
-    expectedCfop,
-    isNonTaxpayerInterstate = false,
-    snapshotScope,
-    contribution,
-    modelDecision,
-    ruleSetVersion,
-    code,
-    freight,
-    paymentFeeTotalCents,
-    paymentFeeItemCents
-  } = params;
-  const catalog = obj(obj(snapshot.fiscalInputs).products);
-  const allowedSavedCfops = ["5101", "5102", "6101", "6102", "6107", "6108"];
-  const commercialUnits = [];
-  const traces = composition.products.map(({ item }, index) => {
-    const selected = selections[String(index + 1)];
-    const itemRecord = item;
-    const legacyFiscal = resolveLegacyItemFiscal(itemRecord, snapshot.fiscalInputs);
-    const saved = legacyFiscal || itemRecord.fiscal || {};
-    const productFiscal = legacyFiscal || hasFiscalItemSnapshot(itemRecord) ? {} : catalog[item.productId || itemRecord.fiscalSnapshotProductId || ""] || {};
-    const commercialUnit = String(
-      saved.commercialUnit || saved.unit || productFiscal.commercialUnit || productFiscal.unit || "UN"
-    );
-    commercialUnits[index] = commercialUnit;
-    const taxableUnit = String(saved.taxableUnit || productFiscal.taxableUnit || commercialUnit);
-    if (commercialUnit !== taxableUnit)
-      throw new Error(
-        `Unidades comercial e tribut\xE1vel do item ${index + 1} exigem fator de convers\xE3o fiscal expl\xEDcito.`
-      );
-    const ownProduction = itemRecord.merchandiseOrigin === "own_production" || saved.merchandiseOrigin === "own_production" || productFiscal.merchandiseOrigin === "own_production" || itemRecord.isOwnProduction === true || saved.isOwnProduction === true || productFiscal.isOwnProduction === true;
-    const hasSt = [
-      itemRecord.hasSt,
-      itemRecord.isSt,
-      saved.hasSt,
-      saved.isSt,
-      productFiscal.hasSt,
-      productFiscal.isSt
-    ].find((value) => typeof value === "boolean");
-    if (hasSt === true)
-      throw new Error(
-        "Venda normal interna com ST exige matriz fiscal espec\xEDfica aprovada."
-      );
-    const itemExpectedCfop = snapshotScope.scope === "internal" ? ownProduction ? "5101" : "5102" : isNonTaxpayerInterstate ? ownProduction ? "6107" : "6108" : ownProduction ? "6101" : "6102";
-    for (const fiscal of [saved, productFiscal]) {
-      if (fiscal.cfop && !allowedSavedCfops.includes(fiscal.cfop) || ["icmsPercent", "pisPercent", "cofinsPercent", "ipiPercent"].some(
-        (field) => Number(fiscal[field] || 0) !== 0
-      ))
-        throw new Error(
-          "Exce\xE7\xE3o tribut\xE1ria do pedido/cadastro exige matriz espec\xEDfica; os dados n\xE3o foram substitu\xEDdos."
-        );
-    }
-    const override = snapshot.emissionRequest.itemCsosnOverrides?.[String(index + 1)];
-    const csosn = validateCsosn(selected.csosn, String(snapshot.issuerProfile.companyCRT));
-    if (override !== void 0 && override !== csosn)
-      throw new Error("CSOSN confirmado diverge da escolha fiscal preparada.");
-    if (selected.cfop === "6933" || selected.cfop === "5933")
-      throw new Error(
-        `CFOP ${selected.cfop} pertence a presta\xE7\xE3o de servi\xE7o (ISSQN) e n\xE3o pode ser aplicado a venda de mercadoria.`
-      );
-    if (!ZERO_OWN_ICMS_CSOSNS.includes(csosn) || selected.cfop !== itemExpectedCfop)
-      throw new Error(
-        `CSOSN ou CFOP escolhido exige matriz fiscal espec\xEDfica (esperado CFOP ${itemExpectedCfop} para opera\xE7\xE3o ${snapshotScope.scope === "internal" ? "interna" : "interestadual"}); nenhuma escolha foi substitu\xEDda.`
-      );
-    const isSupportedContributionCst = (cst) => !cst || cst === contribution.pis.cst || cst === "49" || cst === "99";
-    if (!isSupportedContributionCst(saved.pisCst) || !isSupportedContributionCst(saved.cofinsCst) || !isSupportedContributionCst(productFiscal.pisCst) || !isSupportedContributionCst(productFiscal.cofinsCst))
-      throw new Error("Exce\xE7\xE3o de PIS/COFINS exige regra espec\xEDfica.");
-    return {
-      decisionId: `normal-sale-item-${index + 1}`,
-      ruleSetVersion,
-      effectiveAt: contribution.confirmedAt,
-      inputFacts: {
-        orderId: snapshot.order.id,
-        itemNumber: index + 1,
-        environment: snapshot.emissionRequest.environment,
-        issuerCrt: "1",
-        recipientMunicipalitySource: "IBGE",
-        recipientMunicipalityCode: code
-      },
-      result: {
-        ...selected,
-        csosnSource: "confirmed_item_selection",
-        contributionDecisionId: contribution.decisionId,
-        contributionDecisionModel: contribution.model,
-        ...contribution.sourceUrl ? { contributionSourceUrl: contribution.sourceUrl } : {},
-        pisCst: contribution.pis.cst,
-        cofinsCst: contribution.cofins.cst,
-        modelDecision
-      },
-      reason: modelDecision.reason,
-      approver: contribution.confirmedBy
-    };
-  });
-  const determinedItems = composition.products.map(
-    ({ item, vProdCents, vDescCents, vOutroCents }, index) => {
-      const selected = selections[String(index + 1)];
-      return {
-        itemNumber: index + 1,
-        product: {
-          // The selected variation SKU is stored in `code`; productId is an internal UUID.
-          code: String(item.code || item.sku || `ITEM-${index + 1}`).slice(0, 60),
-          description: required2(item.description, "Descri\xE7\xE3o comercial"),
-          gtin: "SEM GTIN",
-          quantity: item.quantity,
-          unitValue: vProdCents / 100 / item.quantity,
-          gross: vProdCents / 100,
-          discount: vDescCents / 100,
-          freight: index === 0 ? freight / 100 : 0,
-          insurance: 0,
-          otherExpenses: (vOutroCents + (paymentFeeItemCents[index] || 0)) / 100
-        },
-        classification: {
-          ncm: selected.ncm,
-          cfop: selected.cfop,
-          origin: selected.origem,
-          cest: selected.cest || void 0,
-          unit: commercialUnits[index]
-        },
-        taxes: [
-          {
-            group: "ICMS",
-            codeSystem: "CSOSN",
-            code: selected.csosn,
-            values: { vICMS: 0 },
-            decisionId: traces[index].decisionId
-          },
-          {
-            group: "PIS",
-            codeSystem: "CST",
-            code: contribution.pis.cst,
-            values: {
-              vBC: contribution.pis.base,
-              pPIS: contribution.pis.rate,
-              vPIS: contribution.pis.value
-            },
-            decisionId: traces[index].decisionId
-          },
-          {
-            group: "COFINS",
-            codeSystem: "CST",
-            code: contribution.cofins.cst,
-            values: {
-              vBC: contribution.cofins.base,
-              pCOFINS: contribution.cofins.rate,
-              vCOFINS: contribution.cofins.value
-            },
-            decisionId: traces[index].decisionId
-          }
-        ],
-        decisions: [traces[index]]
-      };
-    }
-  );
-  const products = composition.products.reduce((sum, item) => sum + item.vProdCents, 0);
-  const discount = composition.products.reduce((sum, item) => sum + item.vDescCents, 0);
-  const invoice = products - discount + freight + composition.vOutroCents + paymentFeeTotalCents;
-  return { traces, determinedItems, products, discount, invoice };
-}
-
 // shared-utils/recipientIeIndicator.ts
 function resolveEffectiveRecipientIeIndicator(input) {
   for (const candidate of [input.selected, input.persisted, input.customer]) {
@@ -6142,193 +6053,24 @@ async function createNormalSaleRuleSet(facts, ruleSetVersion = NORMAL_SALE_RULES
     approvedAt: contribution.confirmedAt,
     effectiveFrom: contribution.confirmedAt,
     issuerCnpj,
-    determine: (snapshot, hash) => {
-      if (snapshot.emissionRequest.environment !== environment || snapshot.order.deleted || snapshot.order.type !== "sale" || ["draft", "cancelled", "cancelado"].includes(snapshot.order.status.toLowerCase())) {
-        throw new Error("Pedido n\xE3o eleg\xEDvel para venda normal neste ambiente.");
-      }
-      const data = snapshot.order.data;
-      const snapshotShipping = data.shipping ? obj(data.shipping) : {};
-      const snapshotCustomer = data.customerData ? obj(data.customerData) : {};
-      const snapshotPersistedDeliveryMethod = String(
-        snapshotShipping.deliveryMethod || ""
-      );
-      const snapshotFiscalDeliveryMethod = resolveFiscalScopeDeliveryMethod({
-        orderDeliveryMethod: snapshotPersistedDeliveryMethod,
-        hasTransport: snapshot.emissionRequest.hasTransport,
-        transportResponsible: snapshot.emissionRequest.transportResponsible
-      });
-      const snapshotFiscalShipping = {
-        ...snapshotShipping,
-        deliveryMethod: snapshotFiscalDeliveryMethod
-      };
-      if (snapshotFiscalDeliveryMethod !== deliveryMethod) {
-        throw new Error("Modalidade fiscal divergiu durante a captura do snapshot.");
-      }
-      const snapshotScope = resolveFiscalCfopOrderScope({
-        issuerUf: String(snapshot.issuerProfile.companyUF || ""),
-        deliveryMethod: snapshotFiscalDeliveryMethod,
-        shipping: snapshotFiscalShipping,
-        customerAddress: snapshotCustomer.fullAddress || snapshotCustomer.address || customer.address || void 0
-      });
-      if (snapshotScope.destination === null) {
-        throw new Error(
-          snapshotScope.reason || "Local f\xEDsico da opera\xE7\xE3o fiscal n\xE3o identificado."
-        );
-      }
-      const recipientCpfCnpj = normalizeRecipientTaxId(
-        String(snapshot.emissionRequest.recipientTaxId ?? customer.cpfCnpj ?? "")
-      );
-      const items = data.items;
-      const selections = parseFiscalItemSelections(snapshot.emissionRequest.itemFiscalSelections);
-      const composition = composeServiceFiscalValues(
-        items,
-        modelDecision.model
-      );
-      const paymentFeeComposition = composePaymentFeeVoutro({
-        snapshot,
-        model: modelDecision.model,
-        itemNetCents: composition.products.map((item) => item.vProdCents - item.vDescCents),
-        paymentFees: resolvePaymentFeeRows(data)
-      });
-      assertServiceFiscalCompositionReady(
-        composition
-      );
-      if (!composition.products.length || Object.keys(selections).length !== composition.products.length) {
-        throw new Error("Campos confirmados n\xE3o cobrem todos os produtos.");
-      }
-      for (const item of items) {
-        if (typeof item.quantity !== "number" || item.quantity <= 0 || !Number.isFinite(item.quantity)) {
-          throw new Error("Quantidade comercial inv\xE1lida.");
-        }
-        money(item.unitPrice, "Pre\xE7o comercial", true);
-        if (item.unitDiscount !== void 0) money(item.unitDiscount, "Desconto comercial");
-        if (item.unitDiscount && !["fixed", "percentage"].includes(item.discountType)) {
-          throw new Error("Tipo de desconto ausente ou n\xE3o suportado.");
-        }
-        if (item.discountType === "percentage" && item.unitDiscount > 100 || item.discountType === "fixed" && item.unitDiscount > item.unitPrice) {
-          throw new Error("Desconto excede o pre\xE7o comercial.");
-        }
-      }
-      const shipping = data.shipping ? obj(data.shipping) : {};
-      const freight = money(shipping.value ?? 0, "Frete comercial");
-      const isNonTaxpayerInterstate = snapshotScope.scope === "interstate" && ieIndicator === "9";
-      const expectedCfop = snapshotScope.scope === "internal" ? "5102" : isNonTaxpayerInterstate ? "6108" : "6102";
-      const { traces, determinedItems, products, discount, invoice } = determineNormalSaleItems({
-        snapshot,
-        composition,
-        selections,
-        expectedCfop,
-        isNonTaxpayerInterstate,
-        snapshotScope,
-        contribution,
-        modelDecision,
-        ruleSetVersion,
-        code,
-        freight,
-        paymentFeeTotalCents: paymentFeeComposition.totalFeeCents,
-        paymentFeeItemCents: paymentFeeComposition.itemFeeCents
-      });
-      const { payments, payment, billingInstallments } = resolveNormalSalePayments({
-        snapshot,
-        data,
-        shipping,
-        modelDecision,
-        traces,
-        invoice,
-        feeCentsByPayment: paymentFeeComposition.feeCentsByPayment
-      });
-      const issuer = snapshot.issuerProfile;
-      const issuerAddress = {
-        street: required2(issuer.companyLogradouro, "Logradouro emitente"),
-        number: required2(issuer.companyNumero, "N\xFAmero emitente"),
-        district: required2(issuer.companyBairro, "Bairro emitente"),
-        municipalityCode: required2(issuer.companyCMun, "IBGE emitente"),
-        municipality: required2(issuer.companyXMun, "Munic\xEDpio emitente"),
-        uf: required2(issuer.companyUF, "UF emitente"),
-        postalCode: required2(issuer.companyCEP, "CEP emitente").replace(/\D/g, "")
-      };
-      const effectiveTransporter = snapshot.emissionRequest.transporter || shipping.transporter;
-      const rawResponsible = snapshot.emissionRequest.transportResponsible || (snapshot.emissionRequest.deliveryByIssuer === true ? "OWN_COMPANY" : snapshot.emissionRequest.deliveryByIssuer === false && effectiveTransporter ? "THIRD_PARTY" : void 0);
-      const resolvedTransport = resolveTransport({
-        fiscalModel: modelDecision.model,
+    determine: (snapshot, hash) => determineNormalSaleDocument(
+      {
+        environment,
         deliveryMethod,
-        hasTransport: snapshot.emissionRequest.hasTransport,
-        transportResponsible: rawResponsible,
-        freightContractResponsible: snapshot.emissionRequest.freightContractResponsible
-      });
-      const resolvedTransporter = resolvedTransport.isEmitterTransporter && modelDecision.model === "55" ? {
-        cnpj: normalizeRecipientTaxId(String(issuer.companyCnpj || "")),
-        name: String(issuer.companyName || ""),
-        ie: String(issuer.companyIE || "").replace(/\D/g, ""),
-        city: issuerAddress.municipality,
-        uf: issuerAddress.uf
-      } : resolvedTransport.requiresTransporterData && effectiveTransporter ? effectiveTransporter : void 0;
-      const additionalInformation = joinFiscalAdditionalInformation(
-        composition.additionalInformation,
-        paymentFeeComposition.additionalInformation
-      );
-      return {
-        snapshotHash: hash,
-        ruleSetVersion,
-        model: modelDecision.model,
+        customer,
+        ieIndicator,
+        recipientIe,
+        personType,
+        recipientAddress,
+        presence,
         modelDecision,
-        environment: snapshot.emissionRequest.environment,
-        issuer: {
-          cnpj: normalizeRecipientTaxId(required2(issuer.companyCnpj, "CNPJ emitente")),
-          name: required2(issuer.companyName, "Raz\xE3o social"),
-          ie: required2(issuer.companyIE, "IE emitente").replace(/\D/g, ""),
-          crt: "1",
-          municipalityCode: issuerAddress.municipalityCode,
-          address: issuerAddress
-        },
-        recipient: {
-          name: customer.fullName || "CONSUMIDOR FINAL",
-          cpfCnpj: recipientCpfCnpj,
-          ...personType ? { personType } : {},
-          ieIndicator,
-          ...ieIndicator === "1" ? { ie: required2(recipientIe, "IE destinat\xE1rio").replace(/\D/g, "") } : {},
-          address: recipientAddress
-        },
-        operation: {
-          natureOfOperation: "VENDA DE MERCADORIA",
-          direction: "outbound",
-          purpose: "1",
-          destination: snapshotScope.destination || "1",
-          presence,
-          finalConsumer: modelDecision.finalConsumer ? "1" : "0",
-          freightMode: resolvedTransport.modFrete,
-          ...resolvedTransporter ? { transporter: resolvedTransporter } : {}
-        },
-        items: determinedItems,
-        payments,
-        ...additionalInformation ? { additionalInformation } : {},
-        ...billingInstallments?.length ? { billingInstallments } : {},
-        decisions: traces,
-        totals: {
-          icmsBase: 0,
-          products: products / 100,
-          discount: discount / 100,
-          freight: freight / 100,
-          insurance: 0,
-          otherExpenses: (composition.vOutroCents + paymentFeeComposition.totalFeeCents) / 100,
-          icms: 0,
-          icmsExempt: 0,
-          fcp: 0,
-          icmsStBase: 0,
-          icmsSt: 0,
-          fcpSt: 0,
-          fcpStRetained: 0,
-          ii: 0,
-          ipi: 0,
-          ipiReturned: 0,
-          pis: 0,
-          cofins: 0,
-          invoice: invoice / 100,
-          payment: payment / 100,
-          change: 0
-        }
-      };
-    }
+        contribution,
+        ruleSetVersion,
+        code
+      },
+      snapshot,
+      hash
+    )
   };
 }
 
@@ -6425,30 +6167,6 @@ function freshNfceEmissionRequired(doc, cStat) {
       safeNewEmission: true
     }
   );
-}
-
-// api/nfe/hml-technical/snapshotReservationRequest.ts
-function buildHmlSnapshotReservationRequest(command, document, technicalFixture, sequence, effectiveRecipientTaxId) {
-  const snapshotRpcName = command.requestedNumber === void 0 ? technicalFixture ? "prepare_nfe_fiscal_snapshot" : "prepare_nfe_fiscal_snapshot_with_context" : technicalFixture ? "prepare_numbered_nfe_fiscal_snapshot" : "prepare_numbered_nfe_fiscal_snapshot_with_context";
-  const snapshotArgs = {
-    p_order_id: command.orderId,
-    p_emission_request_id: command.emissionRequestId,
-    p_modelo: document.model,
-    p_ambiente: 2,
-    p_serie: sequence.series,
-    p_numero_minimo: sequence.minimumNumber,
-    p_item_csosn_overrides: command.itemCsosnOverrides || {},
-    p_item_fiscal_selections: command.itemFiscalSelections || {},
-    ...technicalFixture ? {} : { p_recipient_tax_id: normalizeRecipientTaxId(effectiveRecipientTaxId) },
-    ...technicalFixture ? {} : {
-      p_final_consumer: command.finalConsumer ?? (document.modelDecision?.status === "ready" && document.modelDecision.finalConsumer),
-      p_delivery_by_issuer: command.deliveryByIssuer ?? false,
-      p_card_not_integrated: command.cardNotIntegrated ?? false,
-      p_model_decision: document.modelDecision
-    },
-    ...command.requestedNumber === void 0 ? {} : { p_requested_number: command.requestedNumber }
-  };
-  return { snapshotRpcName, snapshotArgs };
 }
 
 // api/nfe/hml-technical/snapshotClassification.ts
@@ -6557,8 +6275,561 @@ function classifySnapshotReservationError(error) {
   };
 }
 
-// api/nfe/hml-technical/transmission.ts
+// api/nfe/hml-technical/snapshotPreparation.ts
 var import_node_crypto8 = require("node:crypto");
+
+// api/nfe/hml-technical/snapshotReservationRequest.ts
+function buildHmlSnapshotReservationRequest(command, document, technicalFixture, sequence, effectiveRecipientTaxId) {
+  const snapshotRpcName = command.requestedNumber === void 0 ? technicalFixture ? "prepare_nfe_fiscal_snapshot" : "prepare_nfe_fiscal_snapshot_with_context" : technicalFixture ? "prepare_numbered_nfe_fiscal_snapshot" : "prepare_numbered_nfe_fiscal_snapshot_with_context";
+  const snapshotArgs = {
+    p_order_id: command.orderId,
+    p_emission_request_id: command.emissionRequestId,
+    p_modelo: document.model,
+    p_ambiente: 2,
+    p_serie: sequence.series,
+    p_numero_minimo: sequence.minimumNumber,
+    p_item_csosn_overrides: command.itemCsosnOverrides || {},
+    p_item_fiscal_selections: command.itemFiscalSelections || {},
+    ...technicalFixture ? {} : { p_recipient_tax_id: normalizeRecipientTaxId(effectiveRecipientTaxId) },
+    ...technicalFixture ? {} : {
+      p_final_consumer: command.finalConsumer ?? (document.modelDecision?.status === "ready" && document.modelDecision.finalConsumer),
+      p_delivery_by_issuer: command.deliveryByIssuer ?? false,
+      p_card_not_integrated: command.cardNotIntegrated ?? false,
+      p_model_decision: document.modelDecision
+    },
+    ...command.requestedNumber === void 0 ? {} : { p_requested_number: command.requestedNumber }
+  };
+  return { snapshotRpcName, snapshotArgs };
+}
+
+// api/nfe/hml-technical/snapshotPreparation.ts
+async function resolveHmlRuleSetOrFailure(params) {
+  const { db, candidate, technicalFixture, decisionData } = params;
+  try {
+    const configuration = await loadHmlCsosnConfiguration(db, true);
+    const rules = technicalFixture ? createHmlTechnicalRuleSet(candidate, decisionData, configuration) : await createHmlNormalSaleRuleSet(candidate, configuration);
+    return { ok: true, rules };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Cen\xE1rio HML inv\xE1lido.";
+    if (message.includes("do destinat\xE1rio \xE9 obrigat\xF3rio"))
+      return {
+        ok: false,
+        result: failure(422, "NFE_RECIPIENT_TAX_ID_REQUIRED", message, {
+          field: "recipientTaxId",
+          numberReserved: false,
+          sefazContacted: false
+        })
+      };
+    if (message.includes("CPF/CNPJ do destinat\xE1rio inv\xE1lido"))
+      return {
+        ok: false,
+        result: failure(422, "NFE_RECIPIENT_TAX_ID_INVALID", message, {
+          field: "recipientTaxId",
+          numberReserved: false,
+          sefazContacted: false
+        })
+      };
+    const interstateMatrixUnavailable = message.includes(
+      "n\xE3o est\xE1 coberta pela matriz HML_NORMAL_SALE_V2"
+    );
+    const interstateMatrixExecutionNotReady = message.includes(
+      "HML_INTERSTATE_MATRIX_EXECUTION_NOT_READY"
+    );
+    return {
+      ok: false,
+      result: failure(
+        422,
+        interstateMatrixExecutionNotReady ? "HML_INTERSTATE_MATRIX_EXECUTION_NOT_READY" : interstateMatrixUnavailable ? "HML_INTERSTATE_MATRIX_NOT_APPROVED" : "HML_RULESET_NOT_APPLICABLE",
+        message,
+        {
+          ...interstateMatrixUnavailable || interstateMatrixExecutionNotReady ? { requiredScope: "approved_interstate_matrix" } : {},
+          numberReserved: false,
+          sefazContacted: false
+        }
+      )
+    };
+  }
+}
+async function reserveHmlSnapshotOrFailure(params) {
+  const { db, command, preflightDocument, technicalFixture, sequence, effectiveRecipientTaxId } = params;
+  const { snapshotRpcName, snapshotArgs } = buildHmlSnapshotReservationRequest(
+    command,
+    preflightDocument,
+    technicalFixture,
+    sequence,
+    effectiveRecipientTaxId
+  );
+  const { data: reservationValue, error: reservationError } = await db.rpc(
+    snapshotRpcName,
+    snapshotArgs
+  );
+  const reservation = parseFiscalSnapshotReservation(reservationValue);
+  if (reservationError?.message?.includes("NFE_NUMBER_ALREADY_USED") && command.requestedNumber) {
+    const conflict = fiscalNumberConflict(command.requestedNumber);
+    return {
+      ok: false,
+      result: failure(
+        409,
+        "NFE_NUMBER_ALREADY_USED",
+        `A numera\xE7\xE3o ${command.requestedNumber} j\xE1 est\xE1 sendo usada.${conflict.nextNumber ? ` N\xFAmero sugerido: ${command.requestedNumber} \u2192 ${conflict.nextNumber}.` : " O limite de numera\xE7\xE3o foi atingido; informe outro n\xFAmero."}`,
+        {
+          nfeNumber: command.requestedNumber,
+          numberConflict: conflict,
+          numberReserved: false,
+          sefazContacted: false
+        }
+      )
+    };
+  }
+  if (reservationError || !reservation) {
+    const diagnosticId = (0, import_node_crypto8.randomUUID)();
+    const diagnostic = classifySnapshotReservationError(reservationError);
+    const databaseReason = snapshotReasonOf(reservationError);
+    const activeConflict = databaseReason === "ALREADY_ACTIVE_FISCAL_ATTEMPT";
+    const activeAttempt = activeConflict ? await activeAttemptMetadata(db, command.orderId, preflightDocument.model) : {};
+    console.error("[NF-e HML] Falha na reserva at\xF4mica do snapshot", {
+      diagnosticId,
+      stage: "snapshot-reservation",
+      rpc: snapshotRpcName,
+      databaseCode: diagnostic.databaseCode,
+      databaseReason,
+      category: diagnostic.category,
+      environment: 2,
+      model: preflightDocument.model
+    });
+    return {
+      ok: false,
+      result: failure(
+        activeConflict ? 409 : 503,
+        "HML_SNAPSHOT_RESERVATION_FAILED",
+        diagnostic.databaseReason ? `Emiss\xE3o bloqueada pelo banco: ${diagnostic.hint}` : "N\xE3o foi poss\xEDvel reservar snapshot e n\xFAmero fiscal HML de forma at\xF4mica.",
+        {
+          diagnosticId,
+          diagnosticStage: "snapshot-reservation",
+          databaseCode: diagnostic.databaseCode,
+          databaseReason,
+          diagnosticCategory: diagnostic.category,
+          diagnosticHint: diagnostic.hint,
+          numberReserved: false,
+          sefazContacted: false,
+          ...activeConflict ? { ...activeAttempt, pending: true, orderId: command.orderId, environment: 2 } : {}
+        }
+      )
+    };
+  }
+  return { ok: true, reservation };
+}
+
+// erp/src/pages/utils/nfe/nfeAccessKey.ts
+function calculateMod11CheckDigit(base43) {
+  return calculateAccessKeyDigit(base43);
+}
+function generateNfeAccessKey(params) {
+  const cleanCnpj = normalizeFiscalIdentifier(params.cnpj);
+  if (!isValidCnpj(cleanCnpj)) throw new Error("CNPJ do emitente inv\xE1lido.");
+  const cleanUf = params.ufCode.replace(/\D/g, "").padStart(2, "0");
+  const cleanAAMM = params.yearMonth.replace(/\D/g, "").padStart(4, "0");
+  const cleanModel = params.model.replace(/\D/g, "").padStart(2, "0");
+  const cleanSeries = String(params.series).replace(/\D/g, "").padStart(3, "0");
+  const cleanNumber = String(params.number).replace(/\D/g, "").padStart(9, "0");
+  const cleanTpEmis = (params.emissionType || "1").replace(/\D/g, "").slice(0, 1) || "1";
+  const cNF = params.randomCode ? params.randomCode.replace(/\D/g, "").padStart(8, "0").slice(-8) : String(Math.floor(1e7 + Math.random() * 9e7));
+  const base43 = `${cleanUf}${cleanAAMM}${cleanCnpj}${cleanModel}${cleanSeries}${cleanNumber}${cleanTpEmis}${cNF}`;
+  const checkDigit = calculateMod11CheckDigit(base43);
+  const accessKey = `${base43}${checkDigit}`;
+  return { accessKey, randomCode: cNF, checkDigit };
+}
+
+// api/nfe/xml/xmlPrimitives.ts
+var escapeXml2 = (value) => String(value).replace(
+  /[&<>"']/g,
+  (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&apos;"
+  })[char] || char
+);
+var tag = (name, value) => `<${name}>${escapeXml2(value)}</${name}>`;
+var money2 = (value) => value.toFixed(2);
+var decimal2 = (value, scale) => value.toFixed(scale);
+var dateOnly = (value, field) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${field} inv\xE1lida.`);
+  const date = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+    throw new Error(`${field} inv\xE1lida.`);
+  return value;
+};
+function percent(value) {
+  if (!Number.isFinite(value) || value < 0 || value > 100 || Math.abs(value * 1e4 - Math.round(value * 1e4)) > 1e-6)
+    throw new Error("Al\xEDquota fiscal inv\xE1lida.");
+  return value.toFixed(4);
+}
+function accessKeyDigit(base43) {
+  return calculateAccessKeyDigit(base43);
+}
+function requireCode(value, pattern, field) {
+  if (!pattern.test(value)) throw new Error(`${field} inv\xE1lido para serializa\xE7\xE3o fiscal.`);
+  return value;
+}
+function addressXml(address2, name) {
+  requireCode(address2.municipalityCode, /^\d{7}$/, "Munic\xEDpio IBGE");
+  requireCode(address2.uf, /^[A-Z]{2}$/, "UF");
+  if (address2.postalCode) requireCode(address2.postalCode, /^\d{8}$/, "CEP");
+  for (const [field, value] of Object.entries(address2).filter(
+    ([field2]) => field2 !== "postalCode"
+  )) {
+    if (!value?.trim()) throw new Error(`Endere\xE7o fiscal sem ${field}.`);
+  }
+  return `<${name}>${tag("xLgr", address2.street)}${tag("nro", address2.number)}${tag("xBairro", address2.district)}${tag("cMun", address2.municipalityCode)}${tag("xMun", address2.municipality)}${tag("UF", address2.uf)}${address2.postalCode ? tag("CEP", address2.postalCode) : ""}${tag("cPais", "1058")}${tag("xPais", "BRASIL")}</${name}>`;
+}
+
+// api/nfe/xml/fiscalTaxXml.ts
+function taxAmount(tax, field) {
+  const value = tax.values[field];
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw new Error(`${tax.group}.${field} precisa de valor num\xE9rico decidido.`);
+  return value;
+}
+function serializeFiscalTaxes(taxes, origin) {
+  const icms = taxes.find((tax) => tax.group === "ICMS");
+  const pis = taxes.find((tax) => tax.group === "PIS");
+  const cofins = taxes.find((tax) => tax.group === "COFINS");
+  if (!icms || !pis || !cofins || taxes.some((tax) => tax.group === "IPI"))
+    throw new Error("Grupos tribut\xE1rios ausentes ou ainda n\xE3o suportados pelo serializer.");
+  const supportedIcmsFields = icms.codeSystem === "CST" && icms.code === "00" ? ["modBC", "vBC", "pICMS", "vICMS"] : ["vICMS"];
+  if (Object.keys(icms.values).some((field) => !supportedIcmsFields.includes(field)))
+    throw new Error(
+      "INTERSTATE_TAX_TREATMENT_NOT_IMPLEMENTED: campos ICMS/ST/FCP/cr\xE9dito sem serializa\xE7\xE3o suportada."
+    );
+  let icmsGroup;
+  if (icms.codeSystem === "CSOSN" && ZERO_OWN_ICMS_CSOSNS.includes(icms.code)) {
+    if (taxAmount(icms, "vICMS") !== 0) throw new Error("ICMSSN102 n\xE3o destaca ICMS pr\xF3prio.");
+    const group = zeroOwnIcmsGroup(icms.code);
+    icmsGroup = `<${group}>${tag("orig", origin)}${tag("CSOSN", icms.code)}</${group}>`;
+  } else if (icms.codeSystem === "CST" && icms.code === "00") {
+    const base = taxAmount(icms, "vBC");
+    const rate = taxAmount(icms, "pICMS");
+    const amount2 = taxAmount(icms, "vICMS");
+    if (Math.abs(Math.round(base * rate) - Math.round(amount2 * 100)) > 1)
+      throw new Error("ICMS do item n\xE3o reconcilia com base e al\xEDquota.");
+    icmsGroup = `<ICMS00>${tag("orig", origin)}${tag("CST", icms.code)}${tag("modBC", requireCode(String(icms.values.modBC), /^[0-3]$/, "Modalidade da base ICMS"))}${tag("vBC", money2(base))}${tag("pICMS", percent(rate))}${tag("vICMS", money2(amount2))}</ICMS00>`;
+  } else throw new Error(`Grupo ICMS ${icms.codeSystem}/${icms.code} ainda n\xE3o suportado.`);
+  const contribution = (tax, group) => {
+    if (tax.codeSystem !== "CST") throw new Error(`${group} exige CST expl\xEDcito.`);
+    const rateName = group === "PIS" ? "pPIS" : "pCOFINS";
+    const valueName = group === "PIS" ? "vPIS" : "vCOFINS";
+    const amount2 = taxAmount(tax, valueName);
+    if (["04", "05", "06", "07", "08", "09"].includes(tax.code)) {
+      if (amount2 !== 0) throw new Error(`${group} n\xE3o tributado com valor diferente de zero.`);
+      return `<${group}><${group}NT>${tag("CST", tax.code)}</${group}NT></${group}>`;
+    }
+    if (!["01", "02", "49", "99"].includes(tax.code))
+      throw new Error(`${group} CST ${tax.code} ainda n\xE3o suportado.`);
+    const base = taxAmount(tax, "vBC");
+    const rate = taxAmount(tax, rateName);
+    if (Math.abs(Math.round(base * rate) - Math.round(amount2 * 100)) > 1)
+      throw new Error(`${group} do item n\xE3o reconcilia com base e al\xEDquota.`);
+    const variant = ["01", "02"].includes(tax.code) ? `${group}Aliq` : `${group}Outr`;
+    return `<${group}><${variant}>${tag("CST", tax.code)}${tag("vBC", money2(base))}${tag(rateName, percent(rate))}${tag(valueName, money2(amount2))}</${variant}></${group}>`;
+  };
+  return `<imposto><ICMS>${icmsGroup}</ICMS>${contribution(pis, "PIS")}${contribution(cofins, "COFINS")}</imposto>`;
+}
+
+// api/nfe/xml/fiscalItemXml.ts
+function serializeFiscalItems(document) {
+  const operation = document.operation;
+  const destination = operation.destination;
+  if (destination !== "1" && destination !== "2" && destination !== "3")
+    throw new Error("Destino fiscal do item ausente ou inv\xE1lido.");
+  return document.items.map((item) => {
+    const p = item.product;
+    const c = item.classification;
+    requireCode(c.ncm, /^\d{8}$/, `NCM do item ${item.itemNumber}`);
+    requireCode(c.cfop, /^\d{4}$/, `CFOP do item ${item.itemNumber}`);
+    const cfopMatch = validateItemCfopMatch({
+      cfop: c.cfop,
+      destination,
+      model: document.model,
+      direction: operation.direction,
+      itemType: "product",
+      operationType: "sale"
+    });
+    if (!cfopMatch.valid)
+      throw new Error(`CFOP do item ${item.itemNumber} inv\xE1lido: ${cfopMatch.reason}`);
+    requireCode(c.origin, /^[0-8]$/, `Origem do item ${item.itemNumber}`);
+    const printType = document.model === "65" ? "4" : "1";
+    const isHomologationFirstItem = item.itemNumber === 1 && shouldUseHomologationFirstItemDescription({
+      model: document.model,
+      environment: document.environment,
+      printType
+    });
+    const product = `<prod>${tag("cProd", p.code)}${tag("cEAN", p.gtin)}${tag("xProd", isHomologationFirstItem ? HOMOLOGATION_FIRST_ITEM_DESCRIPTION : p.description)}${tag("NCM", c.ncm)}${c.cest ? tag("CEST", requireCode(c.cest, /^\d{7}$/, "CEST")) : ""}${c.benefitCode ? tag("cBenef", c.benefitCode) : ""}${tag("CFOP", c.cfop)}${tag("uCom", c.unit)}${tag("qCom", decimal2(p.quantity, 4))}${tag("vUnCom", decimal2(p.unitValue, 10))}${tag("vProd", money2(p.gross))}${tag("cEANTrib", p.gtin)}${tag("uTrib", c.unit)}${tag("qTrib", decimal2(p.quantity, 4))}${tag("vUnTrib", decimal2(p.unitValue, 10))}${p.freight ? tag("vFrete", money2(p.freight)) : ""}${p.insurance ? tag("vSeg", money2(p.insurance)) : ""}${p.discount ? tag("vDesc", money2(p.discount)) : ""}${p.otherExpenses ? tag("vOutro", money2(p.otherExpenses)) : ""}${tag("indTot", "1")}</prod>`;
+    const taxes = serializeFiscalTaxes(item.taxes, c.origin);
+    const additionalProductInfo = isHomologationFirstItem ? tag("infAdProd", p.description) : "";
+    return `<det nItem="${item.itemNumber}">${product}${taxes}${additionalProductInfo}</det>`;
+  }).join("");
+}
+
+// api/nfe/fiscalXmlSerializer.ts
+function serializeFiscalDocument(snapshot, document, ruleSet, identity) {
+  validateFiscalDocument(snapshot, document, ruleSet);
+  const key = requireCode(identity.accessKey, ACCESS_KEY_PATTERN, "Chave de acesso");
+  requireCode(document.issuer.cnpj, /^[A-Z0-9]{12}[0-9]{2}$/, "CNPJ do emitente");
+  if (document.issuer.address.uf !== "PR" || key.slice(0, 2) !== "41" || document.issuer.municipalityCode !== document.issuer.address.municipalityCode || key.slice(6, 20) !== normalizeRecipientTaxId(document.issuer.cnpj) || key.slice(20, 22) !== document.model || Number(key.slice(22, 25)) !== identity.series || Number(key.slice(25, 34)) !== identity.number || key[34] !== "1" || Number(key[43]) !== accessKeyDigit(key.slice(0, 43)) || !Number.isInteger(identity.number) || identity.number < 1 || !Number.isInteger(identity.series) || identity.series < 0 || identity.series > 999)
+    throw new Error("Chave, emitente, modelo, s\xE9rie ou n\xFAmero fiscal n\xE3o conferem.");
+  const issuedAt = new Date(identity.issuedAt);
+  if (Number.isNaN(issuedAt.getTime()) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(identity.issuedAt) || key.slice(2, 6) !== identity.issuedAt.slice(2, 4) + identity.issuedAt.slice(5, 7))
+    throw new Error("Instante fiscal ou AAMM da chave inv\xE1lidos.");
+  const zoneOffset = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    timeZoneName: "longOffset"
+  }).formatToParts(issuedAt).find((part) => part.type === "timeZoneName")?.value.replace("GMT", "");
+  if (zoneOffset !== identity.issuedAt.slice(-6))
+    throw new Error("Offset de emiss\xE3o n\xE3o corresponde ao fuso de S\xE3o Paulo.");
+  const operation = document.operation;
+  const destination = operation.destination;
+  if (operation.direction !== "outbound" || destination !== "1" && destination !== "2" || operation.purpose !== "1" || !/^[0-9]$/.test(operation.presence) || !/^[012349]$/.test(operation.freightMode))
+    throw new Error("Opera\xE7\xE3o fiscal n\xE3o suportada pelo serializer.");
+  if (document.model === "65" && operation.destination !== "1")
+    throw new Error("NFC-e n\xE3o permite opera\xE7\xE3o interestadual.");
+  const orderShipping = snapshot.order.data.shipping || {};
+  const effectiveDeliveryMethod = resolveEffectiveFiscalDeliveryMethod({
+    fiscalModel: document.model,
+    orderDeliveryMethod: String(orderShipping.deliveryMethod || ""),
+    hasTransport: snapshot.emissionRequest.hasTransport,
+    transportResponsible: snapshot.emissionRequest.transportResponsible
+  });
+  if (document.model === "65" && effectiveDeliveryMethod === "delivery" && operation.presence !== "4")
+    throw new Error("NFC-e com entrega em domic\xEDlio exige indPres=4.");
+  if (document.model === "65" && document.recipient.address && document.recipient.address.uf !== "PR")
+    throw new Error("NFC-e n\xE3o permite destinat\xE1rio fora do estado.");
+  if (operation.destination === "1" && document.recipient.address && document.recipient.address.uf !== "PR") {
+    if (effectiveDeliveryMethod !== "pickup") {
+      throw new Error("Opera\xE7\xE3o interna (idDest=1) com entrega fora do estado \xE9 incoerente.");
+    }
+  }
+  if (operation.destination === "2" && document.recipient.address && document.recipient.address.uf === "PR")
+    throw new Error("Opera\xE7\xE3o interestadual (idDest=2) exige destinat\xE1rio com UF diferente de PR.");
+  const recipientDoc = normalizeRecipientTaxId(document.recipient.cpfCnpj);
+  const requirements = decideFiscalRecipientRequirements({
+    model: document.model,
+    presence: operation.presence,
+    total: document.totals.invoice,
+    personType: document.recipient.personType,
+    recipientTaxId: recipientDoc,
+    operationScope: "NORMAL_DOMESTIC_SALE"
+  });
+  if (!requirements.supported)
+    throw new Error(requirements.message || "Matriz fiscal do destinat\xE1rio n\xE3o aplic\xE1vel.");
+  if (requirements.documentRequired && !recipientDoc)
+    throw new Error(requirements.message || "Documento do destinat\xE1rio obrigat\xF3rio.");
+  if (recipientDoc && (!isValidRecipientTaxId(recipientDoc) || !recipientTaxIdMatchesPersonType(recipientDoc, document.recipient.personType)))
+    throw new Error("Documento do destinat\xE1rio inv\xE1lido ou incompat\xEDvel com PF/PJ.");
+  if (requirements.addressRequired && !document.recipient.address)
+    throw new Error("Endere\xE7o do destinat\xE1rio obrigat\xF3rio para esta opera\xE7\xE3o.");
+  if (document.model === "65" && (operation.finalConsumer !== "1" || document.recipient.ieIndicator !== "9" || document.totals.invoice >= 2e5))
+    throw new Error("Opera\xE7\xE3o incompat\xEDvel com NFC-e.");
+  if (!["1", "2", "9"].includes(document.recipient.ieIndicator) || document.recipient.ieIndicator === "1" && !document.recipient.ie)
+    throw new Error("Condi\xE7\xE3o de contribuinte do destinat\xE1rio incompleta.");
+  const effectivePresence = operation.presence;
+  const intermediaryIndicator = document.model === "55" && ["2", "3", "4", "9"].includes(effectivePresence) ? tag("indIntermed", "0") : "";
+  const ide = `<ide>${tag("cUF", "41")}${tag("cNF", key.slice(35, 43))}${tag("natOp", operation.natureOfOperation)}${tag("mod", document.model)}${tag("serie", identity.series)}${tag("nNF", identity.number)}${tag("dhEmi", identity.issuedAt)}${tag("tpNF", "1")}${tag("idDest", operation.destination)}${tag("cMunFG", document.issuer.municipalityCode)}${tag("tpImp", document.model === "65" ? "4" : "1")}${tag("tpEmis", "1")}${tag("cDV", key[43])}${tag("tpAmb", document.environment)}${tag("finNFe", operation.purpose)}${tag("indFinal", operation.finalConsumer)}${tag("indPres", effectivePresence)}${intermediaryIndicator}${tag("procEmi", "0")}${tag("verProc", "MoranteHub_1.0")}</ide>`;
+  const issuer = `<emit>${tag("CNPJ", document.issuer.cnpj)}${tag("xNome", document.issuer.name)}${addressXml(document.issuer.address, "enderEmit")}${tag("IE", document.issuer.ie)}${tag("CRT", document.issuer.crt)}</emit>`;
+  const recipient = !recipientDoc && document.model === "65" ? "" : `<dest>${recipientDoc ? tag(recipientDoc.length === 11 ? "CPF" : "CNPJ", recipientDoc) : ""}${tag("xNome", getHomologationRecipientName({
+    model: document.model,
+    environment: document.environment,
+    recipientName: document.recipient.name
+  }))}${document.recipient.address ? addressXml(document.recipient.address, "enderDest") : ""}${tag("indIEDest", document.model === "65" ? "9" : document.recipient.ieIndicator)}${document.model !== "65" && document.recipient.ie && document.recipient.ieIndicator !== "2" ? tag("IE", document.recipient.ie) : ""}</dest>`;
+  const items = serializeFiscalItems(document);
+  const t = document.totals;
+  const total = `<total><ICMSTot>${tag("vBC", money2(t.icmsBase))}${tag("vICMS", money2(t.icms))}${tag("vICMSDeson", money2(t.icmsExempt))}${tag("vFCP", money2(t.fcp))}${tag("vBCST", money2(t.icmsStBase))}${tag("vST", money2(t.icmsSt))}${tag("vFCPST", money2(t.fcpSt))}${tag("vFCPSTRet", money2(t.fcpStRetained))}${tag("vProd", money2(t.products))}${tag("vFrete", money2(t.freight))}${tag("vSeg", money2(t.insurance))}${tag("vDesc", money2(t.discount))}${tag("vII", money2(t.ii))}${tag("vIPI", money2(t.ipi))}${tag("vIPIDevol", money2(t.ipiReturned))}${tag("vPIS", money2(t.pis))}${tag("vCOFINS", money2(t.cofins))}${tag("vOutro", money2(t.otherExpenses))}${tag("vNF", money2(t.invoice))}</ICMSTot></total>`;
+  const payments = `<pag>${document.payments.map((payment) => {
+    requireCode(payment.methodCode, /^\d{2}$/, "Meio de pagamento");
+    if (document.model === "65" && ["03", "04", "17"].includes(payment.methodCode) && !payment.card)
+      throw new Error("Dados de integra\xE7\xE3o do cart\xE3o/PIX ausentes para NFC-e.");
+    const paymentDescription = payment.description?.trim();
+    if (payment.methodCode === "99" && (!paymentDescription || paymentDescription.length < 2 || paymentDescription.length > 60))
+      throw new Error(
+        "Descreva o meio de pagamento classificado como Outros (2 a 60 caracteres)."
+      );
+    return `<detPag>${payment.paymentIndicator ? tag("indPag", requireCode(payment.paymentIndicator, /^[01]$/, "Indicador do pagamento")) : ""}${tag("tPag", payment.methodCode)}${payment.methodCode === "99" ? tag("xPag", paymentDescription) : ""}${tag("vPag", money2(payment.amount))}${payment.paymentDate ? tag("dPag", dateOnly(payment.paymentDate, "Data real do pagamento")) : ""}${payment.card ? "<card>" + tag(
+      "tpIntegra",
+      requireCode(payment.card.integrationType, /^[12]$/, "Integra\xE7\xE3o cart\xE3o")
+    ) + (payment.card.acquirerCnpj ? tag("CNPJ", requireCode(payment.card.acquirerCnpj, /^[A-Z0-9]{12}[0-9]{2}$/, "CNPJ adquirente")) : "") + (payment.card.brand ? tag("tBand", requireCode(payment.card.brand, /^\d{2}$/, "Bandeira")) : "") + (payment.card.authorization ? tag("cAut", payment.card.authorization) : "") + "</card>" : ""}</detPag>`;
+  }).join("")}${t.change ? tag("vTroco", money2(t.change)) : ""}</pag>`;
+  let billing = "";
+  if (document.model === "55" && document.billingInstallments?.length) {
+    const installments = document.billingInstallments;
+    if (installments.length > 120)
+      throw new Error("A cobran\xE7a excede o limite fiscal de 120 parcelas.");
+    const billingCents = installments.reduce(
+      (sum, installment) => sum + Math.round(installment.amount * 100),
+      0
+    );
+    const deferredCents = document.payments.reduce(
+      (sum, payment) => sum + (payment.paymentIndicator === "1" ? Math.round(payment.amount * 100) : 0),
+      0
+    );
+    if (billingCents !== deferredCents)
+      throw new Error("As duplicatas n\xE3o correspondem aos valores informados a prazo.");
+    const emissionDate = identity.issuedAt.slice(0, 10);
+    const lastDueDate = `${Number(emissionDate.slice(0, 4)) + 10}${emissionDate.slice(4)}`;
+    let previousDueDate = emissionDate;
+    const duplicates = installments.map((installment, index) => {
+      if (installment.number !== String(index + 1).padStart(3, "0"))
+        throw new Error("N\xFAmero da duplicata deve ter tr\xEAs algarismos sequenciais.");
+      if (!Number.isFinite(installment.amount) || installment.amount <= 0)
+        throw new Error("Valor da duplicata inv\xE1lido.");
+      const dueDate = dateOnly(installment.dueDate || "", "Data de vencimento da duplicata");
+      if (dueDate < previousDueDate || dueDate > lastDueDate)
+        throw new Error("Data de vencimento da duplicata deve respeitar a emiss\xE3o, a ordem das parcelas e o limite de dez anos.");
+      if (installments.length === 1 && dueDate === emissionDate)
+        throw new Error("A cobran\xE7a com parcela \xFAnica n\xE3o deve ter vencimento na data da emiss\xE3o.");
+      previousDueDate = dueDate;
+      return `<dup>${tag("nDup", installment.number)}${tag("dVenc", dueDate)}${tag("vDup", money2(installment.amount))}</dup>`;
+    }).join("");
+    const netBilling = money2(billingCents / 100);
+    billing = `<cobr><fat>${tag("nFat", identity.number)}${tag("vOrig", netBilling)}${tag("vLiq", netBilling)}</fat>${duplicates}</cobr>`;
+  }
+  const transporter = operation.transporter;
+  if (transporter && (!transporter.name || !isValidRecipientTaxId(transporter.cnpj || transporter.cpf || "") || (transporter.cnpj ? normalizeRecipientTaxId(transporter.cnpj).length !== 14 : false) || (transporter.cpf ? normalizeRecipientTaxId(transporter.cpf).length !== 11 : false)))
+    throw new Error("Identifica\xE7\xE3o do transportador incompleta.");
+  const requiresHomeDeliveryTransportGroup = document.model === "65" && operation.presence === "4";
+  const transport = `<transp>${tag("modFrete", operation.freightMode)}${transporter ? "<transporta>" + tag(transporter.cnpj ? "CNPJ" : "CPF", transporter.cnpj || transporter.cpf || "") + tag("xNome", transporter.name) + (transporter.ie ? tag("IE", transporter.ie) : "") + (transporter.address ? tag("xEnder", transporter.address) : "") + (transporter.city ? tag("xMun", transporter.city) : "") + (transporter.uf ? tag("UF", transporter.uf) : "") + "</transporta>" : requiresHomeDeliveryTransportGroup ? "<transporta/>" : ""}</transp>`;
+  const supplement = document.model === "65" ? `<infNFeSupl><qrCode><![CDATA[http://www.fazenda.pr.gov.br/nfce/qrcode?p=${key}|3|${document.environment}]]></qrCode><urlChave>http://www.fazenda.pr.gov.br/nfce/consulta</urlChave></infNFeSupl>` : "";
+  const additionalInformation = document.additionalInformation?.trim() ? `<infAdic>${tag("infCpl", document.additionalInformation.trim())}</infAdic>` : "";
+  return `<?xml version="1.0" encoding="UTF-8"?><NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${key}" versao="4.00">${ide}${issuer}${recipient}${items}${total}${transport}${billing}${payments}${additionalInformation}</infNFe>${supplement}</NFe>`;
+}
+
+// api/nfe/hml-technical/persistedSnapshotXml.ts
+async function loadPersistedSnapshotAndSignXml(params) {
+  const {
+    db,
+    command,
+    reservation,
+    preflightModel,
+    sequence,
+    technicalFixture,
+    decisionData,
+    tech,
+    cert
+  } = params;
+  const { data: saved, error: snapshotError } = await db.from("nfe_fiscal_snapshots").select(
+    "snapshot_data,snapshot_sha256,order_id,environment,requested_model,reserved_number,series"
+  ).eq("id", reservation.snapshotId).maybeSingle();
+  if (snapshotError || !saved || saved.snapshot_sha256 !== reservation.snapshotHash || saved.order_id !== command.orderId || saved.environment !== 2 || saved.requested_model !== preflightModel || saved.reserved_number !== reservation.number || saved.series !== sequence.series) {
+    return {
+      ok: false,
+      result: failure(503, "HML_SNAPSHOT_READ_FAILED", "Snapshot reservado n\xE3o p\xF4de ser validado.", {
+        numberReserved: true,
+        documentId: reservation.snapshotId
+      })
+    };
+  }
+  const persisted = saved.snapshot_data;
+  const facts = {
+    schemaVersion: persisted.schemaVersion,
+    capturedAt: persisted.capturedAt,
+    order: persisted.order,
+    issuerProfile: persisted.issuerProfile,
+    fiscalConfiguration: persisted.fiscalConfiguration,
+    fiscalInputs: persisted.fiscalInputs,
+    emissionRequest: {
+      id: command.emissionRequestId,
+      environment: 2,
+      itemCsosnOverrides: persisted.emissionRequest.itemCsosnOverrides,
+      itemFiscalSelections: persisted.emissionRequest.itemFiscalSelections,
+      recipientTaxId: persisted.emissionRequest.recipientTaxId,
+      finalConsumer: persisted.emissionRequest.finalConsumer,
+      deliveryByIssuer: persisted.emissionRequest.deliveryByIssuer,
+      cardNotIntegrated: persisted.emissionRequest.cardNotIntegrated,
+      modelDecision: persisted.emissionRequest.modelDecision
+    },
+    persistedHash: reservation.snapshotHash
+  };
+  let rules;
+  try {
+    const configuration = parseHmlCsosnConfiguration(persisted.fiscalConfiguration);
+    rules = technicalFixture ? createHmlTechnicalRuleSet(facts, decisionData, configuration) : await createHmlNormalSaleRuleSet(facts, configuration);
+  } catch {
+    return {
+      ok: false,
+      result: failure(
+        422,
+        "HML_PERSISTED_CONFIGURATION_INVALID",
+        "Configura\xE7\xE3o fiscal do snapshot n\xE3o p\xF4de ser validada.",
+        { numberReserved: true }
+      )
+    };
+  }
+  const resolved = resolveFiscalDocument(facts, rules);
+  if (resolved.status !== "ready" || resolved.document.model !== saved.requested_model || !technicalFixture && !isSameFiscalModelDecision(
+    resolved.document.modelDecision,
+    persisted.emissionRequest.modelDecision
+  )) {
+    return {
+      ok: false,
+      result: failure(
+        422,
+        "HML_PERSISTED_SNAPSHOT_INVALID",
+        "O snapshot persistido n\xE3o passou pela determina\xE7\xE3o fiscal.",
+        { blockers: resolved.status === "blocked" ? resolved.blockers : [], numberReserved: true }
+      )
+    };
+  }
+  try {
+    validateParanaIssuerIe(resolved.document.issuer.ie);
+  } catch (error) {
+    return {
+      ok: false,
+      result: failure(
+        422,
+        "HML_PERSISTED_ISSUER_IE_INVALID",
+        error instanceof Error ? error.message : "Inscri\xE7\xE3o estadual do snapshot inv\xE1lida.",
+        { numberReserved: true, sefazContacted: false }
+      )
+    };
+  }
+  const issuedAt = saoPauloTimestamp(reservation.issuedAt);
+  const randomCode = deriveNfeRandomCode(command.emissionRequestId);
+  const accessKey = generateNfeAccessKey({
+    ufCode: "41",
+    yearMonth: issuedAt.slice(2, 4) + issuedAt.slice(5, 7),
+    cnpj: resolved.document.issuer.cnpj,
+    model: resolved.document.model,
+    series: sequence.series,
+    number: reservation.number,
+    emissionType: "1",
+    randomCode
+  }).accessKey;
+  try {
+    let xml = serializeFiscalDocument(facts, resolved.document, rules, {
+      accessKey,
+      series: Number(sequence.series),
+      number: reservation.number,
+      issuedAt
+    });
+    xml = appendResponsibleTechnician(xml, accessKey, tech);
+    await validateUnsignedNfeStructure(xml);
+    const signedXml = signNfeXml(xml, cert.privateKeyPem, cert.certDerBase64);
+    await validateNfeAgainstOfficialSchema(signedXml);
+    await assertXmlFiscalSelections(facts, signedXml);
+    return { ok: true, accessKey, signedXml, resolvedDocument: resolved.document };
+  } catch (error) {
+    return {
+      ok: false,
+      result: failure(422, "HML_XML_INVALID", error instanceof Error ? error.message : "XML HML inv\xE1lido.", {
+        numberReserved: true,
+        sefazContacted: false
+      })
+    };
+  }
+}
+
+// api/nfe/hml-technical/transmission.ts
+var import_node_crypto9 = require("node:crypto");
 async function releaseAttempt(db, documentId, attemptToken) {
   try {
     await db.rpc("release_hml_nfe_attempt", {
@@ -6598,7 +6869,7 @@ async function transmitAndPersist(db, documentId, signedXml, accessKey, nfeNumbe
     );
   } catch (error) {
     const transportDiagnostic = sefazTransportDiagnostic(error);
-    const diagnosticId = (0, import_node_crypto8.randomUUID)();
+    const diagnosticId = (0, import_node_crypto9.randomUUID)();
     const attemptDiagnostic = {
       diagnosticId,
       emissionRequestId: metadata3.emissionRequestId,
@@ -6686,7 +6957,7 @@ async function transmitAndPersist(db, documentId, signedXml, accessKey, nfeNumbe
 }
 
 // api/nfe/hml-technical/retryAndRecovery.ts
-var import_node_crypto9 = require("node:crypto");
+var import_node_crypto10 = require("node:crypto");
 
 // api/nfe/hmlAttemptSafety.ts
 var asRecord = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -7042,7 +7313,7 @@ async function retryHmlTechnical(db, documentId, allowRetransmission = true) {
   } catch {
     return failure(503, "HML_CERTIFICATE_INVALID", "Certificado A1 inv\xE1lido.");
   }
-  const attemptToken = (0, import_node_crypto9.randomUUID)();
+  const attemptToken = (0, import_node_crypto10.randomUUID)();
   const { data: claimed, error: claimError } = await db.rpc("claim_hml_nfe_attempt", {
     p_document_id: doc.id,
     p_attempt_token: attemptToken
@@ -7060,7 +7331,7 @@ async function retryHmlTechnical(db, documentId, allowRetransmission = true) {
       consultation = await consultExisting(db, doc, cert, attemptToken);
     } catch (error2) {
       const transportDiagnostic = sefazTransportDiagnostic(error2);
-      const diagnosticId = (0, import_node_crypto9.randomUUID)();
+      const diagnosticId = (0, import_node_crypto10.randomUUID)();
       const attemptDiagnostic = {
         diagnosticId,
         emissionRequestId: doc.emission_request_id,
@@ -7311,42 +7582,14 @@ async function emitHmlTechnical(db, command, candidate, appSettings) {
       "HML_FISCAL_DECISION_UNAVAILABLE",
       "Decis\xE3o persistida de PIS/COFINS indispon\xEDvel."
     );
-  let rules;
-  try {
-    const configuration = await loadHmlCsosnConfiguration(db, true);
-    rules = technicalFixture ? createHmlTechnicalRuleSet(candidate, decisionRow.data, configuration) : await createHmlNormalSaleRuleSet(candidate, configuration);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Cen\xE1rio HML inv\xE1lido.";
-    if (message.includes("do destinat\xE1rio \xE9 obrigat\xF3rio"))
-      return failure(422, "NFE_RECIPIENT_TAX_ID_REQUIRED", message, {
-        field: "recipientTaxId",
-        numberReserved: false,
-        sefazContacted: false
-      });
-    if (message.includes("CPF/CNPJ do destinat\xE1rio inv\xE1lido"))
-      return failure(422, "NFE_RECIPIENT_TAX_ID_INVALID", message, {
-        field: "recipientTaxId",
-        numberReserved: false,
-        sefazContacted: false
-      });
-    const interstateMatrixUnavailable = message.includes(
-      "n\xE3o est\xE1 coberta pela matriz HML_NORMAL_SALE_V2"
-    );
-    const interstateMatrixExecutionNotReady = message.includes(
-      "HML_INTERSTATE_MATRIX_EXECUTION_NOT_READY"
-    );
-    return failure(
-      422,
-      interstateMatrixExecutionNotReady ? "HML_INTERSTATE_MATRIX_EXECUTION_NOT_READY" : interstateMatrixUnavailable ? "HML_INTERSTATE_MATRIX_NOT_APPROVED" : "HML_RULESET_NOT_APPLICABLE",
-      message,
-      {
-        ...interstateMatrixUnavailable || interstateMatrixExecutionNotReady ? { requiredScope: "approved_interstate_matrix" } : {},
-        numberReserved: false,
-        sefazContacted: false
-      }
-    );
-  }
-  const preflight = resolveFiscalDocument(candidate, rules);
+  const initialRuleSet = await resolveHmlRuleSetOrFailure({
+    db,
+    candidate,
+    technicalFixture,
+    decisionData: decisionRow.data
+  });
+  if (!initialRuleSet.ok) return initialRuleSet.result;
+  const preflight = resolveFiscalDocument(candidate, initialRuleSet.rules);
   if (preflight.status !== "ready")
     return failure(
       422,
@@ -7412,160 +7655,30 @@ async function emitHmlTechnical(db, command, candidate, appSettings) {
       `A numera\xE7\xE3o manual precisa ser igual ou superior ao in\xEDcio configurado (${sequence.minimumNumber}).`,
       { numberReserved: false, sefazContacted: false }
     );
-  const { snapshotRpcName, snapshotArgs } = buildHmlSnapshotReservationRequest(
+  const reserved = await reserveHmlSnapshotOrFailure({
+    db,
     command,
-    preflight.document,
+    preflightDocument: preflight.document,
     technicalFixture,
     sequence,
     effectiveRecipientTaxId
-  );
-  const { data: reservationValue, error: reservationError } = await db.rpc(
-    snapshotRpcName,
-    snapshotArgs
-  );
-  const reservation = parseFiscalSnapshotReservation(reservationValue);
-  if (reservationError?.message?.includes("NFE_NUMBER_ALREADY_USED") && command.requestedNumber) {
-    const conflict = fiscalNumberConflict(command.requestedNumber);
-    return failure(
-      409,
-      "NFE_NUMBER_ALREADY_USED",
-      `A numera\xE7\xE3o ${command.requestedNumber} j\xE1 est\xE1 sendo usada.${conflict.nextNumber ? ` N\xFAmero sugerido: ${command.requestedNumber} \u2192 ${conflict.nextNumber}.` : " O limite de numera\xE7\xE3o foi atingido; informe outro n\xFAmero."}`,
-      {
-        nfeNumber: command.requestedNumber,
-        numberConflict: conflict,
-        numberReserved: false,
-        sefazContacted: false
-      }
-    );
-  }
-  if (reservationError || !reservation) {
-    const diagnosticId = (0, import_node_crypto10.randomUUID)();
-    const diagnostic = classifySnapshotReservationError(reservationError);
-    const databaseReason = snapshotReasonOf(reservationError);
-    const activeConflict = databaseReason === "ALREADY_ACTIVE_FISCAL_ATTEMPT";
-    const activeAttempt = activeConflict ? await activeAttemptMetadata(db, command.orderId, preflight.document.model) : {};
-    console.error("[NF-e HML] Falha na reserva at\xF4mica do snapshot", {
-      diagnosticId,
-      stage: "snapshot-reservation",
-      rpc: snapshotRpcName,
-      databaseCode: diagnostic.databaseCode,
-      databaseReason,
-      category: diagnostic.category,
-      environment: 2,
-      model: preflight.document.model
-    });
-    return failure(
-      activeConflict ? 409 : 503,
-      "HML_SNAPSHOT_RESERVATION_FAILED",
-      diagnostic.databaseReason ? `Emiss\xE3o bloqueada pelo banco: ${diagnostic.hint}` : "N\xE3o foi poss\xEDvel reservar snapshot e n\xFAmero fiscal HML de forma at\xF4mica.",
-      {
-        diagnosticId,
-        diagnosticStage: "snapshot-reservation",
-        databaseCode: diagnostic.databaseCode,
-        databaseReason,
-        diagnosticCategory: diagnostic.category,
-        diagnosticHint: diagnostic.hint,
-        numberReserved: false,
-        sefazContacted: false,
-        ...activeConflict ? { ...activeAttempt, pending: true, orderId: command.orderId, environment: 2 } : {}
-      }
-    );
-  }
-  const { data: saved, error: snapshotError } = await db.from("nfe_fiscal_snapshots").select(
-    "snapshot_data,snapshot_sha256,order_id,environment,requested_model,reserved_number,series"
-  ).eq("id", reservation.snapshotId).maybeSingle();
-  if (snapshotError || !saved || saved.snapshot_sha256 !== reservation.snapshotHash || saved.order_id !== command.orderId || saved.environment !== 2 || saved.requested_model !== preflight.document.model || saved.reserved_number !== reservation.number || saved.series !== sequence.series)
-    return failure(503, "HML_SNAPSHOT_READ_FAILED", "Snapshot reservado n\xE3o p\xF4de ser validado.", {
-      numberReserved: true,
-      documentId: reservation.snapshotId
-    });
-  const persisted = saved.snapshot_data;
-  const facts = {
-    schemaVersion: persisted.schemaVersion,
-    capturedAt: persisted.capturedAt,
-    order: persisted.order,
-    issuerProfile: persisted.issuerProfile,
-    fiscalConfiguration: persisted.fiscalConfiguration,
-    fiscalInputs: persisted.fiscalInputs,
-    emissionRequest: {
-      id: command.emissionRequestId,
-      environment: 2,
-      itemCsosnOverrides: persisted.emissionRequest.itemCsosnOverrides,
-      itemFiscalSelections: persisted.emissionRequest.itemFiscalSelections,
-      recipientTaxId: persisted.emissionRequest.recipientTaxId,
-      finalConsumer: persisted.emissionRequest.finalConsumer,
-      deliveryByIssuer: persisted.emissionRequest.deliveryByIssuer,
-      cardNotIntegrated: persisted.emissionRequest.cardNotIntegrated,
-      modelDecision: persisted.emissionRequest.modelDecision
-    },
-    persistedHash: reservation.snapshotHash
-  };
-  try {
-    const configuration = parseHmlCsosnConfiguration(persisted.fiscalConfiguration);
-    rules = technicalFixture ? createHmlTechnicalRuleSet(facts, decisionRow.data, configuration) : await createHmlNormalSaleRuleSet(facts, configuration);
-  } catch {
-    return failure(
-      422,
-      "HML_PERSISTED_CONFIGURATION_INVALID",
-      "Configura\xE7\xE3o fiscal do snapshot n\xE3o p\xF4de ser validada.",
-      { numberReserved: true }
-    );
-  }
-  const resolved = resolveFiscalDocument(facts, rules);
-  if (resolved.status !== "ready" || resolved.document.model !== saved.requested_model || !technicalFixture && !isSameFiscalModelDecision(
-    resolved.document.modelDecision,
-    persisted.emissionRequest.modelDecision
-  ))
-    return failure(
-      422,
-      "HML_PERSISTED_SNAPSHOT_INVALID",
-      "O snapshot persistido n\xE3o passou pela determina\xE7\xE3o fiscal.",
-      { blockers: resolved.status === "blocked" ? resolved.blockers : [], numberReserved: true }
-    );
-  try {
-    validateParanaIssuerIe(resolved.document.issuer.ie);
-  } catch (error) {
-    return failure(
-      422,
-      "HML_PERSISTED_ISSUER_IE_INVALID",
-      error instanceof Error ? error.message : "Inscri\xE7\xE3o estadual do snapshot inv\xE1lida.",
-      { numberReserved: true, sefazContacted: false }
-    );
-  }
-  const issuedAt = saoPauloTimestamp(reservation.issuedAt);
-  const randomCode = deriveNfeRandomCode(command.emissionRequestId);
-  const accessKey = generateNfeAccessKey({
-    ufCode: "41",
-    yearMonth: issuedAt.slice(2, 4) + issuedAt.slice(5, 7),
-    cnpj: resolved.document.issuer.cnpj,
-    model: resolved.document.model,
-    series: sequence.series,
-    number: reservation.number,
-    emissionType: "1",
-    randomCode
-  }).accessKey;
-  let signedXml;
-  try {
-    let xml = serializeFiscalDocument(facts, resolved.document, rules, {
-      accessKey,
-      series: Number(sequence.series),
-      number: reservation.number,
-      issuedAt
-    });
-    xml = appendResponsibleTechnician(xml, accessKey, tech);
-    await validateUnsignedNfeStructure(xml);
-    signedXml = signNfeXml(xml, cert.privateKeyPem, cert.certDerBase64);
-    await validateNfeAgainstOfficialSchema(signedXml);
-    await assertXmlFiscalSelections(facts, signedXml);
-  } catch (error) {
-    return failure(
-      422,
-      "HML_XML_INVALID",
-      error instanceof Error ? error.message : "XML HML inv\xE1lido.",
-      { numberReserved: true, sefazContacted: false }
-    );
-  }
-  const attemptToken = (0, import_node_crypto10.randomUUID)();
+  });
+  if (!reserved.ok) return reserved.result;
+  const { reservation } = reserved;
+  const built = await loadPersistedSnapshotAndSignXml({
+    db,
+    command,
+    reservation,
+    preflightModel: preflight.document.model,
+    sequence,
+    technicalFixture,
+    decisionData: decisionRow.data,
+    tech,
+    cert
+  });
+  if (!built.ok) return built.result;
+  const { accessKey, signedXml, resolvedDocument } = built;
+  const attemptToken = (0, import_node_crypto11.randomUUID)();
   const { data: documentId, error: insertError } = await db.rpc(
     "reserve_hml_nfe_outbound_with_replacement",
     {
@@ -7576,7 +7689,7 @@ async function emitHmlTechnical(db, command, candidate, appSettings) {
       p_signed_xml: signedXml,
       p_number: reservation.number,
       p_series: sequence.series,
-      p_decision_trace: resolved.document.decisions,
+      p_decision_trace: resolvedDocument.decisions,
       p_supersedes_document_id: command.supersedesDocumentId || null
     }
   );
@@ -7606,7 +7719,7 @@ async function emitHmlTechnical(db, command, candidate, appSettings) {
     accessKey,
     nfeNumber: reservation.number,
     series: sequence.series,
-    model: resolved.document.model,
+    model: resolvedDocument.model,
     environment: 2
   };
   try {
@@ -7626,10 +7739,13 @@ async function emitHmlTechnical(db, command, candidate, appSettings) {
 }
 
 // api/nfe/normal-sale/normalSalePreparation.ts
-var import_node_crypto12 = require("node:crypto");
+var import_node_crypto14 = require("node:crypto");
+
+// api/nfe/normal-sale/preparationRpcFailure.ts
+var import_node_crypto13 = require("node:crypto");
 
 // api/nfe/normal-sale/outboundStatus.ts
-var import_node_crypto11 = require("node:crypto");
+var import_node_crypto12 = require("node:crypto");
 
 // shared-utils/core/withTimeout.ts
 async function withTimeout(promise, timeoutMs, fallbackValue, label) {
@@ -7649,7 +7765,7 @@ async function withTimeout(promise, timeoutMs, fallbackValue, label) {
 
 // api/nfe/normal-sale/outboundStatus.ts
 var OUTBOUND_ATTEMPT_STATUS_TIMEOUT_MS = 5e3;
-async function readOutboundAttemptStatus(db, orderId, environment, emissionRequestId, diagnosticId = (0, import_node_crypto11.randomUUID)()) {
+async function readOutboundAttemptStatus(db, orderId, environment, emissionRequestId, diagnosticId = (0, import_node_crypto12.randomUUID)()) {
   const queryResults = await withTimeout(
     Promise.all([
       db.from("nfe_outbound_attempts").select(
@@ -7717,10 +7833,9 @@ async function readOutboundAttemptStatus(db, orderId, environment, emissionReque
   return { kind: "not_found" };
 }
 
-// api/nfe/normal-sale/normalSalePreparation.ts
-var OUTBOUND_PREPARATION_TIMEOUT_MS = 2e4;
+// api/nfe/normal-sale/preparationRpcFailure.ts
 function recordPreparationRpcFailure(emissionRequestId, error) {
-  const diagnosticId = (0, import_node_crypto12.randomUUID)();
+  const diagnosticId = (0, import_node_crypto13.randomUUID)();
   const candidate = error && typeof error === "object" ? error : {};
   const rawCode = typeof candidate.code === "string" ? candidate.code : void 0;
   const databaseCode = rawCode && /^[A-Za-z0-9_.-]{1,48}$/.test(rawCode) ? rawCode : void 0;
@@ -7830,10 +7945,15 @@ async function resolvePreparationRpcFailure(db, command, error, confirmedFailure
       }
     };
   if (attempt.state === "rejected" && document.status === "erro")
-    return outboundFailure(422, "FISCAL_SEFAZ_REJECTED", "A tentativa original est\xE1 registrada como rejeitada.", {
-      ...metadata3,
-      pending: false
-    });
+    return outboundFailure(
+      422,
+      "FISCAL_SEFAZ_REJECTED",
+      "A tentativa original est\xE1 registrada como rejeitada.",
+      {
+        ...metadata3,
+        pending: false
+      }
+    );
   if (attempt.state === "confirmed_not_found" && document.status === "erro")
     return outboundFailure(
       409,
@@ -7866,6 +7986,9 @@ async function resolvePreparationRpcFailure(db, command, error, confirmedFailure
     { ...metadata3, pending: true, state: "unknown" }
   );
 }
+
+// api/nfe/normal-sale/normalSalePreparation.ts
+var OUTBOUND_PREPARATION_TIMEOUT_MS = 2e4;
 async function executeCasPreparationLoop(ctx) {
   const {
     db,
@@ -8011,7 +8134,7 @@ async function executeCasPreparationLoop(ctx) {
           }
         }
       };
-    const token = (0, import_node_crypto12.randomUUID)();
+    const token = (0, import_node_crypto14.randomUUID)();
     let saved;
     try {
       saved = await withNfeEmissionStage(
@@ -8432,6 +8555,364 @@ async function dispatchNormalEmission(reqBody, authHeader, supabase, res) {
   return res.status(result.status).json(result.body);
 }
 
+// api/nfe/normal-sale/retryXmlValidation.ts
+async function validateStoredRetryDocumentXml(params) {
+  const { xml, accessKey, model, environment, nfeNumber, series } = params;
+  if (model === "55" && !hasResponsibleTechnicianCsrt(xml)) {
+    return "XML original sem CSRT exigido pela SEFA/PR; a retransmiss\xE3o imut\xE1vel foi bloqueada.";
+  }
+  const envelopeError = validateOrdinaryOutboundEnvelope({
+    xml,
+    accessKey,
+    model,
+    environment,
+    nfeNumber,
+    series
+  });
+  if (envelopeError) {
+    return "XML persistido n\xE3o confere com a chave e a numera\xE7\xE3o originais; retransmiss\xE3o bloqueada.";
+  }
+  await validateNfeAgainstOfficialSchema(xml);
+  return null;
+}
+
+// api/nfe/emit/emitRetryFlow.ts
+async function resolveRetryDocumentRequest(params) {
+  const { supabase, retryDocumentId, productionConfirmed } = params;
+  const { data, error } = await supabase.from("nfe_documents").select("*").eq("id", retryDocumentId).maybeSingle();
+  if (error || !data) {
+    return {
+      kind: "response",
+      status: 404,
+      body: {
+        success: false,
+        error: "Documento original n\xE3o encontrado para retransmiss\xE3o."
+      }
+    };
+  }
+  const retryDoc = data;
+  const orderId = String(retryDoc.order_id || "");
+  const model = String(retryDoc.modelo || "");
+  const selectedEnvironment = Number(retryDoc.ambiente);
+  if (selectedEnvironment === 1) {
+    const { data: orderForRetry, error: orderLookupError } = await supabase.from("orders").select("order_data").eq("id", orderId).maybeSingle();
+    if (orderLookupError || !orderForRetry) {
+      return {
+        kind: "response",
+        status: 503,
+        body: {
+          success: false,
+          code: "PRODUCTION_ORDER_GUARD_UNAVAILABLE",
+          error: "N\xE3o foi poss\xEDvel confirmar a elegibilidade do pedido antes da retransmiss\xE3o."
+        }
+      };
+    }
+    if (orderForRetry.order_data?.is_test === true) {
+      return {
+        kind: "response",
+        status: 403,
+        body: {
+          success: false,
+          code: "TEST_ORDER_PRODUCTION_BLOCKED",
+          error: "Pedidos marcados como teste n\xE3o podem ser retransmitidos em Produ\xE7\xE3o."
+        }
+      };
+    }
+  }
+  if (retryDoc.fiscal_ruleset_version === NORMAL_SALE_RULESET_VERSION) {
+    const result = await reconcileNormalSale(supabase, retryDoc.id, true, productionConfirmed);
+    return {
+      kind: "response",
+      status: result.status,
+      body: result.body
+    };
+  }
+  if (selectedEnvironment === 1) {
+    return {
+      kind: "response",
+      status: 503,
+      body: {
+        success: false,
+        code: "PRODUCTION_FISCAL_RULESET_REQUIRED",
+        error: "A retransmiss\xE3o produtiva ainda depende da pol\xEDtica fiscal de Produ\xE7\xE3o; nenhum XML HML ser\xE1 convertido ou reutilizado."
+      }
+    };
+  }
+  if (!orderId || ![1, 2].includes(selectedEnvironment) || !["55", "65"].includes(model)) {
+    return {
+      kind: "response",
+      status: 409,
+      body: {
+        success: false,
+        error: "Documento original sem pedido, modelo ou ambiente fiscal v\xE1lido."
+      }
+    };
+  }
+  const retryResponseMetadata = {
+    documentId: retryDoc.id,
+    orderId,
+    accessKey: String(retryDoc.chave_acesso || ""),
+    nfeNumber: Number(retryDoc.numero_nfe),
+    series: String(retryDoc.serie || ""),
+    model,
+    environment: selectedEnvironment
+  };
+  if (isHmlRuleSet(retryDoc.fiscal_ruleset_version)) {
+    const result = await retryHmlTechnical(supabase, retryDoc.id);
+    return {
+      kind: "response",
+      status: result.status,
+      body: result.body,
+      retryResponseMetadata
+    };
+  }
+  if (retryDoc.status !== "erro") {
+    return {
+      kind: "response",
+      status: 409,
+      body: {
+        success: false,
+        ...retryResponseMetadata,
+        error: "Apenas notas em situa\xE7\xE3o de Erro (217) podem ser retransmitidas."
+      },
+      retryResponseMetadata
+    };
+  }
+  if (String(retryDoc.motivo_status || "").indexOf("217") === -1 && String(retryDoc.motivo_status || "").toLowerCase().indexOf("n\xE3o consta") === -1) {
+    return {
+      kind: "response",
+      status: 400,
+      body: {
+        success: false,
+        ...retryResponseMetadata,
+        error: "Apenas notas n\xE3o encontradas na SEFAZ (217) podem ser retransmitidas sem nova numera\xE7\xE3o."
+      },
+      retryResponseMetadata
+    };
+  }
+  return {
+    kind: "continue",
+    retryDoc,
+    retryResponseMetadata,
+    orderId,
+    model,
+    selectedEnvironment
+  };
+}
+async function reactivateRetryDocument(params) {
+  const { supabase, retryDoc, retryResponseMetadata } = params;
+  const retryXml = typeof retryDoc.xml_nfe === "string" ? retryDoc.xml_nfe : "";
+  const retryXmlError = await validateStoredRetryDocumentXml({
+    xml: retryXml,
+    accessKey: String(retryDoc.chave_acesso || ""),
+    model: String(retryDoc.modelo),
+    environment: Number(retryDoc.ambiente),
+    nfeNumber: Number(retryDoc.numero_nfe),
+    series: String(retryDoc.serie || "")
+  });
+  if (retryXmlError) {
+    return {
+      kind: "response",
+      status: 409,
+      body: {
+        success: false,
+        ...retryResponseMetadata,
+        error: retryXmlError
+      }
+    };
+  }
+  const pfxBase64 = process.env.NFE_CERTIFICATE_BASE64;
+  if (!pfxBase64) {
+    return {
+      kind: "response",
+      status: 503,
+      body: {
+        success: false,
+        ...retryResponseMetadata,
+        error: "Certificado digital A1 n\xE3o configurado no servidor fiscal."
+      }
+    };
+  }
+  const retryCertificate = extractCertificateAndKey(
+    pfxBase64,
+    process.env.NFE_CERTIFICATE_PASSWORD || ""
+  );
+  const { data: reactivated, error: reactivateErr } = await supabase.from("nfe_documents").update({ status: "processando", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", retryDoc.id).eq("status", "erro").select("id").maybeSingle();
+  if (reactivateErr || !reactivated) {
+    return {
+      kind: "response",
+      status: 409,
+      body: {
+        success: false,
+        ...retryResponseMetadata,
+        error: "A nota n\xE3o p\xF4de ser reativada. Pode j\xE1 estar em processamento."
+      }
+    };
+  }
+  return {
+    kind: "ready",
+    documentId: retryDoc.id,
+    signedXml: retryXml,
+    // preserva a assinatura, chave e número da tentativa original
+    retryCertificate
+  };
+}
+
+// api/nfe/emit/emitNewEmissionPreparation.ts
+async function validateLegacyNewEmissionPrerequisites(params) {
+  const {
+    supabase,
+    orderId,
+    model,
+    selectedEnvironment,
+    nfeNumber,
+    series,
+    accessKey,
+    emissionRequestId,
+    fiscalSnapshotId,
+    fiscalSnapshotHash: fiscalSnapshotHash2
+  } = params;
+  let xml = params.xml;
+  const { data: fiscalSnapshot, error: snapshotError } = await supabase.from("nfe_fiscal_snapshots").select(
+    "id,emission_request_id,order_id,requested_model,environment,series,reserved_number,snapshot_sha256"
+  ).eq("id", String(fiscalSnapshotId)).maybeSingle();
+  if (snapshotError || !fiscalSnapshot || fiscalSnapshot.emission_request_id !== String(emissionRequestId) || fiscalSnapshot.order_id !== String(orderId) || fiscalSnapshot.requested_model !== String(model) || Number(fiscalSnapshot.environment) !== selectedEnvironment || fiscalSnapshot.series !== String(series || "1") || Number(fiscalSnapshot.reserved_number) !== Number(nfeNumber) || fiscalSnapshot.snapshot_sha256 !== String(fiscalSnapshotHash2)) {
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        success: false,
+        error: "O snapshot fiscal n\xE3o corresponde a esta tentativa de emiss\xE3o."
+      }
+    };
+  }
+  const { data: settingsRow, error: settingsErr } = await supabase.from("settings").select("data").eq("id", "app").maybeSingle();
+  if (settingsErr || !settingsRow?.data) {
+    return {
+      ok: false,
+      status: 503,
+      body: {
+        success: false,
+        error: "Configura\xE7\xE3o fiscal indispon\xEDvel para validar o estabelecimento."
+      }
+    };
+  }
+  const settings = settingsRow.data;
+  const configuredMunicipality = String(settings.companyCMun || "");
+  const xmlMunicipality = String(xml).match(/<cMunFG>(\d{7})<\/cMunFG>/)?.[1];
+  if (!/^\d{7}$/.test(configuredMunicipality) || xmlMunicipality !== configuredMunicipality) {
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        success: false,
+        error: "O munic\xEDpio do fato gerador no XML n\xE3o corresponde ao munic\xEDpio configurado para o estabelecimento."
+      }
+    };
+  }
+  if (String(model) === "55") {
+    const responsibleTechnician = getResponsibleTechnicianConfig(
+      process.env,
+      selectedEnvironment
+    );
+    if (!responsibleTechnician) {
+      return {
+        ok: false,
+        status: 503,
+        body: {
+          success: false,
+          error: "Configura\xE7\xE3o segura do respons\xE1vel t\xE9cnico/CSRT indispon\xEDvel para NF-e."
+        }
+      };
+    }
+    try {
+      xml = appendResponsibleTechnician(xml, String(accessKey), responsibleTechnician);
+      await validateNfeAgainstOfficialSchema(xml);
+    } catch {
+      return {
+        ok: false,
+        status: 400,
+        body: {
+          success: false,
+          error: "N\xE3o foi poss\xEDvel preparar o grupo do respons\xE1vel t\xE9cnico da NF-e."
+        }
+      };
+    }
+  }
+  return { ok: true, xml };
+}
+async function reserveNewEmissionDocument(params) {
+  const {
+    supabase,
+    orderId,
+    model,
+    selectedEnvironment,
+    emissionRequestId,
+    accessKey,
+    xml,
+    nfeNumber,
+    series
+  } = params;
+  const isHomologacao = selectedEnvironment === 2;
+  const documentStatus = isHomologacao ? "homologada" : "autorizada";
+  const { data: existingAuthorized } = await supabase.from("nfe_documents").select("id").eq("order_id", orderId).eq("status", documentStatus).limit(1).maybeSingle();
+  if (existingAuthorized) {
+  }
+  try {
+    const { data: reservedId, error: rpcErr } = await supabase.rpc(
+      "reserve_nfe_outbound_emission",
+      {
+        p_order_id: orderId,
+        p_modelo: String(model),
+        p_ambiente: selectedEnvironment,
+        p_emission_request_id: emissionRequestId,
+        p_chave_acesso: accessKey,
+        p_xml_nfe: xml,
+        p_numero_nfe: Number(nfeNumber),
+        p_serie: String(series || "1")
+      }
+    );
+    if (rpcErr) {
+      if (rpcErr.message.includes("ALREADY_ACTIVE")) {
+        return {
+          ok: false,
+          status: 409,
+          body: {
+            success: false,
+            pending: true,
+            documentId: rpcErr.message.split(":")[2],
+            error: "J\xE1 existe uma tentativa ativa ou em andamento para esse pedido. Consulte a situa\xE7\xE3o."
+          }
+        };
+      }
+      if (rpcErr.message.includes("DUPLICATE_IDEMPOTENCY")) {
+        return {
+          ok: false,
+          status: 409,
+          body: {
+            success: false,
+            error: "Esta tentativa (ID de requisi\xE7\xE3o) j\xE1 foi registrada."
+          }
+        };
+      }
+      throw rpcErr;
+    }
+    return { ok: true, documentId: String(reservedId) };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      body: {
+        success: false,
+        error: "N\xE3o foi poss\xEDvel reservar a emiss\xE3o de forma at\xF4mica. Tente novamente."
+      }
+    };
+  }
+}
+
+// api/nfe/emit/emitSefazDispatch.ts
+var import_node_crypto15 = require("node:crypto");
+
 // api/nfe/normal-sale/retryAuthorizedInvoiceItems.ts
 async function syncRetryAuthorizedInvoiceItems(params) {
   const { db, documentId, signedXml } = params;
@@ -8469,25 +8950,95 @@ async function syncRetryAuthorizedInvoiceItems(params) {
   }
 }
 
-// api/nfe/normal-sale/retryXmlValidation.ts
-async function validateStoredRetryDocumentXml(params) {
-  const { xml, accessKey, model, environment, nfeNumber, series } = params;
-  if (model === "55" && !hasResponsibleTechnicianCsrt(xml)) {
-    return "XML original sem CSRT exigido pela SEFA/PR; a retransmiss\xE3o imut\xE1vel foi bloqueada.";
-  }
-  const envelopeError = validateOrdinaryOutboundEnvelope({
-    xml,
-    accessKey,
+// api/nfe/emit/emitSefazDispatch.ts
+async function dispatchEmitToSefaz(params) {
+  const {
+    res,
+    supabase,
+    documentId,
+    signedXml,
     model,
-    environment,
-    nfeNumber,
-    series
-  });
-  if (envelopeError) {
-    return "XML persistido n\xE3o confere com a chave e a numera\xE7\xE3o originais; retransmiss\xE3o bloqueada.";
+    selectedEnvironment,
+    emissionRequestId,
+    certPem,
+    privateKeyPem,
+    retryResponseMetadata,
+    onTransmissionStart
+  } = params;
+  const idLote = String(Date.now()).slice(-15);
+  const enviNfeXml = `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><idLote>${idLote}</idLote><indSinc>1</indSinc>${embeddedNfeXml(signedXml)}</enviNFe>`;
+  const isHomologacao = selectedEnvironment === 2;
+  const sefazUrl = getNfeAuthorizationEndpoint(String(model), selectedEnvironment);
+  console.log(
+    `[NF-e Emit] Enviando lote ${idLote} para SEFAZ-PR (${isHomologacao ? "Homologa\xE7\xE3o" : "Produ\xE7\xE3o"})...`
+  );
+  let sefazResponseXml;
+  try {
+    onTransmissionStart();
+    sefazResponseXml = await withNfeEmissionStage(
+      "sefaz_transmission",
+      () => sendSoapToSefaz({
+        url: sefazUrl,
+        action: "http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote",
+        xmlPayload: enviNfeXml,
+        certPem,
+        privateKeyPem
+      }),
+      { environment: selectedEnvironment, model }
+    );
+  } catch (soapErr) {
+    const diagnosticId = (0, import_node_crypto15.randomUUID)();
+    const transportDiagnostic = sefazTransportDiagnostic(soapErr);
+    const attemptDiagnostic = { diagnosticId, emissionRequestId, ...transportDiagnostic };
+    console.error("[NF-e Emit] Falha de transporte:", { documentId, ...attemptDiagnostic });
+    await supabase.from("nfe_documents").update({
+      status: "pendente",
+      motivo_status: `Resultado da transmiss\xE3o n\xE3o confirmado: ${JSON.stringify(attemptDiagnostic)}`,
+      xml_nfe: signedXml,
+      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+    }).eq("id", documentId);
+    return res.status(502).json({
+      success: false,
+      pending: true,
+      ...retryResponseMetadata,
+      documentId,
+      signedXml,
+      diagnosticId,
+      diagnosticStage: "sefaz-transmission",
+      transportDiagnostic,
+      error: "Transmiss\xE3o sem resposta confirmada. Consulte a chave original antes de tentar novamente."
+    });
   }
-  await validateNfeAgainstOfficialSchema(xml);
-  return null;
+  const parsed = parseSefazAuthorization(sefazResponseXml);
+  const documentStatus = parsed.authorized ? isHomologacao ? "homologada" : "autorizada" : parsed.pending ? "pendente" : "erro";
+  const { error: documentPersistError } = await supabase.from("nfe_documents").update({
+    status: documentStatus,
+    motivo_status: parsed.xMotivo || `SEFAZ cStat ${parsed.cStat || "desconhecido"}`,
+    xml_nfe: signedXml,
+    xml_protocolo: sefazResponseXml,
+    numero_protocolo: parsed.protocolNumber || null,
+    updated_at: (/* @__PURE__ */ new Date()).toISOString()
+  }).eq("id", documentId);
+  let fiscalSnapshotSyncError = false;
+  if (parsed.authorized) {
+    fiscalSnapshotSyncError = await syncRetryAuthorizedInvoiceItems({
+      db: supabase,
+      documentId,
+      signedXml
+    });
+  }
+  return res.status(200).json({
+    success: parsed.authorized,
+    ...retryResponseMetadata,
+    pending: parsed.pending,
+    cStat: parsed.cStat,
+    xMotivo: parsed.xMotivo,
+    protocolNumber: parsed.protocolNumber,
+    protocolDate: parsed.protocolDate,
+    reconciliationRequired: fiscalSnapshotSyncError || Boolean(documentPersistError),
+    signedXml,
+    sefazResponseXml
+  });
 }
 
 // api/nfe/emit.ts
@@ -8574,80 +9125,21 @@ async function handler(req, res) {
         error: fiscalAuthorization.message
       });
     if (req.body.retryDocumentId) {
-      const { data, error } = await supabase.from("nfe_documents").select("*").eq("id", String(req.body.retryDocumentId)).maybeSingle();
-      if (error || !data)
-        return res.status(404).json({
-          success: false,
-          error: "Documento original n\xE3o encontrado para retransmiss\xE3o."
-        });
-      retryDoc = data;
-      orderId = String(retryDoc.order_id || "");
-      model = String(retryDoc.modelo || "");
-      selectedEnvironment = Number(retryDoc.ambiente);
-      if (selectedEnvironment === 1) {
-        if (!supabase) {
-          return res.status(503).json({
-            success: false,
-            code: "PRODUCTION_ORDER_GUARD_UNAVAILABLE",
-            error: "N\xE3o foi poss\xEDvel consultar o pedido antes da retransmiss\xE3o."
-          });
-        }
-        const { data: orderForRetry, error: orderLookupError } = await supabase.from("orders").select("order_data").eq("id", orderId).maybeSingle();
-        if (orderLookupError || !orderForRetry) {
-          return res.status(503).json({
-            success: false,
-            code: "PRODUCTION_ORDER_GUARD_UNAVAILABLE",
-            error: "N\xE3o foi poss\xEDvel confirmar a elegibilidade do pedido antes da retransmiss\xE3o."
-          });
-        }
-        if (orderForRetry.order_data?.is_test === true) {
-          return res.status(403).json({
-            success: false,
-            code: "TEST_ORDER_PRODUCTION_BLOCKED",
-            error: "Pedidos marcados como teste n\xE3o podem ser retransmitidos em Produ\xE7\xE3o."
-          });
-        }
+      const retryResolution = await resolveRetryDocumentRequest({
+        supabase,
+        retryDocumentId: String(req.body.retryDocumentId),
+        productionConfirmed: req.body.productionConfirmed === true
+      });
+      if (retryResolution.retryResponseMetadata) {
+        retryResponseMetadata = retryResolution.retryResponseMetadata;
       }
-      if (retryDoc.fiscal_ruleset_version === NORMAL_SALE_RULESET_VERSION) {
-        const result = await reconcileNormalSale(supabase, retryDoc.id, true, req.body.productionConfirmed === true);
-        return res.status(result.status).json(result.body);
+      if (retryResolution.kind === "response") {
+        return res.status(retryResolution.status).json(retryResolution.body);
       }
-      if (selectedEnvironment === 1)
-        return res.status(503).json({
-          success: false,
-          code: "PRODUCTION_FISCAL_RULESET_REQUIRED",
-          error: "A retransmiss\xE3o produtiva ainda depende da pol\xEDtica fiscal de Produ\xE7\xE3o; nenhum XML HML ser\xE1 convertido ou reutilizado."
-        });
-      if (!orderId || ![1, 2].includes(selectedEnvironment) || !["55", "65"].includes(model))
-        return res.status(409).json({
-          success: false,
-          error: "Documento original sem pedido, modelo ou ambiente fiscal v\xE1lido."
-        });
-      retryResponseMetadata = {
-        documentId: retryDoc.id,
-        orderId,
-        accessKey: String(retryDoc.chave_acesso || ""),
-        nfeNumber: Number(retryDoc.numero_nfe),
-        series: String(retryDoc.serie || ""),
-        model,
-        environment: selectedEnvironment
-      };
-      if (isHmlRuleSet(retryDoc.fiscal_ruleset_version)) {
-        const result = await retryHmlTechnical(supabase, retryDoc.id);
-        return res.status(result.status).json(result.body);
-      }
-      if (retryDoc.status !== "erro")
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: "Apenas notas em situa\xE7\xE3o de Erro (217) podem ser retransmitidas."
-        });
-      if (String(retryDoc.motivo_status || "").indexOf("217") === -1 && String(retryDoc.motivo_status || "").toLowerCase().indexOf("n\xE3o consta") === -1)
-        return res.status(400).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: "Apenas notas n\xE3o encontradas na SEFAZ (217) podem ser retransmitidas sem nova numera\xE7\xE3o."
-        });
+      retryDoc = retryResolution.retryDoc;
+      orderId = retryResolution.orderId;
+      model = retryResolution.model;
+      selectedEnvironment = retryResolution.selectedEnvironment;
     }
     if (selectedEnvironment === 1 && productionConfirmed !== true)
       return res.status(400).json({
@@ -8670,142 +9162,54 @@ async function handler(req, res) {
       });
     }
     if (!req.body.retryDocumentId) {
-      const { data: fiscalSnapshot, error: snapshotError } = await supabase.from("nfe_fiscal_snapshots").select(
-        "id,emission_request_id,order_id,requested_model,environment,series,reserved_number,snapshot_sha256"
-      ).eq("id", String(fiscalSnapshotId)).maybeSingle();
-      if (snapshotError || !fiscalSnapshot || fiscalSnapshot.emission_request_id !== String(emissionRequestId) || fiscalSnapshot.order_id !== String(orderId) || fiscalSnapshot.requested_model !== String(model) || Number(fiscalSnapshot.environment) !== selectedEnvironment || fiscalSnapshot.series !== String(series || "1") || Number(fiscalSnapshot.reserved_number) !== Number(nfeNumber) || fiscalSnapshot.snapshot_sha256 !== String(fiscalSnapshotHash2)) {
-        return res.status(409).json({
-          success: false,
-          error: "O snapshot fiscal n\xE3o corresponde a esta tentativa de emiss\xE3o."
-        });
-      }
-    }
-    let settings = {};
-    if (!req.body.retryDocumentId) {
-      const { data: settingsRow, error: settingsErr } = await supabase.from("settings").select("data").eq("id", "app").maybeSingle();
-      if (settingsErr || !settingsRow?.data)
-        return res.status(503).json({
-          success: false,
-          error: "Configura\xE7\xE3o fiscal indispon\xEDvel para validar o estabelecimento."
-        });
-      settings = settingsRow.data;
-    }
-    if (!req.body.retryDocumentId) {
-      const configuredMunicipality = String(settings.companyCMun || "");
-      const xmlMunicipality = String(xml).match(/<cMunFG>(\d{7})<\/cMunFG>/)?.[1];
-      if (!/^\d{7}$/.test(configuredMunicipality) || xmlMunicipality !== configuredMunicipality)
-        return res.status(409).json({
-          success: false,
-          error: "O munic\xEDpio do fato gerador no XML n\xE3o corresponde ao munic\xEDpio configurado para o estabelecimento."
-        });
-    }
-    if (!req.body.retryDocumentId && String(model) === "55") {
-      const responsibleTechnician = getResponsibleTechnicianConfig(
-        process.env,
-        selectedEnvironment
-      );
-      if (!responsibleTechnician)
-        return res.status(503).json({
-          success: false,
-          error: "Configura\xE7\xE3o segura do respons\xE1vel t\xE9cnico/CSRT indispon\xEDvel para NF-e."
-        });
-      try {
-        xml = appendResponsibleTechnician(xml, String(accessKey), responsibleTechnician);
-        await validateNfeAgainstOfficialSchema(xml);
-      } catch {
-        return res.status(400).json({
-          success: false,
-          error: "N\xE3o foi poss\xEDvel preparar o grupo do respons\xE1vel t\xE9cnico da NF-e."
-        });
-      }
+      const prereqs = await validateLegacyNewEmissionPrerequisites({
+        supabase,
+        xml,
+        orderId,
+        model,
+        selectedEnvironment,
+        nfeNumber,
+        series,
+        accessKey,
+        emissionRequestId,
+        fiscalSnapshotId,
+        fiscalSnapshotHash: fiscalSnapshotHash2
+      });
+      if (!prereqs.ok) return res.status(prereqs.status).json(prereqs.body);
+      xml = prereqs.xml;
     }
     let documentId;
     let signedXml = String(xml);
     if (req.body.retryDocumentId) {
       if (!retryDoc)
         return res.status(404).json({ success: false, error: "Documento original n\xE3o encontrado para retransmiss\xE3o." });
-      const retryXml = typeof retryDoc.xml_nfe === "string" ? retryDoc.xml_nfe : "";
-      const retryXmlError = await validateStoredRetryDocumentXml({
-        xml: retryXml,
-        accessKey: String(retryDoc.chave_acesso || ""),
-        model: String(retryDoc.modelo),
-        environment: Number(retryDoc.ambiente),
-        nfeNumber: Number(retryDoc.numero_nfe),
-        series: String(retryDoc.serie || "")
+      const reactivated = await reactivateRetryDocument({
+        supabase,
+        retryDoc,
+        retryResponseMetadata
       });
-      if (retryXmlError) {
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: retryXmlError
-        });
+      if (reactivated.kind === "response") {
+        return res.status(reactivated.status).json(reactivated.body);
       }
-      const pfxBase642 = process.env.NFE_CERTIFICATE_BASE64;
-      if (!pfxBase642)
-        return res.status(503).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: "Certificado digital A1 n\xE3o configurado no servidor fiscal."
-        });
-      retryCertificate = extractCertificateAndKey(
-        pfxBase642,
-        process.env.NFE_CERTIFICATE_PASSWORD || ""
-      );
-      const { data: reactivated, error: reactivateErr } = await supabase.from("nfe_documents").update({ status: "processando", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", retryDoc.id).eq("status", "erro").select("id").maybeSingle();
-      if (reactivateErr || !reactivated)
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: "A nota n\xE3o p\xF4de ser reativada. Pode j\xE1 estar em processamento."
-        });
-      documentId = retryDoc.id;
-      signedXml = retryXml;
+      documentId = reactivated.documentId;
+      signedXml = reactivated.signedXml;
+      retryCertificate = reactivated.retryCertificate;
       reservedDocumentId = documentId;
     } else {
-      const isHomologacao2 = selectedEnvironment === 2;
-      const documentStatus2 = isHomologacao2 ? "homologada" : "autorizada";
-      const { data: existingAuthorized } = await supabase.from("nfe_documents").select("id").eq("order_id", orderId).eq("status", documentStatus2).limit(1).maybeSingle();
-      if (existingAuthorized) {
-      }
-      try {
-        const { data: reservedId, error: rpcErr } = await supabase.rpc(
-          "reserve_nfe_outbound_emission",
-          {
-            p_order_id: orderId,
-            p_modelo: String(model),
-            p_ambiente: selectedEnvironment,
-            p_emission_request_id: emissionRequestId,
-            p_chave_acesso: accessKey,
-            p_xml_nfe: xml,
-            p_numero_nfe: Number(nfeNumber),
-            p_serie: String(series || "1")
-          }
-        );
-        if (rpcErr) {
-          if (rpcErr.message.includes("ALREADY_ACTIVE")) {
-            return res.status(409).json({
-              success: false,
-              pending: true,
-              documentId: rpcErr.message.split(":")[2],
-              error: "J\xE1 existe uma tentativa ativa ou em andamento para esse pedido. Consulte a situa\xE7\xE3o."
-            });
-          }
-          if (rpcErr.message.includes("DUPLICATE_IDEMPOTENCY")) {
-            return res.status(409).json({
-              success: false,
-              error: "Esta tentativa (ID de requisi\xE7\xE3o) j\xE1 foi registrada."
-            });
-          }
-          throw rpcErr;
-        }
-        documentId = String(reservedId);
-        reservedDocumentId = documentId;
-      } catch {
-        return res.status(503).json({
-          success: false,
-          error: "N\xE3o foi poss\xEDvel reservar a emiss\xE3o de forma at\xF4mica. Tente novamente."
-        });
-      }
+      const reserved = await reserveNewEmissionDocument({
+        supabase,
+        orderId,
+        model,
+        selectedEnvironment,
+        emissionRequestId,
+        accessKey,
+        xml,
+        nfeNumber,
+        series
+      });
+      if (!reserved.ok) return res.status(reserved.status).json(reserved.body);
+      documentId = reserved.documentId;
+      reservedDocumentId = documentId;
     }
     const pfxBase64 = process.env.NFE_CERTIFICATE_BASE64;
     const pfxPassword = process.env.NFE_CERTIFICATE_PASSWORD;
@@ -8827,82 +9231,20 @@ async function handler(req, res) {
       signedXml = signNfeXml(String(xml), privateKeyPem, certDerBase64);
     }
     if (!req.body.retryDocumentId) await validateNfeAgainstOfficialSchema(signedXml);
-    const idLote = String(Date.now()).slice(-15);
-    const enviNfeXml = `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><idLote>${idLote}</idLote><indSinc>1</indSinc>${embeddedNfeXml(signedXml)}</enviNFe>`;
-    const isHomologacao = selectedEnvironment === 2;
-    const sefazUrl = getNfeAuthorizationEndpoint(
-      String(model),
-      selectedEnvironment
-    );
-    console.log(
-      `[NF-e Emit] Enviando lote ${idLote} para SEFAZ-PR (${isHomologacao ? "Homologa\xE7\xE3o" : "Produ\xE7\xE3o"})...`
-    );
-    let sefazResponseXml;
-    try {
-      transmissionStarted = true;
-      sefazResponseXml = await withNfeEmissionStage(
-        "sefaz_transmission",
-        () => sendSoapToSefaz({
-          url: sefazUrl,
-          action: "http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote",
-          xmlPayload: enviNfeXml,
-          certPem,
-          privateKeyPem
-        }),
-        { environment: selectedEnvironment, model }
-      );
-    } catch (soapErr) {
-      const diagnosticId = (0, import_node_crypto13.randomUUID)();
-      const transportDiagnostic = sefazTransportDiagnostic(soapErr);
-      const attemptDiagnostic = { diagnosticId, emissionRequestId, ...transportDiagnostic };
-      console.error("[NF-e Emit] Falha de transporte:", { documentId, ...attemptDiagnostic });
-      await supabase.from("nfe_documents").update({
-        status: "pendente",
-        motivo_status: `Resultado da transmiss\xE3o n\xE3o confirmado: ${JSON.stringify(attemptDiagnostic)}`,
-        xml_nfe: signedXml,
-        updated_at: (/* @__PURE__ */ new Date()).toISOString()
-      }).eq("id", documentId);
-      return res.status(502).json({
-        success: false,
-        pending: true,
-        ...retryResponseMetadata,
-        documentId,
-        signedXml,
-        diagnosticId,
-        diagnosticStage: "sefaz-transmission",
-        transportDiagnostic,
-        error: "Transmiss\xE3o sem resposta confirmada. Consulte a chave original antes de tentar novamente."
-      });
-    }
-    const parsed = parseSefazAuthorization(sefazResponseXml);
-    const documentStatus = parsed.authorized ? isHomologacao ? "homologada" : "autorizada" : parsed.pending ? "pendente" : "erro";
-    const { error: documentPersistError } = await supabase.from("nfe_documents").update({
-      status: documentStatus,
-      motivo_status: parsed.xMotivo || `SEFAZ cStat ${parsed.cStat || "desconhecido"}`,
-      xml_nfe: signedXml,
-      xml_protocolo: sefazResponseXml,
-      numero_protocolo: parsed.protocolNumber || null,
-      updated_at: (/* @__PURE__ */ new Date()).toISOString()
-    }).eq("id", documentId);
-    let fiscalSnapshotSyncError = false;
-    if (parsed.authorized) {
-      fiscalSnapshotSyncError = await syncRetryAuthorizedInvoiceItems({
-        db: supabase,
-        documentId,
-        signedXml
-      });
-    }
-    return res.status(200).json({
-      success: parsed.authorized,
-      ...retryResponseMetadata,
-      pending: parsed.pending,
-      cStat: parsed.cStat,
-      xMotivo: parsed.xMotivo,
-      protocolNumber: parsed.protocolNumber,
-      protocolDate: parsed.protocolDate,
-      reconciliationRequired: fiscalSnapshotSyncError || Boolean(documentPersistError),
+    return await dispatchEmitToSefaz({
+      res,
+      supabase,
+      documentId,
       signedXml,
-      sefazResponseXml
+      model,
+      selectedEnvironment,
+      emissionRequestId,
+      certPem,
+      privateKeyPem,
+      retryResponseMetadata,
+      onTransmissionStart: () => {
+        transmissionStarted = true;
+      }
     });
   } catch (err) {
     console.error("[NF-e Emit] Erro inesperado:", err);

@@ -1,25 +1,16 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  Eye,
-  MoreVertical,
-  Pencil,
-  Play,
-  RotateCcw,
-} from 'lucide-react-native';
 import type React from 'react';
 import { useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, TouchableOpacity } from 'react-native';
 import { useMobileLabels } from '../../stock/labels/MobileLabelsProvider';
 import { useMobileProductCardState } from '../hooks/useMobileProductCardState';
+import { MobileProductCardHeader } from './MobileProductCardHeader';
 import { MobileProductCardIdentity } from './MobileProductCardIdentity';
 import { MobileProductCardSummary } from './MobileProductCardSummary';
 import { MobileProductActionsMenu } from './MobileProductActionsMenu';
 import { MobileProductVariationActionsMenu } from './MobileProductVariationActionsMenu';
 import { MobileProductVariationList } from './MobileProductVariationList';
-import { MergedBadge } from './MergedBadge';
 import { styles } from './MobileProductCard.styles';
-import { flattenFormErrors, useZodForm } from '../../../hooks/useZodForm';
+import { useZodForm } from '../../../hooks/useZodForm';
 import { productRestoreFromTrashFormSchema } from '../../../../../shared-utils/productVariationOperationFormSchemas';
 import { getMobileProductCompositionCardItems } from '../domain/mobileProductCardDisplay';
 import {
@@ -132,6 +123,7 @@ export const MobileProductCard: React.FC<Props> = ({
     canPrintLabels,
     canEdit,
   });
+  void cardPromoPrice;
   const compositionCardItems = getMobileProductCompositionCardItems(product);
   const singleVariationActionRequirements = getMobileVariationActionRequirements(
     product,
@@ -169,152 +161,33 @@ export const MobileProductCard: React.FC<Props> = ({
         !isActive && !isDraft && !isSalvado && styles.deactivatedCard,
       ]}
     >
-      {/* Linha Superior: Botão Variações + Código + Atalhos de Ação */}
-      <View style={styles.topRow}>
-        <View style={styles.codeRow}>
-          {hasExpandableVars && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setExpanded((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={`${expanded ? 'Ocultar' : 'Mostrar'} variações de ${
-                product.name || 'produto'
-              } (${variations.length})`}
-              accessibilityState={{ expanded }}
-              accessibilityHint="Expande ou recolhe as variações deste produto."
-              style={[styles.varToggleBtn, dark && styles.darkVarToggleBtn]}
-            >
-              {expanded ? (
-                <ChevronDown size={14} color={dark ? '#93c5fd' : '#2563eb'} />
-              ) : (
-                <ChevronRight size={14} color={dark ? '#93c5fd' : '#2563eb'} />
-              )}
-              <Text style={[styles.varToggleText, dark && styles.darkVarToggleText]}>
-                Variações ({variations.length})
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          <Text style={[styles.codeBadge, dark && styles.darkCodeBadge]}>{displaySku}</Text>
-
-          {isDraft && (
-            <View style={styles.draftBadge}>
-              <Text style={styles.draftBadgeText}>Rascunho</Text>
-            </View>
-          )}
-
-          {isMerged && (
-            <MergedBadge
-              targetVariationId={
-                singleVariation?.merged_to_variation_id || singleVariation?.mergedToVariationId
-              }
-              dark={dark}
-              size="xs"
-            />
-          )}
-        </View>
-
-        {/* Atalhos: Editar Rápido e Menu de 3 Pontinhos */}
-        <View style={styles.headerActions}>
-          {showTrash && !isLabelOnlyProfile && onRestore && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={(e) => {
-                e.stopPropagation();
-                void restoreForm.validateAndRun(
-                  { productId: String(product?.id ?? ''), action: 'restore' },
-                  ({ productId }) => onRestore(productId),
-                  (errors) => {
-                    const message = Object.values(flattenFormErrors(errors))[0];
-                    Alert.alert(
-                      'Não foi possível restaurar o produto',
-                      message || 'Confira os dados do produto e tente novamente.'
-                    );
-                  }
-                );
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Restaurar ${product.name || 'produto'}`}
-              style={[styles.actionIconBtn, dark && styles.darkBtn]}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <RotateCcw size={15} color={dark ? '#86efac' : '#16a34a'} />
-            </TouchableOpacity>
-          )}
-          {canEdit && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={(e) => {
-                e.stopPropagation();
-                onEdit(product);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isDraft ? 'Retomar cadastro' : `Editar ${product.name || 'produto'}`
-              }
-              style={[styles.actionIconBtn, dark && styles.darkBtn]}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              {isDraft ? (
-                <Play size={14} color={dark ? '#60a5fa' : '#2563eb'} />
-              ) : (
-                <Pencil size={14} color={dark ? '#cbd5e1' : '#64748b'} />
-              )}
-            </TouchableOpacity>
-          )}
-
-          {!canEdit && !isLabelOnlyProfile && canViewDetails && onViewDetails && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={(e) => {
-                e.stopPropagation();
-                onViewDetails(product);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Ver detalhes de ${product.name || 'produto'}`}
-              style={[styles.actionIconBtn, dark && styles.darkBtn]}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Eye size={15} color={dark ? '#93c5fd' : '#2563eb'} />
-            </TouchableOpacity>
-          )}
-
-          {isSingleVariationCard ? (
-            canShowVariationMenu ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  setVariationMenuVisible(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Ações da variação ${displayTitle}`}
-                style={styles.menuActionIconBtn}
-                hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
-              >
-                <MoreVertical size={15} color={dark ? '#cbd5e1' : '#64748b'} />
-              </TouchableOpacity>
-            ) : null
-          ) : (
-            !isLabelOnlyProfile &&
-            (canEdit || canDeleteFromMenu || onShowOrders) && (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  setMenuVisible(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Opções de ${product.name || 'produto'}`}
-                style={styles.menuActionIconBtn}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <MoreVertical size={15} color={dark ? '#cbd5e1' : '#64748b'} />
-              </TouchableOpacity>
-            )
-          )}
-        </View>
-      </View>
+      <MobileProductCardHeader
+        product={product}
+        dark={dark}
+        displaySku={displaySku}
+        displayTitle={displayTitle}
+        hasExpandableVars={hasExpandableVars}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded((prev) => !prev)}
+        variationsCount={variations.length}
+        isDraft={isDraft}
+        isMerged={isMerged}
+        singleVariation={singleVariation}
+        showTrash={showTrash}
+        isLabelOnlyProfile={isLabelOnlyProfile}
+        canEdit={canEdit}
+        canDeleteFromMenu={canDeleteFromMenu}
+        canViewDetails={canViewDetails}
+        isSingleVariationCard={isSingleVariationCard}
+        canShowVariationMenu={canShowVariationMenu}
+        restoreForm={restoreForm}
+        onRestore={onRestore}
+        onEdit={onEdit}
+        onViewDetails={onViewDetails}
+        onShowOrders={onShowOrders}
+        onOpenVariationMenu={() => setVariationMenuVisible(true)}
+        onOpenMenu={() => setMenuVisible(true)}
+      />
 
       <MobileProductCardIdentity
         product={product}
@@ -361,7 +234,6 @@ export const MobileProductCard: React.FC<Props> = ({
         }
       />
 
-      {/* Variações Filhas Expandidas */}
       {hasExpandableVars && expanded && (
         <MobileProductVariationList
           variations={variations}
@@ -385,7 +257,6 @@ export const MobileProductCard: React.FC<Props> = ({
         />
       )}
 
-      {/* Modal de Ações dos 3 Pontinhos (Produto Pai / Geral) */}
       <MobileProductActionsMenu
         visible={menuVisible && !isSingleVariationCard}
         dark={dark}
@@ -413,7 +284,6 @@ export const MobileProductCard: React.FC<Props> = ({
         onShowOrders={cardActionAvailability.canShowLinkedOrders ? onShowOrders : undefined}
       />
 
-      {/* Modal de Ações da Variação Única */}
       {singleVariation && (
         <MobileProductVariationActionsMenu
           visible={variationMenuVisible}

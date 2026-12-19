@@ -57,26 +57,40 @@ export async function matchCustomerByPhone(
     return { status: 'unlinked', customer: null, ambiguityList: [] };
   }
 
-  // Monta filtro OR para os candidatos de busca (ex: phone.eq.11999999999,phone.ilike.%11999999999%)
-  // Para evitar queries gigantes, usa os 4 candidatos mais estáveis
-  const phoneFilters = candidates
-    .slice(0, 6)
-    .map((c) => `phone.ilike.%${c.replace(/[^0-9]/g, '')}%`)
-    .join(',');
+  // Filtragem precisa em memória comparando dígitos normalizados e DDD
+  const targetParsed = parseBrazilianPhone(phone);
+  let data: any[] | null = null;
+  let error: any = null;
 
-  const { data, error } = await supabase
-    .from('people')
-    .select(CUSTOMER_QUERY_COLUMNS)
-    .or(phoneFilters)
-    .or('deleted.is.null,deleted.eq.false')
-    .limit(20);
+  if (targetParsed.isBrazilian && targetParsed.ddd && targetParsed.number.length >= 8) {
+    const response = await supabase.rpc('find_people_by_phone_last8', {
+      p_last8: [targetParsed.number.slice(-8)],
+      p_person_type: null,
+      p_limit: 20,
+    });
+    data = response.data;
+    error = response.error;
+  } else {
+    // Fallback para números internacionais/não brasileiros ou curtos
+    const phoneFilters = candidates
+      .slice(0, 6)
+      .map((c) => `phone.ilike.%${c.replace(/[^0-9]/g, '')}%`)
+      .join(',');
+
+    const response = await supabase
+      .from('people')
+      .select(CUSTOMER_QUERY_COLUMNS)
+      .or(phoneFilters)
+      .or('deleted.is.null,deleted.eq.false')
+      .limit(20);
+    data = response.data;
+    error = response.error;
+  }
 
   if (error || !data || data.length === 0) {
     return { status: 'unlinked', customer: null, ambiguityList: [] };
   }
 
-  // Filtragem precisa em memória comparando dígitos normalizados e DDD
-  const targetParsed = parseBrazilianPhone(phone);
   const matchingCustomers: CustomerSummary[] = [];
 
   for (const row of data) {

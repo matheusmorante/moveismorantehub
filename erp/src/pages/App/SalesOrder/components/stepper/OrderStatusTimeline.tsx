@@ -28,7 +28,7 @@ const OrderStatusTimeline = ({ orderId, order = {} }: Props) => {
       try {
         const { data, error } = await supabase
           .from('order_status_history')
-          .select('*')
+          .select('id,old_status,new_status,changed_by,created_at')
           .eq('order_id', orderId)
           .order('created_at', { ascending: true });
 

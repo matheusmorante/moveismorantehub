@@ -74,10 +74,29 @@ describe('person query projection', () => {
         person('invalid-marker', { is_test: 'true', ...identity }),
       ], error: null }),
     };
+    if (kind === 'search') {
+      mocks.rpc.mockResolvedValue({
+        data: [
+          own, person('operational'),
+          person('other-run', { is_test: true, ...identity, runId: '18f29e44-f7f1-4caa-b640-5fdffbc0047a' }),
+          person('other-owner', { is_test: true, ...identity, ownerId: '11111111-1111-4111-8111-111111111111' }),
+          person('invalid-marker', { is_test: 'true', ...identity }),
+        ],
+        error: null,
+      });
+      const result = await searchPeople('Cliente', 'customers', 20, identity);
+      expect(result).toEqual([own]);
+      expect(mocks.rpc).toHaveBeenCalledWith('search_people_by_words', {
+        p_collection: 'customers',
+        p_words: ['cliente'],
+        p_limit: 20,
+        p_test_run_id: identity.runId,
+        p_test_owner_id: identity.ownerId,
+      });
+      return;
+    }
     mocks.from.mockReturnValue(chain);
-    const result = kind === 'search'
-      ? await searchPeople('Cliente', 'customers', 20, identity)
-      : await getRecentPeople('customers', 20, identity);
+    const result = await getRecentPeople('customers', 20, identity);
     expect(result).toEqual([own]);
     expect(chain.eq).toHaveBeenCalledWith('full_address->testArtifact->>is_test', 'true');
     expect(chain.eq).toHaveBeenCalledWith('full_address->testArtifact->>runId', identity.runId);
@@ -86,12 +105,27 @@ describe('person query projection', () => {
 
   it.each(['search', 'recent'] as const)('keeps test customers hidden in an ordinary query (%s)', async (kind) => {
     const normal = { id: 'operational' };
+    if (kind === 'search') {
+      mocks.rpc.mockResolvedValue({
+        data: [normal, { id: 'test', fullAddress: { testArtifact: { is_test: true } } }],
+        error: null,
+      });
+      await expect(searchPeople('Cliente', 'customers')).resolves.toEqual([normal]);
+      expect(mocks.rpc).toHaveBeenCalledWith('search_people_by_words', {
+        p_collection: 'customers',
+        p_words: ['cliente'],
+        p_limit: 30,
+        p_test_run_id: null,
+        p_test_owner_id: null,
+      });
+      return;
+    }
     const chain: any = {
       select: vi.fn(() => chain), or: vi.fn(() => chain), filter: vi.fn(() => chain), eq: vi.fn(() => chain), order: vi.fn(() => chain),
       limit: vi.fn().mockResolvedValue({ data: [normal, { id: 'test', fullAddress: { testArtifact: { is_test: true } } }], error: null }),
     };
     mocks.from.mockReturnValue(chain);
-    expect(kind === 'search' ? await searchPeople('Cliente', 'customers') : await getRecentPeople('customers')).toEqual([normal]);
+    expect(await getRecentPeople('customers')).toEqual([normal]);
     expect(chain.eq).not.toHaveBeenCalled();
   });
 

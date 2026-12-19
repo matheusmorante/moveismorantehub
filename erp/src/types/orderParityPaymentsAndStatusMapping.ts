@@ -1,0 +1,158 @@
+import type { FieldMapping } from './orderParityMapping';
+
+export const ORDER_PARITY_PAYMENTS_AND_STATUS_MATRIX: FieldMapping[] = [
+  // ── PAGAMENTOS DO PEDIDO (order_payments) ──
+  {
+    campoLegado: 'payments[].method',
+    local: 'order_data.payments[].method',
+    destinoNormalizado: 'order_payments.payment_method',
+    categoria: 'A',
+    consumidores: 'Fluxo de caixa, conciliação bancária, relatórios financeiros',
+    paridade: 'TOTAL',
+    justificativa: 'Forma de pagamento (Dinheiro, Pix, Cartão de Crédito, etc.).',
+  },
+  {
+    campoLegado: 'payments[].amount',
+    local: 'order_data.payments[].amount',
+    destinoNormalizado: 'order_payments.amount',
+    categoria: 'A',
+    consumidores: 'Contas a receber, totalizadores financeiros, fluxo de caixa',
+    paridade: 'TOTAL',
+    justificativa: 'Valor pago/faturado em NUMERIC(12,2).',
+  },
+  {
+    campoLegado: 'payments[].fee / feeType',
+    local: 'order_data.payments[].fee / feeType',
+    destinoNormalizado: 'order_payments.fee / order_payments.fee_type',
+    categoria: 'A',
+    consumidores: 'DRE, despesas com taxas de cartão e intermediadores',
+    paridade: 'TOTAL',
+    justificativa: 'Taxa da operadora de pagamento.',
+  },
+  {
+    campoLegado: 'payments[].status',
+    local: 'order_data.payments[].status',
+    destinoNormalizado: 'order_payments.status',
+    categoria: 'A',
+    consumidores: 'Contas a receber, inadimplência, conciliação',
+    paridade: 'TOTAL',
+    justificativa: 'Status do pagamento (PAGO, PENDENTE, etc.).',
+  },
+  {
+    campoLegado: 'payments[].installments',
+    local: 'order_data.payments[].installments',
+    destinoNormalizado: 'order_payments.installments',
+    categoria: 'A',
+    consumidores: 'Contas a receber, projeção de fluxo futuro',
+    paridade: 'TOTAL',
+    justificativa: 'Número de parcelas.',
+  },
+  {
+    campoLegado: 'payments[].date',
+    local: 'order_data.payments[].date',
+    destinoNormalizado: 'order_payments.paid_at',
+    categoria: 'A',
+    consumidores: 'Relatório diário de caixa, extrato bancário',
+    paridade: 'TOTAL',
+    justificativa: 'Data da quitação ou vencimento.',
+  },
+
+  // ── VALORES TOTAIS & RESUMOS ──
+  {
+    campoLegado: 'paymentsSummary.totalOrderValue',
+    local: 'order_data.paymentsSummary.totalOrderValue',
+    destinoNormalizado: 'orders.total_amount',
+    categoria: 'A',
+    consumidores: 'Faturamento total, dashboard, comissões',
+    paridade: 'TOTAL',
+    justificativa: 'Valor final líquido do pedido mantido em orders.total_amount.',
+  },
+  {
+    campoLegado: 'itemsSummary.itemsSubtotal',
+    local: 'order_data.itemsSummary.itemsSubtotal',
+    destinoNormalizado: 'orders.items_subtotal',
+    categoria: 'A',
+    consumidores: 'Relatórios de vendas, cálculos de margem',
+    paridade: 'TOTAL',
+    justificativa: 'Soma dos itens antes de frete e descontos.',
+  },
+  {
+    campoLegado: 'itemsSummary.totalFixedDiscount',
+    local: 'order_data.itemsSummary.totalFixedDiscount',
+    destinoNormalizado: 'orders.total_discount',
+    categoria: 'A',
+    consumidores: 'Auditoria fiscal, DRE',
+    paridade: 'TOTAL',
+    justificativa: 'Total de descontos concedidos no pedido.',
+  },
+  {
+    campoLegado: 'itemsSummary.totalItemsCost',
+    local: 'order_data.itemsSummary.totalItemsCost',
+    destinoNormalizado: 'orders.total_cost',
+    categoria: 'A',
+    consumidores: 'Relatórios de CMV, Lucro Operacional',
+    paridade: 'TOTAL',
+    justificativa: 'Custo total dos produtos do pedido.',
+  },
+  {
+    campoLegado: 'paymentsSummary.amountRemaining',
+    local: 'order_data.paymentsSummary.amountRemaining',
+    destinoNormalizado: 'orders.total_amount - SUM(order_payments.amount)',
+    categoria: 'D',
+    consumidores: 'Cobrança, alerta de saldo pendente',
+    paridade: 'DERIVAVEL',
+    justificativa: 'Dado derivável matematicamente do cabeçalho e dos pagamentos.',
+  },
+
+  // ── VÍNCULOS & DEVOLUÇÕES ──
+  {
+    campoLegado: 'linkedOrderId',
+    local: 'order_data.linkedOrderId',
+    destinoNormalizado: 'orders.linked_order_id',
+    categoria: 'A',
+    consumidores: 'Módulo de devoluções, troca de produtos, estorno financeiro',
+    paridade: 'TOTAL',
+    justificativa: 'FK que amarra a devolução ao pedido de venda de origem.',
+  },
+  {
+    campoLegado: 'returnOrderId',
+    local: 'order_data.returnOrderId',
+    destinoNormalizado: 'orders.return_order_id',
+    categoria: 'A',
+    consumidores: 'Pedido original avisando que possui devolução gerada',
+    paridade: 'TOTAL',
+    justificativa: 'Referência inversa de devolução.',
+  },
+
+  // ── CONTROLE OPERACIONAL DE ESTOQUE ──
+  {
+    campoLegado: 'stockProcessed',
+    local: 'order_data.stockProcessed',
+    destinoNormalizado: 'orders.stock_processed',
+    categoria: 'A',
+    consumidores: 'Garantia de que o pedido deu baixa física no almoxarifado',
+    paridade: 'TOTAL',
+    justificativa: 'Flag booleana indicando processamento de saída no estoque.',
+  },
+  {
+    campoLegado: 'isStockChecked',
+    local: 'order_data.isStockChecked',
+    destinoNormalizado: 'orders.is_stock_checked',
+    categoria: 'A',
+    consumidores: 'Conferência física na expedição',
+    paridade: 'TOTAL',
+    justificativa: 'Flag booleana de conferência física de estoque.',
+  },
+
+  // ── CONTROLES DE INTERFACE & METADADOS (isButtonsClicked) ──
+  {
+    campoLegado: 'isButtonsClicked',
+    local: 'order_data.isButtonsClicked (printReceipt, sendBudget, etc.)',
+    destinoNormalizado: 'order_data.isButtonsClicked',
+    categoria: 'B',
+    consumidores: 'Indicadores visuais de cliques na UI (recibo impresso, WhatsApp enviado)',
+    paridade: 'SNAPSHOT_LEGITIMO',
+    justificativa:
+      'Metadados visuais de conveniência da UI. Não possuem relevância relacional nem impacto fiscal/contábil/estoque; mantidos no snapshot JSON.',
+  },
+];

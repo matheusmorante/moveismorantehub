@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   CalendarDays,
-  CalendarRange,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,17 +11,13 @@ import {
 } from '../../../../../../../shared-utils/commercialOrderRules';
 import {
   DateScheduleMode,
-  getBottomBorderInputClasses,
-  getCardContainerClasses,
-  getCardFieldLabelClasses,
-  getCardIconClasses,
-  getCardTitleClasses,
 } from './agendamentoSessionMemory';
 import { ScheduleModeToggle } from './ScheduleModeToggle';
 import {
   ScheduledDateMonthRail,
   type ScheduledDateOption,
 } from './ScheduledDateMonthRail';
+import { ScheduledDateRangeCard } from './ScheduledDateRangeCard';
 
 const capitalizeDateLabel = (value: string): string =>
   value.charAt(0).toLocaleUpperCase('pt-BR') + value.slice(1);
@@ -335,20 +330,13 @@ export const ScheduledDateCardsSection = ({
       </>
       )}
 
-      {isCustomDateRangeSelected && <div
-        data-testid="card-container-custom-date-range"
-        className={getCardContainerClasses(
-          isCustomDateRangeSelected,
-          isCustomDateRangeInvalid,
-          isCustomDateRangeFilled
-        )}
-      >
-        <button
-          type="button"
-          disabled={isScheduleReadOnly}
-          aria-expanded={isCustomDateRangeExpanded}
-          aria-controls={customDateRangePanelId}
-          onClick={() => {
+      {isCustomDateRangeSelected && (
+        <ScheduledDateRangeCard
+          baseId={baseId}
+          panelId={customDateRangePanelId}
+          isScheduleReadOnly={isScheduleReadOnly}
+          isExpanded={isCustomDateRangeExpanded}
+          onToggleOrSelect={() => {
             if (isCustomDateRangeSelected) {
               setIsCustomDateRangeExpanded((expanded) => !expanded);
               return;
@@ -356,99 +344,17 @@ export const ScheduledDateCardsSection = ({
             onSelectDateMode('custom_date_range');
             setIsCustomDateRangeExpanded(true);
           }}
-          className="w-full flex items-center justify-between px-4 py-3.5 text-left"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <CalendarRange
-              className={`w-4 h-4 shrink-0 ${isCustomDateRangeInvalid ? 'text-red-600 dark:text-red-400' : getCardIconClasses(
-                isCustomDateRangeSelected,
-                isCustomDateRangeFilled
-              )}`}
-            />
-            <span
-              className={`text-sm font-bold ${isCustomDateRangeInvalid ? 'text-red-600 dark:text-red-400' : getCardTitleClasses(
-                isCustomDateRangeSelected,
-                isCustomDateRangeFilled
-              )}`}
-            >
-              Selecione um período de data
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {isCustomDateRangeValid && (
-                <Check
-                  data-testid="card-check-custom-date-range"
-                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-                />
-            )}
-            {isCustomDateRangeExpanded ? (
-              <ChevronUp
-                  className={`w-4 h-4 ${getCardIconClasses(isCustomDateRangeSelected, isCustomDateRangeValid)}`}
-                />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-            )}
-          </div>
-        </button>
-
-        {isCustomDateRangeSelected && isCustomDateRangeExpanded && (
-          <div
-            id={customDateRangePanelId}
-            className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-in"
-          >
-            <div>
-              <label
-                htmlFor={`${baseId}-range-start-date-input`}
-                className={`block text-[11px] font-bold mb-1 ${getCardFieldLabelClasses(
-                  isCustomRangeStartInvalid,
-                  isCustomDateRangeFilled
-                )}`}
-              >
-                Data inicial
-              </label>
-              <input
-                id={`${baseId}-range-start-date-input`}
-                type="date"
-                disabled={isScheduleReadOnly}
-                placeholder="Selecione uma data"
-                aria-invalid={isCustomRangeStartInvalid}
-                title={isCustomRangeStartInvalid ? dateError : undefined}
-                value={customRangeStartDateValue}
-                onChange={(e) => onCustomDateRangeChange('date', e.target.value)}
-                className={getBottomBorderInputClasses(
-                  isCustomRangeStartInvalid,
-                  isCustomDateRangeFilled
-                )}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor={`${baseId}-range-end-date-input`}
-                className={`block text-[11px] font-bold mb-1 ${getCardFieldLabelClasses(
-                  isCustomRangeEndInvalid,
-                  isCustomDateRangeFilled
-                )}`}
-              >
-                Data final
-              </label>
-              <input
-                id={`${baseId}-range-end-date-input`}
-                type="date"
-                disabled={isScheduleReadOnly}
-                placeholder="Selecione uma data"
-                aria-invalid={isCustomRangeEndInvalid}
-                title={isCustomRangeEndInvalid ? dateError : undefined}
-                value={customRangeEndDateValue}
-                onChange={(e) => onCustomDateRangeChange('endDate', e.target.value)}
-                className={getBottomBorderInputClasses(
-                  isCustomRangeEndInvalid,
-                  isCustomDateRangeFilled
-                )}
-              />
-            </div>
-          </div>
-        )}
-      </div>}
+          isInvalid={isCustomDateRangeInvalid}
+          isFilled={isCustomDateRangeFilled}
+          isValid={isCustomDateRangeValid}
+          isRangeStartInvalid={isCustomRangeStartInvalid}
+          isRangeEndInvalid={isCustomRangeEndInvalid}
+          dateError={dateError}
+          startDateValue={customRangeStartDateValue}
+          endDateValue={customRangeEndDateValue}
+          onDateRangeChange={onCustomDateRangeChange}
+        />
+      )}
 
       </div>}
     </div>

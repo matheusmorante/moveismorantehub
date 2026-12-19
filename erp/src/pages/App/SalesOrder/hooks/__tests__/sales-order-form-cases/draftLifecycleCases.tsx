@@ -1,0 +1,181 @@
+import React from 'react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import type Order from '@/pages/types/order.type';
+import { assertValidMutationScheduling } from '@/pages/utils/orderMutation/orderUpdateSchema';
+import { useSalesOrderForm } from '../../form-flow/useSalesOrderForm';
+import { OrderAppointments } from '../../../ShippingComponents/OrderAppointments';
+
+type Owner = ReturnType<typeof useSalesOrderForm>;
+
+export type SalesOrderFormCaseContext = {
+  mocks: Record<string, any>;
+  valid: () => Order;
+  fill: (owner: Owner) => void;
+  creationOptions: { idempotencyKey: unknown };
+};
+
+export function registerDraftLifecycleCases({
+  mocks,
+  valid,
+  fill,
+  creationOptions,
+}: SalesOrderFormCaseContext) {
+  it('salva rascunho manual incompleto com o mesmo contrato básico do autosave', async () => {
+    const { result } = renderHook(() => useSalesOrderForm());
+    let saved: unknown; await act(async () => { saved = await result.current.actions.handleSaveOrder(); });
+    expect(saved).toBe('pedido-id'); expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft', seller: '', customerData: expect.objectContaining({ fullName: '' }) }), creationOptions);
+    expect(result.current.state.currentOrderId).toBe('pedido-id'); expect(result.current.state.isSaving).toBe(false);
+  });
+
+  it('bloqueia finalização incompleta antes da reserva ou persistência e apresenta o motivo', async () => {
+    const { result } = renderHook(() => useSalesOrderForm());
+    let saved: unknown; await act(async () => { saved = await result.current.actions.handleCompleteOrder(); });
+    expect(saved).toBe(false); expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.ensure).not.toHaveBeenCalled();
+    expect(result.current.state.errors.seller).toBeTruthy(); expect(mocks.error).toHaveBeenCalledWith(expect.any(String));
+  });
+
+  it('usa valores parseados na conclusão e preserva informações e snapshots dos campos filhos', async () => {
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); });
+    let saved: any; await act(async () => { saved = await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'fulfilled', orderIndex: 1201, sellerId: 'atendente-id', observation: 'Observação preservada',
+      items: [expect.objectContaining({ unitDiscount: 0, discountType: 'fixed', condition: 'novo', fiscalSnapshot: { historical: true } })],
+      payments: [expect.objectContaining({ fee: 0, feeType: 'fixed', amount: 100 })],
+    }), creationOptions);
+    expect(saved).toMatchObject({ id: 'pedido-id', status: 'fulfilled', orderNumber: 1201 }); expect(result.current.state.status).toBe('fulfilled');
+  });
+
+  it.each(['', 'data inválida'])('não inventa a data atual ao concluir com data vazia ou inválida: %s', async (date) => {
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); result.current.actions.setOrderDate(date); });
+    await act(async () => { await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.ensure).not.toHaveBeenCalled(); expect(result.current.state.errors.order_date).toBeTruthy();
+  });
+
+  it('permite rascunho com data não preenchida sem trocar pelo horário atual', async () => {
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { result.current.actions.setOrderDate(''); });
+    await act(async () => { await result.current.actions.handleSaveOrder(); });
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft', date: '' }), creationOptions);
+  });
+
+  it('preserva a data vazia ao reabrir o rascunho e continua impedindo a conclusão', async () => {
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => { result.current.actions.loadOrderForEditing({ ...valid(), id: 'rascunho-id', orderIndex: 1201, date: '' }); });
+    expect(result.current.state.orderDate).toBe('');
+    await act(async () => { await result.current.actions.handleCompleteOrder(); }); expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it('mantém o snapshot validado durante reserva lenta, sem misturar edições posteriores', async () => {
+    let finish!: (code: number) => void; mocks.ensure.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); });
+    let pending!: Promise<unknown>; await act(async () => { pending = result.current.actions.handleCompleteOrder(); });
+    expect(mocks.ensure).toHaveBeenCalledTimes(1); act(() => { result.current.actions.setObservation('Edição posterior'); });
+    await act(async () => { finish(1201); await pending; });
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ observation: 'Observação preservada' }), creationOptions);
+  });
+
+  it.each(['draft', 'complete'] as const)('bloqueia número inválido em %s com erro na chave usada pelo campo filho', async (intent) => {
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); result.current.actions.setItems([{ ...valid().items[0], quantity: -1 }]); });
+    await act(async () => { await (intent === 'draft' ? result.current.actions.handleSaveOrder() : result.current.actions.handleCompleteOrder()); });
+    expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.ensure).not.toHaveBeenCalled(); expect(result.current.state.errors.item_0_quantity).toBeTruthy();
+  });
+
+  it('segura salvar e concluir simultâneos até terminar a persistência, preservando edição após erro', async () => {
+    let finish!: (value: string) => void; mocks.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); });
+    let pending!: Promise<unknown>; await act(async () => { pending = result.current.actions.handleSaveOrder(); await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.save).toHaveBeenCalledTimes(1); expect(result.current.state.isSaving).toBe(true);
+    await act(async () => { await result.current.actions.handleSaveOrder(); finish('rascunho-id'); await pending; });
+    await act(async () => { await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'rascunho-id', status: 'fulfilled' }));
+  });
+
+  it.each([new Error('Não salvou'), { message: 'Não salvou' }])('preserva os campos e libera a ação após falha do serviço, sem reenvio automático: %s', async (failure) => {
+    mocks.save.mockRejectedValueOnce(failure); const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); });
+    await act(async () => { await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.error).toHaveBeenCalledWith('Não salvou'); expect(mocks.save).toHaveBeenCalledTimes(1); expect(result.current.state.observation).toBe('Observação preservada'); expect(result.current.state.isSaving).toBe(false);
+    await act(async () => { await result.current.actions.handleCompleteOrder(); }); expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save.mock.calls[1][1]).toEqual(mocks.save.mock.calls[0][1]);
+  });
+
+  it('não rebaixa um pedido já cadastrado para rascunho nem ignora os requisitos da edição', async () => {
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { result.current.actions.loadOrderForEditing({ ...valid(), id: 'existente', orderIndex: 1201, status: 'scheduled' }); result.current.actions.setSeller(''); });
+    await act(async () => { await result.current.actions.handleSaveOrder(); }); expect(mocks.save).not.toHaveBeenCalled();
+    act(() => { result.current.actions.setSeller('Atendente'); }); await act(async () => { await result.current.actions.handleSaveOrder(); });
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'existente', status: 'scheduled' }));
+  });
+
+  it('finaliza orçamento como quoted preservando a dispensa de pagamento', async () => {
+    const { result } = renderHook(() => useSalesOrderForm('pickup', 'budget')); act(() => { fill(result.current); result.current.actions.setPayments([]); });
+    await act(async () => { await result.current.actions.handleCompleteOrder(); }); expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ orderType: 'budget', status: 'quoted', payments: [] }), creationOptions);
+  });
+
+  it('mantém entrega com agendamento pendente como scheduled, sem convertê-la em retirada concluída', async () => {
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => {
+      fill(result.current);
+      result.current.actions.setShipping({
+        ...valid().shipping,
+        deliveryMethod: 'delivery',
+        distance: 1,
+        callBeforeDelivery: false,
+        bringCardMachine: false,
+        callOnArrival: false,
+        scheduling: { date: '', pendingScheduling: true },
+      });
+    });
+    await act(async () => { await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'scheduled', shipping: expect.objectContaining({ deliveryMethod: 'delivery' }) }), creationOptions);
+    expect(result.current.state.status).toBe('scheduled');
+  });
+
+  it('reabre artefato de teste persistido sem código comercial e mantém sua identidade ao concluir', async () => {
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => { result.current.actions.loadOrderForEditing({ ...valid(), id: 'teste-id', is_test: true, testArtifact: { runId: 'execucao' } as any }); });
+    expect(result.current.state.currentOrderId).toBe('teste-id'); expect(mocks.generate).not.toHaveBeenCalled();
+    let saved: any; await act(async () => { saved = await result.current.actions.handleCompleteOrder(); });
+    expect(mocks.ensure).not.toHaveBeenCalled(); expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'teste-id', is_test: true, orderIndex: undefined, orderNumber: undefined }));
+    expect(saved).toMatchObject({ id: 'pedido-id', orderIndex: undefined, orderNumber: undefined });
+  });
+
+  it('aguarda o autosave real, reutiliza seu ID e impede que um rascunho posterior reverta a conclusão', async () => {
+    vi.useFakeTimers(); let finish!: (value: string) => void; mocks.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useSalesOrderForm()); act(() => { fill(result.current); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); expect(result.current.state.draftAutoSaveStatus).toBe('saving');
+    let pending!: Promise<unknown>; await act(async () => { pending = result.current.actions.handleCompleteOrder(); }); expect(mocks.save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish('rascunho-id');
+      expect(await pending).toMatchObject({ id: 'rascunho-id', status: 'fulfilled' });
+    });
+    expect(mocks.update).toHaveBeenCalledWith('rascunho-id', { status: 'fulfilled' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
+  it('conclui após um timeout confirmado do autosave, com a mesma identidade e sem novo clique', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let rejectDraft!: (reason: unknown) => void;
+    mocks.save.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectDraft = reject; }));
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => fill(result.current));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+
+    let completion!: Promise<unknown>;
+    await act(async () => { completion = result.current.actions.handleCompleteOrder(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(18_000); });
+    expect(result.current.state.isSaving).toBe(true);
+    expect(mocks.save).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      rejectDraft({ code: '57014', message: 'canceling statement due to statement timeout' });
+      expect(await completion).toMatchObject({ id: 'pedido-id', status: 'fulfilled' });
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'fulfilled' }),
+      mocks.save.mock.calls[0][1]
+    );
+    expect(mocks.error).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+}

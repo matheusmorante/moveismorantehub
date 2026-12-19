@@ -135,7 +135,7 @@ export const importInboundInvoiceXml = async (
   onStatusChange?.('Conferindo o CNPJ destinatário da nota...');
   const { data: settingsRow, error: settingsError } = await supabase
     .from('settings')
-    .select('data')
+    .select('companyCnpj:data->companyCnpj')
     .eq('id', 'app')
     .maybeSingle();
   if (settingsError) {
@@ -143,7 +143,7 @@ export const importInboundInvoiceXml = async (
   }
   assertInboundInvoiceRecipientMatchesCompany(
     invoice.recipientCnpj,
-    settingsRow?.data?.companyCnpj
+    (settingsRow as { companyCnpj?: unknown } | null)?.companyCnpj
   );
 
   onStatusChange?.('Conferindo se esta NF-e já está cadastrada...');

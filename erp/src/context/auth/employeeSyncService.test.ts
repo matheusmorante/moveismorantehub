@@ -3,18 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearEmployeeSyncCache, syncEmployeeRecord } from './employeeSyncService';
 
 const createMockSupabase = () => {
-  const limit = vi.fn().mockResolvedValue({
+  const rpc = vi.fn().mockResolvedValue({
     data: [{ id: 'emp-1', email: 'op@morantehub.com', full_name: 'Operador' }],
     error: null,
   });
-  const order = vi.fn(() => ({ order, limit }));
-  const ilike = vi.fn(() => ({ order }));
-  const or = vi.fn(() => ({ ilike }));
-  const eq = vi.fn(() => ({ or }));
-  const select = vi.fn(() => ({ eq }));
-  const from = vi.fn(() => ({ select }));
 
-  return { client: { from } as any, from, limit };
+  return { client: { rpc } as any, rpc };
 };
 
 describe('employeeSyncService', () => {
@@ -24,7 +18,7 @@ describe('employeeSyncService', () => {
   });
 
   it('evita consultas repetidas em people após confirmação para o mesmo e-mail', async () => {
-    const { client, from } = createMockSupabase();
+    const { client, rpc } = createMockSupabase();
     const profileData = { id: 'u1', email: 'op@morantehub.com', role: 'administrator' as const };
 
     await syncEmployeeRecord({
@@ -40,7 +34,11 @@ describe('employeeSyncService', () => {
       supabaseClient: client,
     });
 
-    expect(from).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('find_active_employees_by_email', {
+      p_email: 'op@morantehub.com',
+      p_limit: 1,
+    });
 
     clearEmployeeSyncCache('op@morantehub.com');
     await syncEmployeeRecord({
@@ -50,6 +48,6 @@ describe('employeeSyncService', () => {
       supabaseClient: client,
     });
 
-    expect(from).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 });

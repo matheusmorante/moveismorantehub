@@ -3,69 +3,28 @@ import { getSupabaseSecretKey } from '../supabaseSecretKey';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { extractCertificateAndKey, signNfeXml } from './nfeSigner';
-import { sendSoapToSefaz } from './sefazClient';
-import { withNfeEmissionStage } from './nfeEmissionPerformance';
-import { randomUUID } from 'node:crypto';
-import { sefazTransportDiagnostic } from './sefazTransportDiagnostic';
-import { parseSefazAuthorization } from '../../erp/src/pages/utils/nfe/sefazResponseParser';
 import { validateOrdinaryOutboundEnvelope } from '../../erp/src/pages/utils/nfe/fiscalEnvelope';
-import { getNfeAuthorizationEndpoint } from './fiscalEnvironmentPolicy';
-import { emitNormalSale } from './emitNormalSale';
 import { dispatchNormalEmission } from './normal-sale/normalEmissionDispatcher';
-import { syncRetryAuthorizedInvoiceItems } from './normal-sale/retryAuthorizedInvoiceItems';
-import { recoverNormalSale, reconcileNormalSale } from './normal-sale/outboundAttempt';
-import { NORMAL_SALE_RULESET_VERSION } from './normal-sale/constants';
 import { authorizeFiscalOperator } from './fiscalAuthorization';
 import type { FiscalDatabase } from './fiscalDatabaseTypes';
 import { validateNfeAgainstOfficialSchema } from './schemaValidator';
-import { validateStoredRetryDocumentXml } from './normal-sale/retryXmlValidation';
 import {
-  emitHmlTechnical,
-  recoverHmlTechnical,
-  retryHmlTechnical,
-  isHmlRuleSet,
-} from './emitHmlTechnical';
-import { embeddedNfeXml } from './xmlEnvelope';
+  type RetryDocument,
+  type RetryResponseMetadata,
+  reactivateRetryDocument,
+  resolveRetryDocumentRequest,
+} from './emit/emitRetryFlow';
 import {
-  appendResponsibleTechnician,
-  getResponsibleTechnicianConfig,
-} from './responsibleTechnician';
-import {
-  parseFiscalEmissionCommand,
-  type FiscalIssuerProfileKey,
-  type FiscalJsonValue,
-  type FiscalSnapshotCandidate,
-} from './fiscalSnapshot';
+  reserveNewEmissionDocument,
+  validateLegacyNewEmissionPrerequisites,
+} from './emit/emitNewEmissionPreparation';
+import { dispatchEmitToSefaz } from './emit/emitSefazDispatch';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
   process.env.SUPABASE_URL ||
   'https://hkoxhourxwlddgsfdgws.supabase.co';
 const supabaseServiceKey = getSupabaseSecretKey() || '';
-
-type RetryResponseMetadata = {
-  documentId: string;
-  orderId: string;
-  accessKey: string;
-  nfeNumber: number;
-  series: string;
-  model: '55' | '65';
-  environment: 1 | 2;
-};
-
-type RetryDocument = {
-  id: string;
-  order_id: string;
-  status: string;
-  xml_nfe: string | null;
-  chave_acesso: string;
-  numero_nfe: number;
-  serie: string;
-  modelo: string;
-  ambiente: number;
-  motivo_status: string | null;
-  fiscal_ruleset_version?: string | null;
-};
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   let supabase: ReturnType<typeof createClient<FiscalDatabase>> | undefined;
@@ -173,107 +132,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
     if (req.body.retryDocumentId) {
-      const { data, error } = await supabase
-        .from('nfe_documents')
-        .select('*')
-        .eq('id', String(req.body.retryDocumentId))
-        .maybeSingle();
-
-      if (error || !data)
-        return res.status(404).json({
-          success: false,
-          error: 'Documento original não encontrado para retransmissão.',
-        });
-
-      retryDoc = data as RetryDocument;
-      orderId = String(retryDoc.order_id || '');
-      model = String(retryDoc.modelo || '');
-      selectedEnvironment = Number(retryDoc.ambiente);
-
-      if (selectedEnvironment === 1) {
-        if (!supabase) {
-          return res.status(503).json({
-            success: false,
-            code: 'PRODUCTION_ORDER_GUARD_UNAVAILABLE',
-            error: 'Não foi possível consultar o pedido antes da retransmissão.',
-          });
-        }
-        const { data: orderForRetry, error: orderLookupError } = await supabase
-          .from('orders')
-          .select('order_data')
-          .eq('id', orderId)
-          .maybeSingle();
-        if (orderLookupError || !orderForRetry) {
-          return res.status(503).json({
-            success: false,
-            code: 'PRODUCTION_ORDER_GUARD_UNAVAILABLE',
-            error: 'Não foi possível confirmar a elegibilidade do pedido antes da retransmissão.',
-          });
-        }
-        if (
-          (orderForRetry.order_data as Record<string, unknown> | null)?.is_test === true
-        ) {
-          return res.status(403).json({
-            success: false,
-            code: 'TEST_ORDER_PRODUCTION_BLOCKED',
-            error: 'Pedidos marcados como teste não podem ser retransmitidos em Produção.',
-          });
-        }
+      const retryResolution = await resolveRetryDocumentRequest({
+        supabase,
+        retryDocumentId: String(req.body.retryDocumentId),
+        productionConfirmed: req.body.productionConfirmed === true,
+      });
+      if (retryResolution.retryResponseMetadata) {
+        retryResponseMetadata = retryResolution.retryResponseMetadata;
       }
-
-      if (retryDoc.fiscal_ruleset_version === NORMAL_SALE_RULESET_VERSION) {
-        const result = await reconcileNormalSale(supabase, retryDoc.id, true, req.body.productionConfirmed === true);
-        return res.status(result.status).json(result.body);
+      if (retryResolution.kind === 'response') {
+        return res.status(retryResolution.status).json(retryResolution.body);
       }
-
-      if (selectedEnvironment === 1)
-        return res.status(503).json({
-          success: false,
-          code: 'PRODUCTION_FISCAL_RULESET_REQUIRED',
-          error:
-            'A retransmissão produtiva ainda depende da política fiscal de Produção; nenhum XML HML será convertido ou reutilizado.',
-        });
-
-      if (!orderId || ![1, 2].includes(selectedEnvironment) || !['55', '65'].includes(model))
-        return res.status(409).json({
-          success: false,
-          error: 'Documento original sem pedido, modelo ou ambiente fiscal válido.',
-        });
-
-      retryResponseMetadata = {
-        documentId: retryDoc.id,
-        orderId,
-        accessKey: String(retryDoc.chave_acesso || ''),
-        nfeNumber: Number(retryDoc.numero_nfe),
-        series: String(retryDoc.serie || ''),
-        model: model as '55' | '65',
-        environment: selectedEnvironment as 1 | 2,
-      };
-
-      if (isHmlRuleSet(retryDoc.fiscal_ruleset_version)) {
-        const result = await retryHmlTechnical(supabase, retryDoc.id);
-        return res.status(result.status).json(result.body);
-      }
-
-      if (retryDoc.status !== 'erro')
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: 'Apenas notas em situação de Erro (217) podem ser retransmitidas.',
-        });
-
-      if (
-        String(retryDoc.motivo_status || '').indexOf('217') === -1 &&
-        String(retryDoc.motivo_status || '')
-          .toLowerCase()
-          .indexOf('não consta') === -1
-      )
-        return res.status(400).json({
-          success: false,
-          ...retryResponseMetadata,
-          error:
-            'Apenas notas não encontradas na SEFAZ (217) podem ser retransmitidas sem nova numeração.',
-        });
+      retryDoc = retryResolution.retryDoc;
+      orderId = retryResolution.orderId;
+      model = retryResolution.model;
+      selectedEnvironment = retryResolution.selectedEnvironment;
     }
 
     if (selectedEnvironment === 1 && productionConfirmed !== true)
@@ -306,78 +179,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!req.body.retryDocumentId) {
-      const { data: fiscalSnapshot, error: snapshotError } = await supabase
-        .from('nfe_fiscal_snapshots')
-        .select(
-          'id,emission_request_id,order_id,requested_model,environment,series,reserved_number,snapshot_sha256'
-        )
-        .eq('id', String(fiscalSnapshotId))
-        .maybeSingle();
-
-      if (
-        snapshotError ||
-        !fiscalSnapshot ||
-        fiscalSnapshot.emission_request_id !== String(emissionRequestId) ||
-        fiscalSnapshot.order_id !== String(orderId) ||
-        fiscalSnapshot.requested_model !== String(model) ||
-        Number(fiscalSnapshot.environment) !== selectedEnvironment ||
-        fiscalSnapshot.series !== String(series || '1') ||
-        Number(fiscalSnapshot.reserved_number) !== Number(nfeNumber) ||
-        fiscalSnapshot.snapshot_sha256 !== String(fiscalSnapshotHash)
-      ) {
-        return res.status(409).json({
-          success: false,
-          error: 'O snapshot fiscal não corresponde a esta tentativa de emissão.',
-        });
-      }
+      const prereqs = await validateLegacyNewEmissionPrerequisites({
+        supabase,
+        xml,
+        orderId,
+        model,
+        selectedEnvironment,
+        nfeNumber,
+        series,
+        accessKey,
+        emissionRequestId,
+        fiscalSnapshotId,
+        fiscalSnapshotHash,
+      });
+      if (!prereqs.ok) return res.status(prereqs.status).json(prereqs.body);
+      xml = prereqs.xml;
     }
 
-    let settings: Record<string, unknown> = {};
-    if (!req.body.retryDocumentId) {
-      const { data: settingsRow, error: settingsErr } = await supabase
-        .from('settings')
-        .select('data')
-        .eq('id', 'app')
-        .maybeSingle();
-      if (settingsErr || !settingsRow?.data)
-        return res.status(503).json({
-          success: false,
-          error: 'Configuração fiscal indisponível para validar o estabelecimento.',
-        });
-      settings = settingsRow.data as Record<string, unknown>;
-    }
-
-    if (!req.body.retryDocumentId) {
-      const configuredMunicipality = String(settings.companyCMun || '');
-      const xmlMunicipality = String(xml).match(/<cMunFG>(\d{7})<\/cMunFG>/)?.[1];
-      if (!/^\d{7}$/.test(configuredMunicipality) || xmlMunicipality !== configuredMunicipality)
-        return res.status(409).json({
-          success: false,
-          error:
-            'O município do fato gerador no XML não corresponde ao município configurado para o estabelecimento.',
-        });
-    }
-
-    if (!req.body.retryDocumentId && String(model) === '55') {
-      const responsibleTechnician = getResponsibleTechnicianConfig(
-        process.env,
-        selectedEnvironment as 1 | 2
-      );
-      if (!responsibleTechnician)
-        return res.status(503).json({
-          success: false,
-          error: 'Configuração segura do responsável técnico/CSRT indisponível para NF-e.',
-        });
-      try {
-        xml = appendResponsibleTechnician(xml, String(accessKey), responsibleTechnician);
-        await validateNfeAgainstOfficialSchema(xml);
-      } catch {
-        return res.status(400).json({
-          success: false,
-          error: 'Não foi possível preparar o grupo do responsável técnico da NF-e.',
-        });
-      }
-    }
     let documentId: string;
     let signedXml = String(xml);
 
@@ -386,111 +204,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res
           .status(404)
           .json({ success: false, error: 'Documento original não encontrado para retransmissão.' });
-      const retryXml = typeof retryDoc.xml_nfe === 'string' ? retryDoc.xml_nfe : '';
-      const retryXmlError = await validateStoredRetryDocumentXml({
-        xml: retryXml,
-        accessKey: String(retryDoc.chave_acesso || ''),
-        model: String(retryDoc.modelo),
-        environment: Number(retryDoc.ambiente),
-        nfeNumber: Number(retryDoc.numero_nfe),
-        series: String(retryDoc.serie || ''),
+      const reactivated = await reactivateRetryDocument({
+        supabase,
+        retryDoc,
+        retryResponseMetadata,
       });
-      if (retryXmlError) {
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: retryXmlError,
-        });
+      if (reactivated.kind === 'response') {
+        return res.status(reactivated.status).json(reactivated.body);
       }
-
-      const pfxBase64 = process.env.NFE_CERTIFICATE_BASE64;
-      if (!pfxBase64)
-        return res.status(503).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: 'Certificado digital A1 não configurado no servidor fiscal.',
-        });
-      retryCertificate = extractCertificateAndKey(
-        pfxBase64,
-        process.env.NFE_CERTIFICATE_PASSWORD || ''
-      );
-
-      // Reativa o documento para bloquear concorrência durante a transmissão
-      const { data: reactivated, error: reactivateErr } = await supabase
-        .from('nfe_documents')
-        .update({ status: 'processando', updated_at: new Date().toISOString() })
-        .eq('id', retryDoc.id)
-        .eq('status', 'erro')
-        .select('id')
-        .maybeSingle();
-      if (reactivateErr || !reactivated)
-        return res.status(409).json({
-          success: false,
-          ...retryResponseMetadata,
-          error: 'A nota não pôde ser reativada. Pode já estar em processamento.',
-        });
-
-      documentId = retryDoc.id;
-      signedXml = retryXml; // preserva a assinatura, chave e número da tentativa original
+      documentId = reactivated.documentId;
+      signedXml = reactivated.signedXml;
+      retryCertificate = reactivated.retryCertificate;
       reservedDocumentId = documentId;
     } else {
-      // Nova Emissão
-      const isHomologacao = selectedEnvironment === 2;
-      const documentStatus = isHomologacao ? 'homologada' : 'autorizada';
-      const { data: existingAuthorized } = await supabase
-        .from('nfe_documents')
-        .select('id')
-        .eq('order_id', orderId)
-        .eq('status', documentStatus)
-        .limit(1)
-        .maybeSingle();
-      if (existingAuthorized) {
-        // Bloqueia emissão múltipla para o mesmo pedido temporariamente caso necessário, ou ajusta regra
-        // O usuário pediu: "Não bloquear múltiplas NF-e legítimas". Então não barramos aqui se a constraint não barra.
-      }
-
-      try {
-        const { data: reservedId, error: rpcErr } = await supabase.rpc(
-          'reserve_nfe_outbound_emission',
-          {
-            p_order_id: orderId,
-            p_modelo: String(model),
-            p_ambiente: selectedEnvironment,
-            p_emission_request_id: emissionRequestId,
-            p_chave_acesso: accessKey,
-            p_xml_nfe: xml,
-            p_numero_nfe: Number(nfeNumber),
-            p_serie: String(series || '1'),
-          }
-        );
-
-        if (rpcErr) {
-          if (rpcErr.message.includes('ALREADY_ACTIVE')) {
-            return res.status(409).json({
-              success: false,
-              pending: true,
-              documentId: rpcErr.message.split(':')[2],
-              error:
-                'Já existe uma tentativa ativa ou em andamento para esse pedido. Consulte a situação.',
-            });
-          }
-          if (rpcErr.message.includes('DUPLICATE_IDEMPOTENCY')) {
-            return res.status(409).json({
-              success: false,
-              error: 'Esta tentativa (ID de requisição) já foi registrada.',
-            });
-          }
-          throw rpcErr;
-        }
-
-        documentId = String(reservedId);
-        reservedDocumentId = documentId;
-      } catch {
-        return res.status(503).json({
-          success: false,
-          error: 'Não foi possível reservar a emissão de forma atômica. Tente novamente.',
-        });
-      }
+      const reserved = await reserveNewEmissionDocument({
+        supabase,
+        orderId,
+        model,
+        selectedEnvironment,
+        emissionRequestId,
+        accessKey,
+        xml,
+        nfeNumber,
+        series,
+      });
+      if (!reserved.ok) return res.status(reserved.status).json(reserved.body);
+      documentId = reserved.documentId;
+      reservedDocumentId = documentId;
     }
 
     // 2. A1 fica apenas no servidor; o perfil fiscal já foi carregado para validar cMunFG.
@@ -527,106 +267,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // before the status compare-and-set above.
     if (!req.body.retryDocumentId) await validateNfeAgainstOfficialSchema(signedXml);
 
-    // 4. Montar o lote de envio <enviNFe>
-    const idLote = String(Date.now()).slice(-15);
-    const enviNfeXml = `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><idLote>${idLote}</idLote><indSinc>1</indSinc>${embeddedNfeXml(signedXml)}</enviNFe>`;
-
-    // 5. Determinar URL da SEFAZ
-    const isHomologacao = selectedEnvironment === 2;
-    const sefazUrl = getNfeAuthorizationEndpoint(
-      String(model),
-      selectedEnvironment
-    );
-
-    console.log(
-      `[NF-e Emit] Enviando lote ${idLote} para SEFAZ-PR (${isHomologacao ? 'Homologação' : 'Produção'})...`
-    );
-
-    // 6. Transmitir SOAP mTLS para a SEFAZ
-    let sefazResponseXml: string;
-    try {
-      transmissionStarted = true;
-      sefazResponseXml = await withNfeEmissionStage(
-        'sefaz_transmission',
-        () =>
-          sendSoapToSefaz({
-            url: sefazUrl,
-            action: 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote',
-            xmlPayload: enviNfeXml,
-            certPem,
-            privateKeyPem,
-          }),
-        { environment: selectedEnvironment, model }
-      );
-    } catch (soapErr: any) {
-      const diagnosticId = randomUUID();
-      const transportDiagnostic = sefazTransportDiagnostic(soapErr);
-      const attemptDiagnostic = { diagnosticId, emissionRequestId, ...transportDiagnostic };
-      console.error('[NF-e Emit] Falha de transporte:', { documentId, ...attemptDiagnostic });
-      // Falha de rede é ambígua: manter reserva pendente evita uma retransmissão duplicada.
-      await supabase
-        .from('nfe_documents')
-        .update({
-          status: 'pendente',
-          motivo_status: `Resultado da transmissão não confirmado: ${JSON.stringify(attemptDiagnostic)}`,
-          xml_nfe: signedXml,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', documentId);
-      return res.status(502).json({
-        success: false,
-        pending: true,
-        ...retryResponseMetadata,
-        documentId,
-        signedXml,
-        diagnosticId,
-        diagnosticStage: 'sefaz-transmission',
-        transportDiagnostic,
-        error:
-          'Transmissão sem resposta confirmada. Consulte a chave original antes de tentar novamente.',
-      });
-    }
-
-    const parsed = parseSefazAuthorization(sefazResponseXml);
-    const documentStatus = parsed.authorized
-      ? isHomologacao
-        ? 'homologada'
-        : 'autorizada'
-      : parsed.pending
-        ? 'pendente'
-        : 'erro';
-    const { error: documentPersistError } = await supabase
-      .from('nfe_documents')
-      .update({
-        status: documentStatus,
-        motivo_status: parsed.xMotivo || `SEFAZ cStat ${parsed.cStat || 'desconhecido'}`,
-        xml_nfe: signedXml,
-        xml_protocolo: sefazResponseXml,
-        numero_protocolo: parsed.protocolNumber || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', documentId);
-
-    let fiscalSnapshotSyncError = false;
-    if (parsed.authorized) {
-      fiscalSnapshotSyncError = await syncRetryAuthorizedInvoiceItems({
-        db: supabase,
-        documentId,
-        signedXml,
-      });
-    }
-
-    return res.status(200).json({
-      success: parsed.authorized,
-      ...retryResponseMetadata,
-      pending: parsed.pending,
-      cStat: parsed.cStat,
-      xMotivo: parsed.xMotivo,
-      protocolNumber: parsed.protocolNumber,
-      protocolDate: parsed.protocolDate,
-      reconciliationRequired: fiscalSnapshotSyncError || Boolean(documentPersistError),
+    return await dispatchEmitToSefaz({
+      res,
+      supabase,
+      documentId,
       signedXml,
-      sefazResponseXml,
+      model,
+      selectedEnvironment,
+      emissionRequestId,
+      certPem,
+      privateKeyPem,
+      retryResponseMetadata,
+      onTransmissionStart: () => {
+        transmissionStarted = true;
+      },
     });
   } catch (err: any) {
     console.error('[NF-e Emit] Erro inesperado:', err);

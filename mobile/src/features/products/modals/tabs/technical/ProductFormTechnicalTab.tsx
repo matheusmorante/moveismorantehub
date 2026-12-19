@@ -1,25 +1,18 @@
-import { matchesSearchText } from '../../../../../../../shared-utils/core/searchText';
 import { isOptionalCharacteristicAddedByDefault } from '../../../../../../../shared-utils/products/categories/productCharacteristicApplications';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
-  getProductTechnicalDependencyChain,
-  getMobileProductTechnicalSearchMatches,
   getDisplayedOptionalProductTechnicalFields,
   isConfiguredProductTechnicalDependencySatisfied,
   isConfiguredFamilyProductTechnicalDependencySatisfied,
   getTechnicalValue,
   groupProductTechnicalFields,
   hasTechnicalValue,
-  isExcludedProductTechnicalField,
   isProductTechnicalFieldRequired,
   isProductTechnicalFieldRequiredForCatalog,
 } from '../../../domain/productCharacteristics';
-import {
-  isCharacteristicDependent,
-  isQuantityCharacteristic,
-} from '../../../../../../../shared-utils/productCharacteristicDependencies';
+import { isCharacteristicDependent } from '../../../../../../../shared-utils/productCharacteristicDependencies';
 import type { MobileProductTechnicalField } from '../../../services/categories/mobileProductTechnicalService';
 import { ProductAiCharacteristicsAssistant } from '../../components/ProductAiCharacteristicsAssistant';
 import { ProductTechnicalFieldsLoadStatus } from './ProductTechnicalFieldsLoadStatus';
@@ -34,6 +27,7 @@ import {
 } from './productTechnicalTabFieldVisibility';
 import { resolveConfiguredProductTechnicalDependencyReferenceIds } from './productTechnicalTabDependencyReferences';
 import { useProductTechnicalTabValues } from './useProductTechnicalTabValues';
+import { useProductTechnicalTabSearch } from './useProductTechnicalTabSearch';
 import { styles } from './productFormTechnicalTab.styles';
 import { splitDiningSetMeasurementGroup } from '../../../../../../../shared-utils/products/technical/diningSetMeasurementGroups';
 
@@ -60,8 +54,6 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
   const [technicalFieldsRefreshKey, setTechnicalFieldsRefreshKey] = useState(0);
   const [manualFieldNames, setManualFieldNames] = useState<string[]>([]);
   const [visibleDependencyReason, setVisibleDependencyReason] = useState<string | null>(null);
-  const [characteristicSearchTerm, setCharacteristicSearchTerm] = useState('');
-  const [debouncedCharacteristicSearchTerm, setDebouncedCharacteristicSearchTerm] = useState('');
   const {
     parentTechnicalValues,
     variableTechnicalFieldNames,
@@ -271,73 +263,27 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
     categoryIds,
     isVariableField,
   ]);
-  const searchableOptionalFields = useMemo(() => {
-    const selectedNames = new Set(selectedOptionalFields.map((field) => normalizeName(field.name)));
-    return visibleTechnicalFields.filter(
-      (field) =>
-        field.active !== false &&
-        (!parentData || isVariableField(field.name)) &&
-        !isProductTechnicalFieldRequired(field, categoryIds, selectedCategoryName) &&
-        !isProductTechnicalFieldRequiredForCatalog(
-          field,
-          categoryIds,
-          selectedCategoryName
-        ) &&
-        !isExcludedProductTechnicalField(field.name) &&
-        !selectedNames.has(normalizeName(field.name))
-    );
-  }, [
+  const {
+    characteristicSearchTerm,
+    setCharacteristicSearchTerm,
+    normalizedSearchTerm,
+    normalizedDebouncedSearchTerm,
+    matchingOptionalFields,
+    isPersistedGroupNameSearch,
+    addSearchResultField,
+  } = useProductTechnicalTabSearch({
     parentData,
+    requiredFieldsOnly,
+    isSimpleProduct,
     visibleTechnicalFields,
     selectedOptionalFields,
+    ownTechnicalValues,
     categoryIds,
     selectedCategoryName,
     isVariableField,
-  ]);
-  const normalizedSearchTerm = normalizeSearchTerm(characteristicSearchTerm);
-  const normalizedDebouncedSearchTerm = normalizeSearchTerm(debouncedCharacteristicSearchTerm);
-  const matchingOptionalFields =
-    !requiredFieldsOnly &&
-    normalizedSearchTerm.length >= 3 &&
-    normalizedSearchTerm === normalizedDebouncedSearchTerm
-      ? getMobileProductTechnicalSearchMatches(
-          searchableOptionalFields,
-          normalizedDebouncedSearchTerm,
-        )
-      : [];
-  const isPersistedGroupNameSearch = matchingOptionalFields.some(
-    (field) =>
-      field.groupName &&
-      matchesSearchText(field.groupName, normalizedDebouncedSearchTerm)
-  );
-  const addSearchResultField = (field: MobileProductTechnicalField) => {
-    const fieldsToActivate = isSimpleProduct
-      ? getProductTechnicalDependencyChain(field, visibleTechnicalFields)
-      : [field];
-    const names = fieldsToActivate.map((candidate) => candidate.name);
-    setManualFieldNames((previous: string[]) =>
-      names.reduce<string[]>(
-        (next, name) =>
-          next.some((current) => normalizeName(current) === normalizeName(name))
-            ? next
-            : [...next, name],
-        [...previous]
-      )
-    );
-    fieldsToActivate.forEach((candidate) => {
-      const isReference = candidate.id !== field.id;
-      if (isReference && hasTechnicalValue(ownTechnicalValues, candidate.name)) return;
-      setTechnicalValue(
-        candidate.name,
-        candidate.data_type === 'boolean'
-          ? null
-          : isQuantityCharacteristic(candidate.name)
-            ? null
-            : ''
-      );
-    });
-    setCharacteristicSearchTerm('');
-  };
+    setManualFieldNames,
+    setTechnicalValue,
+  });
   const selectedOptionalGroupedFields = selectedOptionalFields.filter(
     (field) => Boolean(field.groupName?.trim()),
   );
@@ -357,13 +303,6 @@ export const ProductFormTechnicalTab: React.FC<Props> = ({
       ? [{ title: 'Características secundárias adicionadas', fields: selectedOptionalUngroupedFields }]
       : []),
   ];
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedCharacteristicSearchTerm(characteristicSearchTerm);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [characteristicSearchTerm]);
 
   const characteristicSearchControl =
     !parentData && !requiredFieldsOnly ? (

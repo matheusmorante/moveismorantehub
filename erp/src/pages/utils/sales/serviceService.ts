@@ -62,7 +62,7 @@ export const subscribeToServices = (callback: (services: Service[]) => void) => 
   const fetchAll = () => {
     supabase
       .from(TABLE_NAME)
-      .select('*')
+      .select('id,service_data,is_draft,created_at,updated_at')
       .eq('is_draft', false)
       .order('id', { ascending: false })
       .then(({ data, error }: { data: any; error: any }) => {

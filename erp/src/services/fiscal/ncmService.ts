@@ -92,24 +92,10 @@ class NcmService {
       }
 
       const candidates = (data || []) as NcmSearchResult[];
-      const codes = [...new Set(candidates.map(({ code }) => code))];
-      if (codes.length === 0) return [];
+      if (candidates.length === 0) return [];
 
-      const { data: usableNcms, error: catalogError } = await supabase
-        .from('ncms')
-        .select('code')
-        .in('code', codes)
-        .eq('active', true)
-        .eq('is_active', true);
-
-      if (catalogError) {
-        console.error('Erro ao filtrar NCMs vigentes e ativos na loja:', catalogError);
-        throw catalogError;
-      }
-
-      const usableCodes = new Set((usableNcms || []).map(({ code }) => code));
-      const topCandidates = candidates
-        .filter(({ code }) => usableCodes.has(code))
+      // search_ncms já filtra active = true, is_active = true e vigência no banco.
+      const topCandidates = [...candidates]
         .sort((left, right) => right.rank - left.rank)
         .slice(0, maxResults);
       const aliasesByCode = includeInternalAliases

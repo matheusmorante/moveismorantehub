@@ -5,9 +5,9 @@ import { syncMissingEmployeesFromProfiles } from './personSyncService';
 import type { TestArtifactIdentity } from '../../../../../shared-utils/testing/testArtifactPolicy';
 import { isTestOperatorVisibleToUser } from '../../../../../shared-utils/testing/testOperatorVisibility';
 import {
-  buildNormalizedWordsRegex,
   buildPostgrestAccentInsensitiveOrFilter,
   matchesSearchText,
+  normalizeSearchTerm,
 } from '../../../../../shared-utils/core/searchText';
 import {
   filterInventoryResponsibleCandidates,
@@ -228,6 +228,34 @@ const fetchFilteredPeople = async ({
 }: FilteredPeopleQueryParams): Promise<Person[]> => {
   if (testContext && collectionName !== 'customers') return [];
 
+  if (searchQuery) {
+    const words = normalizeSearchTerm(searchQuery).split(/\s+/).filter(Boolean);
+    if (words.length > 0) {
+      try {
+        const currentUserEmail = collectionName === 'employees' ? await getCurrentUserEmail() : '';
+        const { data, error } = await supabase.rpc('search_people_by_words', {
+          p_collection: collectionName,
+          p_words: words,
+          p_limit: limit,
+          p_test_run_id: testContext?.runId ?? null,
+          p_test_owner_id: testContext?.ownerId ?? null,
+        });
+        if (error || !data) return [];
+        return (data as any[])
+          .map(mapFromDB)
+          .filter((person) => matchesPersonQueryContext(person, testContext))
+          .filter(
+            (person) =>
+              collectionName !== 'employees' ||
+              isTestOperatorVisibleToUser(person, currentUserEmail)
+          );
+      } catch (e) {
+        console.error(`Erro ao buscar ${errorLabel}:`, e);
+        return [];
+      }
+    }
+  }
+
   let peopleQuery = supabase
     .from(TABLE_NAME)
     .select(PERSON_QUERY_COLUMNS)
@@ -241,14 +269,6 @@ const fetchFilteredPeople = async ({
     peopleQuery = peopleQuery.or('person_type.ilike.customers,person_type.ilike.customer');
   } else {
     peopleQuery = peopleQuery.or('person_type.ilike.suppliers,person_type.ilike.supplier');
-  }
-
-  if (searchQuery) {
-    peopleQuery = peopleQuery.filter(
-      'search_people_main_text',
-      'imatch',
-      buildNormalizedWordsRegex(searchQuery)
-    );
   }
 
   if (testContext) {

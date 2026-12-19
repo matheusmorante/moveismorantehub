@@ -57,13 +57,19 @@ export function useGlobalAppEvents({ isAdmin = false }: UseGlobalAppEventsOption
   }, [isAdmin]);
 
   useEffect(() => {
-    // Polling de transações Rede a cada 5 minutos (evita consumo massivo de Egress)
-    const syncInterval = setInterval(() => {
-      redeConciliationService.syncPendingTransactions();
-    }, 300000);
+    // Polling de transações Rede a cada 5 minutos somente com aba visível e sem sobreposição.
+    let inFlight = false;
+    const runSync = () => {
+      if (inFlight) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      inFlight = true;
+      Promise.resolve(redeConciliationService.syncPendingTransactions()).finally(() => {
+        inFlight = false;
+      });
+    };
 
-    // Primeira execução imediata
-    redeConciliationService.syncPendingTransactions();
+    const syncInterval = setInterval(runSync, 300000);
+    runSync();
 
     return () => clearInterval(syncInterval);
   }, []);

@@ -10,9 +10,7 @@ import { generatePostModelPreview } from '../services/postModelPreviewGenerator'
 import {
   extractProductImagesFromProduct,
   resolveModelAssets,
-  validateGenerationPreFlight,
 } from '../services/postModelAssetResolver';
-import { assemblePreviewPrompt } from '../services/postModelPreviewGenerator';
 import { postGenerationGuidelines } from '../services/postGenerationGuidelines';
 import { buildPostTemplateDraft } from '../services/postTemplateDraft';
 import {
@@ -22,20 +20,14 @@ import {
 } from '../services/postModelPreviewCache';
 import { GenerationContextData, GenerationContextModal } from './GenerationContextModal';
 import { PostModelPreviewPanel } from './PostModelPreviewPanel';
+import { buildModelDebugData, readFileAsDataUrl } from './model-form/buildModelDebugData';
+import { ModelFormAssetsField } from './model-form/ModelFormAssetsField';
 
 interface Props {
   value?: PostTemplate;
   onClose: () => void;
   onSave: (value: Partial<PostTemplate>) => Promise<void>;
 }
-
-const readFile = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
 
 export function ModelFormModal({ value, onClose, onSave }: Props) {
   const editor = usePostEditor();
@@ -141,59 +133,29 @@ export function ModelFormModal({ value, onClose, onSave }: Props) {
   }, [editor.product?.id, draft.id, format, currentHash]);
 
   // Monta contexto completo para depuração / inspeção (Regra 13)
-  const currentDebugData: GenerationContextData = useMemo(() => {
-    let finalPromptStr = '';
-    try {
-      if (editor.data && prompt.trim()) {
-        finalPromptStr = assemblePreviewPrompt({
-          template: draft,
-          product: {
-            name: editor.data.name,
-            price: editor.data.price,
-            oldPrice: editor.data.oldPrice,
-            installmentValue: (editor.data as any).installmentValue,
-            mainImageUrl: productImages.primary,
-            category: editor.product?.category,
-            description: editor.product?.description,
-          },
-          format,
-          opportunityName: editor.opportunity?.name,
-          images: productImages,
-          assets: resolvedAssets,
-        });
-      }
-    } catch (e: any) {
-      finalPromptStr = `[Erro na validação do prompt]: ${e.message}`;
-    }
-
-    return {
-      productName: editor.data?.name || 'Nenhum produto selecionado',
-      productPrice: editor.data?.price || '—',
-      productOldPrice: editor.data?.oldPrice,
-      opportunityName: editor.opportunity?.name,
-      resolvedOpportunity: /queima|salvados/i.test(editor.opportunity?.name || '')
-        ? 'QUEIMA_DOS_SALVADOS'
-        : 'SEM_OPORTUNIDADE',
+  const currentDebugData: GenerationContextData = useMemo(
+    () =>
+      buildModelDebugData({
+        draft,
+        prompt,
+        format,
+        editorData: editor.data,
+        editorProduct: editor.product,
+        opportunityName: editor.opportunity?.name,
+        productImages,
+        resolvedAssets,
+      }),
+    [
+      draft,
+      editor.data,
+      editor.product,
+      editor.opportunity,
       format,
-      hasPrimaryImage: !!productImages.primary,
-      hasSecondaryImage: !!productImages.secondary,
-      variationImagesCount: productImages.variations.length,
-      hasPrimaryVisualReference: !!resolvedAssets.primaryVisualReference,
-      hasLogoAsset: !!resolvedAssets.logoAsset,
-      hasOpportunityAsset: !!resolvedAssets.opportunityAsset,
-      hasInstallmentAsset: !!resolvedAssets.installmentAsset,
-      finalPrompt: finalPromptStr || prompt,
-    };
-  }, [
-    draft,
-    editor.data,
-    editor.product,
-    editor.opportunity,
-    format,
-    productImages,
-    resolvedAssets,
-    prompt,
-  ]);
+      productImages,
+      resolvedAssets,
+      prompt,
+    ]
+  );
 
   const addFiles = async (files: FileList | null) => {
     if (!files) return;
@@ -203,7 +165,7 @@ export function ModelFormModal({ value, onClose, onSave }: Props) {
         .map(async (file) => ({
           id: crypto.randomUUID(),
           name: file.name,
-          fileUrl: await readFile(file),
+          fileUrl: await readFileAsDataUrl(file),
           mimeType: file.type,
         }))
     );
@@ -367,54 +329,11 @@ export function ModelFormModal({ value, onClose, onSave }: Props) {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Arquivos e Referências do Modelo ({assets.length})
-              </label>
-              <div className="grid grid-cols-2 gap-2 mb-2">
-                {assets.map((asset) => (
-                  <article
-                    key={asset.id}
-                    className="overflow-hidden rounded border border-slate-700 bg-slate-950 text-[11px] text-slate-300"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-2 py-1.5">
-                      <span className="truncate font-medium" title={asset.name}>
-                        {asset.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setAssets((curr) => curr.filter((a) => a.id !== asset.id))}
-                        className="text-slate-400 hover:text-rose-300"
-                      >
-                        ×
-                      </button>
-                    </div>
-                    {asset.mimeType === 'application/pdf' || /\.pdf$/i.test(asset.name) ? (
-                      <div className="flex h-20 items-center justify-center gap-2 text-rose-300">
-                        <i className="bi bi-file-earmark-pdf text-2xl" />
-                        <b>PDF</b>
-                      </div>
-                    ) : (
-                      <img
-                        src={asset.fileUrl}
-                        alt={asset.name}
-                        className="h-20 w-full object-contain p-1"
-                      />
-                    )}
-                  </article>
-                ))}
-              </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 transition-colors">
-                <span>+ Adicionar referências</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,application/pdf"
-                  className="hidden"
-                  onChange={(e) => void addFiles(e.target.files)}
-                />
-              </label>
-            </div>
+            <ModelFormAssetsField
+              assets={assets}
+              onRemoveAsset={(id) => setAssets((curr) => curr.filter((a) => a.id !== id))}
+              onAddFiles={(files) => void addFiles(files)}
+            />
 
             <footer className="pt-3 flex gap-2 border-t border-slate-800">
               <button

@@ -35,9 +35,6 @@ __export(order_cancellation_policy_exports, {
 });
 module.exports = __toCommonJS(order_cancellation_policy_exports);
 
-// shared-utils/fiscalIdentifiers.ts
-var ACCESS_KEY_PATTERN = /^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/;
-
 // api/supabaseSecretKey.ts
 var import_dotenv = __toESM(require("dotenv"));
 var import_path = __toESM(require("path"));
@@ -113,28 +110,6 @@ async function authorizeFiscalOperator(client, authorizationHeader) {
   }
 }
 
-// erp/src/pages/utils/nfe/nfeEventRules.ts
-var readTag = (xml, tag) => {
-  const name = `(?:[\\w.-]+:)?${tag}`;
-  const match = xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, "i"));
-  return match?.[1]?.replace(/<[^>]+>/g, "").trim() || null;
-};
-var getAuthorizedAt = (protocolXml, fallbackDate) => readTag(protocolXml || "", "dhRecbto") || fallbackDate;
-var getCancellationWindow = (model, authorizedAt, now = Date.now()) => {
-  const authorizedTimestamp = new Date(authorizedAt).getTime();
-  const limitMs = model === "65" ? 30 * 60 * 1e3 : model === "55" ? 168 * 60 * 60 * 1e3 : 0;
-  const deadline = authorizedTimestamp + limitMs;
-  const valid = limitMs > 0 && Number.isFinite(authorizedTimestamp) && authorizedTimestamp <= now;
-  return {
-    valid,
-    deadline: valid ? new Date(deadline) : null,
-    remainingMs: valid ? Math.max(deadline - now, 0) : 0,
-    // The legal wording is “não superior a X horas”: the exact endpoint is
-    // still within the limit; expiry starts on the following instant.
-    expired: !valid || now > deadline
-  };
-};
-
 // erp/src/pages/utils/nfe/cancellationEligibility.ts
 var getExplicitGoodsCirculationState = (row) => {
   const data = row?.order_data || {};
@@ -197,6 +172,31 @@ var canCancelOrderDirectly = (order) => {
   return order.status === "scheduled";
 };
 
+// shared-utils/fiscalIdentifiers.ts
+var ACCESS_KEY_PATTERN = /^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/;
+
+// erp/src/pages/utils/nfe/nfeEventRules.ts
+var readTag = (xml, tag) => {
+  const name = `(?:[\\w.-]+:)?${tag}`;
+  const match = xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, "i"));
+  return match?.[1]?.replace(/<[^>]+>/g, "").trim() || null;
+};
+var getAuthorizedAt = (protocolXml, fallbackDate) => readTag(protocolXml || "", "dhRecbto") || fallbackDate;
+var getCancellationWindow = (model, authorizedAt, now = Date.now()) => {
+  const authorizedTimestamp = new Date(authorizedAt).getTime();
+  const limitMs = model === "65" ? 30 * 60 * 1e3 : model === "55" ? 168 * 60 * 60 * 1e3 : 0;
+  const deadline = authorizedTimestamp + limitMs;
+  const valid = limitMs > 0 && Number.isFinite(authorizedTimestamp) && authorizedTimestamp <= now;
+  return {
+    valid,
+    deadline: valid ? new Date(deadline) : null,
+    remainingMs: valid ? Math.max(deadline - now, 0) : 0,
+    // The legal wording is “não superior a X horas”: the exact endpoint is
+    // still within the limit; expiry starts on the following instant.
+    expired: !valid || now > deadline
+  };
+};
+
 // erp/src/pages/utils/nfe/fiscalCancellationPolicy.ts
 function getFiscalCancellationPolicy(input) {
   if (input.goodsCirculated) {
@@ -250,12 +250,6 @@ function getFiscalCancellationPolicy(input) {
     deadline: window.deadline
   };
 }
-
-// shared-utils/fiscalIcmsGroups.ts
-var CSOSN_CODES = ["101", "102", "103", "201", "202", "203", "300", "400", "500", "900"];
-
-// shared-utils/fiscalItemSelections.ts
-var csosns = new Set(CSOSN_CODES);
 
 // shared-utils/fiscal-cfop-model/data/cfopBaseCatalog.ts
 var CFOP_CATALOG_BASE = [
@@ -744,6 +738,12 @@ var CFOP_BY_CODE = new Map(
   CANONICAL_CFOPS.map((def) => [def.code, def])
 );
 
+// shared-utils/fiscalIcmsGroups.ts
+var CSOSN_CODES = ["101", "102", "103", "201", "202", "203", "300", "400", "500", "900"];
+
+// shared-utils/fiscalItemSelections.ts
+var csosns = new Set(CSOSN_CODES);
+
 // api/nfe/fiscalXmlAuditDom.ts
 var import_xmldom = require("@xmldom/xmldom");
 
@@ -856,22 +856,24 @@ async function validateOperationCancellationContext(params) {
   return { ok: true };
 }
 
-// api/nfe/order-cancellation-policy.ts
-var supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://hkoxhourxwlddgsfdgws.supabase.co";
-var serviceKey = getSupabaseSecretKey() || "";
-var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// api/nfe/cancellation-policy/documentEligibility.ts
 function cancellationAttemptBlock(priorEvent, now) {
-  if (priorEvent?.status === "registered" || priorEvent?.status === "unknown") return {
-    action: "reconcile",
-    reason: "A situa\xE7\xE3o da tentativa de cancelamento precisa ser consultada na SEFAZ antes de qualquer nova a\xE7\xE3o."
-  };
+  if (priorEvent?.status === "registered" || priorEvent?.status === "unknown")
+    return {
+      action: "reconcile",
+      reason: "A situa\xE7\xE3o da tentativa de cancelamento precisa ser consultada na SEFAZ antes de qualquer nova a\xE7\xE3o."
+    };
   if (priorEvent?.status === "transmitting") {
     const requestedAt = new Date(priorEvent.requested_at || "").getTime();
-    if (!Number.isFinite(requestedAt) || now - requestedAt < 3e4) return {
-      action: "pending",
-      reason: "H\xE1 uma tentativa de cancelamento em processamento. Aguarde antes de repetir."
+    if (!Number.isFinite(requestedAt) || now - requestedAt < 3e4)
+      return {
+        action: "pending",
+        reason: "H\xE1 uma tentativa de cancelamento em processamento. Aguarde antes de repetir."
+      };
+    return {
+      action: "reconcile",
+      reason: "A tentativa anterior n\xE3o foi confirmada. Consulte a SEFAZ antes de qualquer nova a\xE7\xE3o."
     };
-    return { action: "reconcile", reason: "A tentativa anterior n\xE3o foi confirmada. Consulte a SEFAZ antes de qualquer nova a\xE7\xE3o." };
   }
   return null;
 }
@@ -882,16 +884,27 @@ async function evaluateOperationDocumentEligibility(db, document, priorEvent, no
     authorizedAt,
     deadline: getCancellationWindow(String(document?.modelo || ""), authorizedAt, now).deadline?.toISOString() || null
   };
-  const blocked = (reason, action = "none") => ({ ...base, canProceed: false, action, reason });
+  const blocked = (reason, action = "none") => ({
+    ...base,
+    canProceed: false,
+    action,
+    reason
+  });
   const record = validateCancellationDocumentRecord(document, true);
   if (!record.ok) return blocked(record.error || "Documento fiscal inv\xE1lido.");
   const attempt = cancellationAttemptBlock(priorEvent, now);
   if (attempt) return blocked(attempt.reason, attempt.action);
-  const context = await validateOperationCancellationContext({ supabase: db, doc: document, viaOrderEdit: false, now });
+  const context = await validateOperationCancellationContext({
+    supabase: db,
+    doc: document,
+    viaOrderEdit: false,
+    now
+  });
   if (!context.ok) return blocked(context.error || "N\xE3o foi poss\xEDvel validar o v\xEDnculo fiscal.");
   return { ...base, canProceed: true, action: "cancel", reason: null };
 }
 function evaluateDocumentEligibility(document, order, priorEvent, now, authorizedDocumentCount = 1) {
+  void authorizedDocumentCount;
   const authorizationDateFor = (candidate) => getAuthorizedAt(candidate?.xml_protocolo || "", "");
   const deadlineFor = (candidate) => {
     const window = getCancellationWindow(
@@ -969,6 +982,72 @@ function evaluateDocumentEligibility(document, order, priorEvent, now, authorize
     deadline: policy.deadline?.toISOString() || null
   };
 }
+
+// api/nfe/cancellation-policy/batchDocumentPolicy.ts
+var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function handleBatchDocumentCancellationPolicy(db, documentIds, res) {
+  if (!documentIds.length || documentIds.length > 30 || documentIds.some((id) => !uuid.test(id)))
+    return res.status(400).json({ error: "Lista de documentos inv\xE1lida." });
+  const { data: documents, error: documentsError } = await db.from("nfe_documents").select(
+    "id,order_id,document_type,status,ambiente,modelo,chave_acesso,xml_nfe,xml_protocolo,numero_protocolo,created_at,original_document_id,related_return_order_id"
+  ).in("id", documentIds);
+  if (documentsError)
+    return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar as notas fiscais." });
+  const linkedOrderIds = [
+    ...new Set((documents || []).map((document) => document.order_id).filter(Boolean))
+  ];
+  const { data: authorizedDocuments, error: authorizedDocumentsError } = linkedOrderIds.length ? await db.from("nfe_documents").select("id,order_id").in("order_id", linkedOrderIds).eq("document_type", "outbound").in("status", ["autorizada", "homologada"]) : { data: [], error: null };
+  if (authorizedDocumentsError)
+    return res.status(503).json({ error: "N\xE3o foi poss\xEDvel conferir as NF-e do pedido." });
+  const authorizedCounts = /* @__PURE__ */ new Map();
+  for (const document of authorizedDocuments || []) {
+    const orderId = String(document.order_id || "");
+    if (orderId) authorizedCounts.set(orderId, (authorizedCounts.get(orderId) || 0) + 1);
+  }
+  const { data: orders, error: ordersError } = linkedOrderIds.length ? await db.from("orders").select(
+    "id,status,delivery_status,delivery_started_at,delivery_arrived_at,delivery_finished_at,delivery_method,order_type,order_data"
+  ).in("id", linkedOrderIds) : { data: [], error: null };
+  if (ordersError)
+    return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar os pedidos de origem." });
+  const { data: events, error: eventsError } = await db.from("nfe_document_events").select("document_id,status,requested_at,attempt_number").in("document_id", documentIds).eq("event_type", "110111").order("attempt_number", { ascending: false });
+  if (eventsError)
+    return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar tentativas anteriores." });
+  const documentsById = new Map(
+    (documents || []).map((document) => [String(document.id), document])
+  );
+  const ordersById = new Map(
+    (orders || []).map((order) => [String(order.id), order])
+  );
+  const latestEvents = /* @__PURE__ */ new Map();
+  for (const event of events || []) {
+    if (!latestEvents.has(String(event.document_id)))
+      latestEvents.set(String(event.document_id), event);
+  }
+  const now = Date.now();
+  const eligibility = Object.fromEntries(
+    await Promise.all(
+      documentIds.map(async (id) => {
+        const document = documentsById.get(id);
+        return [
+          id,
+          ["return", "estorno"].includes(String(document?.document_type)) ? await evaluateOperationDocumentEligibility(db, document, latestEvents.get(id), now) : evaluateDocumentEligibility(
+            document,
+            document?.order_id ? ordersById.get(String(document.order_id)) : null,
+            latestEvents.get(id),
+            now,
+            document?.order_id ? authorizedCounts.get(String(document.order_id)) || 0 : 0
+          )
+        ];
+      })
+    )
+  );
+  return res.status(200).json({ documents: eligibility });
+}
+
+// api/nfe/order-cancellation-policy.ts
+var supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://hkoxhourxwlddgsfdgws.supabase.co";
+var serviceKey = getSupabaseSecretKey() || "";
+var uuid2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "OPTIONS,POST");
@@ -983,64 +1062,11 @@ async function handler(req, res) {
     return res.status(authorization.status).json({ error: authorization.message });
   const documentIds = Array.isArray(req.body?.documentIds) ? [...new Set(req.body.documentIds.map((id) => String(id)))] : null;
   if (documentIds) {
-    if (!documentIds.length || documentIds.length > 30 || documentIds.some((id) => !uuid.test(id)))
-      return res.status(400).json({ error: "Lista de documentos inv\xE1lida." });
-    const { data: documents2, error: documentsError2 } = await db.from("nfe_documents").select(
-      "id,order_id,document_type,status,ambiente,modelo,chave_acesso,xml_nfe,xml_protocolo,numero_protocolo,created_at,original_document_id,related_return_order_id"
-    ).in("id", documentIds);
-    if (documentsError2)
-      return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar as notas fiscais." });
-    const linkedOrderIds = [
-      ...new Set((documents2 || []).map((document) => document.order_id).filter(Boolean))
-    ];
-    const { data: authorizedDocuments2, error: authorizedDocumentsError } = linkedOrderIds.length ? await db.from("nfe_documents").select("id,order_id").in("order_id", linkedOrderIds).eq("document_type", "outbound").in("status", ["autorizada", "homologada"]) : { data: [], error: null };
-    if (authorizedDocumentsError)
-      return res.status(503).json({ error: "N\xE3o foi poss\xEDvel conferir as NF-e do pedido." });
-    const authorizedCounts = /* @__PURE__ */ new Map();
-    for (const document of authorizedDocuments2 || []) {
-      const orderId2 = String(document.order_id || "");
-      if (orderId2) authorizedCounts.set(orderId2, (authorizedCounts.get(orderId2) || 0) + 1);
-    }
-    const { data: orders, error: ordersError } = linkedOrderIds.length ? await db.from("orders").select(
-      "id,status,delivery_status,delivery_started_at,delivery_arrived_at,delivery_finished_at,delivery_method,order_type,order_data"
-    ).in("id", linkedOrderIds) : { data: [], error: null };
-    if (ordersError)
-      return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar os pedidos de origem." });
-    const { data: events2, error: eventsError2 } = await db.from("nfe_document_events").select("document_id,status,requested_at,attempt_number").in("document_id", documentIds).eq("event_type", "110111").order("attempt_number", { ascending: false });
-    if (eventsError2)
-      return res.status(503).json({ error: "N\xE3o foi poss\xEDvel validar tentativas anteriores." });
-    const documentsById = new Map(
-      (documents2 || []).map((document) => [String(document.id), document])
-    );
-    const ordersById = new Map(
-      (orders || []).map((order2) => [String(order2.id), order2])
-    );
-    const latestEvents = /* @__PURE__ */ new Map();
-    for (const event of events2 || []) {
-      if (!latestEvents.has(String(event.document_id)))
-        latestEvents.set(String(event.document_id), event);
-    }
-    const now = Date.now();
-    const eligibility = Object.fromEntries(
-      await Promise.all(documentIds.map(async (id) => {
-        const document = documentsById.get(id);
-        return [
-          id,
-          ["return", "estorno"].includes(String(document?.document_type)) ? await evaluateOperationDocumentEligibility(db, document, latestEvents.get(id), now) : evaluateDocumentEligibility(
-            document,
-            document?.order_id ? ordersById.get(String(document.order_id)) : null,
-            latestEvents.get(id),
-            now,
-            document?.order_id ? authorizedCounts.get(String(document.order_id)) || 0 : 0
-          )
-        ];
-      }))
-    );
-    return res.status(200).json({ documents: eligibility });
+    return handleBatchDocumentCancellationPolicy(db, documentIds, res);
   }
   const orderId = String(req.body?.orderId || "");
   const preview = req.body?.preview === true;
-  if (!uuid.test(orderId)) return res.status(400).json({ error: "Pedido inv\xE1lido." });
+  if (!uuid2.test(orderId)) return res.status(400).json({ error: "Pedido inv\xE1lido." });
   const { data: order, error: orderError } = await db.from("orders").select(
     "id,status,delivery_status,delivery_started_at,delivery_arrived_at,delivery_finished_at,delivery_method,order_type,order_data,return_order_id"
   ).eq("id", orderId).maybeSingle();
@@ -1064,7 +1090,7 @@ async function handler(req, res) {
     (document) => ["autorizada", "homologada"].includes(String(document.status || "").toLowerCase())
   );
   const requestedDocumentId = String(req.body?.documentId || "");
-  if (requestedDocumentId && !uuid.test(requestedDocumentId))
+  if (requestedDocumentId && !uuid2.test(requestedDocumentId))
     return res.status(400).json({ error: "Documento inv\xE1lido." });
   if (requestedDocumentId && !allAuthorizedDocuments.some((document) => String(document.id) === requestedDocumentId))
     return res.status(404).json({ error: "A nota autorizada n\xE3o pertence a este pedido." });

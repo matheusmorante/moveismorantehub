@@ -72,16 +72,16 @@ export async function loadScopedBadgeSupplement(
   const scopedOrderIds = [
     ...new Set([...orderIds, ...relatedReturns.map((row) => String(row.id))]),
   ];
-  const { data: directRows, error: documentsError } = await supabase
-    .from('nfe_documents')
-    .select(DOCUMENT_SELECT)
-    .in('order_id', scopedOrderIds);
+  const [directResult, relatedResult] = await Promise.all([
+    supabase.from('nfe_documents').select(DOCUMENT_SELECT).in('order_id', scopedOrderIds),
+    supabase
+      .from('nfe_documents')
+      .select(DOCUMENT_SELECT)
+      .in('related_return_order_id', scopedOrderIds),
+  ]);
+  const { data: directRows, error: documentsError } = directResult;
   if (documentsError) throw documentsError;
-
-  const { data: relatedRows, error: relatedDocumentsError } = await supabase
-    .from('nfe_documents')
-    .select(DOCUMENT_SELECT)
-    .in('related_return_order_id', scopedOrderIds);
+  const { data: relatedRows, error: relatedDocumentsError } = relatedResult;
   if (relatedDocumentsError) throw relatedDocumentsError;
 
   const rows = [

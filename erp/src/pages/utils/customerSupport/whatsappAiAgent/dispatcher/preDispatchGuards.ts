@@ -79,14 +79,14 @@ export async function evaluatePreDispatchGuards(
     };
   }
 
-  // 3. Revalidação das configurações ativas
+  // 3. Revalidação das configurações ativas (projeção estreita, sem aiPrompts)
   const { data: latestSettings, error: settingsError } = await supabase
     .from('settings')
-    .select('data')
+    .select('whatsappAiAgent:data->whatsappAiAgent')
     .eq('id', 'app')
     .maybeSingle();
 
-  const latestConfig = latestSettings?.data?.whatsappAiAgent as WhatsAppAiAgentConfig | undefined;
+  const latestConfig = latestSettings?.whatsappAiAgent as WhatsAppAiAgentConfig | undefined;
   if (settingsError) throw new Error('Não foi possível revalidar as configurações antes do envio.');
   if (!latestConfig || latestConfig.enabled !== true) {
     markMessageProcessed(inbound.wamid);

@@ -1,62 +1,30 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import type { AppSettings } from '../../erp/src/pages/utils/settingsService';
-import { generateNfeAccessKey } from '../../erp/src/pages/utils/nfe/nfeAccessKey';
-import { buildReviewedFiscalOperationXml } from '../../erp/src/pages/utils/nfe/fiscalOperationXml';
-import { parseSefazAuthorization } from '../../erp/src/pages/utils/nfe/sefazResponseParser';
 import { authorizeFiscalOperator } from './fiscalAuthorization';
 import {
   AUTOMATIC_RETURN_WORKER_SECRET_HEADER,
   isAutomaticReturnWorkerAuthorized,
 } from './automaticReturnWorkerAuthorization';
-import { getAuthorizedAt } from '../../erp/src/pages/utils/nfe/nfeEventRules';
-import { validateUnsignedNfeStructure, validateNfeAgainstOfficialSchema } from './schemaValidator';
-import { extractCertificateAndKey, signNfeXml } from './nfeSigner';
-import { sendSoapToSefaz } from './sefazClient';
-import {
-  appendResponsibleTechnician,
-  getResponsibleTechnicianConfig,
-  hasResponsibleTechnicianCsrt,
-} from './responsibleTechnician';
-import { resolveNfeSequenceSettings } from '../../erp/src/pages/utils/nfe/nfeSequenceSettings';
+import { extractCertificateAndKey } from './nfeSigner';
 import type { FiscalDatabase } from './fiscalDatabaseTypes';
-import { embeddedNfeXml } from './xmlEnvelope';
 import { loadReturnFiscalSourceContext } from './returnFiscalRules';
 import {
   getFiscalFormRules,
   getFiscalFormXmlDefaults,
 } from '../../shared-utils/fiscalOperationContext';
-import {
-  originalItemCfop,
-  type FiscalCfopConfiguration,
-} from '../../erp/src/pages/utils/nfe/fiscalCfopResolution';
-import { getNfeServiceEndpoint } from './fiscalEnvironmentPolicy';
 import { getSupabaseSecretKey } from '../supabaseSecretKey';
-import { isUncertainAuthorization } from './normal-sale/attemptPolicy';
-import { matchesSefazTransmissionResponse } from './authorizationResponseIdentity';
-import {
-  type Environment,
-  asFiscalSettings,
-  assertDraftXmlMatchesReview,
-  brazilTimestamp,
-  readTag,
-} from './operation-draft/draftXmlAudit';
+import { type Environment, readTag } from './operation-draft/draftXmlAudit';
 import {
   type SourceDocumentRecord,
   validateDraftPreconditions,
-  validateEstornoItems,
   validateEstornoPreconditions,
   validateReturnDraftReview,
   validateSourceDocument,
 } from './operation-draft/draftValidation';
-import {
-  claimReadyDraftForTransmission,
-  confirmDraftTransmissionStart,
-  executePrepareDraftAttemptRpc,
-  persistDraftAuthorized,
-  reconcileStoredDraftAttempt,
-} from './operation-draft/draftPersistence';
-import { validateReturnDraftAllocationLinks } from './operation-draft/returnAllocationValidation';
+import { reconcileStoredDraftAttempt } from './operation-draft/draftPersistence';
+import { loadDraftLinesAndSettings } from './operation-draft/draftLinesLoader';
+import { prepareDraftAttempt } from './operation-draft/draftAttemptPreparation';
+import { dispatchDraftToSefaz } from './operation-draft/draftSefazDispatch';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -149,7 +117,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const environment = Number(draft.environment) as Environment;
-
     const { data: source, error: sourceError } = await db
       .from('nfe_documents')
       .select(
@@ -227,133 +194,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    const { data: lines, error: linesError } = await db
-      .from('nfe_operation_draft_lines')
-      .select(
-        'id,original_document_item_id,fiscal_item_number,quantity,gross_value,discount_value,reviewed_cfop,reviewed_product_xml,reviewed_taxes_xml'
-      )
-      .eq('draft_id', draft.id)
-      .order('fiscal_item_number');
-
-    if (
-      linesError ||
-      !lines?.length ||
-      lines.some(
-        (line) => !line.reviewed_cfop || !line.reviewed_product_xml || !line.reviewed_taxes_xml
-      )
-    ) {
-      return res
-        .status(409)
-        .json({ success: false, error: 'Há itens sem CFOP ou blocos fiscais revisados.' });
+    const loaded = await loadDraftLinesAndSettings({
+      db,
+      draft,
+      validatedSource,
+      returnFiscalContext,
+      returnFormRules,
+      returnXmlDefaults,
+    });
+    if (!loaded.ok) {
+      return res.status(loaded.status).json(loaded.body);
     }
-
-    const originalIds = lines.map((line) => line.original_document_item_id);
-    const { data: originalLines, error: originalLinesError } = await db
-      .from('nfe_document_items')
-      .select(
-        'id,document_id,item_number,billed_quantity,gross_value,discount_value,product_code,description,unit_value,product_xml,taxes_xml'
-      )
-      .in('id', originalIds);
-
-    if (originalLinesError || !originalLines || originalLines.length !== lines.length) {
-      return res.status(409).json({
-        success: false,
-        error: 'Não foi possível carregar todos os itens da NF-e original.',
-      });
-    }
-
-    if (originalLines.some((line) => line.document_id !== validatedSource.id)) {
-      return res
-        .status(409)
-        .json({ success: false, error: 'Item fiscal vinculado a outro documento original.' });
-    }
-    const originalById = new Map(originalLines.map((line) => [line.id, line]));
-
-    if (
-      draft.operation_kind === 'return' &&
-      returnFiscalContext &&
-      'context' in returnFiscalContext
-    ) {
-      if (!returnFormRules || !returnXmlDefaults) {
-        return res.status(409).json({
-          success: false,
-          error: 'O cenário da devolução não possui opções fiscais aprovadas.',
-        });
-      }
-      const allocationRows = returnFiscalContext.context.allocations;
-      const sourceLineByNumber = new Map(originalLines.map((line) => [line.item_number, line]));
-      const draftLineByOriginalId = new Map(
-        lines.map((line) => [line.original_document_item_id, line])
-      );
-      const allocationsByNumber = new Map<number, typeof allocationRows>();
-      for (const allocation of allocationRows) {
-        const grouped = allocationsByNumber.get(allocation.original_item_number) || [];
-        grouped.push(allocation);
-        allocationsByNumber.set(allocation.original_item_number, grouped);
-      }
-      const { data: allocationLinks, error: allocationLinksError } = await db
-        .from('nfe_operation_draft_allocations')
-        .select('draft_line_id,allocation_id')
-        .in(
-          'draft_line_id',
-          lines.map((line) => line.id)
-        );
-      if (allocationLinksError) {
-        return res.status(409).json({
-          success: false,
-          error: 'Não foi possível validar a alocação dos itens da devolução.',
-        });
-      }
-      const allocationValidationError = validateReturnDraftAllocationLinks({
-        allocationsByNumber,
-        sourceLineByNumber,
-        draftLineByOriginalId,
-        lines,
-        allocationLinks,
-      });
-      if (allocationValidationError) {
-        return res.status(409).json({
-          success: false,
-          error: allocationValidationError,
-        });
-      }
-    }
-
-    const { data: settingsRow, error: settingsError } = await db
-      .from('settings')
-      .select('*')
-      .eq('id', 'app')
-      .maybeSingle();
-
-    if (settingsError || !settingsRow) {
-      return res.status(503).json({ success: false, error: 'Configuração fiscal indisponível.' });
-    }
-    const settings = asFiscalSettings(settingsRow.data || settingsRow) as AppSettings &
-      Record<string, unknown>;
-    const fiscalDefaults = settings.fiscalDefaults as FiscalCfopConfiguration | undefined;
-
-    if (draft.operation_kind === 'estorno') {
-      const { data: sourceItems, error: sourceItemsError } = await db
-        .from('nfe_document_items')
-        .select('id')
-        .eq('document_id', validatedSource.id);
-
-      if (sourceItemsError || !sourceItems) {
-        return res
-          .status(409)
-          .json({ success: false, error: 'Não foi possível ler os itens originais do estorno.' });
-      }
-
-      const estornoItemError = validateEstornoItems({
-        lines,
-        sourceItemsCount: sourceItems.length,
-        originalById,
-        fiscalDefaults,
-      });
-      if (estornoItemError) {
-        return res.status(409).json({ success: false, error: estornoItemError });
-      }
-    }
+    const { lines, originalById, settings } = loaded;
 
     const pfx = process.env.NFE_CERTIFICATE_BASE64;
     const password = process.env.NFE_CERTIFICATE_PASSWORD;
@@ -410,362 +262,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    let accessKey = draft.access_key;
-    let signedXml = draft.signed_xml;
-    let nfeNumber = 0;
-    let series = '';
-    let transmissionVersion = '';
-
-    if (!accessKey || !signedXml) {
-      for (let preparation = 0; preparation < 3; preparation++) {
-        const issuedAt = brazilTimestamp(new Date());
-        const sourceAuthorizedAt = getAuthorizedAt(String(validatedSource.xml_protocolo || ''), '');
-        const fiscalPeriod = (value: string) => value.match(/^(\d{4}-\d{2})/)?.[1] || '';
-        const periodAdjustmentText = String(review.period_adjustment_text || '').trim();
-        if (
-          draft.operation_kind === 'estorno' &&
-          (review.apportionment_review_confirmed !== true ||
-            !fiscalPeriod(sourceAuthorizedAt) ||
-            !fiscalPeriod(issuedAt) ||
-            (fiscalPeriod(issuedAt) !== fiscalPeriod(sourceAuthorizedAt) &&
-              Array.from(periodAdjustmentText).length < 15))
-        ) {
-          return res.status(409).json({
-            success: false,
-            error:
-              'Confirme a revisão do período de apuração e informe diferenças/acréscimos do art. 298, §2º, ou justifique por que não se aplicam.',
-          });
-        }
-        const responsibleTechnician = getResponsibleTechnicianConfig(process.env, environment);
-        if (!responsibleTechnician) {
-          return res.status(503).json({
-            success: false,
-            error:
-              'Configuração obrigatória de responsável técnico/CSRT da NF-e indisponível no servidor.',
-          });
-        }
-        const municipalityCode = String(settings.companyCMun || '').trim();
-        if (!/^\d{7}$/.test(municipalityCode)) {
-          return res.status(503).json({
-            success: false,
-            error: 'Código IBGE do município do estabelecimento inválido na configuração fiscal.',
-          });
-        }
-
-        const sequence = resolveNfeSequenceSettings(settings, '55', environment);
-        series = sequence.series;
-        const minimumNumber = sequence.minimumNumber;
-        const { data: suggestedNumber, error: numberError } = await db.rpc('peek_nfe_outbound_number', {
-          p_issuer_cnpj: String(validatedSource.chave_acesso).slice(6, 20),
-          p_model: '55',
-          p_series: series,
-          p_environment: environment,
-          p_minimum: minimumNumber,
-        });
-        if (numberError || typeof suggestedNumber !== 'number' || suggestedNumber < 1) {
-          return res.status(503).json({
-            success: false,
-            numberReserved: false,
-            error: 'Não foi possível consultar a sequência fiscal para preparar o rascunho.',
-          });
-        }
-        nfeNumber = suggestedNumber;
-        const generatedKey = generateNfeAccessKey({
-          ufCode: '41',
-          yearMonth: `${issuedAt.slice(2, 4)}${issuedAt.slice(5, 7)}`,
-          cnpj: String(settings.companyCnpj || ''),
-          model: '55',
-          series,
-          number: nfeNumber,
-          emissionType: '1',
-        });
-        accessKey = generatedKey.accessKey;
-        const baseXml = buildReviewedFiscalOperationXml({
-          kind: draft.operation_kind === 'estorno' ? 'estorno' : 'return',
-          returnMethod:
-            draft.operation_kind === 'return' &&
-            returnFiscalContext &&
-            'context' in returnFiscalContext
-              ? returnFiscalContext.context.returnOrder.returnMethod || undefined
-              : undefined,
-          returnScenario:
-            draft.operation_kind === 'return' &&
-            returnFiscalContext &&
-            'context' in returnFiscalContext
-              ? returnFiscalContext.context.operationContext
-              : undefined,
-          environment,
-          originalEnvironment: environment,
-          originalStatus: environment === 1 ? 'autorizada' : 'homologada',
-          originalProtocol: String(validatedSource.numero_protocolo),
-          originalAccessKey: String(validatedSource.chave_acesso),
-          accessKey,
-          randomCode: generatedKey.randomCode,
-          checkDigit: generatedKey.checkDigit,
-          nfeNumber,
-          series,
-          issuedAt,
-          settings,
-          natureOfOperation: String(draft.nature_of_operation || ''),
-          originalOperationType:
-            draft.operation_kind === 'estorno' ? (sourceOperationType as 0 | 1) : undefined,
-          destinationIndicator:
-            draft.operation_kind === 'estorno'
-              ? (sourceDestinationIndicator as 1 | 2 | 3)
-              : undefined,
-          recipientXml: String(review.recipient_xml || ''),
-          totalsXml: String(review.totals_xml || ''),
-          transportXml: String(review.transport_xml || ''),
-          paymentXml: String(review.payment_xml || ''),
-          reason: String(review.reason || draft.reason || ''),
-          periodAdjustmentText,
-          lines: lines.map((line) => {
-            const original = originalById.get(line.original_document_item_id);
-            if (!original) {
-              throw new Error(`Item original ${line.fiscal_item_number} não encontrado.`);
-            }
-            return {
-              originalItemNumber: Number(original.item_number),
-              originalProductCode: original.product_code,
-              originalDescription: original.description,
-              originalNcm: readTag(String(original.product_xml), 'NCM') || undefined,
-              originalCfop: originalItemCfop(original.product_xml) || undefined,
-              originalTaxesXml: original.taxes_xml,
-              originalUnitValue: Number(original.unit_value),
-              billedQuantity: Number(original.billed_quantity),
-              originalGrossValue: Number(original.gross_value),
-              originalDiscountValue: Number(original.discount_value),
-              quantity: Number(line.quantity),
-              grossValue: Number(line.gross_value),
-              discountValue: Number(line.discount_value),
-              cfop: String(line.reviewed_cfop),
-              productXml: String(line.reviewed_product_xml),
-              taxesXml: String(line.reviewed_taxes_xml),
-            };
-          }),
-        });
-
-        const xml = appendResponsibleTechnician(baseXml, accessKey, responsibleTechnician)
-          .replace(/>\s+</g, '><')
-          .trim();
-        await validateUnsignedNfeStructure(xml);
-        signedXml = signNfeXml(xml, certificate.privateKeyPem, certificate.certDerBase64);
-        await validateNfeAgainstOfficialSchema(signedXml);
-        assertDraftXmlMatchesReview({
-          signedXml,
-          certificatePem: certificate.certPem,
-          draft,
-          review,
-          lines: lines as Array<Record<string, unknown>>,
-          originalById,
-          sourceAccessKey: String(validatedSource.chave_acesso),
-          environment,
-          accessKey,
-          series,
-          number: nfeNumber,
-          sourceOperationType,
-          sourceDestinationIndicator,
-        });
-
-        if (previewOnly) {
-          return res.status(200).json({
-            success: true,
-            preview: true,
-            xml: signedXml,
-            accessKey,
-            nfeNumber,
-            series,
-          });
-        }
-
-        let prepared = null;
-        try {
-          prepared = await executePrepareDraftAttemptRpc(db, {
-            draftId: draft.id,
-            expectedUpdatedAt: draft.updated_at,
-            reviewData: review,
-            lines,
-            signedXml,
-            accessKey,
-            minimumNumber,
-          });
-        } catch {
-          return res.status(503).json({
-            success: false,
-            pending: true,
-            error: 'A gravação da tentativa não foi confirmada. Atualize a situação fiscal antes de repetir; nenhuma transmissão foi iniciada por esta requisição.',
-          });
-        }
-        const { data: claimed, error: claimError } = prepared;
-        if (claimError?.message?.includes('FISCAL_SEQUENCE_CHANGED') && preparation < 2) continue;
-
-        if (claimError || claimed?.created !== true || claimed.draftId !== draft.id
-            || claimed.accessKey !== accessKey || claimed.number !== nfeNumber || !claimed.updatedAt) {
-          return res.status(409).json({
-            success: false,
-            pending: true,
-            error: claimError?.message?.includes('FISCAL_SEQUENCE_CHANGED')
-              ? 'A numeração mudou durante a preparação. Atualize a situação fiscal antes de repetir.'
-              : 'A preparação não foi confirmada ou outro processo alterou este rascunho. Atualize a situação fiscal antes de repetir.',
-          });
-        }
-        reservedNfeNumber = nfeNumber;
-        transmissionVersion = claimed.updatedAt;
-        break;
-      }
-    } else {
-      nfeNumber = Number(accessKey.slice(25, 34));
-      series = String(Number(accessKey.slice(22, 25)));
-
-      if (!hasResponsibleTechnicianCsrt(signedXml)) {
-        return res.status(409).json({
-          success: false,
-          pending: true,
-          error:
-            'O XML assinado desta tentativa não contém CSRT. Não é seguro alterá-lo durante retry; faça reconciliação fiscal antes de retransmitir.',
-        });
-      }
-      await validateNfeAgainstOfficialSchema(signedXml);
-      assertDraftXmlMatchesReview({
-        signedXml,
-        certificatePem: certificate.certPem,
-        draft,
-        review,
-        lines: lines as Array<Record<string, unknown>>,
-        originalById,
-        sourceAccessKey: String(validatedSource.chave_acesso),
-        environment,
-        accessKey,
-        series,
-        number: nfeNumber,
-        sourceOperationType,
-        sourceDestinationIndicator,
-      });
-      const { data: claimed, error: claimError } = await claimReadyDraftForTransmission(db, {
-        draftId: draft.id,
-        accessKey,
-        expectedUpdatedAt: draft.updated_at,
-      });
-
-      if (claimError || !claimed) {
-        return res.status(409).json({
-          success: false,
-          pending: true,
-          error: 'Outro processo iniciou o rascunho. Consulte o estado antes de repetir.',
-        });
-      }
-      transmissionVersion = claimed.updated_at;
+    const prepared = await prepareDraftAttempt({
+      db,
+      draft,
+      review,
+      lines,
+      originalById,
+      validatedSource,
+      settings,
+      environment,
+      certificate,
+      sourceOperationType,
+      sourceDestinationIndicator,
+      returnFiscalContext,
+      previewOnly,
+    });
+    if (prepared.kind === 'response') {
+      return res.status(prepared.status).json(prepared.body);
     }
+    reservedNfeNumber = prepared.reservedNfeNumber;
 
-    if (!accessKey || !signedXml) throw new Error('Tentativa fiscal sem chave/XML confirmados.');
-
-    const batchXml = `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><idLote>${Date.now().toString().slice(-15)}</idLote><indSinc>1</indSinc>${embeddedNfeXml(signedXml)}</enviNFe>`;
-    // A delayed preparation response must not send after another session changed the attempt.
-    try {
-      const { data: started, error: startError } = await confirmDraftTransmissionStart(db, {
-        draftId: draft.id,
-        accessKey,
-        transmissionVersion,
-      });
-      if (startError || !started) throw new Error('TRANSMISSION_START_NOT_CONFIRMED');
-      transmissionVersion = started.updated_at;
-    } catch {
-      return res.status(503).json({ success: false, pending: true, accessKey,
-        error: 'Não foi possível confirmar o início desta transmissão. Atualize a situação fiscal antes de repetir.' });
-    }
-    let sefazXml: string;
-    try {
-      sefazXml = await sendSoapToSefaz({
-        url: getNfeServiceEndpoint('55', environment, 'NFeAutorizacao4'),
-        action: 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote',
-        xmlPayload: batchXml,
-        certPem: certificate.certPem,
-        privateKeyPem: certificate.privateKeyPem,
-      });
-    } catch (error) {
-      await db
-        .from('nfe_operation_drafts')
-        .update({ status: 'unknown', updated_at: new Date().toISOString() })
-        .eq('id', draft.id)
-        .eq('updated_at', transmissionVersion)
-        .eq('status', 'transmitting');
-      console.error(
-        '[NF-e Draft] Conexão de autorização interrompida:',
-        error instanceof Error ? error.message : 'erro desconhecido'
-      );
-      return reconcileStoredDraftAttempt({
-        res,
-        db,
-        draft,
-        lines,
-        environment,
-        certificate,
-        allowRetryAfterNotFound: false,
-      });
-    }
-
-    const authorization = parseSefazAuthorization(sefazXml);
-    if (authorization.authorized) {
-      return persistDraftAuthorized({
-        res,
-        db,
-        draft,
-        lines,
-        environment,
-        responseXml: sefazXml,
-        authorizedAccessKey: accessKey,
-        authorizedSignedXml: signedXml,
-      });
-    }
-
-    if (isUncertainAuthorization(authorization.cStat, authorization.pending) ||
-        !matchesSefazTransmissionResponse(sefazXml, { accessKey, environment })) {
-      await db
-        .from('nfe_operation_drafts')
-        .update({
-          status: 'unknown',
-          sefaz_response_xml: sefazXml,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', draft.id)
-        .eq('updated_at', transmissionVersion)
-        .eq('status', 'transmitting');
-      return reconcileStoredDraftAttempt({
-        res,
-        db,
-        draft,
-        lines,
-        environment,
-        certificate,
-        allowRetryAfterNotFound: false,
-      });
-    }
-
-    const { data: rejectedDraft, error: rejectionSyncError } = await db
-      .from('nfe_operation_drafts')
-      .update({
-        status: 'rejected',
-        sefaz_response_xml: sefazXml,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', draft.id)
-      .eq('updated_at', transmissionVersion)
-      .eq('status', 'transmitting')
-      .select('id')
-      .maybeSingle();
-    if (rejectionSyncError || !rejectedDraft) {
-      return res.status(503).json({
-        success: false, pending: true, reconciliationRequired: true, accessKey,
-        error: 'O retorno fiscal não foi confirmado na tentativa atual. Atualize a situação antes de continuar; não retransmita.',
-      });
-    }
-    return res.status(422).json({
-      success: false,
-      pending: false,
-      status: 'rejected',
-      cStat: authorization.cStat,
-      xMotivo: authorization.xMotivo,
-      error: authorization.xMotivo || 'A SEFAZ não autorizou o documento.',
+    return await dispatchDraftToSefaz({
+      res,
+      db,
+      draft,
+      lines,
+      environment,
+      certificate,
+      accessKey: prepared.accessKey,
+      signedXml: prepared.signedXml,
+      initialTransmissionVersion: prepared.transmissionVersion,
     });
   } catch (error) {
     console.error(
@@ -776,7 +302,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const schemaFailure = message.startsWith('XML da NF-e não passou pelo schema oficial');
     return res.status(schemaFailure ? 422 : 500).json({
       success: false,
-      ...(reservedNfeNumber ? { numberReserved: true, reservedNumber: reservedNfeNumber } : { numberReserved: false }),
+      ...(reservedNfeNumber
+        ? { numberReserved: true, reservedNumber: reservedNfeNumber }
+        : { numberReserved: false }),
       error:
         schemaFailure && reservedNfeNumber
           ? `${message} O número ${reservedNfeNumber} já foi consumido pela sequência; nenhuma transmissão foi feita. Uma nova tentativa reservará outro número.`

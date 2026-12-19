@@ -17,22 +17,29 @@ const makeQuery = (data: unknown, error: unknown = null) => {
 
 describe('consulta de pedidos do atendimento WhatsApp', () => {
   it('não associa pedidos a um telefone apenas parecido', async () => {
-    const peopleQuery = makeQuery([{ id: 'wrong-customer', phone: '+55 (41) 99999-8887' }]);
     const ordersQuery = makeQuery([]);
     const supabase = {
-      from: vi.fn((table: string) => table === 'people' ? peopleQuery : ordersQuery),
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ id: 'wrong-customer', phone: '+55 (41) 99999-8887' }],
+        error: null,
+      }),
+      from: vi.fn(() => ordersQuery),
     };
 
     const result = await handleConsultarMeusPedidos(supabase as any, {}, context);
 
     expect(result.success).toBe(true);
     expect(result.pedidos).toEqual([]);
+    expect(supabase.rpc).toHaveBeenCalledWith('find_people_by_phone_last8', {
+      p_last8: ['99998888'],
+      p_person_type: 'customers',
+      p_limit: 21,
+    });
     expect(ordersQuery.eq).not.toHaveBeenCalled();
-    expect(supabase.from).toHaveBeenCalledTimes(1);
+    expect(supabase.from).not.toHaveBeenCalled();
   });
 
   it('consulta pedidos pelo ID do cliente confirmado por telefone exato', async () => {
-    const peopleQuery = makeQuery([{ id: 'customer-1', phone: '+55 (41) 99999-8888' }]);
     const ordersQuery = makeQuery([
       {
         id: 'order-1',
@@ -43,7 +50,11 @@ describe('consulta de pedidos do atendimento WhatsApp', () => {
       },
     ]);
     const supabase = {
-      from: vi.fn((table: string) => table === 'people' ? peopleQuery : ordersQuery),
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ id: 'customer-1', phone: '+55 (41) 99999-8888' }],
+        error: null,
+      }),
+      from: vi.fn(() => ordersQuery),
     };
 
     const result = await handleConsultarMeusPedidos(supabase as any, {}, context);
@@ -51,12 +62,15 @@ describe('consulta de pedidos do atendimento WhatsApp', () => {
     expect(result.success).toBe(true);
     expect(result.totalPedidos).toBe(1);
     expect(ordersQuery.eq).toHaveBeenCalledWith('customer_id', 'customer-1');
-    expect(supabase.from).toHaveBeenCalledTimes(2);
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
+    expect(supabase.from).toHaveBeenCalledTimes(1);
   });
 
   it('distingue falha na busca de cadastro de ausência de pedidos', async () => {
-    const peopleQuery = makeQuery(null, new Error('falha interna do banco'));
-    const supabase = { from: vi.fn(() => peopleQuery) };
+    const supabase = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: new Error('falha interna do banco') }),
+      from: vi.fn(),
+    };
 
     const result = await handleConsultarMeusPedidos(supabase as any, {}, context);
 

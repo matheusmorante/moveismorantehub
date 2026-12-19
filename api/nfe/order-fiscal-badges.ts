@@ -83,15 +83,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     returnOrdersById.set(String(row.id), row as ReturnOrderRow);
   const returnOrders = Array.from(returnOrdersById.values());
   const scopedOrderIds = [...new Set([...orderIds, ...returnOrders.map((order) => String(order.id))])];
-  const { data: directDocuments, error: documentsError } = await userDb
-    .from('nfe_documents')
-    .select(documentSelect)
-    .in('order_id', scopedOrderIds);
+  const [directResult, relatedResult] = await Promise.all([
+    userDb.from('nfe_documents').select(documentSelect).in('order_id', scopedOrderIds),
+    userDb.from('nfe_documents').select(documentSelect).in('related_return_order_id', scopedOrderIds),
+  ]);
+  const { data: directDocuments, error: documentsError } = directResult;
   if (documentsError)
     return res.status(503).json({ error: 'Não foi possível consultar os documentos fiscais.' });
-  const { data: relatedDocuments, error: relatedDocumentsError } = await userDb
-    .from('nfe_documents').select(documentSelect)
-    .in('related_return_order_id', scopedOrderIds);
+  const { data: relatedDocuments, error: relatedDocumentsError } = relatedResult;
   if (relatedDocumentsError)
     return res.status(503).json({ error: 'Não foi possível consultar as notas das devoluções.' });
   const documents = [...new Map([...(directDocuments || []), ...(relatedDocuments || [])]

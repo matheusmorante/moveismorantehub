@@ -27,7 +27,13 @@ describe('Central de Atendimento WhatsApp — Suíte Completa de Testes', () => 
   // 1. Recebimento de mensagem válida
   it('1. deve processar o recebimento de uma mensagem válida da Meta Cloud API', async () => {
     const mockSupabase: any = {
-      rpc: vi.fn().mockResolvedValue({ data: { conversation_id: 'conv-123', message_id: 'msg-123', inserted: true, reopened: false }, error: null }),
+      rpc: vi.fn((fn: string) =>
+        Promise.resolve(
+          fn === 'find_people_by_phone_last8'
+            ? { data: [], error: null }
+            : { data: { conversation_id: 'conv-123', message_id: 'msg-123', inserted: true, reopened: false }, error: null }
+        )
+      ),
       from: vi.fn((table: string) => {
         if (table === 'whatsapp_messages') {
           return {
@@ -169,7 +175,13 @@ describe('Central de Atendimento WhatsApp — Suíte Completa de Testes', () => 
   // 4. Processamento de múltiplas mensagens no mesmo payload
   it('4. deve processar todas as mensagens de múltiplos entries e changes no payload', async () => {
     const mockSupabase: any = {
-      rpc: vi.fn().mockResolvedValue({ data: { conversation_id: 'conv-1', message_id: 'msg-1', inserted: true, reopened: false }, error: null }),
+      rpc: vi.fn((fn: string) =>
+        Promise.resolve(
+          fn === 'find_people_by_phone_last8'
+            ? { data: [], error: null }
+            : { data: { conversation_id: 'conv-1', message_id: 'msg-1', inserted: true, reopened: false }, error: null }
+        )
+      ),
       from: vi.fn((table: string) => {
         if (table === 'whatsapp_messages') {
           return {
@@ -239,26 +251,27 @@ describe('Central de Atendimento WhatsApp — Suíte Completa de Testes', () => 
   // 7. Identificação correta de cliente
   it('7. deve identificar o cliente no cadastro ao receber número brasileiro com/sem nono dígito', async () => {
     const mockSupabase: any = {
-      from: vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        or: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue({
-          data: [
-            {
-              id: 'customer-101',
-              full_name: 'Ana Ferreira',
-              phone: '(11) 98765-4321',
-              cpf_cnpj: '123.456.789-00',
-              active: true,
-            },
-          ],
-          error: null,
-        }),
-      })),
+      rpc: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 'customer-101',
+            full_name: 'Ana Ferreira',
+            phone: '(11) 98765-4321',
+            cpf_cnpj: '123.456.789-00',
+            active: true,
+          },
+        ],
+        error: null,
+      }),
     };
 
     // Telefone da Meta com DDI 55 e 9 dígitos: 5511987654321
     const match = await matchCustomerByPhone(mockSupabase, '5511987654321');
+    expect(mockSupabase.rpc).toHaveBeenCalledWith('find_people_by_phone_last8', {
+      p_last8: ['87654321'],
+      p_person_type: null,
+      p_limit: 20,
+    });
     expect(match.status).toBe('auto_matched');
     expect(match.customer?.id).toBe('customer-101');
     expect(match.customer?.fullName).toBe('Ana Ferreira');
@@ -267,20 +280,21 @@ describe('Central de Atendimento WhatsApp — Suíte Completa de Testes', () => 
   // 8. Tratamento de telefones ambíguos
   it('8. deve detectar ambiguidade quando dois ou mais clientes possuem o mesmo telefone', async () => {
     const mockSupabase: any = {
-      from: vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        or: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue({
-          data: [
-            { id: 'cust-1', full_name: 'Carlos Silva', phone: '11988887777', active: true },
-            { id: 'cust-2', full_name: 'Empresa Silva ME', phone: '11988887777', active: true },
-          ],
-          error: null,
-        }),
-      })),
+      rpc: vi.fn().mockResolvedValue({
+        data: [
+          { id: 'cust-1', full_name: 'Carlos Silva', phone: '11988887777', active: true },
+          { id: 'cust-2', full_name: 'Empresa Silva ME', phone: '11988887777', active: true },
+        ],
+        error: null,
+      }),
     };
 
     const match = await matchCustomerByPhone(mockSupabase, '5511988887777');
+    expect(mockSupabase.rpc).toHaveBeenCalledWith('find_people_by_phone_last8', {
+      p_last8: ['88887777'],
+      p_person_type: null,
+      p_limit: 20,
+    });
     expect(match.status).toBe('ambiguous');
     expect(match.customer).toBeNull();
     expect(match.ambiguityList).toHaveLength(2);

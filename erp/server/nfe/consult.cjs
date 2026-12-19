@@ -1396,92 +1396,6 @@ var NF_PAYMENT_SETTLEMENT_POLICY = "NF_HANDED_OVER_AFTER_PAYMENT";
 // api/nfe/hmlTechnicalRuleSet.ts
 var HML_TECHNICAL_RULESET_VERSION = "HML_TECHNICAL_V1";
 
-// api/nfe/schemaValidator.ts
-var import_node_fs = require("node:fs");
-var import_node_path = require("node:path");
-var import_node_url = require("node:url");
-var import_xmldom2 = require("@xmldom/xmldom");
-var NFE_SCHEMA_PACKAGE = "PL_010f_v1.04";
-var schemaRelativePath = `api/nfe/schemas/${NFE_SCHEMA_PACKAGE}/nfe_v4.00.xsd`;
-function resolveFilePath(filename) {
-  try {
-    if (filename.startsWith("file:")) {
-      return (0, import_node_url.fileURLToPath)(filename);
-    }
-    const url = new URL(filename);
-    if (url.protocol === "file:") {
-      return (0, import_node_url.fileURLToPath)(url);
-    }
-    return null;
-  } catch {
-    return filename;
-  }
-}
-var fsProviderRegistered = false;
-function registerCustomFsProvider(xmlRegisterInputProvider) {
-  if (fsProviderRegistered) return;
-  fsProviderRegistered = true;
-  xmlRegisterInputProvider({
-    match(filename) {
-      const p = resolveFilePath(filename);
-      return p != null && (0, import_node_fs.existsSync)(p);
-    },
-    open(filename) {
-      const p = resolveFilePath(filename);
-      if (!p) return void 0;
-      try {
-        return (0, import_node_fs.openSync)(p, "r");
-      } catch {
-        return void 0;
-      }
-    },
-    read(fd, buf) {
-      try {
-        return (0, import_node_fs.readSync)(fd, buf, 0, buf.byteLength, null);
-      } catch {
-        return -1;
-      }
-    },
-    close(fd) {
-      try {
-        (0, import_node_fs.closeSync)(fd);
-      } catch {
-      }
-      return true;
-    }
-  });
-}
-async function validateNfeAgainstOfficialSchema(xml) {
-  return validatePinnedSchema(xml, schemaRelativePath, NFE_SCHEMA_PACKAGE);
-}
-async function validatePinnedSchema(xml, relativePath, packageName) {
-  if (!xml || /<!DOCTYPE|<!ENTITY/i.test(xml))
-    throw new Error("XML fiscal cont\xE9m declara\xE7\xE3o n\xE3o permitida.");
-  const candidates = [
-    (0, import_node_path.resolve)(process.cwd(), relativePath),
-    (0, import_node_path.resolve)(process.cwd(), "..", relativePath)
-  ];
-  const path2 = candidates.find(import_node_fs.existsSync) || candidates[0];
-  const { XmlDocument, XsdValidator, xmlRegisterInputProvider } = await import("libxml2-wasm");
-  registerCustomFsProvider(xmlRegisterInputProvider);
-  let schema;
-  let validator;
-  let document;
-  try {
-    schema = XmlDocument.fromBuffer((0, import_node_fs.readFileSync)(path2), { url: (0, import_node_url.pathToFileURL)(path2).href });
-    validator = XsdValidator.fromDoc(schema);
-    document = XmlDocument.fromBuffer(Buffer.from(xml, "utf8"));
-    validator.validate(document);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message.slice(0, 500) : "erro desconhecido";
-    throw new Error(`XML da NF-e n\xE3o passou pelo schema oficial ${packageName}: ${detail}`);
-  } finally {
-    document?.dispose();
-    validator?.dispose();
-    schema?.dispose();
-  }
-}
-
 // api/nfe/hml-normal-sale/constants.ts
 var HML_NORMAL_SALE_RULESET_VERSION = "HML_NORMAL_SALE_V2";
 
@@ -1585,256 +1499,6 @@ function composeServiceFiscalValues(items = [], mode = "55") {
   };
 }
 
-// api/nfe/interstate-outbound-fiscal-matrix/rules.ts
-var INTERSTATE_OUTBOUND_GENERAL_SOURCES = [
-  {
-    id: "N1",
-    scope: "NATIONAL",
-    url: "https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-i-leiaute-e-rv.pdf"
-  },
-  {
-    id: "N2",
-    scope: "NATIONAL",
-    url: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_1-6.24"
-  },
-  { id: "N3", scope: "NATIONAL", url: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm" },
-  {
-    id: "N4",
-    scope: "NATIONAL",
-    url: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
-  },
-  {
-    id: "N5-LC",
-    scope: "NATIONAL",
-    url: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp190.htm"
-  },
-  {
-    id: "N5-CV",
-    scope: "NATIONAL",
-    url: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
-  },
-  {
-    id: "PR1",
-    scope: "ORIGIN_STATE",
-    issuerUf: "PR",
-    url: "https://www.sefanet.pr.gov.br/dados/SEFADOCUMENTOS/102202405144.pdf"
-  },
-  {
-    id: "PR2",
-    scope: "ORIGIN_STATE",
-    issuerUf: "PR",
-    url: "https://www.fazenda.pr.gov.br/Pagina/ICMS-Substituicao-tributaria"
-  },
-  {
-    id: "PR3",
-    scope: "ORIGIN_STATE",
-    issuerUf: "PR",
-    url: "https://www.legislacao.pr.gov.br/legislacao/pesquisarAto.do?action=exibir&codAto=278020&codTipoAto=1&tipoVisualizacao=compilado"
-  }
-];
-var emptyInterstateTreatment = () => ({
-  cfop: null,
-  csosn: null,
-  icms: {
-    xmlGroup: null,
-    framework: null,
-    ratePercent: null,
-    baseMethod: null,
-    reductionPercent: null
-  },
-  st: {
-    responsibility: null,
-    applicable: null,
-    agreementOrProtocol: null,
-    baseMethod: null,
-    ratePercent: null
-  },
-  difal: {
-    applicable: null,
-    responsibility: null,
-    internalRatePercent: null,
-    interstateRatePercent: null,
-    destinationSharePercent: null
-  },
-  fcp: { applicable: null, ratePercent: null },
-  fcpSt: { applicable: null, ratePercent: null }
-});
-var COMMON_INTERSTATE_CSOSN_CANDIDATE = "103";
-var baseThirdPartyTreatment = (cfop) => ({
-  cfop,
-  csosn: COMMON_INTERSTATE_CSOSN_CANDIDATE,
-  icms: {
-    xmlGroup: "ICMSSN102",
-    framework: "CSOSN 103 candidato comum; isen\xE7\xE3o por faixa de receita pendente de comprova\xE7\xE3o",
-    ratePercent: 0,
-    baseMethod: "Simples Nacional",
-    reductionPercent: 0
-  },
-  st: {
-    responsibility: "none",
-    applicable: false,
-    agreementOrProtocol: "not_applicable",
-    baseMethod: "none",
-    ratePercent: 0
-  },
-  difal: {
-    responsibility: "none",
-    applicable: false,
-    internalRatePercent: 0,
-    interstateRatePercent: 0,
-    destinationSharePercent: 0
-  },
-  fcp: { applicable: false, ratePercent: 0 },
-  fcpSt: { applicable: false, ratePercent: 0 }
-});
-var baseCommonCriteria = {
-  environment: 2,
-  model: "55",
-  issuerRegime: "1",
-  issuerUf: "PR",
-  destinationScope: "INTERSTATE",
-  destinationUf: null,
-  operationType: "sale",
-  purpose: "1",
-  merchandiseOrigin: "third_party"
-};
-var COMMON_INTERSTATE_CSOSN_PENDING_REVIEW = "CSOSN 103 \xE9 o candidato comum informado para todas as UFs de destino, sem override por estado; comprovar a isen\xE7\xE3o por faixa de receita aplic\xE1vel ao emitente no PR antes de aprovar qualquer fam\xEDlia.";
-var INTERSTATE_OUTBOUND_FISCAL_MATRIX_RULES = [
-  // 1. Contribuinte (indIEDest=1), Não final (indFinal=0): 6102 é candidato de CFOP;
-  // o restante do tratamento continua pendente de decisão por adquirente e produto.
-  {
-    id: "INTERSTATE-TAXPAYER-NONFINAL-BASE",
-    status: "DRAFT",
-    normativeScope: "NATIONAL",
-    priority: 10,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "taxpayer",
-      finalConsumer: false
-    },
-    treatment: baseThirdPartyTreatment("6102"),
-    candidateCfops: ["6102"],
-    pendingReview: [
-      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
-      "CFOP 6102 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; validar CSOSN/cr\xE9dito e ICMS conforme o adquirente.",
-      "Definir ST, DIFAL, FCP e vig\xEAncia por produto e destino; os curingas atuais n\xE3o sustentam essas incid\xEAncias como false.",
-      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  },
-  // 2. Contribuinte (indIEDest=1), Consumidor final (indFinal=1): finalidade final
-  // não demonstra sozinha uso/consumo ou ativo nem encerra DIFAL/ST.
-  {
-    id: "INTERSTATE-TAXPAYER-FINAL-BASE",
-    status: "DRAFT",
-    normativeScope: "NATIONAL",
-    priority: 10,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "taxpayer",
-      finalConsumer: true
-    },
-    treatment: baseThirdPartyTreatment("6102"),
-    candidateCfops: ["6102"],
-    pendingReview: [
-      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
-      "CFOP 6102 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; validar CSOSN/cr\xE9dito e ICMS conforme o adquirente.",
-      "Distinguir revenda, uso/consumo e ativo; definir incid\xEAncia e responsabilidade de DIFAL, ST e FCP por produto e destino.",
-      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  },
-  // 3. IE isenta (indIEDest=2), não final: validação técnica por UF não aprova tributos.
-  {
-    id: "INTERSTATE-EXEMPT-NONFINAL-BASE",
-    status: "DRAFT",
-    normativeScope: "NATIONAL",
-    priority: 10,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "exempt",
-      finalConsumer: false
-    },
-    treatment: baseThirdPartyTreatment("6102"),
-    candidateCfops: ["6102"],
-    pendingReview: [
-      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
-      "Validar se a UF de destino aceita indIEDest=2; RV 805/E16a-30 \xE9 valida\xE7\xE3o t\xE9cnica, n\xE3o aprova\xE7\xE3o do tratamento fiscal.",
-      "Comprovar CSOSN/cr\xE9dito, ST, DIFAL, FCP, produto e vig\xEAncia; os curingas atuais n\xE3o sustentam incid\xEAncias como false.",
-      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  },
-  // 4. IE isenta (indIEDest=2), consumidor final: além da aceitação técnica por UF,
-  // a destinação e o tratamento tributário precisam ser comprovados.
-  {
-    id: "INTERSTATE-EXEMPT-FINAL-BASE",
-    status: "DRAFT",
-    normativeScope: "NATIONAL",
-    priority: 10,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "exempt",
-      finalConsumer: true
-    },
-    treatment: baseThirdPartyTreatment("6102"),
-    candidateCfops: ["6102"],
-    pendingReview: [
-      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
-      "Validar se a UF de destino aceita indIEDest=2; RV 805/E16a-30 \xE9 valida\xE7\xE3o t\xE9cnica, n\xE3o aprova\xE7\xE3o do tratamento fiscal.",
-      "Comprovar destina\xE7\xE3o, CSOSN/cr\xE9dito, DIFAL, ST, FCP, produto e vig\xEAncia; os curingas atuais n\xE3o sustentam incid\xEAncias como false.",
-      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  },
-  // 5. Não contribuinte (indIEDest=9), consumidor final: 6108 é candidato de CFOP;
-  // leiaute/validação XML não substituem a decisão legal sobre DIFAL e demais tributos.
-  {
-    id: "INTERSTATE-NONTAXPAYER-FINAL-BASE",
-    status: "DRAFT",
-    normativeScope: "NATIONAL",
-    priority: 10,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "non_taxpayer",
-      finalConsumer: true
-    },
-    treatment: baseThirdPartyTreatment("6108"),
-    candidateCfops: ["6108"],
-    pendingReview: [
-      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
-      "CFOP 6108 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; confirmar enquadramento fiscal do adquirente e do produto.",
-      "Definir DIFAL e responsabilidade, ST, FCP e vig\xEAncia por destino e produto; exce\xE7\xE3o de leiaute do CRT 1 n\xE3o prova n\xE3o incid\xEAncia.",
-      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  },
-  // 6. Não Contribuinte (indIEDest=9), Não Final (indFinal=0) -> BLOCKED (RV E16a-40 / Rejeição 696)
-  {
-    id: "INTERSTATE-NONTAXPAYER-NONFINAL-BASE",
-    status: "BLOCKED",
-    normativeScope: "NATIONAL",
-    priority: 0,
-    criteria: {
-      ...baseCommonCriteria,
-      recipientIeStatus: "non_taxpayer",
-      finalConsumer: false
-    },
-    treatment: emptyInterstateTreatment(),
-    candidateCfops: [],
-    pendingReview: [
-      "MOC E16a-40: venda de sa\xEDda com indIEDest=9 e indFinal=0 \xE9 rejeitada pela SEFAZ (rejei\xE7\xE3o 696)"
-    ],
-    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
-    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
-  }
-];
-
 // api/nfe/normal-sale/values.ts
 var obj = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1842,7 +1506,7 @@ var obj = (value) => {
   return value;
 };
 var normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-var money2 = (value, field, positive = false) => {
+var money = (value, field, positive = false) => {
   if (typeof value !== "number" || !Number.isFinite(value) || value < (positive ? 0.01 : 0) || Math.abs(value * 100 - Math.round(value * 100)) > 1e-6)
     throw new Error(`${field} inv\xE1lido ou fora da precis\xE3o de centavos.`);
   return Math.round(value * 100);
@@ -1925,7 +1589,7 @@ function resolveNormalSalePayments(params) {
     if (!Number.isFinite(amountValue) || amountValue < 0)
       throw new Error(`Valor do pagamento ${index + 1} inv\xE1lido.`);
     if (amountValue === 0) continue;
-    const amountCents = money2(amountValue, `Pagamento ${index + 1}`, true) + feeCents;
+    const amountCents = money(amountValue, `Pagamento ${index + 1}`, true) + feeCents;
     const originalMethod = typeof payment2.method === "string" ? payment2.method.trim() : "";
     const isPromissory = isPromissoryPaymentMethod(originalMethod);
     const recordedSettlement = classifyOrderPaymentSettlement(payment2.status);
@@ -2204,6 +1868,256 @@ function joinFiscalAdditionalInformation(...sections) {
   return value || void 0;
 }
 
+// api/nfe/interstate-outbound-fiscal-matrix/rules.ts
+var INTERSTATE_OUTBOUND_GENERAL_SOURCES = [
+  {
+    id: "N1",
+    scope: "NATIONAL",
+    url: "https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-i-leiaute-e-rv.pdf"
+  },
+  {
+    id: "N2",
+    scope: "NATIONAL",
+    url: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_1-6.24"
+  },
+  { id: "N3", scope: "NATIONAL", url: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm" },
+  {
+    id: "N4",
+    scope: "NATIONAL",
+    url: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
+  },
+  {
+    id: "N5-LC",
+    scope: "NATIONAL",
+    url: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp190.htm"
+  },
+  {
+    id: "N5-CV",
+    scope: "NATIONAL",
+    url: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
+  },
+  {
+    id: "PR1",
+    scope: "ORIGIN_STATE",
+    issuerUf: "PR",
+    url: "https://www.sefanet.pr.gov.br/dados/SEFADOCUMENTOS/102202405144.pdf"
+  },
+  {
+    id: "PR2",
+    scope: "ORIGIN_STATE",
+    issuerUf: "PR",
+    url: "https://www.fazenda.pr.gov.br/Pagina/ICMS-Substituicao-tributaria"
+  },
+  {
+    id: "PR3",
+    scope: "ORIGIN_STATE",
+    issuerUf: "PR",
+    url: "https://www.legislacao.pr.gov.br/legislacao/pesquisarAto.do?action=exibir&codAto=278020&codTipoAto=1&tipoVisualizacao=compilado"
+  }
+];
+var emptyInterstateTreatment = () => ({
+  cfop: null,
+  csosn: null,
+  icms: {
+    xmlGroup: null,
+    framework: null,
+    ratePercent: null,
+    baseMethod: null,
+    reductionPercent: null
+  },
+  st: {
+    responsibility: null,
+    applicable: null,
+    agreementOrProtocol: null,
+    baseMethod: null,
+    ratePercent: null
+  },
+  difal: {
+    applicable: null,
+    responsibility: null,
+    internalRatePercent: null,
+    interstateRatePercent: null,
+    destinationSharePercent: null
+  },
+  fcp: { applicable: null, ratePercent: null },
+  fcpSt: { applicable: null, ratePercent: null }
+});
+var COMMON_INTERSTATE_CSOSN_CANDIDATE = "103";
+var baseThirdPartyTreatment = (cfop) => ({
+  cfop,
+  csosn: COMMON_INTERSTATE_CSOSN_CANDIDATE,
+  icms: {
+    xmlGroup: "ICMSSN102",
+    framework: "CSOSN 103 candidato comum; isen\xE7\xE3o por faixa de receita pendente de comprova\xE7\xE3o",
+    ratePercent: 0,
+    baseMethod: "Simples Nacional",
+    reductionPercent: 0
+  },
+  st: {
+    responsibility: "none",
+    applicable: false,
+    agreementOrProtocol: "not_applicable",
+    baseMethod: "none",
+    ratePercent: 0
+  },
+  difal: {
+    responsibility: "none",
+    applicable: false,
+    internalRatePercent: 0,
+    interstateRatePercent: 0,
+    destinationSharePercent: 0
+  },
+  fcp: { applicable: false, ratePercent: 0 },
+  fcpSt: { applicable: false, ratePercent: 0 }
+});
+var baseCommonCriteria = {
+  environment: 2,
+  model: "55",
+  issuerRegime: "1",
+  issuerUf: "PR",
+  destinationScope: "INTERSTATE",
+  destinationUf: null,
+  operationType: "sale",
+  purpose: "1",
+  merchandiseOrigin: "third_party"
+};
+var COMMON_INTERSTATE_CSOSN_PENDING_REVIEW = "CSOSN 103 \xE9 o candidato comum informado para todas as UFs de destino, sem override por estado; comprovar a isen\xE7\xE3o por faixa de receita aplic\xE1vel ao emitente no PR antes de aprovar qualquer fam\xEDlia.";
+var INTERSTATE_OUTBOUND_FISCAL_MATRIX_RULES = [
+  // 1. Contribuinte (indIEDest=1), Não final (indFinal=0): 6102 é candidato de CFOP;
+  // o restante do tratamento continua pendente de decisão por adquirente e produto.
+  {
+    id: "INTERSTATE-TAXPAYER-NONFINAL-BASE",
+    status: "DRAFT",
+    normativeScope: "NATIONAL",
+    priority: 10,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "taxpayer",
+      finalConsumer: false
+    },
+    treatment: baseThirdPartyTreatment("6102"),
+    candidateCfops: ["6102"],
+    pendingReview: [
+      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
+      "CFOP 6102 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; validar CSOSN/cr\xE9dito e ICMS conforme o adquirente.",
+      "Definir ST, DIFAL, FCP e vig\xEAncia por produto e destino; os curingas atuais n\xE3o sustentam essas incid\xEAncias como false.",
+      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  },
+  // 2. Contribuinte (indIEDest=1), Consumidor final (indFinal=1): finalidade final
+  // não demonstra sozinha uso/consumo ou ativo nem encerra DIFAL/ST.
+  {
+    id: "INTERSTATE-TAXPAYER-FINAL-BASE",
+    status: "DRAFT",
+    normativeScope: "NATIONAL",
+    priority: 10,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "taxpayer",
+      finalConsumer: true
+    },
+    treatment: baseThirdPartyTreatment("6102"),
+    candidateCfops: ["6102"],
+    pendingReview: [
+      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
+      "CFOP 6102 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; validar CSOSN/cr\xE9dito e ICMS conforme o adquirente.",
+      "Distinguir revenda, uso/consumo e ativo; definir incid\xEAncia e responsabilidade de DIFAL, ST e FCP por produto e destino.",
+      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  },
+  // 3. IE isenta (indIEDest=2), não final: validação técnica por UF não aprova tributos.
+  {
+    id: "INTERSTATE-EXEMPT-NONFINAL-BASE",
+    status: "DRAFT",
+    normativeScope: "NATIONAL",
+    priority: 10,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "exempt",
+      finalConsumer: false
+    },
+    treatment: baseThirdPartyTreatment("6102"),
+    candidateCfops: ["6102"],
+    pendingReview: [
+      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
+      "Validar se a UF de destino aceita indIEDest=2; RV 805/E16a-30 \xE9 valida\xE7\xE3o t\xE9cnica, n\xE3o aprova\xE7\xE3o do tratamento fiscal.",
+      "Comprovar CSOSN/cr\xE9dito, ST, DIFAL, FCP, produto e vig\xEAncia; os curingas atuais n\xE3o sustentam incid\xEAncias como false.",
+      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  },
+  // 4. IE isenta (indIEDest=2), consumidor final: além da aceitação técnica por UF,
+  // a destinação e o tratamento tributário precisam ser comprovados.
+  {
+    id: "INTERSTATE-EXEMPT-FINAL-BASE",
+    status: "DRAFT",
+    normativeScope: "NATIONAL",
+    priority: 10,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "exempt",
+      finalConsumer: true
+    },
+    treatment: baseThirdPartyTreatment("6102"),
+    candidateCfops: ["6102"],
+    pendingReview: [
+      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
+      "Validar se a UF de destino aceita indIEDest=2; RV 805/E16a-30 \xE9 valida\xE7\xE3o t\xE9cnica, n\xE3o aprova\xE7\xE3o do tratamento fiscal.",
+      "Comprovar destina\xE7\xE3o, CSOSN/cr\xE9dito, DIFAL, ST, FCP, produto e vig\xEAncia; os curingas atuais n\xE3o sustentam incid\xEAncias como false.",
+      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  },
+  // 5. Não contribuinte (indIEDest=9), consumidor final: 6108 é candidato de CFOP;
+  // leiaute/validação XML não substituem a decisão legal sobre DIFAL e demais tributos.
+  {
+    id: "INTERSTATE-NONTAXPAYER-FINAL-BASE",
+    status: "DRAFT",
+    normativeScope: "NATIONAL",
+    priority: 10,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "non_taxpayer",
+      finalConsumer: true
+    },
+    treatment: baseThirdPartyTreatment("6108"),
+    candidateCfops: ["6108"],
+    pendingReview: [
+      COMMON_INTERSTATE_CSOSN_PENDING_REVIEW,
+      "CFOP 6108 \xE9 apenas classifica\xE7\xE3o da opera\xE7\xE3o; confirmar enquadramento fiscal do adquirente e do produto.",
+      "Definir DIFAL e responsabilidade, ST, FCP e vig\xEAncia por destino e produto; exce\xE7\xE3o de leiaute do CRT 1 n\xE3o prova n\xE3o incid\xEAncia.",
+      "N\xE3o foi localizado registro rastre\xE1vel de aprova\xE7\xE3o fiscal para a regra completa ou para seus curingas."
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  },
+  // 6. Não Contribuinte (indIEDest=9), Não Final (indFinal=0) -> BLOCKED (RV E16a-40 / Rejeição 696)
+  {
+    id: "INTERSTATE-NONTAXPAYER-NONFINAL-BASE",
+    status: "BLOCKED",
+    normativeScope: "NATIONAL",
+    priority: 0,
+    criteria: {
+      ...baseCommonCriteria,
+      recipientIeStatus: "non_taxpayer",
+      finalConsumer: false
+    },
+    treatment: emptyInterstateTreatment(),
+    candidateCfops: [],
+    pendingReview: [
+      "MOC E16a-40: venda de sa\xEDda com indIEDest=9 e indFinal=0 \xE9 rejeitada pela SEFAZ (rejei\xE7\xE3o 696)"
+    ],
+    sourceReferences: INTERSTATE_OUTBOUND_GENERAL_SOURCES.map((s) => s.url),
+    normativeSources: INTERSTATE_OUTBOUND_GENERAL_SOURCES
+  }
+];
+
 // api/nfe/hml-technical/constants.ts
 var isHmlRuleSet = (version) => version === HML_TECHNICAL_RULESET_VERSION || version === "HML_NORMAL_SALE_V1" || version === HML_NORMAL_SALE_RULESET_VERSION;
 var hmlEndpoint = (model, service) => {
@@ -2239,6 +2153,92 @@ function freshNfceEmissionRequired(doc, cStat) {
       safeNewEmission: true
     }
   );
+}
+
+// api/nfe/schemaValidator.ts
+var import_node_fs = require("node:fs");
+var import_node_path = require("node:path");
+var import_node_url = require("node:url");
+var import_xmldom2 = require("@xmldom/xmldom");
+var NFE_SCHEMA_PACKAGE = "PL_010f_v1.04";
+var schemaRelativePath = `api/nfe/schemas/${NFE_SCHEMA_PACKAGE}/nfe_v4.00.xsd`;
+function resolveFilePath(filename) {
+  try {
+    if (filename.startsWith("file:")) {
+      return (0, import_node_url.fileURLToPath)(filename);
+    }
+    const url = new URL(filename);
+    if (url.protocol === "file:") {
+      return (0, import_node_url.fileURLToPath)(url);
+    }
+    return null;
+  } catch {
+    return filename;
+  }
+}
+var fsProviderRegistered = false;
+function registerCustomFsProvider(xmlRegisterInputProvider) {
+  if (fsProviderRegistered) return;
+  fsProviderRegistered = true;
+  xmlRegisterInputProvider({
+    match(filename) {
+      const p = resolveFilePath(filename);
+      return p != null && (0, import_node_fs.existsSync)(p);
+    },
+    open(filename) {
+      const p = resolveFilePath(filename);
+      if (!p) return void 0;
+      try {
+        return (0, import_node_fs.openSync)(p, "r");
+      } catch {
+        return void 0;
+      }
+    },
+    read(fd, buf) {
+      try {
+        return (0, import_node_fs.readSync)(fd, buf, 0, buf.byteLength, null);
+      } catch {
+        return -1;
+      }
+    },
+    close(fd) {
+      try {
+        (0, import_node_fs.closeSync)(fd);
+      } catch {
+      }
+      return true;
+    }
+  });
+}
+async function validateNfeAgainstOfficialSchema(xml) {
+  return validatePinnedSchema(xml, schemaRelativePath, NFE_SCHEMA_PACKAGE);
+}
+async function validatePinnedSchema(xml, relativePath, packageName) {
+  if (!xml || /<!DOCTYPE|<!ENTITY/i.test(xml))
+    throw new Error("XML fiscal cont\xE9m declara\xE7\xE3o n\xE3o permitida.");
+  const candidates = [
+    (0, import_node_path.resolve)(process.cwd(), relativePath),
+    (0, import_node_path.resolve)(process.cwd(), "..", relativePath)
+  ];
+  const path2 = candidates.find(import_node_fs.existsSync) || candidates[0];
+  const { XmlDocument, XsdValidator, xmlRegisterInputProvider } = await import("libxml2-wasm");
+  registerCustomFsProvider(xmlRegisterInputProvider);
+  let schema;
+  let validator;
+  let document;
+  try {
+    schema = XmlDocument.fromBuffer((0, import_node_fs.readFileSync)(path2), { url: (0, import_node_url.pathToFileURL)(path2).href });
+    validator = XsdValidator.fromDoc(schema);
+    document = XmlDocument.fromBuffer(Buffer.from(xml, "utf8"));
+    validator.validate(document);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.slice(0, 500) : "erro desconhecido";
+    throw new Error(`XML da NF-e n\xE3o passou pelo schema oficial ${packageName}: ${detail}`);
+  } finally {
+    document?.dispose();
+    validator?.dispose();
+    schema?.dispose();
+  }
 }
 
 // api/nfe/hml-technical/transmission.ts
@@ -3189,39 +3189,10 @@ var allDescendants = (node, name) => {
   return result;
 };
 
-// api/nfe/fiscalXmlSignatureAudit.ts
-var import_xml_crypto2 = require("xml-crypto");
-function assertNfeSignature(xml, expectedCertificatePem) {
-  const parseErrors = [];
-  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
-  if (parseErrors.length || !parsed.documentElement)
-    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
-  const signatures = allDescendants(parsed.documentElement, "Signature");
-  const infNfes = allDescendants(parsed.documentElement, "infNFe");
-  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
-    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
-  const elementId = infNfes[0].getAttribute("Id");
-  const signature = signatures[0];
-  const references = allDescendants(signature, "Reference");
-  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
-  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
-  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
-  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
-    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
-  const verifier = new import_xml_crypto2.SignedXml({
-    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
-    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
-  });
-  verifier.loadSignature(signature.toString());
-  if (!verifier.checkSignature(xml))
-    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
-}
-
-// api/nfe/fiscalXmlAudit.ts
+// api/nfe/fiscalXmlAuditItemComparison.ts
 function compareAddress(mismatches, field, actual, expected) {
   if (!expected) {
-    if (actual)
-      mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
+    if (actual) mismatches.push({ field, expected: "(ausente)", actual: "(presente)" });
     return;
   }
   for (const [xmlName, value] of [
@@ -3395,6 +3366,36 @@ function compareItem(mismatches, item, actual, environment, model) {
       });
   }
 }
+
+// api/nfe/fiscalXmlSignatureAudit.ts
+var import_xml_crypto2 = require("xml-crypto");
+function assertNfeSignature(xml, expectedCertificatePem) {
+  const parseErrors = [];
+  const parsed = createStrictXmlParser(parseErrors).parseFromString(xml, "application/xml");
+  if (parseErrors.length || !parsed.documentElement)
+    throw new Error(`XML assinado inv\xE1lido: ${parseErrors.join("; ") || "raiz ausente"}`);
+  const signatures = allDescendants(parsed.documentElement, "Signature");
+  const infNfes = allDescendants(parsed.documentElement, "infNFe");
+  if (localName(parsed.documentElement) !== "NFe" || signatures.length !== 1 || infNfes.length !== 1 || child(parsed.documentElement, "infNFe") !== infNfes[0] || child(parsed.documentElement, "Signature") !== signatures[0])
+    throw new Error("XML fiscal precisa conter uma NF-e e uma assinatura XMLDSig.");
+  const elementId = infNfes[0].getAttribute("Id");
+  const signature = signatures[0];
+  const references = allDescendants(signature, "Reference");
+  const signatureMethod = child(child(signature, "SignedInfo"), "SignatureMethod")?.getAttribute("Algorithm");
+  const digestMethod = child(references[0] || null, "DigestMethod")?.getAttribute("Algorithm");
+  const transforms = allDescendants(references[0] || signature, "Transform").map((node) => node.getAttribute("Algorithm"));
+  if (!elementId || references.length !== 1 || references[0].getAttribute("URI") !== `#${elementId}` || signatureMethod !== "http://www.w3.org/2000/09/xmldsig#rsa-sha1" || digestMethod !== "http://www.w3.org/2000/09/xmldsig#sha1" || !transforms.includes("http://www.w3.org/2000/09/xmldsig#enveloped-signature") || !transforms.includes("http://www.w3.org/TR/2001/REC-xml-c14n-20010315") || !allDescendants(signature, "SignatureValue")[0]?.textContent?.trim() || !allDescendants(signature, "X509Certificate")[0]?.textContent?.trim())
+    throw new Error("Assinatura fiscal incompleta ou sem refer\xEAncia ao infNFe desta nota.");
+  const verifier = new import_xml_crypto2.SignedXml({
+    getCertFromKeyInfo: import_xml_crypto2.SignedXml.getCertFromKeyInfo,
+    ...expectedCertificatePem ? { publicCert: expectedCertificatePem } : {}
+  });
+  verifier.loadSignature(signature.toString());
+  if (!verifier.checkSignature(xml))
+    throw new Error("A assinatura XMLDSig n\xE3o confere com o conte\xFAdo final do XML fiscal.");
+}
+
+// api/nfe/fiscalXmlAudit.ts
 function assertSignedFiscalXmlMatchesSnapshot(snapshot, document, xml, identity, expectedCertificatePem) {
   assertFiscalDocumentMatchesCommercialSnapshot(snapshot, document);
   assertNfeSignature(xml, expectedCertificatePem);

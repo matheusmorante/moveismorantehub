@@ -24059,3 +24059,285 @@ A memória alocada para planejamento permaneceu em 1.024 KiB por consulta. Os pl
 Entre 19h26min59s e 19h34min28s, o banco registrou mais 12 arquivos temporários e 96.093.793 bytes. A soma de blocos escritos nas instruções de nível superior, incluindo os diagnósticos, ficou em 73.864, sem reinício nem descarte. O intervalo não identifica o autor desses arquivos. Ver SCE-477. A [API de métricas](https://supabase.com/docs/guides/observability/metrics) não tinha a chave exigida disponível nos ambientes consultados. Sem medição de RAM física, memória comprometida, swap ou economia faturada.
 
 Histórico, corpos instalados, assinaturas, proprietários, permissões e políticas conferidos. Sem alerta crítico nos três verificadores. O aviso preexistente de [função com privilégios do proprietário acessível ao papel autenticado](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable) permanece. Sem DML em dados comerciais, alteração de RLS, plano, pool, memória global, suíte automatizada, teste de interface ou OTA.
+
+## 18/12/2026 — Busca por telefone, NCMs ativos e e-mail de colaborador (SCE-498 a SCE-500)
+
+Ciclo manual aprovado pelo operador no projeto operacional `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A [migration 20261219000116](../../supabase/migrations/20261219000116_optimize_phone_match_ncm_search_and_employee_email.sql) foi aplicada via `apply_migration` em `18/12/2026` (~21h01 BRT / `2026-12-19 00:01 UTC`), sem `DROP`, `DELETE`, `TRUNCATE` nem alteração de RLS. Os contadores cumulativos de `extensions.pg_stat_statements(false)` (desde `10/12/2026 10:06 BRT`, `3.083` entradas, `dealloc = 0`) misturam versões pré e pós-migrations.
+
+### SCE-498 — Busca de pessoa por últimos 8 dígitos do telefone
+
+**Executada.** A consulta `-2540908610260609979` (`service_role`) acumulava **4.064 chamadas**, **165,0 s**, **40,60 ms/chamada**, **459.500 `shared_blks_hit`** e `112` `shared_blks_read`. Os chamadores server-side [customerMatchingService.ts](../../erp/src/pages/utils/customerSupport/query/customerMatchingService.ts) (acionado pelos webhooks de atendimento) e [orderTools.ts](../../erp/src/pages/utils/customerSupport/whatsappAiAgent/tools/orderTools.ts) enviavam até `6` ramos `phone ILIKE '%...%'`, gerando `BitmapOr` com `6` varreduras GIN em `idx_people_active_phone_trgm` (`cost=119.22..120.35`) e ignorando o índice `idx_people_live_phone_last8` (`56 kB`, criado na `SCE-458`).
+
+A migration criou `public.find_people_by_phone_last8(text[], text, integer)` (`STABLE`, `SECURITY INVOKER`, `SET search_path TO ''`, `EXECUTE` restrito a `service_role`; `anon = false`, `authenticated = false`), alinhada exatamente ao predicado de `idx_people_live_phone_last8`. Os dois chamadores usam a RPC para números brasileiros com DDD e ao menos `8` dígitos (com fallback intacto para internacionais/curtos). No `EXPLAIN (ANALYZE, BUFFERS, COSTS)`, o plano usou `Bitmap Index Scan on idx_people_live_phone_last8`, `cost=1.46..13.43`, **2 `shared_blks_hit`** e **3,911 ms**. Comparação de contagem em `5` amostras reais retornou `phone_sample_match = true` e `phone_zero_rows = 0`. Não há equivalente de matching de telefone WhatsApp no aplicativo móvel. **Reversão:** restaurar o ramo `.or(phoneFilters)` nos dois arquivos TypeScript (a função aditiva pode permanecer ou ser removida manualmente via SQL Editor).
+
+### SCE-499 — Busca de NCMs ativos (`public.search_ncms`)
+
+**Executada.** A consulta `8942456873286704938` (`authenticated`) acumulava **51 chamadas**, **17,1 s**, **335,03 ms/chamada**, **44.727 `shared_blks_hit`** (~877/chamada) e `444` `shared_blks_read`. Chamada por ERP (`ncmService.ts`), app (`mobileProductFiscalService.ts`) e API (`classificationCatalogLookup.ts`, `classify.ts`). O plano fazia `Seq Scan` nas `10.516` linhas de `public.ncms` (`4,9 MB`, `cost=823.32`), sendo apenas **21 linhas ativas**, além de `2` `SubPlan`s correlacionados (`unnest(string_to_array(...))` + `immutable_unaccent`) por linha e estatística desatualizada em `ncm_aliases` (`n_live_tup = 0`).
+
+A migration criou o índice parcial `idx_ncms_active_code` (`16 kB`, apenas `active = true AND is_active = true`), executou `ANALYZE public.ncm_aliases` (`306` aliases ativos) e reescreveu `public.search_ncms(text, integer)` mantendo `SECURITY DEFINER`, `SET search_path TO 'public', 'pg_temp'`, proprietário e ACL (`anon = false`, `authenticated = true`, `service_role = true`), separando o ramo numérico e pré-computando `v_patterns` uma única vez enquanto mantém `LEFT JOIN public.ncm_aliases` para preservar `alias_match` e `rank`. No `EXPLAIN (ANALYZE, BUFFERS, COSTS)` para `'guarda roupa'`, o plano passou a usar `Index Scan using idx_ncms_active_code` (`21` linhas), `cost=17.99..18.00` (antes `837.35..837.36`), **37 `shared_blks_hit`** (antes ~877/chamada) e **7,158 ms** (antes `335,03 ms` médios históricos). As 11 consultas de comparação validaram `code`, `official_description` e `rank` (em empates de mesmo `rank`, `DISTINCT ON` mantém a não determinância original para escolha de `alias_match`). **Reversão:** restaurar a definição anterior de `public.search_ncms` em nova migration.
+
+### SCE-500 — Lookup exato de colaborador ativo por e-mail
+
+**Executada.** A consulta `-4305036628264623199` (`authenticated`) acumulava **5.435 chamadas**, **72,2 s**, **13,28 ms/chamada** e **604.870 `shared_blks_hit`** (~111/chamada). O chamador [employeeSyncService.ts](../../erp/src/context/auth/employeeSyncService.ts) (já com cache local de 24 h) usava `.ilike('email', userEmail)` sobre o índice GIN `idx_people_employee_active_email_trgm` (`cost=31.58..32.69`). Dos `55` colaboradores ativos, `0` tinham `email <> lower(btrim(email))`.
+
+A migration criou o índice B-tree parcial `idx_people_employee_active_lower_email` (`16 kB`, `lower(btrim(email))`) e a RPC `public.find_active_employees_by_email(text, integer)` (`STABLE`, `SECURITY INVOKER`, `SET search_path TO ''`, `EXECUTE` para `authenticated` e `service_role`; `anon = false`). No `EXPLAIN (ANALYZE, BUFFERS, COSTS)`, usou `Index Scan using idx_people_employee_active_lower_email`, `cost=2.37..2.37`, `6` `shared_blks_hit` + `1` `shared_blks_read` (página fria do índice) e **0,149 ms**. Comparação em `5` amostras reais retornou `emp_sample_match = true` e `emp_zero_rows = 0`. No app móvel, `inventoryScopeService.ts` (`resolveCurrentInventoryEmployeeId`) projeta colunas adicionais (`position, address, deleted, updated_at`) para `filterInventoryResponsibleCandidates` e não foi alterado nesta rodada. **Reversão:** restaurar a consulta `.from('people')...ilike('email', userEmail)` em `employeeSyncService.ts`.
+
+### Medições, advisors, validações e limites
+
+- **Temporários no intervalo da rodada (`20:56:59` a `21:02:51 BRT`):** `pg_stat_database.temp_files` foi de `19.623` para `19.643` (`+20`) e `temp_bytes` de `99.281.828.420` para `99.449.175.387` (`+167.346.967` bytes). `pss_top_temp_blks_written` subiu de `73.864` para `79.561` (`+5.697` blocos, ~46,7 MB), incluindo os diagnósticos e advisors executados na janela. A lacuna histórica desde `10/12` mantém o padrão já documentado em `SCE-458`/`SCE-477`/`SCE-495`.
+- **Advisors após a migration (zero regressões):** `health = 0`; `performance`: `unindexed_foreign_keys = 25`, `no_primary_key = 1`, `unused_index = 118`, `multiple_permissive_policies = 163`; `security`: `rls_enabled_no_policy = 41`, `function_search_path_mutable = 19`, `extension_in_public = 2`, `anon_security_definer_function_executable = 10` (pendência pré-existente de segurança fora do escopo de performance), `authenticated_security_definer_function_executable = 103`, `auth_leaked_password_protection = 1`.
+- **Validações locais:** Vitest ERP aprovado (`29/29`: `orderTools.test.ts` `3/3`, `employeeSyncService.test.ts` `1/1`, `customerSupport.test.ts` `25/25`); equivalência `search_ncms` confirmada em `11/11` casos (`exact_match = true` em `code`, `official_description` e `rank`); `tsc --noEmit -p erp/tsconfig.json` sem erros nos 6 arquivos alterados; `git diff --check` limpo.
+- **Limites:** sem chave da Metrics API/billing (RAM física, swap e economia faturada não foram medidos). `git commit`, `git push` e OTA mobile não foram executados (há refatorações locais não commitadas de lotes anteriores na árvore de trabalho).
+
+## 18/12/2026 — Índice não-teste de produtos, projeções em `settings` e limpeza de NCM (SCE-501 a SCE-503)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A [migration 20261219000747](../../supabase/migrations/20261219000747_add_products_live_non_test_index_and_catalog_stats_rpc.sql) foi aplicada via `apply_migration` em `18/12/2026` (~21h07 BRT / `2026-12-19 00:07 UTC`), sem `DROP`, `DELETE`, `TRUNCATE` nem alteração de RLS.
+
+### SCE-501 — Índice parcial `idx_products_live_non_test` e contagem server-side do catálogo
+
+**Executada.** `public.products` tem `538` linhas, sendo `129` (**24%**) com `technical_specs` em **TOAST** (até `10.484` B). O filtro `deleted = false` + `NON_TEST_PRODUCT_ARTIFACT_FILTER` gerava `Seq Scan` com `2.159` `shared_blks_hit` (`8,701 ms`), executado **2×** por página em `6651683894143764220` (`225` chamadas, `50,1 s`, `222,8 ms`, `1.808.411` hits = `8.037`/chamada). Além disso, [productCatalogStatsService.ts](../../erp/src/pages/App/Products/ProductList/services/productCatalogStatsService.ts) (`-2605431114712524240`: `173` chamadas, `34,1 s`, `197,1 ms`, `558.158` hits = `3.226`/chamada) baixava todos os `371` produtos não-teste e suas variações para contar no navegador.
+
+A migration criou `idx_products_live_non_test` (`40 kB`, `INCLUDE (status, active, is_draft, item_type)`) e a RPC `public.get_product_catalog_stats(boolean, text)` (`STABLE`, `SECURITY INVOKER`, `SET search_path TO ''`, `EXECUTE` para `authenticated` e `service_role`; `anon = false`), replicando exatamente `calculateVariationCatalogStats` (incluindo `status IS NULL OR status = ''` e regex `^[0-9]{6}-[0-9]{2}$`). O serviço do ERP passou a consumir a RPC diretamente (~`86` B por resposta). No `EXPLAIN (ANALYZE, BUFFERS, COSTS)`, a contagem caiu de **`3.428` `shared_blks_hit` / `398,548 ms`** para `Index Only Scan using idx_products_live_non_test` + `Hash Join` com **`309` `shared_blks_hit` + `4` reads / `7,698 ms`** (`Heap Fetches: 168`, antes do próximo autovacuum). Todas as `4` combinações `(mode, show_test)` coincidiram com o baseline (`standard/false`: `473/236/1/263/237/210`; `standard/true`: `476/239/1/266/237/210`; `composition/*`: zeros). **Reversão:** restaurar a consulta `.from('products')` em `productCatalogStatsService.ts`.
+
+### SCE-502 — Projeções JSONB estreitas em `public.settings` (`id = 'app'`)
+
+**Executada.** A linha `id = 'app'` de `public.settings` tem **`74.740` bytes** (`aiPrompts` = `42.679` B / 57%, `whatsappAiAgent` = `17.168` B / 23%). A consulta `-6155439936195125448` (`SELECT data FROM settings WHERE id = $1`) acumulava `819` chamadas (`39,9 s`, `48,71 ms` médios). Cinco chamadores que liam apenas subchaves migraram para projeções PostgREST explícitas (tamanho medido no banco via `pg_column_size`):
+
+- [preDispatchGuards.ts](../../erp/src/pages/utils/customerSupport/whatsappAiAgent/dispatcher/preDispatchGuards.ts): `whatsappAiAgent` (`17.168` B, **`-77,0%`**).
+- [turnEligibility.ts](../../erp/src/pages/utils/customerSupport/whatsappAiAgent/orchestrator/turnEligibility.ts): `whatsappAiAgent`, `whatsappConfig`, `companyName`, `companyCnpj`, `companyAddress`, `companyPhone` (`17.636` B, **`-76,4%`**, exclui `aiPrompts`).
+- [labelPrintAuthorization.ts](../../api/labelPrintAuthorization.ts): `rolePermissions` (`3.398` B, **`-95,5%`**).
+- [mobileProductFiscalService.ts](../../mobile/src/features/products/services/products/mobileProductFiscalService.ts): `fiscalDefaults` (`216` B, **`-99,7%`**).
+- [inboundInvoiceImportService.ts](../../mobile/src/services/stock/invoices/inboundInvoiceImportService.ts): `companyCnpj` (`26` B, **`-99,97%`**). Sem impacto operacional para o estoquista (`guia-pratico-estoque.pdf` mantido).
+
+**Reversão:** restaurar `.select('data')` nos arquivos acima.
+
+### SCE-503 — Remoção do round-trip redundante a `public.ncms` após `search_ncms` (paridade ERP + app)
+
+**Executada.** [ncmService.ts](../../erp/src/services/fiscal/ncmService.ts) (ERP) e [mobileProductFiscalService.ts](../../mobile/src/features/products/services/products/mobileProductFiscalService.ts) (app) refaziam `.from('ncms').select('code').in('code', codes).eq('active', true).eq('is_active', true)` imediatamente após `search_ncms`, que já aplica esses dois filtros e a vigência. Removida a segunda consulta em ambas as plataformas (`AGENTS.md` §17), mantendo `max_results: Math.max(maxResults * 10, 100)` no ERP (pois `search_ncms` ordena por `code` antes do sort por `rank` no cliente), `ncm_aliases` e ordenação. **Reversão:** restaurar o filtro `.from('ncms')` nos dois serviços.
+
+### Medições, alertas, validações e limites
+
+- **Temporários na janela (`21:02:51` a `21:08:58 BRT`):** `temp_files` `19.643 → 19.655` (`+12`), `temp_bytes` `99.449.175.387 → 99.549.991.702` (`+100.816.315` bytes), `pss_top_temp_blks_written` `79.561 → 82.993` (`+3.432` blocos, ~`28,1` MB, incluindo diagnósticos e advisors).
+- **Advisors após a migration (zero regressões):** `health = 0`; `performance`: `25 / 1 / 118 / 163`; `security`: `41 / 19 / 2 / 10 / 103 / 1`.
+- **Alerta de segurança separado (não alterado):** `public.api_usage_logs` possui a política RLS `"Permitir acesso a api_usage_logs para anon"` com `cmd = ALL` e `qual = true`.
+- **Validações locais:** ERP Vitest `23/23` (`durableAiJob.test.ts` `5/5`, `ncmService.test.ts` `1/1`, `ProductNcmSelector.test.tsx` `9/9`, `NcmSelect.test.tsx` `8/8`); Mobile Vitest `1/1` (`mobileProductFiscalService.test.ts` via `--root ..`); `git diff --check` limpo (`DIFF_CHECK_EXIT=0`).
+- **Limites:** sem Metrics API/billing (RAM física, swap e economia faturada não foram medidos). `git commit`, `git push` e OTA mobile não foram executados.
+
+## 18/12/2026 — Triggers de escrita em `public.orders` (SCE-504 e SCE-505)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A [migration 20261219001252](../../supabase/migrations/20261219001252_optimize_order_metrics_and_sync_triggers.sql) foi aplicada via `apply_migration` em `18/12/2026` (~21h12 BRT / `2026-12-19 00:12 UTC`), sem `DROP`, `DELETE`, `TRUNCATE` nem alteração de RLS.
+
+### SCE-504 — Curto-circuito e eliminação de `to_jsonb(OLD/NEW)` em `refresh_dashboard_metrics_trigger`
+
+**Executada.** `public.orders` acumulava `3.127` updates (`create_order_with_inventory_transaction`: `1.294,8 s` em `1.512` chamadas combinadas). Em todo `UPDATE`, `refresh_dashboard_metrics_trigger()` serializava `to_jsonb(OLD)` e `to_jsonb(NEW)` e reexecutava `refresh_dashboard_metric_day(v_old_day)` mesmo quando apenas colunas não-métricas mudavam (ex.: `delivery_status`, `scheduled_date`, `shipping`, `version`, `stock_processed`). Confirmado que `public.orders` não possui colunas top-level `is_test`/`isTest`/`test_artifact`/`testArtifact`, e em `1.493/1.493` pedidos `test_artifact_is_test(jsonb_build_object('order_data', order_data))` coincidiu com `test_artifact_is_test(to_jsonb(o))` (`test_flag_diff_cnt = 0`).
+
+A função manteve `SECURITY DEFINER`, `SET search_path TO ''`, proprietário `postgres` e ACL `{postgres=X/postgres}`, passando a: (1) retornar cedo em `UPDATE` quando `id`, `deleted`, `status`, `order_type`, `total_amount`, `created_at` e `order_data` são `NOT DISTINCT FROM`; (2) trocar `to_jsonb(OLD/NEW)` por `pg_catalog.jsonb_build_object('order_data', OLD/NEW.order_data)`; e (3) pular `refresh_dashboard_metric_day` quando `(v_affects_metrics, v_test, v_day, total_amount, totalOrderValue, items, status efetivo, orderType efetivo)` não mudam (no dia mais movimentado, `2026-10-18`, evita reprocessar `55` pedidos, `605` hits de planejamento e o upsert/WAL em `dashboard_daily_metrics`). **Reversão:** restaurar a definição anterior de `public.refresh_dashboard_metrics_trigger()` em nova migration.
+
+### SCE-505 — Evitar 4 cópias JSONB incondicionais em `sync_order_columns`
+
+**Executada.** Em `1.386` pedidos ativos com `order_data` não nulo (`474` em TOAST, até `11.277` B), **`1.386/1.386`** já estavam com `status`, `orderType` e `orderIndex`/`orderNumber` sincronizados. Ainda assim, `sync_order_columns()` executava 4 chamadas `jsonb_set(NEW.order_data, ...)` incondicionais em todo `INSERT`/`UPDATE`.
+
+Cada atribuição passou a ser protegida por `IS DISTINCT FROM` tipado com `pg_catalog.to_jsonb(...)`. Também foi fixado `SET search_path TO ''` com funções e tabela qualificadas (`pg_catalog.*`, `public.profiles`), preservando `SECURITY INVOKER`, proprietário `postgres` e ACL. O alerta `function_search_path_mutable` caiu de **`19` para `18`**. **Reversão:** restaurar a definição anterior de `public.sync_order_columns()` em nova migration.
+
+### Verificações, advisors e limites
+
+- **Histórico e metadados:** versão `20261219001252` registrada; `has_to_jsonb_old = false` e `has_distinct_guard = true` em ambas as funções.
+- **Advisors após a migration:** `health = 0`; `performance`: `unindexed_foreign_keys = 25`, `no_primary_key = 1`, **`unused_index = 117`** (antes `118`), `multiple_permissive_policies = 163`; `security`: `rls_enabled_no_policy = 41`, **`function_search_path_mutable = 18`** (antes `19`), `extension_in_public = 2`, `anon_security_definer_function_executable = 10`, `authenticated_security_definer_function_executable = 103`, `auth_leaked_password_protection = 1`.
+- **Temporários na janela (`21:08:58` a `21:13:09 BRT`):** `temp_files` `19.655 → 19.662` (`+7`), `temp_bytes` `99.549.991.702 → 99.607.958.996` (`+57.967.294` bytes), `pss_top_temp_blks_written` `82.993 → 84.140` (`+1.147` blocos, ~`9,4` MB).
+- **Verificados sem mudança:** `customer_support_claim_ai_job` (`6` hits de execução no `EXPLAIN`, índices em uso) e `get_dashboard_metrics` (`BitmapOr` já ativo; `1.244` hits são detoast de `384` pedidos na janela).
+- **Alerta pendente:** `public.api_usage_logs` segue com política RLS aberta (`cmd = ALL`, `qual = true`) para `anon`.
+- **Limites:** sem teste DML real em pedidos (política do projeto); ganho em escrita será observado nas próximas operações de produção. Sem Metrics API/billing, `git commit`/`push` ou OTA mobile.
+
+## 18/12/2026 — Índices de devolução, busca textual de pessoas e pausa de polling Rede (SCE-506 a SCE-508)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). As migrations [20261219001615](../../supabase/migrations/20261219001615_add_return_order_link_and_people_search_indexes.sql) e [20261219001705](../../supabase/migrations/20261219001705_activate_people_search_trgm_gin_predicates.sql) foram aplicadas via `apply_migration` em `18/12/2026` (~21h16–21h17 BRT / `2026-12-19 00:16–00:17 UTC`), sem `DROP`, `DELETE`, `TRUNCATE` nem alteração de RLS.
+
+### SCE-506 — Índices parciais para devoluções em `public.orders` e `Promise.all` em `nfe_documents`
+
+**Executada.** As consultas `1435208362228703707` (`linked_order_id = ANY(...)`: `3.387` chamadas, **`101.609` `shared_blks_hit`**) e `-1609069333263061336` (`order_data->>'linkedOrderId' = ANY(...)`: `3.387` chamadas, **`331.327` `shared_blks_hit`**, `8,4 s`, `121` hits / `48,859 ms` no `EXPLAIN` inicial) não tinham índices dedicados.
+
+Criados `idx_orders_return_linked_order_id` (`16 kB`) e `idx_orders_return_legacy_linked_order_id` (`16 kB`) com `WHERE order_type = 'return' AND ... IS NOT NULL` (sem filtrar `deleted`, espelhando as queries) e `INCLUDE` das colunas projetadas. Em [badgeSupplementLoader.ts](../../erp/src/pages/utils/nfe/orderFiscalBadge/badgeSupplementLoader.ts) e [order-fiscal-badges.ts](../../api/nfe/order-fiscal-badges.ts), as duas leituras independentes de `nfe_documents` (`order_id` e `related_return_order_id`) passaram a rodar em `Promise.all`. **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):** `linked_order_id` usou `Index Only Scan` (`Heap Fetches: 0`, `cost=0.14..2.36`, **`1` read**, **`1,051 ms`**); `order_data->>'linkedOrderId'` usou `Index Scan` (`cost=0.14..2.36`, **`1` read**, **`0,132 ms`** vs `121` hits / `48,859 ms`). **Reversão:** desfazer `Promise.all` nos dois arquivos (os índices aditivos podem ser mantidos ou removidos manualmente).
+
+### SCE-507 — Índice GIN trigram e RPC `public.search_people_by_words`
+
+**Executada.** A query `158938493671018080` (`66` chamadas, `18,3 s`, `277,88 ms` médios) fazia `Seq Scan on people` com `2.303` linhas descartadas (`cost=745.44`, `159` hits, **`249,373 ms`** no `EXPLAIN`) porque `public.search_people_main_text(people)` é `STABLE` com `concat_ws`.
+
+Criado `idx_people_live_main_search_trgm` (`440 kB`, expressão `IMMUTABLE` de concatenação `text` em `full_name`, `social_name`, `cpf_cnpj`, `phone`, `email`) e a RPC `public.search_people_by_words(text, text[], integer, text, text)` (`STABLE`, `SECURITY INVOKER`, `SET search_path TO ''`, `EXECUTE` para `authenticated` e `service_role`; `anon = false`). Na primeira versão com `ILIKE ALL ($array)`, o plano ainda fazia `Seq Scan` (`37,994 ms`, `140` hits); na migration `20261219001705`, passou a emitir predicados escalares `AND <expr> ILIKE quote_literal(pat)` ativando `Bitmap Index Scan on idx_people_live_main_search_trgm` (`cost=17.07`, **`75` hits**, **`3,264 ms`** — **`~76×` mais rápido** que `249,373 ms`). [personQueryService.ts](../../erp/src/pages/utils/personService/personQueryService.ts) chama a RPC quando há palavras de busca (`getRecentPeople` inalterado). Equivalência validada em **`6/6`** casos (`exact_match = true`, incluindo `o'brien'%`). Não há equivalente de `search_people_main_text` no app móvel. **Reversão:** restaurar o filtro `.filter('search_people_main_text', 'imatch', ...)` em `personQueryService.ts`.
+
+### SCE-508 — Pausa do polling de `rede_transactions` em abas ocultas
+
+**Executada.** A query `-7260713878519313167` acumulava **`6.873` chamadas** (`#5` no banco) em tabela com **`0` linhas**. Em [useGlobalAppEvents.ts](../../erp/src/components/layout/hooks/useGlobalAppEvents.ts), adicionado guarda `document.hidden` e trava `inFlight` no intervalo de 5 minutos, mantendo a conciliação normal quando a aba está visível. **Reversão:** restaurar a chamada direta no `useEffect`.
+
+### Mantidos sem alteração, advisors e validações
+
+- **`site_element_announcement_bars` (`14.629` chamadas):** mantida com `cache: 'no-store'` por decisão explícita registrada em `SCE-372`/`SCE-373`/`SCE-374`.
+- **`public.api_usage_logs` e script de revisão manual (sem execução):** preparado [revisao-manual-rls-e-security-definer-2026-12-18.sql](revisao-manual-rls-e-security-definer-2026-12-18.sql) (fora de `supabase/migrations/`, **nenhuma DDL/DML/REVOKE executada no banco remoto**) cobrindo: (a) todas as `62` tabelas com policies `anon`/`public` ou múltiplas permissivas (`38` de `multiple_permissive_policies` + `24` exposições `anon`/`public` adicionais, incluindo `people`, `orders`, `nfe_fiscal_snapshots`, `nfe_sequences`, `sefaz_nsu_control`, `inbound_invoices`, `nfe_documents`, `financial_transactions`, `financial_categories`, `rede_transactions`, `api_usage_logs`, `api_usage_daily`, `api_configurations`, `compositions*`, `product_images`, `category_attributes`, `post_share_tokens`, `delivery_summaries*`); (b) as `10` funções `SECURITY DEFINER` executáveis por `anon` (`9` candidatas a `REVOKE`, mantendo `public_catalog_product_characteristic_units(uuid)`); (c) preservação dos `3` guards SQLSTATE `55000` (`get_api_usage_summary_card_aggregates`, `get_dashboard_metrics`, `get_dashboard_digital_catalog_metrics`); e (d) pré/pós-checagens e rollback exato.
+- **Advisors pós-migration (zero regressões):** `health = 0`; `performance`: `25 / 1 / 117 / 163`; `security`: `41 / 18 / 2 / 10 / 103 / 1`.
+- **Temporários na janela (`21:13:09` a `21:17:29 BRT`):** `temp_files` `19.662 → 19.675` (`+13`), `temp_bytes` `99.607.958.996 → 99.718.695.256` (`+110.736.260` bytes), `pss_top_temp_blks_written` `84.140 → 88.740` (`+4.600` blocos, ~`37,7` MB).
+- **Validações locais:** Vitest ERP aprovado (`15/15`: `redeConciliationService.test.ts` `1/1`, `orderFiscalBadgesReturnEndpoint.test.ts` `2/2`, `personQueryService.test.ts` `12/12`); `git diff --check` limpo (`DIFF_CHECK_EXIT=0`). Sem Metrics API/billing, `git commit`/`push` ou OTA mobile.
+
+---
+
+## 18/12/2026 — Índice de capa de imagens, busca de catálogo com promoções e `ANALYZE` (SCE-509 a SCE-511)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219002827_optimize_catalog_images_search_and_stale_stats.sql](../../supabase/migrations/20261219002827_optimize_catalog_images_search_and_stale_stats.sql) foi aplicada via `apply_migration` em `18/12/2026` (~21h28 BRT / `2026-12-19 00:28 UTC`), sem `DROP`, `DELETE`, `TRUNCATE`, alteração de RLS ou código cliente.
+
+### SCE-509 — Índice cobridor `idx_product_images_main_cover` para `catalog_product_card_page_compact`
+
+**Executada.** `public.catalog_product_card_page_compact` (`892` chamadas, `210.159,5 ms`, `4.079.822` hits) executava `ORDER BY is_main DESC NULLS LAST, created_at, id LIMIT 1` em `public.product_images` (`2.693` linhas, `512` mortas / `16%`) para cada card usando apenas `idx_mobile_product_save_images_product (product_id)`. Criado `idx_product_images_main_cover` (`512 kB`, `INCLUDE (image_url)`). **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):** lookup unitário usa `Index Only Scan using idx_product_images_main_cover` (`cost=1.32..2.32`, `0,826 ms`, `5` hits + `1` read; `Heap Fetches: 1` até o próximo autovacuum atualizar o visibility map); `catalog_product_card_page_compact(NULL, NULL, NULL, NULL, NULL, NULL, 1, 20, 'relevance')` caiu de **`70,128 ms` (`3.363` hits) para `16,988 ms` (`3.343` hits, `4,1×` mais rápida)**, com **`md5: 64bd0d30440483bbf89d97b9efe65718` (`total = 149`, `exact_match = true`)**. **Reversão:** `DROP INDEX IF EXISTS public.idx_product_images_main_cover;` (execução manual).
+
+### SCE-510 — Estimativa `ROWS 20` em `search_catalog_shallow` e bypass de `active_campaign_prices` em `search_catalog_with_campaign_prices`
+
+**Executada.** `public.search_catalog_with_campaign_prices` (`388` chamadas, `133.372,5 ms`, `343,74 ms` médios, `434.226` hits) sofria com `ROWS 1000` default em `search_catalog_shallow` (induzindo `Hash Left Join` com `Seq Scan on products` de `185` hits para `<= 15` linhas) e expandia a view `public.active_campaign_prices` em `LANGUAGE sql` mesmo com `0` promoções ativas (`Planning Buffers: shared hit=971`, **`40,998 ms` / `3.210` hits** warm para `'mesa'`, `457,917 ms` cold; **`35,850 ms` / `3.156` hits** para `'cadeira'`). Aplicado `ALTER FUNCTION public.search_catalog_shallow(text, integer) ROWS 20;` e reescrita `search_catalog_with_campaign_prices` em `LANGUAGE plpgsql STABLE ROWS 15 SET search_path TO ''` com guarda `v_has_active_promos` (sem planejar `promotion_items` quando não há promoção ativa; quando há, aplica exatamente os filtros e arredondamento de `active_campaign_prices`). **Medição (warm vs warm):** `'mesa'` **`40,998 → 22,791 ms` (`-44,4%`), `3.210 → 2.373` hits (`-26,1%`)**; `'cadeira'` **`35,850 → 18,556 ms` (`-48,2%`), `3.156 → 2.241` hits (`-29,0%`)**. **Equivalência bit a bit:** `5/5` termos (`cadeira`, `cama`, `guarda roupa`, `mesa`, `sofa`) com `exact_match = true`; `owner = postgres`, `secdef = false`, `proconfig` e `acl` preservados. **Reversão:** `ALTER FUNCTION public.search_catalog_shallow(text, integer) ROWS 1000;` e restaurar definição anterior `LANGUAGE sql` de `search_catalog_with_campaign_prices`.
+
+### SCE-511 — `autovacuum` e `ANALYZE` em tabelas com estatísticas defasadas
+
+**Executada.** Ajustados `autovacuum_vacuum_scale_factor = 0.05`, `autovacuum_vacuum_threshold = 25`, `autovacuum_analyze_scale_factor = 0.05` e `autovacuum_analyze_threshold = 25` em `product_images`, `dashboard_sales_order_facts`, `inbound_invoices` e `inbound_invoice_items`, e executado `ANALYZE` em `12` tabelas com `last_autoanalyze = null` ou distorção severa (`dashboard_sales_order_facts`: `n_live_tup` **`77 → 1.493`**, `19,4×`; `inbound_invoices`: **`5 → 45`**, `9×`; `profiles`: **`0 → 10`** em `15.493` `seq_scan`; `opportunities`: **`0 → 3`** em `26.100` `seq_scan`; `purchases`: `1` live / `30` dead; além de `product_images`, `inbound_invoice_items`, `compositions`, `composition_variations`, `catalog_identity_repair_log`, `catalog_variation_repair_map` e `product_code_sanitation_log`). **Reversão:** `ALTER TABLE ... RESET (...)` nas `4` tabelas.
+
+### Diagnósticos confirmados sem alteração e advisors finais
+
+- **`get_dashboard_metrics`:** já possui atalho `IF p_timezone <> 'America/Sao_Paulo'`; as `101` chamadas de `pg_timezone_names` (`102.386,9 ms`) permanecem ligadas a `mutate_promotion` (pendente para SQL Editor devido a timeout MCP em funções com `DELETE FROM`).
+- **`get_products_trash_eligibility`:** no `EXPLAIN` atual de `15` IDs já caiu para `5,970 ms` / `1.121` hits (média histórica em `pg_stat_statements` refletia o período pré-`SCE-457`/`SCE-487`).
+- **`list_app_notification_summaries(50)`:** `26,092 ms` / `585` hits no `EXPLAIN` atual.
+- **Estado do banco e advisors (zero regressões):** `size_pretty = 197 MB`, `hit_ratio_pct = 99,9986%`, `temp_files = 19.704`, `temp_bytes = 99.965.231.405`; `health = 0`; `performance`: `25 / 1 / 117 / 163` (`idx_product_images_main_cover` já não aumentou `unused_index`); `security`: `41 / 18 / 2 / 10 / 103 / 1`.
+- **Pendências fora deste ciclo:** script manual [revisao-manual-mutate-promotion-timezone-2026-12-18.sql](revisao-manual-mutate-promotion-timezone-2026-12-18.sql) (preparado, não executado) para o atalho de fuso em `mutate_promotion`, script manual [revisao-manual-rls-e-security-definer-2026-12-18.sql](revisao-manual-rls-e-security-definer-2026-12-18.sql) (não executado), `git commit`/`push` e OTA mobile.
+
+---
+
+## 18/12/2026 — Índices cobridores em `product_analytics`, `VACUUM` e projeção de validação de pessoas (SCE-512 e SCE-513)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). As migrations [20261219003242_add_product_analytics_covering_indexes.sql](../../supabase/migrations/20261219003242_add_product_analytics_covering_indexes.sql) e [20261219003306_tune_product_analytics_insert_autovacuum.sql](../../supabase/migrations/20261219003306_tune_product_analytics_insert_autovacuum.sql) foram aplicadas via `apply_migration` (~21h32–21h33 BRT / `2026-12-19 00:32–00:33 UTC`), seguidas de `VACUUM (ANALYZE)` em `public.product_analytics` e `public.product_images`, sem `DROP`, `DELETE`, `TRUNCATE` ou alteração de RLS.
+
+### SCE-512 — Índices cobridores e `insert-autovacuum` em `public.product_analytics`
+
+**Executada.** `public.get_dashboard_digital_catalog_metrics()` (`49` chamadas, `40.586,6 ms`, `828,3 ms` médios, `5.245,1` hits/chamada) sofria com `Index Scan` + heap fetches em `recent_events` (`622` hits) e `Seq Scan` + `Sort` em `historical_totals` (`56,245 ms`, `108` hits). Criados `idx_product_analytics_created_at_cover` (`544 kB`, `(created_at, event_type) INCLUDE (product_id, visitor_id)`) e `idx_product_analytics_product_view_cover` (`264 kB`, `(product_id, visitor_id) WHERE event_type = 'product_view' AND product_id IS NOT NULL`), ajustado `autovacuum_vacuum_insert_scale_factor = 0.05` / `threshold = 25` e executado `VACUUM (ANALYZE)` em `product_analytics` e `product_images` (preservando os `3` guards `55000`). **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):**
+- `recent_events`: `Index Scan` **`622` hits** (`1,811 ms`, `cost=0.31..232.56`) → **`Index Only Scan`**, **`Heap Fetches: 0`**, **`26` hits (`-95,8%`, `23,9×` menos)**, **`1,417 ms`** (`cost=0.31..80.55`).
+- `historical_totals`: `Seq Scan` **`108` hits / `56,245 ms`** (`cost=0.00..170.56`) → **`Index Only Scan`**, **`Heap Fetches: 0`**, **`36` hits (`-66,7%`, `3,0×` menos)**, **`8,173 ms` (`6,9×` mais rápida)**.
+- `product_images` (pós-`VACUUM` sobre `SCE-509`): `Heap Fetches: 1 → 0`, `5 hits + 1 read → 5 hits / 0 reads` (`cost=1.32..1.46`); `catalog_product_card_page_compact`: `3.343 → 3.328` hits. (Observação: uma medição isolada teve pico de `287,547 ms` no pool compartilhado; reportado apenas o ganho determinístico de blocos.)
+- **Reversão:** `DROP INDEX IF EXISTS` nos `2` índices e `ALTER TABLE public.product_analytics RESET (...)` (execução manual).
+
+### SCE-513 — Projeção estreita em `getPersonByIdentifiers` (`personValidationService.ts`)
+
+**Executada (ERP).** Em [personValidationService.ts](../../erp/src/pages/utils/personService/personValidationService.ts#L37-L41), `getPersonByIdentifiers` usava `.from('people').select('*')` sem `LIMIT 1`, embora todos os chamadores (`personSubmitStrategy.ts` e `isPersonRegisteredAs`) consumam apenas existência ou `person?.type` (`person_type`). Estreitado para `.select('id,person_type').or(conditions.join(',')).limit(1)`. Não há equivalente de `getPersonByIdentifiers`/`isPersonRegisteredAs` no app móvel. **Reversão:** restaurar `.select('*')`.
+
+### Descartados por evidência, advisors e validações
+
+- `whatsapp_messages` (`max(outbound.timestamp)` na conversa mais movimentada, `503` msgs): já usa `Index Scan Backward` (`3` hits, `4,413 ms`).
+- `customer_support_claim_ai_job` (seleção de job pendente): já usa `Index Scan` (`4` hits, `3,813 ms`).
+- `dispatch_return_fiscal_emission_worker`: fila vazia (`0` linhas, `0,709 ms`).
+- **Advisors (zero regressões):** `health = 0`; `performance = 25 / 1 / 117 / 163`; `security = 41 / 18 / 2 / 10 / 103 / 1`.
+- **Validações locais:** `PersonContactsSection.test.tsx` (`4/4` ok); `usePersonForm.test.tsx` (`6/7`, `1` falha pré-existente não relacionada de limpeza de `googleMapsUrl`/`mapsLink`/`mapsUrl` ao editar `number`). `tsc --noEmit -p tsconfig.json` filtrado em `personValidationService.ts` concluído (`task-1266`): **`0` erros** em `personValidationService.ts`. Sem alteração fiscal, `git commit`/`push` ou OTA mobile.
+
+---
+
+## 18/12/2026 — Índice parcial em `api_usage_logs`, estatísticas de tabelas históricas e projeção de timeline (SCE-514 a SCE-516)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219003601_optimize_api_usage_logs_and_history_stats.sql](../../supabase/migrations/20261219003601_optimize_api_usage_logs_and_history_stats.sql) foi aplicada via `apply_migration` (~21h36 BRT / `2026-12-19 00:36 UTC`), seguida de `VACUUM (ANALYZE)` em `public.api_usage_logs`, sem `DROP`, `DELETE`, `TRUNCATE` ou alteração de RLS.
+
+### SCE-514 — Índice parcial cobridor `idx_api_usage_logs_ai_success_created_at` (`464 kB`)
+
+**Executada.** `public.api_usage_logs` (`12.640` linhas, apenas `558` com `status = 'SUCCESS'` e `provider IN ('gemini', 'openai')`) lia `112` blocos e descartava `121` linhas via `idx_api_usage_logs_created_at` (`417` chamadas em `pg_stat_statements` + `supabase/functions/mobile-gemini-proxy/quotaService.ts`). Criado `idx_api_usage_logs_ai_success_created_at (provider, created_at DESC) INCLUDE (id, cost_estimated) WHERE status = 'SUCCESS'` + `VACUUM (ANALYZE)`. **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):** `Index Scan` **`112` hits** (`Rows Removed by Filter: 121`, `cost=0.29..11.30`, `0,434 ms`) → **`Index Only Scan`**, **`Heap Fetches: 0`**, **`4` hits (`-96,4%`, `28×` menos)**, **`0,092 ms`** warm (`cost=0.29..2.81`; primeira execução `1` hit + `3` reads / `1,848 ms`). **Reversão:** `DROP INDEX IF EXISTS public.idx_api_usage_logs_ai_success_created_at;` (execução manual).
+
+### SCE-515 — `autovacuum` / `insert-autovacuum` e `ANALYZE` em `5` tabelas históricas com estatísticas defasadas
+
+**Executada.** Ajustados parâmetros de `autovacuum` / `autoanalyze` (`scale_factor = 0.05`, `threshold = 25`/`50`) e executado `ANALYZE` em `5` tabelas com `last_autoanalyze = null`: `order_status_history` (`n_live_tup` **`208 → 42.325`**, `203×`), `api_usage_logs` (**`121 → 12.640`**, `104×`, `n_dead_tup = 0`), `ncm_change_events` (**`1 → 10.539`**, `10.539×`), `app_notifications` (`1.680`) e `inventory_moves` (`524`). **Descartado por evidência:** índice composto extra em `order_status_history(order_id, created_at)` (`idx_order_hist_id` já atende em `4` hits / `1,461 ms`). **Reversão:** `ALTER TABLE ... RESET (...)`.
+
+### SCE-516 — Projeção explícita em `OrderStatusTimeline.tsx` (ERP)
+
+**Executada.** [OrderStatusTimeline.tsx](../../erp/src/pages/App/SalesOrder/components/stepper/OrderStatusTimeline.tsx#L29-L33): `.select('*')` → `.select('id,old_status,new_status,changed_by,created_at')`. Não há equivalente de `order_status_history` no app móvel. **Reversão:** restaurar `.select('*')`.
+
+### Advisors e validações
+
+- **Advisors (melhoria!):** `health = 0`; `performance`: `unindexed_foreign_keys = 25`, `no_primary_key = 1`, **`unused_index = 115` (`117 → 115`)**, `multiple_permissive_policies = 163`; `security = 41 / 18 / 2 / 10 / 103 / 1`.
+- Sem `git commit`/`push`, OTA mobile ou execução do script manual de RLS.
+
+---
+
+## 18/12/2026 — `ANALYZE` em `23` tabelas restantes, `VACUUM` em `whatsapp_messages` e projeção de serviços (SCE-517 e SCE-518)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219003839_analyze_remaining_tables_and_tune_telemetry_autovacuum.sql](../../supabase/migrations/20261219003839_analyze_remaining_tables_and_tune_telemetry_autovacuum.sql) foi aplicada via `apply_migration` (~21h38 BRT / `2026-12-19 00:38 UTC`), seguida de `VACUUM (ANALYZE)` em `public.whatsapp_messages` e `public.supabase_product_preview_telemetry`, sem `DROP`, `DELETE`, `TRUNCATE` ou alteração de RLS.
+
+### SCE-517 — `autovacuum`, `VACUUM` e `ANALYZE` em `23` tabelas sem estatísticas recentes
+
+**Executada.** Ajustados `autovacuum` / `autoanalyze` (`scale_factor = 0.05`, `threshold = 25`/`50`) em `whatsapp_messages`, `supabase_product_preview_telemetry`, `attribute_category_applications` e `category_attributes`, e executado `ANALYZE` em `23` tabelas com `last_analyze = null AND last_autoanalyze = null`. **Antes → Depois (`n_live_tup` / `n_dead_tup`):**
+- `whatsapp_messages` (`24 MB`, `#2` maior tabela): `1.025` dead + `1.486` inserts → **`0` dead (`20.779` live)**.
+- `supabase_product_preview_telemetry` (`912 kB`): `381` inserts → **`0` dead (`1.375` live)**.
+- `attribute_category_applications`: `0 → 4.100`; `category_attributes`: `0 → 1.296`; `accounts_receivable`: `0 → 469`; `delivery_summaries`: `0 → 195`; `inventory_labels`: `0 → 165`; `nfe_document_items`: `53 → 240`; `nfe_fiscal_snapshots`: `27 → 178`; `nfe_operation_drafts`: `0 → 27`; `settings`: `0 → 4`; `whatsapp_dispatches`: `0 → 10`; `nfe_document_events`: `1 → 13`; `nfe_order_edit_replacements`: `0 → 1`.
+- **Reversão:** `ALTER TABLE ... RESET (...)` nas `4` tabelas.
+
+### SCE-518 — Projeção explícita em `subscribeToServices` (`serviceService.ts`)
+
+**Executada (ERP).** [serviceService.ts](../../erp/src/pages/utils/sales/serviceService.ts#L63-L67): `.select('*')` → `.select('id,service_data,is_draft,created_at,updated_at')` (exatamente as `5` colunas lidas por `mapFromDB`). Não há tabela `services` consultada no app móvel. **Reversão:** restaurar `.select('*')`.
+
+### Índices redundantes mapeados para revisão manual (`2,2 MB` de escrita, sem `DROP`)
+
+Os `7` índices abaixo permanecem com `idx_scan = 0` no histórico atual e seguem fora de execução automática (`AGENTS.md` §13): `idx_product_variations_name_trgm` (`592 kB`), `idx_people_full_name_trgm` (`472 kB`), `idx_orders_customer_name_trgm` (`472 kB`), `idx_products_catalog_search_name_trgm` (`320 kB`), `idx_orders_order_number` (`152 kB`), `idx_people_social_name_trgm` (`104 kB`) e `idx_whatsapp_conversations_phone` (`104 kB`).
+
+### Advisors e validações
+
+- **Advisors (melhoria):** `health = 0`; `performance`: `unindexed_foreign_keys = 25`, `no_primary_key = 1`, **`unused_index = 114` (`115 → 114`)**, `multiple_permissive_policies = 163`; `security = 41 / 18 / 2 / 10 / 103 / 1`.
+- **Vitest ERP:** `serviceService.test.ts` (`10/10` ok). Sem `git commit`/`push`, OTA mobile ou execução dos scripts manuais.
+
+---
+
+## 18/12/2026 — Gatilho `assign_order_index` (`orders_order_index_unique`) e `search_path` (SCE-519 e SCE-520)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219004157_optimize_assign_order_index_and_search_paths.sql](../../supabase/migrations/20261219004157_optimize_assign_order_index_and_search_paths.sql) foi aplicada via `apply_migration` (~21h42 BRT / `2026-12-19 00:41–00:42 UTC`), sem `DROP`, `DELETE`, `TRUNCATE`, alteração de RLS ou código cliente.
+
+### SCE-519 — Ativar `orders_order_index_unique` e remover duplo `to_jsonb(NEW)` em `assign_order_index()`
+
+**Executada.** No gatilho `BEFORE INSERT` de `public.orders` (`assign_order_index_before_insert`), a checagem `WHERE order_data ->> 'orderIndex' = NEW.order_data ->> 'orderIndex'` não repetia o predicado parcial `~ '^[1-9][0-9]{0,5}$'` do índice único `orders_order_index_unique` (`104 kB`, antes `idx_scan = 0`), causando **`Seq Scan on orders` em `1.493` linhas (`2.609` hits, `13,678 ms`)** a cada `INSERT`, além de chamar `to_jsonb(NEW)` duas vezes. Substituído por único `pg_catalog.jsonb_build_object('order_data', NEW.order_data)` (`test_flag_diff_cnt = 0` em `1.493/1.493` pedidos), adicionado `AND (order_data ->> 'orderIndex') ~ '^[1-9][0-9]{0,5}$'` (mantendo a semântica exata de `NULL` em `!~`) e fixado `SET search_path TO ''`. **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):** `Seq Scan` **`2.609` hits / `13,678 ms`** (`cost=0.00..237.40`) → **`Index Scan using orders_order_index_unique`**, **`2` hits (`-99,92%`, `1.304,5×` menos)**, **`0,147 ms` (`93×` mais rápida)** (`cost=0.28..2.50`). **Reversão:** restaurar corpo anterior sem `SET search_path`.
+
+### SCE-520 — `SET search_path TO ''` em `fn_generate_sku_prefix` e `calculate_withdrawal_unit_cost(uuid, uuid, timestamptz)`
+
+**Executada.** Fixado `SET search_path TO ''` e qualificadas chamadas `pg_catalog.*`/`public.inventory_moves` em `fn_generate_sku_prefix(text)` (validada: `'Mesa de Jantar' → 'MES'`, `'Oi' → 'OIX'`, `'a-1' → 'A1X'`) e em `calculate_withdrawal_unit_cost(uuid, uuid, timestamptz)` (incluindo cast explícito `::text` compatível com as colunas `text` de `inventory_moves`).
+
+### Advisors e validações
+
+- **Advisors (melhoria):** `health = 0`; `performance = 25 / 1 / 114 / 163`; `security`: `rls_enabled_no_policy = 41`, **`function_search_path_mutable = 15` (`18 → 15`)**, `extension_in_public = 2`, `anon_security_definer_function_executable = 10`, `authenticated_security_definer_function_executable = 103`, `auth_leaked_password_protection = 1`.
+- `owner`, `secdef`, `proconfig` e `acl` conferidos nas `3` funções. Sem `git commit`/`push`, OTA mobile ou execução dos scripts manuais.
+
+---
+
+## 18/12/2026 — Guards de código/SKU, gatilho de retorno e `search_path` (SCE-521 a SCE-523)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219004501_optimize_code_sku_guards_return_trigger_and_search_paths.sql](../../supabase/migrations/20261219004501_optimize_code_sku_guards_return_trigger_and_search_paths.sql) foi aplicada via `apply_migration` (~21h45 BRT / `2026-12-19 00:45 UTC`), sem `DROP`, `DELETE`, `TRUNCATE`, alteração de RLS ou código cliente.
+
+### SCE-521 — Ativar índices parciais de código/SKU em `guard_product_commercial_code` e `guard_variation_commercial_sku`
+
+**Executada.** As checagens de unicidade em `products` (`upper(btrim(p.code)) = v_code`) e `product_variations` (`upper(btrim(v.sku)) = v_sku`) omitiam os predicados parciais `IS NOT NULL AND btrim(...) <> ''`, causando **`Seq Scan on products` (`185` hits, `171,861 ms`, `538` descartes)** e **`Index Only Scan` integral em `product_variations_sku_key` (`59` hits, `20,550 ms`, `762` descartes)**. Criado `idx_products_normalized_code` (`32 kB`, não único para cobrir também os `19` códigos legados excluídos de `products_new_code_unique_idx`) e adicionados os predicados parciais nos `2` triggers. **Medição (`EXPLAIN (ANALYZE, BUFFERS, COSTS)`):**
+- `products`: `Seq Scan` **`185` hits / `171,861 ms`** → **`Index Scan using products_new_code_unique_idx`**, **`2` hits (`-98,9%`, `92,5×` menos)**, **`3,867 ms` (`44,4×` mais rápida)**.
+- `product_variations`: **`59` hits / `20,550 ms`** → **`Index Scan using product_variations_normalized_sku_unique_idx`**, **`2` hits (`-96,6%`, `29,5×` menos)**, **`2,093 ms` (`9,8×` mais rápida)**.
+- **Reversão:** restaurar corpos anteriores e remover `idx_products_normalized_code` (manual).
+
+### SCE-522 — Remoção de `to_jsonb(NEW)` em `enqueue_return_fiscal_emission_job()`
+
+**Executada.** Substituído `pg_catalog.to_jsonb(NEW)` por `pg_catalog.jsonb_build_object('order_data', NEW.order_data)` (`test_flag_diff_cnt = 0` validado em `1.493/1.493` pedidos na `SCE-504`/`SCE-519`), preservando `owner`, `secdef`, `search_path` e `acl`.
+
+### SCE-523 — `SET search_path TO ''` em `record_api_usage_atomic` (`SECURITY DEFINER`) e `3` funções utilitárias
+
+**Executada.** Fixado `SET search_path TO ''` com qualificação `pg_catalog.*`/`public.*` em `record_api_usage_atomic(...)` (`SECURITY DEFINER`), `next_order_index()`, `parse_order_metric_date(text, timestamptz)` (validada: `'2026-12-18T10:00:00Z'`, `'18/12/2026'`, `''`) e `trg_auto_generate_sku()`.
+
+### Advisors e validações
+
+- **Advisors (melhoria de segurança):** `health = 0`; `performance`: `25 / 1 / 115 / 163` (`unused_index +1` por `idx_products_normalized_code`, que cobre os `19` códigos legados fora de `products_new_code_unique_idx`); `security`: `rls_enabled_no_policy = 41`, **`function_search_path_mutable = 11` (`15 → 11`, e `19 → 11` no acumulado de hoje!)**, `extension_in_public = 2`, `anon_security_definer_function_executable = 10`, `authenticated_security_definer_function_executable = 103`, `auth_leaked_password_protection = 1`.
+- `owner`, `secdef`, `proconfig` e `acl` conferidos nas `7` funções. Sem `git commit`/`push`, OTA mobile ou execução dos scripts manuais.
+
+---
+
+## 18/12/2026 — Projeção de `settings` em `enforce_product_config_for_save` e `search_path` (SCE-524 e SCE-525)
+
+Ciclo manual aprovado pelo operador em `hkoxhourxwlddgsfdgws` (Postgres `17.6.1.113`, `sa-east-1`). A migration [20261219004718_optimize_enforce_product_config_and_search_paths.sql](../../supabase/migrations/20261219004718_optimize_enforce_product_config_and_search_paths.sql) foi aplicada via `apply_migration` (~21h47 BRT / `2026-12-19 00:47 UTC`), sem `DROP`, `DELETE`, `TRUNCATE`, alteração de RLS ou código cliente.
+
+### SCE-524 — Curto-circuito para `administrator` e projeção de `rolePermissions` em `enforce_product_config_for_save()`
+
+**Executada.** Em todo `INSERT`/`UPDATE` de `public.products` e `public.product_variations`, o trigger carregava todo o `settings.data` (`74.740` B, TOAST) mesmo quando o usuário era `administrator` ou quando apenas `rolePermissions` era inspecionado por `inventory_batch_can_configure`. Adicionado retorno imediato para `'administrator' = ANY(v_normalized_roles)` (**`0` B lidos**) e projeção de `settings.data -> 'rolePermissions'` preservando tipo não-objeto e ausência da chave (`74.740 → 3.426` B, **`-95,4%`**). **Equivalência:** `role_equiv_diff = 0` nos `6` papéis (`administrator`, `manager`, `stockist`, `seller`, `deliverer`, `accountant`). **Reversão:** restaurar `SELECT settings.data` sem curto-circuito.
+
+### SCE-525 — `SET search_path TO ''` em `3` funções restantes não-`SECURITY DEFINER`
+
+**Executada.** Fixado `SET search_path TO ''` com qualificação `pg_catalog.*`/`public.*` em `sync_single_variation_after_product_change()`, `sync_single_variation_after_variation_change()` e `search_suppliers(text, integer)`.
+
+### Advisors e validações
+
+- **Advisors (melhoria de segurança):** `health = 0`; `performance = 25 / 1 / 115 / 163`; `security`: `rls_enabled_no_policy = 41`, **`function_search_path_mutable = 8` (`11 → 8`; `19 → 8` no acumulado de hoje, `-57,9%`)**, `extension_in_public = 2`, `anon_security_definer_function_executable = 10`, `authenticated_security_definer_function_executable = 103`, `auth_leaked_password_protection = 1`.
+- `owner`, `secdef`, `proconfig` e `acl` preservados nas `4` funções. Sem alteração fiscal, `git commit`/`push`, OTA mobile ou execução dos scripts manuais.

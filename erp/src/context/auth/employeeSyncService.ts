@@ -106,18 +106,13 @@ async function syncEmployeeRecordOnce({
 
   try {
     const lookup = await withTimeout(
-      supabaseClient
-        .from('people')
-        .select('id,email,full_name')
-        .eq('person_type', 'employees')
-        .or('deleted.eq.false,deleted.is.null')
-        .ilike('email', userEmail)
-        .order('updated_at', { ascending: false })
-        .order('id', { ascending: true })
-        .limit(1),
+      supabaseClient.rpc('find_active_employees_by_email', {
+        p_email: userEmail,
+        p_limit: 1,
+      }),
       4000,
       null,
-      'people.select'
+      'people.find_active_employees_by_email'
     );
     if (!lookup || lookup.error) {
       console.warn(
