@@ -12,7 +12,7 @@ export const syncMissingEmployeesFromProfiles = async (): Promise<void> => {
 
     const { data: existingPeople, error: peopleError } = await supabase
       .from(TABLE_NAME)
-      .select('id,email,full_name,person_type,position,phone,address')
+      .select('id,email,full_name,address')
       .or('person_type.ilike.employees,and(position.not.is.null,position.neq."")');
 
     if (peopleError) return;

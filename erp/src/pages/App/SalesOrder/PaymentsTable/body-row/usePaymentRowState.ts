@@ -7,6 +7,7 @@ import {
   getOrderPaymentDueDate,
   isPromissoryPaymentMethod,
 } from '../../../../../../../shared-utils/orderPaymentState';
+import { findSenffCreditOption } from '../../../../../../../shared-utils/orders/senffCredit';
 import {
   canAssignPaymentToOperation,
   type OperationPaymentOption,
@@ -112,6 +113,17 @@ export const usePaymentRowState = ({
       onChange(idx, 'status', 'N/A');
     } else if (payment.status === 'N/A') {
       onChange(idx, 'status', '');
+    }
+    const senffOption = findSenffCreditOption(method);
+    const previousSenffOption = findSenffCreditOption(payment.method);
+    if (senffOption) {
+      onChangeFee(idx, senffOption.rate, 'percentage');
+    } else if (
+      previousSenffOption &&
+      payment.feeType === 'percentage' &&
+      payment.fee === previousSenffOption.rate
+    ) {
+      onChangeFee(idx, 0, 'fixed');
     }
     setIsDropdownOpen(false);
   };

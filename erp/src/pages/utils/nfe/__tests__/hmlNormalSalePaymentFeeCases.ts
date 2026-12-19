@@ -15,6 +15,33 @@ type HmlNormalSalePaymentFeeCaseDependencies = {
 };
 
 export function registerHmlNormalSalePaymentFeeCases({ makeFacts }: HmlNormalSalePaymentFeeCaseDependencies): void {
+  it('classifica Senff como crédito e concilia a taxa no documento fiscal', async () => {
+    const facts = makeFacts();
+    facts.order.data.payments = [{
+      method: 'Senff - Cartão de Crédito 10x',
+      status: 'Pago',
+      amount: 379,
+      fee: 13.1,
+      feeType: 'percentage',
+      installments: 10,
+    }];
+    facts.order.data.paymentsSummary = {
+      totalPaymentsFee: 49.649,
+      totalOrderValue: 428.649,
+      totalAmountPaid: 428.649,
+      amountRemaining: 0,
+    };
+    const frozenFacts = structuredClone(facts);
+    const rules = await createHmlNormalSaleRuleSet(facts, initialHmlCsosnConfiguration());
+    const result = resolveFiscalDocument(facts, rules);
+    if (result.status !== 'ready') throw new Error(JSON.stringify(result.blockers));
+    expect(result.document.payments[0]).toMatchObject({ methodCode: '03', amount: 428.65 });
+    expect(result.document.totals).toMatchObject({ otherExpenses: 49.65, invoice: 428.65 });
+    expect(result.document.additionalInformation).toContain('parcelamento');
+    expect(() => assertFiscalDocumentMatchesCommercialSnapshot(facts, result.document)).not.toThrow();
+    expect(facts).toEqual(frozenFacts);
+  });
+
   it.each([
     { model: '55', environment: 1 },
     { model: '55', environment: 2 },

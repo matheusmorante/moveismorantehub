@@ -60,6 +60,22 @@ A single review of the three adjacent windows above covered 634 PostgreSQL log e
 
 At 18:03:13.204 UTC on 18 December, a separate one-off observation captured the same `postgres_exporter` PID 1094 in the `IO` wait event `BuffileWrite`, running query ID `5197431765113000632` since 18:03:12.949088 UTC. This establishes a buffered write by the collector that day, outside the 429-file window. The observation provides no file size.
 
+## Follow-up on 19 December 2026
+
+From 18 December at 18:11:51.288609 UTC through 19 December at 12:07:00.723218 UTC, cumulative temporary bytes increased by 15,225,116,523. Top-level statement temporary blocks went from 73,864 to 107,264, including other diagnostics. From 12:07:00.723218 to 12:13:56.242526 UTC on 19 December, 12 more files accounted for 99,184,900 bytes while the statement counter stayed at 107,264. There was no reset or eviction. The same collector PID was idle at the last observation. Please correlate these separate intervals with provider-side file ownership data.
+
+Two bounded log reviews within that 14.18 GiB interval covered 18 December 18:11:51–18:26:51 UTC and 23:45–19 December 00:45 UTC. They returned 38 and 164 PostgreSQL events and no message mentioning a temporary file, `pgsql_tmp`, the exporter or either collector query ID. These samples cannot identify writes in the rest of the interval.
+
+From 19 December 12:13:56.242526 to 14:37:57.910440 UTC, the database recorded 282 more temporary files and 2,338,403,554 bytes while the top-level statement counter stayed at 107,264, with no reset or eviction. At 14:43:13.202973 UTC PID 1094 was idle. Please correlate these windows with provider-side data.
+
+From 19 December 14:58:13.189703 to 18:19:00.479728 UTC, the database added 357 temporary files and 3,016,087,759 bytes. The top-level statement counter increased from 107,264 to 108,089 blocks, with no reset or eviction. The interval includes our diagnostic queries. At 18:19:50.171589 UTC, `postgres_exporter` PID 1094 was idle. These aggregate counters and that idle sample cannot establish which process wrote the files. Please correlate this separate interval with provider-side records.
+
+From 18:47:38.129782 to 18:59:58.254320 UTC, `pg_stat_database` recorded 21 more temporary files and 180,066,283 bytes (171.72 MiB). Top-level `temp_blks_written` remained at 108,089, the statement reset remained 10 December at 13:06:10.342839 UTC, and `dealloc` remained zero. The 30 PostgreSQL log entries available for that window comprised 24 `pg_cron launcher` and six `checkpointer` events. There was no temp-file record or exporter connection in those logs. The session setting read during this investigation was `log_temp_files = -1`, so the absence of temp-file messages does not distinguish their writer.
+
+At 19:45:13.251442 UTC, a read-only sample found the same long-lived backend, PID 1094 as `supabase_admin`, directly active under `application_name = postgres_exporter`. Its current query had started at 19:45:13.077092 UTC, 0.17 seconds into that minute. Earlier samples directly attributed files to this PID during the same collector query family. This supports the exporter as a strong suspect for the 171.72 MiB interval, but the interval itself has no PID, file-owner or per-query size sample, so the 21 files cannot be assigned to that process from the available evidence.
+
+From 19:28:28.951413 to 19:45:13.251442 UTC, the database added 24 files and 205,997,445 bytes. The top-level statement counter again remained at 108,089 without reset or eviction. This window includes the audit's SQL and log queries. Its aggregate counters also do not identify the process.
+
 ## Requested investigation
 
 1. Please correlate the PID, query IDs and timestamps with provider-side temporary file and disk throughput metrics. Our diagnostic session showed `work_mem = 2184 kB` and `log_temp_files = -1`. Please verify the actual collector session settings.

@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import type Item from '@/pages/types/items.type';
 import type Shipping from '@/pages/types/Shipping.type';
 import type { ValidationErrors } from '@/pages/utils/sales/validations';
+import { useSettings } from '@/pages/utils/settingsService';
 import { AppointmentHandling, type AppointmentHandlingValue } from './AppointmentHandling';
 
 type Appointment = NonNullable<Shipping['scheduling']['appointments']>[number];
@@ -34,6 +35,12 @@ export const AppointmentItemsTable: React.FC<Props> = ({
   onChangeQuantity,
   onChangeHandling,
 }) => {
+  const hasHandlingItems = items.some((item) => item.itemType !== 'service' && !item.isComboItem);
+  const settings = useSettings(hasHandlingItems);
+  const handlingOptions = (deliveryMethod === 'pickup'
+    ? settings.pickupHandlingOptions
+    : settings.deliveryHandlingOptions) || [];
+
   if (items.length === 0) {
     return <p className="text-[13px] text-slate-500 dark:text-slate-400">Adicione itens ao pedido para selecioná-los.</p>;
   }
@@ -141,6 +148,7 @@ export const AppointmentItemsTable: React.FC<Props> = ({
                     <AppointmentHandling
                       item={item}
                       deliveryMethod={deliveryMethod}
+                      options={handlingOptions}
                       value={getHandling(item)}
                       disabled={!selected}
                       handlingError={errors[`${itemPrefix}handling_${itemId}`]}

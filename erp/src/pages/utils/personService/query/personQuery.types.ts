@@ -3,6 +3,11 @@ import type Person from '../../../types/person.type';
 export const PERSON_QUERY_COLUMNS =
   'id, person_type, person_type_pf_pj, full_name, social_name, nickname, cpf_cnpj, rg_ie, ie_indicator, email, phone, address, observation, active, is_draft, deleted, deleted_at, position, lead_time, marketing_origin, stock_origins, created_at, updated_at';
 
+// A busca avançada de clientes usa apenas os dados necessários para filtrar,
+// exibir o cadastro e preencher os campos do cliente selecionado.
+export const CUSTOMER_SEARCH_QUERY_COLUMNS =
+  'id, person_type, person_type_pf_pj, full_name, social_name, nickname, cpf_cnpj, rg_ie, ie_indicator, email, phone, address, active, deleted';
+
 // Mantém no seletor de vínculo de NF somente os dados usados para mostrar e
 // escolher o fornecedor, identificar artefatos de teste e preservar a origem
 // do estoque do fornecedor.

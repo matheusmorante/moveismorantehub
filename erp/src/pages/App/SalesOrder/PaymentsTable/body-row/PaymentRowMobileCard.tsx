@@ -84,6 +84,8 @@ export const PaymentRowMobileCard: React.FC<PaymentRowMobileCardProps> = ({
         <PaymentMethodSelector
           method={payment.method}
           amount={payment.amount}
+          fee={payment.fee}
+          feeType={payment.feeType}
           isPromissoryPayment={isPromissoryPayment}
           isMobile
           error={methodError}

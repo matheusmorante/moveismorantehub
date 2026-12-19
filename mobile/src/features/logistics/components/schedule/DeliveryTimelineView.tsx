@@ -42,20 +42,24 @@ const getStartTimeMinutes = (item: TimelineItem) => {
   return Number.POSITIVE_INFINITY;
 };
 
-const compareChronologically = (a: TimelineItem, b: TimelineItem) => {
-  const dateDiff = getOperationalScheduleDate(a.order).localeCompare(
-    getOperationalScheduleDate(b.order)
-  );
+type TimelineSortEntry = {
+  item: TimelineItem;
+  date: string;
+  startMinutes: number;
+};
+
+const compareChronologically = (a: TimelineSortEntry, b: TimelineSortEntry) => {
+  const dateDiff = a.date.localeCompare(b.date);
   if (dateDiff) return dateDiff;
 
-  const timeA = getStartTimeMinutes(a);
-  const timeB = getStartTimeMinutes(b);
+  const timeA = a.startMinutes;
+  const timeB = b.startMinutes;
   if (timeA !== timeB) {
     if (!Number.isFinite(timeA)) return 1;
     if (!Number.isFinite(timeB)) return -1;
     return timeA - timeB;
   }
-  return a.customerName.localeCompare(b.customerName, 'pt-BR');
+  return a.item.customerName.localeCompare(b.item.customerName, 'pt-BR');
 };
 
 const matchesPeriod = (item: TimelineItem, period: 'morning' | 'afternoon') => {
@@ -132,8 +136,16 @@ export const DeliveryTimelineView: React.FC<Props> = ({
   // Filtro por Período (Todas, Manhã, Tarde)
   const filteredItems = useMemo(() => {
     const periodItems =
-      periodFilter === 'all' ? [...timelineItems] : timelineItems.filter((item) => matchesPeriod(item, periodFilter));
-    return periodItems.sort(compareChronologically);
+      periodFilter === 'all' ? timelineItems : timelineItems.filter((item) => matchesPeriod(item, periodFilter));
+    if (periodItems.length < 2) return periodItems;
+
+    const referenceDate = new Date();
+    const sortEntries = periodItems.map((item) => ({
+      item,
+      date: getOperationalScheduleDate(item.order, referenceDate),
+      startMinutes: getStartTimeMinutes(item),
+    }));
+    return sortEntries.sort(compareChronologically).map(({ item }) => item);
   }, [timelineItems, periodFilter]);
 
   return (

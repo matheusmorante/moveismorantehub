@@ -141,10 +141,14 @@ async function handler(req, res) {
     returnOrdersById.set(String(row.id), row);
   const returnOrders = Array.from(returnOrdersById.values());
   const scopedOrderIds = [.../* @__PURE__ */ new Set([...orderIds, ...returnOrders.map((order) => String(order.id))])];
-  const { data: directDocuments, error: documentsError } = await userDb.from("nfe_documents").select(documentSelect).in("order_id", scopedOrderIds);
+  const [directResult, relatedResult] = await Promise.all([
+    userDb.from("nfe_documents").select(documentSelect).in("order_id", scopedOrderIds),
+    userDb.from("nfe_documents").select(documentSelect).in("related_return_order_id", scopedOrderIds)
+  ]);
+  const { data: directDocuments, error: documentsError } = directResult;
   if (documentsError)
     return res.status(503).json({ error: "N\xE3o foi poss\xEDvel consultar os documentos fiscais." });
-  const { data: relatedDocuments, error: relatedDocumentsError } = await userDb.from("nfe_documents").select(documentSelect).in("related_return_order_id", scopedOrderIds);
+  const { data: relatedDocuments, error: relatedDocumentsError } = relatedResult;
   if (relatedDocumentsError)
     return res.status(503).json({ error: "N\xE3o foi poss\xEDvel consultar as notas das devolu\xE7\xF5es." });
   const documents = [...new Map([...directDocuments || [], ...relatedDocuments || []].map((document) => [document.id, document])).values()];

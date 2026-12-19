@@ -1,6 +1,5 @@
 import type Order from '../../types/order.type';
 import { supabase } from '@/pages/utils/supabaseConfig';
-import { TABLE_NAME } from './orderSyncConstants';
 
 /**
  * Enriquece ordens de assistência com o código e método de entrega (ou retirada) do pedido de venda vinculado.
@@ -16,10 +15,9 @@ export const enrichAssistanceLinkedOrders = async (orders: Order[]): Promise<voi
   const linkedIds = Array.from(new Set(assistanceOrders.map((o) => o.linkedOrderId!)));
 
   try {
-    const { data, error } = await supabase
-      .from(TABLE_NAME)
-      .select('id, order_number, order_index, delivery_method, order_data')
-      .in('id', linkedIds);
+    const { data, error } = await supabase.rpc('read_assistance_linked_order_details', {
+      p_ids: linkedIds,
+    });
 
     if (error || !data) return;
 
@@ -28,13 +26,13 @@ export const enrichAssistanceLinkedOrders = async (orders: Order[]): Promise<voi
       const code = String(
         row.order_index ??
         row.order_number ??
-        row.order_data?.orderIndex ??
-        row.order_data?.orderNumber ??
+        row.legacy_order_index ??
+        row.legacy_order_number ??
         row.id ??
         ''
       );
       const deliveryMethod =
-        row.delivery_method || row.order_data?.shipping?.deliveryMethod || 'delivery';
+        row.delivery_method || row.legacy_delivery_method || 'delivery';
       linkedMap.set(String(row.id), { code, deliveryMethod });
     }
 

@@ -2,7 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import CustomerData from '@/pages/types/customerData.type';
 import Person from '@/pages/types/person.type';
 import Order from '@/pages/types/order.type';
-import { getRecentPeople, searchPeople } from '@/pages/utils/personService';
+import {
+  CUSTOMER_SEARCH_QUERY_COLUMNS,
+  getRecentPeople,
+  searchPeople,
+} from '@/pages/utils/personService';
 import { getOrdersByCustomerInfoPage } from '@/pages/utils/orderSearchQueries';
 import {
   canSearchCustomers,
@@ -41,7 +45,9 @@ const CustomerSearchModal = ({ onSelect, onClose, onAddNew, initialSearch = '' }
       setLoadingPeople(true);
       setLoadingOrders(true);
       try {
-        const recents = await getRecentPeople('customers', 20);
+        const recents = await getRecentPeople('customers', 20, undefined, {
+          columns: CUSTOMER_SEARCH_QUERY_COLUMNS,
+        });
         setPeople(recents);
       } catch (err) {
         console.error('Erro ao carregar recentes:', err);

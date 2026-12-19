@@ -2,10 +2,13 @@ import React from 'react';
 import DropdownPortal from '../../../../components/shared/DropdownPortal';
 import { formatCurrency } from '../../../utils/shared/formatters';
 import paymentMethods from './paymentMethods';
+import { findSenffCreditOption } from '../../../../../../shared-utils/orders/senffCredit';
 
 interface Props {
   method: string;
   amount: number;
+  fee?: number;
+  feeType?: 'fixed' | 'percentage';
   isPromissoryPayment: boolean;
   isMobile?: boolean;
   error?: string;
@@ -18,6 +21,8 @@ interface Props {
 const PaymentMethodSelector = ({
   method,
   amount,
+  fee = 0,
+  feeType = 'fixed',
   isPromissoryPayment,
   isMobile,
   error,
@@ -52,7 +57,12 @@ const PaymentMethodSelector = ({
       if (match) {
         const n = parseInt(match[1]);
         if (n > 0) {
-          const installment = amount / n;
+          const senffOption = findSenffCreditOption(paymentMethod);
+          const feeAmount =
+            paymentMethod === method
+              ? feeType === 'percentage' ? (amount * fee) / 100 : fee
+              : senffOption ? (amount * senffOption.rate) / 100 : 0;
+          const installment = (amount + feeAmount) / n;
           detail = `${n}x de ${formatCurrency(installment)}`;
         }
       }

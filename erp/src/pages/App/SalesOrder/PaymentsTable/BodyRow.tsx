@@ -125,6 +125,8 @@ const BodyRow: React.FC<Props> = ({
           <PaymentMethodSelector
             method={payment.method}
             amount={payment.amount}
+            fee={payment.fee}
+            feeType={payment.feeType}
             isPromissoryPayment={state.isPromissoryPayment}
             error={state.methodError}
             isOpen={state.isDropdownOpen}

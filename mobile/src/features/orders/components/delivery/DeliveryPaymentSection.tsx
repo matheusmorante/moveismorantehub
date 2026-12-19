@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CurrencyInput } from '../../../../components/shared/CurrencyInput';
 import { CreditCard, PlusCircle, CheckCircle2, CircleDollarSign } from 'lucide-react-native';
 import { areDeliveryPaymentsPaid } from '../../screens/delivery-preparation/deliveryFlowStepRules';
+import { findSenffCreditOption } from '../../../../../../shared-utils/orders/senffCredit';
 
 export { areDeliveryPaymentsPaid };
 
@@ -12,6 +13,7 @@ type Payment = {
   status?: string;
   fee?: number;
   feeType?: string;
+  installments?: number;
 };
 
 type Props = { payments: Payment[]; onChange: (payments: Payment[]) => void; isDarkMode: boolean };
@@ -19,6 +21,22 @@ const METHODS = ['Pix', 'Débito', 'Crédito', 'Dinheiro'];
 const paid = (status?: string) => ['pago', 'paid'].includes(String(status || '').toLowerCase());
 const currency = (value?: number) =>
   Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const isSenffPayment = (payment: Payment) => Boolean(findSenffCreditOption(payment.method || ''));
+
+const PaymentFeeSummary = ({ payment, isDarkMode }: { payment: Payment; isDarkMode: boolean }) => {
+  const amount = Number(payment.amount || 0);
+  const fee = Number(payment.fee || 0);
+  const feeAmount = payment.feeType === 'percentage' ? (amount * fee) / 100 : fee;
+  if (feeAmount <= 0) return null;
+  const feeDescription = payment.feeType === 'percentage'
+    ? `${fee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% (${currency(feeAmount)})`
+    : currency(feeAmount);
+  return (
+    <Text style={[styles.fee, isDarkMode && styles.light]}>
+      Taxa {feeDescription} · Total {currency(amount + feeAmount)}
+    </Text>
+  );
+};
 
 export const DeliveryPaymentSection = ({ payments, onChange, isDarkMode }: Props) => {
   const [openMethodPickerIndex, setOpenMethodPickerIndex] = useState<number | null>(null);
@@ -60,9 +78,11 @@ export const DeliveryPaymentSection = ({ payments, onChange, isDarkMode }: Props
               onPress={() =>
                 setOpenMethodPickerIndex((prev) => (prev === index ? null : index))
               }
+              disabled={isSenffPayment(payment)}
               style={styles.select}
               accessibilityRole="button"
               accessibilityLabel={`Forma de pagamento ${payment.method || 'Escolher forma'}`}
+              accessibilityState={{ disabled: isSenffPayment(payment) }}
             >
               <CreditCard size={15} color="#2563eb" />
               <Text style={styles.selectText}>{payment.method || 'Escolher forma'}</Text>
@@ -70,11 +90,18 @@ export const DeliveryPaymentSection = ({ payments, onChange, isDarkMode }: Props
             <CurrencyInput
               value={payment.amount || null}
               onChangeValue={(val) => update(index, { amount: val || 0 })}
+              disabled={isSenffPayment(payment)}
               style={[styles.amountInput, isDarkMode && styles.inputDark]}
               color={isDarkMode ? '#f8fafc' : '#1e293b'}
             />
           </View>
-          {openMethodPickerIndex === index && (
+          <PaymentFeeSummary payment={payment} isDarkMode={isDarkMode} />
+          {isSenffPayment(payment) && (
+            <Text style={[styles.hint, isDarkMode && styles.light]}>
+              Para alterar a forma ou o valor deste pagamento, ajuste o pedido no ERP.
+            </Text>
+          )}
+          {openMethodPickerIndex === index && !isSenffPayment(payment) && (
             <View style={styles.methodPillsRow}>
               {METHODS.map((method) => {
                 const isSelected = payment.method === method;
@@ -151,6 +178,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   title: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
   hint: { fontSize: 11, color: '#64748b', fontWeight: '600' },
+  fee: { fontSize: 11, color: '#475569', fontWeight: '600' },
   light: { color: '#f8fafc' },
   payment: {
     borderWidth: 1,

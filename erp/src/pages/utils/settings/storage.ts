@@ -243,14 +243,15 @@ export async function saveSettings(settings: AppSettings, options?: { confirm: t
 /**
  * Hook React para obter configurações sincronizadas e reativas
  */
-export const useSettings = (): AppSettings => {
+export const useSettings = (enabled = true): AppSettings => {
   const [settings, setSettings] = useState<AppSettings>(() => getSettings());
 
   useEffect(() => {
+    if (!enabled) return;
     return subscribeToSettings((newSettings) => {
       setSettings(newSettings);
     });
-  }, []);
+  }, [enabled]);
 
   return settings;
 };

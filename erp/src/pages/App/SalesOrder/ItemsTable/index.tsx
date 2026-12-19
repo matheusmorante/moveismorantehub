@@ -4,6 +4,7 @@ import Body from './Body';
 import { Item, ItemsSummary } from '../../../types/items.type';
 import { ValidationErrors } from '../../../utils/sales/validations';
 import { useWindowSize } from '../../../../hooks/useWindowSize';
+import { useSettings } from '@/pages/utils/settingsService';
 import { ItemsTableHeader } from './ItemsTableHeader';
 import { ItemsTableDesktopHeader } from './ItemsTableDesktopHeader';
 
@@ -55,6 +56,10 @@ const ItemsTable = ({
   // Uma única linha expandida nos layouts compactos.
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [descriptionFocusIndex, setDescriptionFocusIndex] = useState<number | null>(null);
+  const hasVisibleItemRows = items.some(
+    (item, index) => !item.compositionGroup?.groupId || index === expandedIndex,
+  );
+  const settings = useSettings(hasVisibleItemRows);
 
   const compositionGroups = new Set(
     items.map((item) => item.compositionGroup?.groupId).filter((groupId): groupId is string => Boolean(groupId))
@@ -128,6 +133,7 @@ const ItemsTable = ({
           <div className="flex flex-col">
             <Body
               items={items}
+              settings={settings}
               setItems={setItems}
               deliveryMethod={deliveryMethod}
               errors={errors}
@@ -163,6 +169,7 @@ const ItemsTable = ({
             />
             <Body
               items={items}
+              settings={settings}
               setItems={setItems}
               deliveryMethod={deliveryMethod}
               errors={errors}

@@ -20,8 +20,8 @@ const toISODateString = (dStr: string): string => {
   return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 };
 
-const resolveScheduledTaskTime = (task: any): string => {
-  const effective = resolveEffectiveSchedule(task).effective;
+const resolveScheduledTaskTime = (task: any, referenceDate: Date): string => {
+  const effective = resolveEffectiveSchedule(task, referenceDate).effective;
   return (
     (task.orderType === 'assistance' ? (task as any).scheduledTime : null) ||
     effective?.startTime ||
@@ -69,6 +69,10 @@ export const processDeliveryScheduleOrders = (
   endOfWeek.setDate(startOfWeek.getDate() + 6);
   endOfWeek.setHours(23, 59, 59, 999);
 
+  const allHandlingOptions = [
+    ...(settings.deliveryHandlingOptions || []),
+    ...(settings.pickupHandlingOptions || []),
+  ];
   const tasks: any[] = [];
   orders.flatMap(expandOrderAppointments).forEach((o: any) => {
     if (!shouldShowOrderInSchedule(o) || (o as any).status === 'deleted') return;
@@ -79,7 +83,7 @@ export const processDeliveryScheduleOrders = (
     const isCompleted = ['fulfilled', 'atendido'].includes(normalizeScheduleStatus(o));
     if (!['draft', 'scheduled'].includes(normalizeScheduleStatus(o)) && !isCompleted) return;
 
-    const rawDateStr = getOperationalScheduleDate(o);
+    const rawDateStr = getOperationalScheduleDate(o, now);
     const isPending = !!o.shipping?.scheduling?.pendingScheduling;
     if (!rawDateStr && !isPending) return;
 
@@ -105,11 +109,6 @@ export const processDeliveryScheduleOrders = (
 
     const isPickup = o.shipping?.deliveryMethod === 'pickup';
     const isDelivery = !isPickup && !isAssistance && !isShowroom;
-    const allHandlingOptions = [
-      ...(settings.deliveryHandlingOptions || []),
-      ...(settings.pickupHandlingOptions || []),
-    ];
-
     const assemblyItems = [
       ...(o.items || []),
       ...((o as any).assistanceItems || []),
@@ -173,7 +172,7 @@ export const processDeliveryScheduleOrders = (
     if (t.shipping?.scheduling?.pendingScheduling) return;
     const isAssistance = t.orderType === 'assistance';
     const dateStr =
-      getOperationalScheduleDate(t) ||
+      getOperationalScheduleDate(t, now) ||
       (isAssistance
         ? (t as any).scheduledDate || t.shipping?.scheduling?.date
         : t.shipping?.scheduling?.date);
@@ -184,16 +183,20 @@ export const processDeliveryScheduleOrders = (
 
   if (filter === 'default' && !grouped[todayStr]) grouped[todayStr] = [];
 
-  Object.keys(grouped).forEach((date) => {
-    grouped[date].sort((a, b) => {
-      const timeA = resolveScheduledTaskTime(a);
-      const timeB = resolveScheduledTaskTime(b);
+  Object.entries(grouped).forEach(([date, dayTasks]) => {
+    if (dayTasks.length < 2) return;
+    const timedTasks = dayTasks.map((task) => ({
+      task,
+      time: resolveScheduledTaskTime(task, now),
+    }));
+    timedTasks.sort(({ task: a, time: timeA }, { task: b, time: timeB }) => {
       if (timeA === timeB) {
         if (a.taskType === 'assembly' && b.taskType !== 'assembly') return -1;
         if (a.taskType !== 'assembly' && b.taskType === 'assembly') return 1;
       }
       return timeA.localeCompare(timeB);
     });
+    grouped[date] = timedTasks.map(({ task }) => task);
   });
 
   const sortedGroups: Record<string, any[]> = {};

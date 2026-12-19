@@ -217,6 +217,7 @@ interface FilteredPeopleQueryParams {
   testContext?: TestArtifactIdentity;
   searchQuery?: string;
   errorLabel: string;
+  columns?: string;
 }
 
 const fetchFilteredPeople = async ({
@@ -225,6 +226,7 @@ const fetchFilteredPeople = async ({
   testContext,
   searchQuery,
   errorLabel,
+  columns = PERSON_QUERY_COLUMNS,
 }: FilteredPeopleQueryParams): Promise<Person[]> => {
   if (testContext && collectionName !== 'customers') return [];
 
@@ -258,7 +260,7 @@ const fetchFilteredPeople = async ({
 
   let peopleQuery = supabase
     .from(TABLE_NAME)
-    .select(PERSON_QUERY_COLUMNS)
+    .select(columns)
     .or('deleted.eq.false,deleted.is.null');
 
   if (collectionName === 'employees') {
@@ -318,11 +320,13 @@ export const searchPeople = async (
 export const getRecentPeople = async (
   collectionName: string,
   limit = 20,
-  testContext?: TestArtifactIdentity
+  testContext?: TestArtifactIdentity,
+  options: { columns?: string } = {},
 ): Promise<Person[]> =>
   fetchFilteredPeople({
     collectionName,
     limit,
     testContext,
     errorLabel: 'pessoas recentes',
+    columns: options.columns,
   });

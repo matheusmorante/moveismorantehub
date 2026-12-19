@@ -110,6 +110,49 @@ describe('deliveryFlowService — Persistência e Sincronização do Fluxo de En
     );
   });
 
+  it('finishDelivery inclui a taxa percentual Senff no valor recebido', async () => {
+    const result = await deliveryFlowService.finishDelivery({
+      orderId: 'ord-senff',
+      currentData: { paymentsSummary: { totalOrderValue: 113.1 } },
+      payments: [{
+        method: 'Senff - Cartão de Crédito 10x',
+        amount: 100,
+        fee: 13.1,
+        feeType: 'percentage',
+        installments: 10,
+        status: 'Pago',
+      }],
+    });
+
+    expect(result.updatedData.paymentsSummary.totalPaid).toBeCloseTo(113.1);
+    expect(result.updatedData.paymentsSummary.amountRemaining).toBe(0);
+    expect(mockRecordEvent).toHaveBeenCalledWith(
+      'DELIVERY_FINISH',
+      'order',
+      'ord-senff',
+      expect.objectContaining({
+        payments: [expect.objectContaining({ fee: 13.1, feeType: 'percentage', installments: 10 })],
+      })
+    );
+  });
+
+  it('finishDelivery soma taxas fixas e percentuais de pagamentos diferentes', async () => {
+    const result = await deliveryFlowService.finishDelivery({
+      orderId: 'ord-fees',
+      currentData: { paymentsSummary: { totalOrderValue: 310 } },
+      payments: [
+        { method: 'Cartão de Crédito 2x', amount: 100, fee: 2, feeType: 'fixed', status: 'Pago' },
+        { method: 'Senff - Cartão de Crédito 2x', amount: 200, fee: 4, feeType: 'percentage', status: 'Pago' },
+      ],
+    });
+
+    expect(result.updatedData.paymentsSummary).toMatchObject({
+      totalPaid: 310,
+      totalAmountPaid: 310,
+      amountRemaining: 0,
+    });
+  });
+
   it('impede iniciar e concluir o pedido inteiro quando há agendamentos separados', async () => {
     const currentData = { shipping: { scheduling: { appointments: [
       { id: 'a', itemIds: ['item'], itemQuantities: { item: 1 } },

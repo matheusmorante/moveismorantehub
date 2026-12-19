@@ -8,7 +8,7 @@ import { getNonStockOrigin } from '@/pages/utils/sales/saleInventoryRules';
 import { useBodyRowPricing } from './useBodyRowPricing';
 import { BodyRowMobile } from './BodyRowMobile';
 import { BodyRowDesktop } from './BodyRowDesktop';
-import { useSettings, getSettings } from '@/pages/utils/settingsService';
+import type { AppSettings } from '@/pages/utils/settingsService';
 import { requiresAssemblyResponsible } from '../../../../../../shared-utils/commercialOrderRules';
 import { fetchSelectableDeep } from '../hooks/items-pricing/productSearchDeepFetch';
 import { toast } from 'react-toastify';
@@ -24,6 +24,7 @@ interface Props {
   displayNumber?: string;
   isCompositionComponent?: boolean;
   deliveryMethod: 'delivery' | 'pickup';
+  settings?: AppSettings;
   errors: ValidationErrors;
   isMobile?: boolean;
   isTablet?: boolean;
@@ -52,6 +53,7 @@ const BodyRow: React.FC<Props> = ({
   displayNumber,
   isCompositionComponent,
   deliveryMethod,
+  settings,
   errors,
   isMobile,
   isTablet,
@@ -144,10 +146,6 @@ const BodyRow: React.FC<Props> = ({
     })) return;
     onDelete();
   };
-
-  const settings =
-    (typeof useSettings === 'function' ? useSettings() : undefined) ??
-    (typeof getSettings === 'function' ? getSettings() : ({} as any));
 
   const pricing = useBodyRowPricing({
     item,

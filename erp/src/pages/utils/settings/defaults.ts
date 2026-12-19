@@ -14,6 +14,7 @@ import {
 } from '../sales/handlingMigration';
 import { PERMISSION_ACTIONS } from '../auth/permissionConfig';
 import { DEFAULT_ORDER_CONFIRMATION_TEMPLATE } from '../whatsapp/orderConfirmationText';
+import { SENFF_CREDIT_OPTIONS } from '../../../../../shared-utils/orders/senffCredit';
 
 export const SETTINGS_KEY = 'pdv_app_settings';
 export const SUPABASE_SETTINGS_TABLE = 'settings';
@@ -57,11 +58,10 @@ export const getDefaultSettings = (): AppSettings => ({
     { flag: 'ELO', interestRates: [{ installments: 10, rate: 0 }] },
     {
       flag: 'SENFF',
-      interestRates: [
-        { installments: 3, rate: 3.5 },
-        { installments: 6, rate: 6.8 },
-        { installments: 10, rate: 9.9 },
-      ],
+      interestRates: SENFF_CREDIT_OPTIONS.map(({ installments, rate }) => ({
+        installments,
+        rate,
+      })),
     },
   ],
   freightPerKm: 2,

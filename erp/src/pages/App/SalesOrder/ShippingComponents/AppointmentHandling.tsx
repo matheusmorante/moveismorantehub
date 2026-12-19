@@ -1,6 +1,6 @@
 import React from 'react';
 import type Item from '@/pages/types/items.type';
-import { useSettings } from '@/pages/utils/settingsService';
+import type { HandlingOption } from '@/pages/utils/settingsService';
 import { requiresAssemblyResponsible } from '../../../../../../shared-utils/orderHandlingRules';
 import { HandlingSelect } from '../ItemsTable/HandlingSelect';
 
@@ -12,6 +12,7 @@ export type AppointmentHandlingValue = {
 interface Props {
   item: Item;
   deliveryMethod: 'delivery' | 'pickup';
+  options: HandlingOption[];
   value: AppointmentHandlingValue;
   onChange: (value: AppointmentHandlingValue) => void;
   handlingError?: string;
@@ -20,14 +21,10 @@ interface Props {
 }
 
 export const AppointmentHandling: React.FC<Props> = ({
-  item, deliveryMethod, value, onChange, handlingError, assemblyError, disabled = false,
+  item, deliveryMethod, options, value, onChange, handlingError, assemblyError, disabled = false,
 }) => {
-  const settings = useSettings();
   if (item.itemType === 'service' || item.isComboItem) return null;
 
-  const options = (deliveryMethod === 'pickup'
-    ? settings.pickupHandlingOptions
-    : settings.deliveryHandlingOptions) || [];
   const needsResponsible = requiresAssemblyResponsible(value.handlingType, deliveryMethod);
   const visibleHandlingError = disabled ? undefined : handlingError;
   const visibleAssemblyError = disabled ? undefined : assemblyError;

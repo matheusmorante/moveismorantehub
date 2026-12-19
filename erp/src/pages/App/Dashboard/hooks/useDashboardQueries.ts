@@ -28,7 +28,7 @@ export function useDashboardQueries(range: DashboardMetricsRange) {
   const enabled = identityReady && realtimeReady;
   const options = {
     enabled,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     retry: false,

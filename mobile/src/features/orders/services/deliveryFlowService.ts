@@ -147,10 +147,11 @@ export const deliveryFlowService = {
   async finishDelivery({ orderId, currentData, payments }: FinishDeliveryParams) {
     assertSingleFulfillmentSchedule(currentData);
     const now = new Date().toISOString();
-    const paidAmount = payments.reduce(
-      (total, payment) => total + Number(payment.amount || 0),
-      0
-    );
+    const paidAmount = payments.reduce((total, payment) => {
+      const amount = Number(payment.amount || 0);
+      const fee = Number(payment.fee || 0);
+      return total + amount + (payment.feeType === 'percentage' ? (amount * fee) / 100 : fee);
+    }, 0);
     const totalValue = Number(currentData.paymentsSummary?.totalOrderValue || paidAmount);
 
     const payload = {

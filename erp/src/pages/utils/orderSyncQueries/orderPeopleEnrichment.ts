@@ -10,20 +10,39 @@ export const isValidOrderRow = (row: any) =>
     row.order_number != null ||
     row.status != null);
 
+const hasAddress = (value: any) =>
+  Boolean(
+    value &&
+      typeof value === 'object' &&
+      (String(value.street || value.address || '').trim() ||
+        String(value.city || '').trim() ||
+        String(value.cep || value.zipCode || '').trim())
+  );
+
 export const enrichOrdersWithPeopleOrigins = async (orders: Order[]): Promise<Order[]> => {
   if (!orders || orders.length === 0) return [];
 
   const customerIds = Array.from(new Set(orders.map((o) => o.customerData?.id).filter(Boolean)));
+  const phoneIds = new Set<string>();
+  const addressIds = new Set<string>();
+  for (const order of orders) {
+    const customer = order.customerData;
+    if (!customer?.id) continue;
+    const id = String(customer.id);
+    if (!customer.noPhone && !String(customer.phone || '').trim()) phoneIds.add(id);
+    if (!customer.noAddress && !hasAddress(customer.fullAddress)) addressIds.add(id);
+  }
   const peopleOrigins: Record<string, string> = {};
   const peopleById: Record<string, { phone?: string; address?: unknown; full_address?: unknown }> =
     {};
 
   if (customerIds.length > 0) {
     try {
-      const { data: peopleData } = await supabase
-        .from('people')
-        .select('id, full_name, marketing_origin, phone, address, full_address')
-        .in('id', customerIds);
+      const { data: peopleData } = await supabase.rpc('read_order_people_enrichment', {
+        p_ids: customerIds.map(String),
+        p_phone_ids: [...phoneIds],
+        p_address_ids: [...addressIds],
+      });
 
       if (peopleData) {
         peopleData.forEach((p: any) => {
@@ -75,14 +94,6 @@ export const enrichOrdersWithPeopleOrigins = async (orders: Order[]): Promise<Or
         }
       }
 
-      const hasAddress = (value: any) =>
-        Boolean(
-          value &&
-            typeof value === 'object' &&
-            (String(value.street || value.address || '').trim() ||
-              String(value.city || '').trim() ||
-              String(value.cep || value.zipCode || '').trim())
-        );
       const needsPhone =
         !cInfo.noPhone && !String(cInfo.phone || '').trim() && String(person.phone || '').trim();
       const needsAddress =

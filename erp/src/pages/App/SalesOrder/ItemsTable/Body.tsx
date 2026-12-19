@@ -3,10 +3,12 @@ import BodyRow from './BodyRow';
 import { Item } from '../../../types/items.type';
 import { sanitizeItem } from '../../../utils/sanitization';
 import { ValidationErrors } from '../../../utils/sales/validations';
+import type { AppSettings } from '@/pages/utils/settingsService';
 import CompositionGroupRow, { IndexedCompositionItem } from './CompositionGroupRow';
 
 interface Props {
   items: Item[];
+  settings: AppSettings;
   setItems: React.Dispatch<React.SetStateAction<Item[]>>;
   deliveryMethod: 'delivery' | 'pickup';
   errors: ValidationErrors;
@@ -29,6 +31,7 @@ interface Props {
 
 const Body = ({
   items,
+  settings,
   setItems,
   deliveryMethod,
   errors,
@@ -274,6 +277,7 @@ const Body = ({
                   onToggleDiscountType={() => toggleDiscountType(originalIndex)}
                   onDelete={() => deleteItem(originalIndex)}
                   deliveryMethod={deliveryMethod}
+                  settings={settings}
                   errors={errors}
                   isMobile={isMobile}
                   isTablet={isTablet}
@@ -307,6 +311,7 @@ const Body = ({
         onToggleDiscountType={() => toggleDiscountType(originalIndex)}
         onDelete={() => deleteItem(originalIndex)}
         deliveryMethod={deliveryMethod}
+        settings={settings}
         errors={errors}
         isMobile={isMobile}
         isTablet={isTablet}

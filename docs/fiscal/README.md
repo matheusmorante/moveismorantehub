@@ -6,6 +6,9 @@
 
 ## Referências atuais
 
+- [Pagamento Senff no formulário de vendas — 19/12](historico-correcoes-2026-12-19.md#pagamento-senff-no-formulário-de-vendas). Inclui as taxas informadas de 1x a 10x, preserva a classificação fiscal como crédito e registra a limitação de edição no app durante a entrega.
+- [Contatos dos clientes na lista de pedidos — 19/12](historico-correcoes-2026-12-19.md#contatos-dos-clientes-na-lista-de-pedidos). Mantém origem e dados congelados e consulta contatos quando faltam no pedido.
+- [Dados do pedido vinculado em assistências — 19/12](historico-correcoes-2026-12-19.md#dados-do-pedido-vinculado-em-assistências). Mantém o código e o método de entrega com uma projeção menor e leitura dos campos legados quando necessários.
 - [Gatilho `enqueue_return_fiscal_emission_job()` e guards de código/SKU (SCE-521 a SCE-523) — 18/12](historico-correcoes-2026-12-18.md#remoção-de-to_jsonbnew-em-enqueue_return_fiscal_emission_job-e-guards-de-códigosku-sce-521-a-sce-523). Elimina `to_jsonb(NEW)` no gatilho fiscal de retorno, ativa índices nos guards (`185 → 2` e `59 → 2` hits) e reduz `function_search_path_mutable` (`15 → 11`).
 - [Gatilho `assign_order_index()` em `public.orders` (SCE-519 / SCE-520) — 18/12](historico-correcoes-2026-12-18.md#gatilho-assign_order_index-em-publicorders-sce-519). Ativa `orders_order_index_unique` (`2.609 → 2` hits, `13,678 → 0,147 ms`), elimina duplo `to_jsonb(NEW)` e reduz `function_search_path_mutable` (`18 → 15`).
 - [`ANALYZE` em `8` tabelas fiscais sem estatísticas recentes (SCE-517) — 18/12](historico-correcoes-2026-12-18.md#analyze-em-8-tabelas-fiscais-sem-estatísticas-recentes-sce-517). Atualiza `nfe_fiscal_snapshots` (`27 → 178`), `nfe_document_items` (`53 → 240`), `nfe_operation_drafts` (`0 → 27`), `nfe_document_events` (`1 → 13`) e `nfe_order_edit_replacements` (`0 → 1`); `unused_index` `115 → 114`.

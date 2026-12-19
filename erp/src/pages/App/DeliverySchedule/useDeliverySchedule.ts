@@ -38,7 +38,7 @@ export const useDeliverySchedule = () => {
   const [endDate, setEndDate] = useState(getLocalISODate(new Date()));
   const [scheduleType, setScheduleType] = useState<ScheduleType>('delivery');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [settings, setSettings] = useState(getSettings());
+  const [settings, setSettings] = useState(getSettings);
 
   useEffect(() => {
     const now = new Date();
