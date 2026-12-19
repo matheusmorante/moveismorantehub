@@ -14,6 +14,7 @@ import {
   getInventoryResponsibleDisplayName,
 } from '../../../../../shared-utils/inventoryResponsible';
 import {
+  CUSTOMER_SEARCH_QUERY_COLUMNS,
   INVENTORY_AUDIT_EMPLOYEE_QUERY_COLUMNS,
   INBOUND_INVOICE_MAPPING_SUPPLIER_QUERY_COLUMNS,
   PEOPLE_FETCH_PAGE_SIZE,
@@ -30,7 +31,13 @@ import {
 } from './query';
 import { subscribeToPeople } from './query/personSubscriptionService';
 
-export { INBOUND_INVOICE_MAPPING_SUPPLIER_QUERY_COLUMNS, PERSON_QUERY_COLUMNS, isTestPerson, subscribeToPeople };
+export {
+  CUSTOMER_SEARCH_QUERY_COLUMNS,
+  INBOUND_INVOICE_MAPPING_SUPPLIER_QUERY_COLUMNS,
+  PERSON_QUERY_COLUMNS,
+  isTestPerson,
+  subscribeToPeople,
+};
 
 export const fetchPersons = async (
   collectionName: string = 'suppliers',

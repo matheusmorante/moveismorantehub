@@ -121,26 +121,18 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
       }`}
     >
       <div
-        className={`flex shrink-0 items-center border-b border-slate-700 ${
-          collapsed ? 'flex-col justify-center gap-1.5 px-2 py-2.5' : 'h-16 justify-between px-4'
-        }`}
+        className={`flex h-16 shrink-0 items-center justify-between border-b border-slate-700 ${collapsed ? 'px-2' : 'px-4'}`}
       >
-        <Link to="/" className={`flex min-w-0 items-center text-white ${collapsed ? 'gap-0' : 'gap-2'}`} aria-label="Móveis Morante, início">
-          <img
-            src={logoMoranteMark}
-            alt=""
-            className="h-8 w-8 shrink-0 object-contain"
-          />
-          {!collapsed && <span className="text-sm font-black tracking-tight">ERP</span>}
-        </Link>
+        {!collapsed && <span className="text-sm font-black tracking-tight">Menu</span>}
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label={collapsed ? 'Expandir menu de navegação' : 'Recolher menu de navegação'}
+          aria-expanded={!collapsed}
           title={collapsed ? 'Expandir menu' : 'Recolher menu'}
-          className={`flex shrink-0 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-slate-700 hover:text-white ${collapsed ? 'h-8 w-8' : 'h-10 w-10'}`}
+          className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
         >
-          <i className={`bi ${collapsed ? 'bi-list' : 'bi-chevron-left'} ${collapsed ? 'text-lg' : 'text-xl'}`} aria-hidden="true" />
+          <i className={`bi ${collapsed ? 'bi-chevron-right' : 'bi-chevron-left'} text-xl`} aria-hidden="true" />
         </button>
       </div>
 
@@ -211,6 +203,15 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
       </NavMenuPresentationContext.Provider>
 
       <footer className={`shrink-0 border-t border-slate-700 ${collapsed ? 'px-2 py-2' : 'px-2 py-3'}`}>
+        <Link
+          to="/"
+          aria-label="Móveis Morante, início"
+          title={collapsed ? 'Móveis Morante, início' : undefined}
+          className={`mb-2 flex h-10 items-center rounded-lg text-white transition-colors hover:bg-slate-700 ${collapsed ? 'justify-center' : 'gap-2 px-3'}`}
+        >
+          <img src={logoMoranteMark} alt="" className="h-8 w-8 shrink-0 object-contain" />
+          {!collapsed && <span className="text-sm font-black tracking-tight">Móveis Morante</span>}
+        </Link>
         <SidebarAccountActions collapsed={collapsed} compact={compact} />
       </footer>
     </aside>

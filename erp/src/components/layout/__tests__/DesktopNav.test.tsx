@@ -191,20 +191,25 @@ describe('DesktopNav Component', () => {
     expect(download.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('posiciona o botão de hambúrguer abaixo do logo quando recolhido', () => {
+  it('mantém o controle no topo e a marca antes das ações inferiores', () => {
     const { rerender } = render(
       <MemoryRouter>
         <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} collapsed />
       </MemoryRouter>
     );
 
-    const logoLink = screen.getByRole('link', { name: 'Móveis Morante, início' });
     const expandButton = screen.getByRole('button', { name: 'Expandir menu de navegação' });
-    const header = logoLink.parentElement;
+    const header = expandButton.parentElement;
 
-    expect(header).toBe(expandButton.parentElement);
-    expect(header?.className).toContain('flex-col');
-    expect(logoLink.compareDocumentPosition(expandButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header?.className).toContain('justify-between');
+    expect(header?.className).not.toContain('flex-col');
+    expect(expandButton.getAttribute('aria-expanded')).toBe('false');
+    expect(expandButton.querySelector('i')?.className).toContain('bi-chevron-right');
+
+    const logoLink = screen.getByRole('link', { name: 'Móveis Morante, início' });
+    const downloadLink = screen.getByRole('link', { name: 'Baixar App Android' });
+    expect(expandButton.compareDocumentPosition(logoLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(logoLink.compareDocumentPosition(downloadLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     rerender(
       <MemoryRouter>
@@ -215,6 +220,8 @@ describe('DesktopNav Component', () => {
     const collapseButton = screen.getByRole('button', { name: 'Recolher menu de navegação' });
     expect(collapseButton.parentElement?.className).not.toContain('flex-col');
     expect(collapseButton.parentElement?.className).toContain('justify-between');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
+    expect(collapseButton.querySelector('i')?.className).toContain('bi-chevron-left');
   });
 
   it('não monta o sino desktop em largura mobile', () => {
