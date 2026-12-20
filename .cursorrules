@@ -21,3 +21,6 @@
 ## 3. Consumo do Supabase
 - Em toda mudança de consulta, SQL/RPC ou carregamento de dados, siga as seções 24–25 de `AGENTS.md` e revise `rules/supabase/supabase-consumption.yml`: reduza requisições, trabalho do banco e bytes transferidos sem perder resultados, permissões, atualização de preços/estoque ou modo offline.
 - Diferencie volume de chamadas de egress; medições de payload não são cobrança oficial.
+
+## 4. Academia Morante
+- Ao trabalhar no treinamento ou mudar uma rotina ensinada à equipe, siga a seção 27 de `AGENTS.md` e `skills/morantehub-academia/SKILL.md`. Atualize o material afetado, inclusive fluxos, exemplos resolvidos e respostas rápidas. Mantenha a leitura livre, sem exercícios ou respostas obrigatórias. Apenas uma mudança real na operação ou na regra da loja gera aviso em `data/ruleUpdates.ts`.

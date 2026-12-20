@@ -1,0 +1,65 @@
+.academy-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 1e5px;
+  overflow: clip;
+  display: block;
+  inline-size: 100%;
+  background: var(--academy-progress-track, #e2e8f0);
+}
+
+.dark .academy-progress {
+  background: var(--academy-progress-track-dark, #334155);
+}
+
+.academy-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.academy-progress::-webkit-progress-value {
+  background: var(--academy-progress-fill, #2563eb);
+  border-radius: 1e5px;
+  transition: inline-size 0.3s ease;
+}
+
+.academy-progress::-moz-progress-bar {
+  background: var(--academy-progress-fill, #2563eb);
+  border-radius: 1e5px;
+  transition: inline-size 0.3s ease;
+}
+
+.academy-progress--complete {
+  --academy-progress-fill: #16a34a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academy-progress::-webkit-progress-value {
+    transition: none;
+  }
+
+  .academy-progress::-moz-progress-bar {
+    transition: none;
+  }
+}
+
+.academy-accordion > summary {
+  list-style: none;
+}
+
+.academy-accordion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.academy-accordion > summary .academy-chevron {
+  transition: rotate 0.2s ease;
+}
+
+.academy-accordion[open] > summary .academy-chevron {
+  rotate: 180deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academy-accordion > summary .academy-chevron {
+    transition: none;
+  }
+}

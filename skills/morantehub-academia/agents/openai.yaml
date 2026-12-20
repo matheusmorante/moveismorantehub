@@ -1,0 +1,4 @@
+interface:
+  display_name: "Academia Morante"
+  short_description: "Organizar aulas e diagramas da Academia Morante"
+  default_prompt: "Use $morantehub-academia para revisar o conteúdo, as respostas rápidas e os exemplos resolvidos da loja, sem exercícios."

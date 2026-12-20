@@ -1,5 +1,9 @@
 # Migração de todos os formulários — 14/10/2026
 
+## Complemento de 20/12/2026 — Academia Morante
+
+Em `/academia`, a busca local usa React Hook Form com `zodResolver` e aceita até 120 caracteres. As quatro demonstrações com entrada de dados passaram a ser exemplos resolvidos, sem formulários, submissões ou gravações no ERP. As listas de conferência são de leitura. A verificação funcional no ERP autenticado permanece pendente.
+
 ## Complemento de 14/12/2026 — campos de produto
 
 O filtro de produto em Movimentações no app (`StockProductSearchFilter`) valida o texto com `useZodForm(productAutocompleteFormSchema)` antes de chamar `searchProducts`. O autocomplete do ERP valida a consulta e o fornecedor antes de iniciar a rede. A fila de validações termina ao obter os valores parseados. A consulta remota pode então ser cancelada independentemente. Os vínculos de entrada mantêm schemas próprios de produto e de produto pai. A seleção e o salvamento permanecem com os formulários proprietários.

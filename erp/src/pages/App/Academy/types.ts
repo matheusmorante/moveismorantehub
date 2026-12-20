@@ -1,0 +1,136 @@
+export type AcademyCalloutTone = 'info' | 'warning' | 'danger' | 'success' | 'script';
+
+export interface AcademyCallout {
+  tone: AcademyCalloutTone;
+  title: string;
+  text: string;
+}
+
+export interface AcademyStep {
+  label: string;
+  detail: string;
+}
+
+export interface AcademyChecklistItem {
+  id: string;
+  label: string;
+}
+
+export type AcademyFlowNodeTone = 'default' | 'primary' | 'success' | 'warning' | 'danger';
+
+export interface AcademyFlowNode {
+  id: string;
+  label: string;
+  detail?: string;
+  icon?: string;
+  tone?: AcademyFlowNodeTone;
+}
+
+export interface AcademyFlowBranch {
+  condition: string;
+  target: string;
+  detail?: string;
+  tone?: AcademyFlowNodeTone;
+}
+
+export interface AcademyFlowDiagram {
+  title: string;
+  caption?: string;
+  nodes: AcademyFlowNode[];
+  decision?: {
+    question: string;
+    branches: AcademyFlowBranch[];
+  };
+}
+
+export interface AcademyRelationMap {
+  root: string;
+  items: { label: string; detail: string; icon: string }[];
+}
+
+export interface AcademyChart {
+  title: string;
+  unit: 'percent' | 'currency' | 'units' | 'area';
+  values: { label: string; value: number }[];
+  caption: string;
+}
+
+export interface AcademySlide {
+  id: string;
+  badge?: string;
+  title: string;
+  subtitle?: string;
+  quickAnswer?: string;
+  example?: { fields: AcademyStep[]; result: string };
+  paragraphs?: string[];
+  bullets?: string[];
+  steps?: AcademyStep[];
+  flow?: AcademyFlowDiagram;
+  relations?: AcademyRelationMap;
+  chart?: AcademyChart;
+  callouts?: AcademyCallout[];
+  checklist?: AcademyChecklistItem[];
+  link?: {
+    label: string;
+    to: string;
+    external?: boolean;
+  };
+}
+
+export interface AcademyLesson {
+  id: string;
+  title: string;
+  summary: string;
+  durationMinutes: number;
+  topic?: string;
+  inPreparation?: boolean;
+  slides: AcademySlide[];
+}
+
+export interface AcademyModule {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  icon: string;
+  accentBgClass: string;
+  accentTextClass: string;
+  resourceLink?: {
+    label: string;
+    href: string;
+    external?: boolean;
+  };
+  lessons: AcademyLesson[];
+}
+
+/**
+ * Atualização real de regra ou lógica de funcionamento da loja.
+ * Melhorias apenas de texto/clareza não devem entrar nesta lista.
+ */
+export interface AcademyRuleUpdate {
+  id: string;
+  date: string;
+  title: string;
+  areaLabel: string;
+  moduleId: string;
+  lessonId?: string;
+  slideId?: string;
+  summary: string;
+  details?: string[];
+}
+
+export interface AcademyProgressState {
+  completedLessonIds: string[];
+  /** Mantém as marcações da versão anterior ao salvar o progresso já existente. */
+  checkedChecklistIds: string[];
+  lastLessonByModule: Record<string, string>;
+  lastViewed?: { moduleId: string; lessonId: string; slideId: string };
+  readRuleUpdateIds: string[];
+}
+
+export interface AcademyModuleProgress {
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  isComplete: boolean;
+}

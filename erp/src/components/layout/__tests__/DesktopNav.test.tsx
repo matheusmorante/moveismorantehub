@@ -178,7 +178,7 @@ describe('DesktopNav Component', () => {
     expect(screen.queryByText('Mobile')).toBeNull();
   });
 
-  it('mantém o download acessível acima das ações no menu recolhido', () => {
+  it('mantém o download e a Academia Morante acessíveis acima das ações no menu recolhido', () => {
     render(
       <MemoryRouter>
         <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} collapsed />
@@ -186,9 +186,24 @@ describe('DesktopNav Component', () => {
     );
 
     const download = screen.getByRole('link', { name: 'Baixar App Android' });
+    const academy = screen.getByRole('link', { name: 'Academia Morante' });
     const bell = screen.getByRole('button', { name: 'Notificações' });
     expect(download.getAttribute('href')).toContain('drive.google.com');
-    expect(download.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(academy.getAttribute('href')).toBe('/academia');
+    expect(academy.querySelector('i')?.className).toContain('bi-mortarboard-fill');
+    expect(download.compareDocumentPosition(academy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(academy.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('destaca o atalho da Academia Morante quando a rota /academia está ativa', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia']}>
+        <DesktopNav activeMenu={null} setActiveMenu={setActiveMenu} />
+      </MemoryRouter>
+    );
+
+    const academy = screen.getByRole('link', { name: 'Academia Morante' });
+    expect(academy.getAttribute('aria-current')).toBe('page');
   });
 
   it('mantém o controle no topo e a marca antes das ações inferiores', () => {

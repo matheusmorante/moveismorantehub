@@ -1,0 +1,248 @@
+import { customerExample, saleExample } from './workedExamples';
+import { SENFF_CREDIT_OPTIONS } from '../../../../../../shared-utils/orders/senffCredit';
+import { paymentMachines } from './sharedDiagrams';
+import type { AcademyModule } from '../types';
+
+export const salesModule: AcademyModule = {
+  id: 'vendas',
+  title: 'Vendas',
+  subtitle: 'Etapas da venda, frete, maquininhas e crediário',
+  description:
+    'Passo a passo das 5 etapas do formulário de venda, cálculo de distância para frete grátis (< 5 km), formas de pagamento, maquininhas e módulo de crediário.',
+  icon: 'bi-cart-fill',
+  accentBgClass: 'bg-blue-50 dark:bg-blue-900/30',
+  accentTextClass: 'text-blue-600 dark:text-blue-400',
+  lessons: [
+    {
+      id: 'ven-passo-a-passo',
+      title: 'As cinco etapas de uma venda',
+      summary: 'Do primeiro item ao pedido agendado, veja o que conferir para que a entrega saia como o cliente combinou.',
+      durationMinutes: 6,
+      topic: 'Operação de vendas',
+      slides: [
+        {
+          id: 'ven-pp-1',
+          badge: 'Etapa 1 · Informações básicas',
+          title: 'Código do pedido, vendedor e data',
+          subtitle: 'Confira o código de seis dígitos, selecione o vendedor e revise a data. Ao duplicar uma venda, o ERP gera outro código.',
+          flow: {
+            title: 'Fluxo completo da venda (5 etapas)',
+            nodes: [
+              { id: 'v1', label: 'Dados iniciais', tone: 'primary' },
+              { id: 'v2', label: 'Itens' },
+              { id: 'v3', label: 'Cliente' },
+              { id: 'v4', label: 'Logística' },
+              { id: 'v5', label: 'Pagamento', tone: 'success' },
+            ],
+            decision: {
+              question: 'Pedido finalizado?',
+              branches: [
+                { condition: 'Sim', target: 'Status: Agendado', detail: 'O ERP dá baixa nos itens cadastrados e inclui a venda na Agenda.', tone: 'success' },
+                { condition: 'Ainda não', target: 'Status: Rascunho', detail: 'Você pode continuar o preenchimento sem movimentar estoque.', tone: 'warning' },
+              ],
+            },
+          },
+          link: { label: 'Abrir módulo de Vendas', to: '/sales-order' },
+        },
+        {
+          id: 'ven-pp-2',
+          badge: 'Etapa 2 · Itens',
+          title: 'Confira o produto e a variação',
+          paragraphs: ['Somente os produtos cadastrados movimentam o estoque. Um item temporário fica no pedido sem gerar uma saída.'],
+          callouts: [
+            { tone: 'info', title: 'Observação do item', text: 'Anote ali o detalhe que precisa acompanhar o produto. Ele aparecerá no pedido, no recibo e na mensagem do WhatsApp.' },
+          ],
+        },
+        {
+          id: 'ven-pp-cliente',
+          badge: 'Etapa 3 · Cliente',
+          title: 'Vincule o cliente ao pedido',
+          flow: {
+            title: 'Antes de abrir a etapa Logística',
+            nodes: [
+              { id: 'buscar', label: 'Procure o cadastro', detail: 'Pesquise pelo nome ou pelo telefone.', icon: 'bi-search' },
+              { id: 'selecionar', label: 'Identifique o cliente', detail: 'Se não houver cadastro, use Novo cliente.', icon: 'bi-person-check', tone: 'primary' },
+              { id: 'contato', label: 'Confira o telefone', detail: 'Obrigatório para entrega.', icon: 'bi-telephone' },
+            ],
+          },
+          paragraphs: ['A etapa Logística só fica disponível para entrega depois de selecionar o cliente.'],
+        },
+        {
+          id: 'ven-pp-3',
+          badge: 'Etapa 4 · Logística',
+          title: 'Quando o frete é grátis?',
+          quickAnswer: 'Em Curitiba e região metropolitana, o frete é grátis se a rota calculada for menor que 5 km. A partir de 5 km, confira o valor no ERP.',
+          flow: {
+            title: 'Entrega em Curitiba e região metropolitana',
+            caption: 'Se o endereço não for localizado, confirme rua, número, bairro e município antes de informar o valor. A loja não entrega fora dessa região.',
+            nodes: [
+              { id: 'rota', label: 'Calcule a rota', detail: 'Use Logística ou o botão Calcular Valor na Calculadora de Frete.', icon: 'bi-geo-alt' },
+            ],
+            decision: {
+              question: 'Qual é a distância da loja até o endereço?',
+              branches: [
+                { condition: 'Menos de 5 km', target: 'Frete grátis', detail: 'Uma rota de 4,9 km entra na faixa gratuita. O frete é R$ 0,00.', tone: 'success' },
+                { condition: '5 km ou mais', target: 'Consulte o valor calculado', detail: 'Aos 5,0 km exatos já se aplica o cálculo do ERP. Não arredonde a distância para baixo.', tone: 'primary' },
+              ],
+            },
+          },
+          callouts: [
+            { tone: 'warning', title: 'Mesmo com frete grátis', text: 'Registre Entrega se a loja levar o móvel. Nunca use Retirada para dispensar o CPF/CNPJ ou o endereço.' },
+          ],
+          link: { label: 'Abrir Calculadora de Frete', to: '/sales-order/freight-calculation' },
+        },
+        {
+          id: 'ven-pp-avisos',
+          badge: 'Etapa 4 · Avisos',
+          title: 'Registre as três respostas de entrega',
+          subtitle: 'Responda de acordo com o combinado. A equipe de entrega usa essas informações para planejar a visita.',
+          relations: {
+            root: 'Avisos do pedido',
+            items: [
+              { icon: 'bi-telephone', label: 'Ligar antes da entrega?', detail: 'A equipe precisa confirmar a presença do cliente antes de sair?' },
+              { icon: 'bi-credit-card', label: 'Levar máquina de cartão?', detail: 'O pagamento no local exige a maquininha?' },
+              { icon: 'bi-house-door', label: 'Ligar ao chegar?', detail: 'O cliente precisa receber a ligação no endereço?' },
+            ],
+          },
+        },
+        {
+          id: 'ven-pp-4',
+          badge: 'Etapa 5 · Pagamento e finalização',
+          title: 'Pagamento real e status Agendado',
+          steps: [
+            { label: 'Pagamento', detail: 'Lance a forma de pagamento real (Dinheiro, Pix, Débito, Crédito até 10x sem juros nas bandeiras aceitas, Senff com juros, Crediário ou Promissória).' },
+            { label: 'Finalizar Cadastro', detail: 'Ao concluir um pedido válido, ele muda para Agendado, baixa o estoque dos itens cadastrados e entra na Agenda.' },
+          ],
+        },
+        saleExample,
+      ],
+    },
+    {
+      id: 'ven-cadastro-cliente',
+      title: 'Cadastro de cliente',
+      summary: 'Localize o cadastro correto e confira os dados de retirada e entrega.',
+      durationMinutes: 4,
+      topic: 'Operação de vendas',
+      slides: [
+        {
+          id: 'ven-cli-1',
+          badge: 'Campos do cadastro',
+          title: 'Quais dados do cliente são obrigatórios?',
+          subtitle: 'Comece pelo nome completo. Confira os demais campos conforme a venda.',
+          relations: {
+            root: 'Tipo de venda',
+            items: [
+              { icon: 'bi-bag', label: 'Retirada simples abaixo de R$ 10 mil', detail: 'O CPF ou CNPJ é opcional se o cliente não solicitar a identificação.' },
+              { icon: 'bi-person-vcard', label: 'Retirada a partir de R$ 10 mil ou NF-e 55', detail: 'Informe o CPF ou CNPJ.' },
+              { icon: 'bi-truck', label: 'Entrega de qualquer valor', detail: 'Informe telefone ou celular, CPF ou CNPJ e endereço completo. Rua, número e cidade são obrigatórios. Na NFC-e, o CEP é opcional e deve ser válido quando informado.' },
+            ],
+          },
+          link: { label: 'Abrir Cadastro de Clientes', to: '/registrations/customers' },
+        },
+        customerExample,
+      ],
+    },
+    {
+      id: 'ven-status-alteracoes',
+      title: 'Status do pedido e cancelamento',
+      summary: 'Veja quando os itens saem do saldo e o que acontece se o pedido for cancelado.',
+      durationMinutes: 4,
+      topic: 'Acompanhamento do pedido',
+      slides: [
+        {
+          id: 'ven-st-1',
+          badge: 'Ciclo do pedido',
+          title: 'Como cada status afeta o estoque',
+          flow: {
+            title: 'Do preenchimento ao desfecho',
+            nodes: [
+              { id: 'rascunho', label: 'Rascunho', detail: 'Sem movimentação de estoque.', icon: 'bi-pencil-square' },
+              { id: 'agendado', label: 'Agendado', detail: 'Os itens cadastrados saem do saldo e o pedido aparece na Agenda.', icon: 'bi-calendar-check', tone: 'primary' },
+            ],
+            decision: {
+              question: 'Como terminou a venda?',
+              branches: [
+                { condition: 'Atendimento', target: 'Entregue ou retirado', detail: 'Na retirada imediata, a conclusão ocorre na hora. Sem confirmação manual, os demais agendamentos concluem à meia-noite do dia seguinte à última data marcada.', tone: 'success' },
+                { condition: 'Cancelamento comercial', target: 'Cancelado', detail: 'As saídas são revertidas. O cancelamento é definitivo. Para refazer a venda, crie um novo pedido.', tone: 'danger' },
+              ],
+            },
+          },
+        },
+      ],
+    },
+    {
+      id: 'ven-pagamentos',
+      title: 'Formas de pagamento, maquininhas e juros do Senff',
+      summary: 'Parcelamento em até 10x sem juros, Hipercard só na Stone, Pix priorizando a Rede e taxas do Senff.',
+      durationMinutes: 4,
+      topic: 'Pagamentos e crediário',
+      slides: [
+        {
+          id: 'ven-pg-1',
+          badge: 'Bandeiras e maquininhas',
+          title: 'Qual maquininha usar para Pix e cartão?',
+          quickAnswer: 'Prefira a Rede para Pix. Hiper e Hipercard passam só na Stone. Visa, Mastercard, Elo e Senff passam em ambas. No Senff há juros.',
+          relations: paymentMachines,
+        },
+        {
+          id: 'ven-pg-2',
+          badge: 'Cartão Senff',
+          title: 'Como a taxa muda com o parcelamento?',
+          chart: {
+            title: 'Taxa do Senff por número de parcelas',
+            unit: 'percent',
+            values: SENFF_CREDIT_OPTIONS.map(({ installments, rate }) => ({ label: `${installments}x`, value: rate })),
+            caption: 'Use a linha correspondente ao número de parcelas escolhido no pedido. O percentual é o mesmo que o ERP aplica ao selecionar a opção Senff.',
+          },
+          callouts: [
+            { tone: 'script', title: 'Se o cliente perguntar', text: '“O cartão Senff tem juros porque a taxa da administradora é mais alta.”' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'ven-crediario',
+      title: 'Crediário: módulo Fichas de crediário',
+      summary: 'Localize a ficha, copie o link para o cliente e confira os campos necessários.',
+      durationMinutes: 4,
+      topic: 'Pagamentos e crediário',
+      slides: [
+        {
+          id: 'ven-cr-1',
+          badge: 'Acesso no ERP',
+          title: 'Onde fica o formulário de crediário',
+          flow: {
+            title: 'Para o cliente preencher pelo celular',
+            nodes: [
+              { id: 'vendas', label: 'Abra Vendas', detail: 'Escolha Fichas de crediário.', icon: 'bi-cart' },
+              { id: 'menu', label: 'Abra o menu', detail: 'Clique nos três pontos.', icon: 'bi-three-dots' },
+              { id: 'link', label: 'Copiar link do formulário', detail: 'O link abre a ficha pública para o cliente.', icon: 'bi-link-45deg', tone: 'success' },
+            ],
+          },
+          callouts: [
+            {
+              tone: 'info',
+              title: 'Aguardando orientações comerciais',
+              text: 'As regras de aprovação, entrada, limite, juros e o texto exato do que falar ao cliente sobre o crediário ainda serão definidas e adicionadas aqui.',
+            },
+          ],
+          link: { label: 'Abrir Fichas de crediário', to: '/credit-applications' },
+        },
+        {
+          id: 'ven-cr-2',
+          badge: 'Campos obrigatórios do formulário',
+          title: 'O que conferir antes de enviar a ficha?',
+          relations: {
+            root: 'Ficha de crediário',
+            items: [
+              { icon: 'bi-person-vcard', label: 'Dados pessoais', detail: 'Informe nome completo, RG, data e UF de nascimento, UF de emissão do RG, nome completo da mãe e sexo. O CPF é opcional e deve ter 11 dígitos quando informado.' },
+              { icon: 'bi-house', label: 'Endereço', detail: 'Preencha o CEP de oito dígitos, rua ou avenida, número, bairro, cidade, UF e complemento.' },
+              { icon: 'bi-telephone', label: 'Contatos', detail: 'Registre os dois telefones e o responsável por cada linha.' },
+              { icon: 'bi-briefcase', label: 'Trabalho, renda e banco', detail: 'Preencha a função ou indique “não se aplica”. Situação empregatícia, empresa, renda, conta corrente, banco e agência são opcionais.' },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+};

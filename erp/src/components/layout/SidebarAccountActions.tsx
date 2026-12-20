@@ -1,9 +1,11 @@
+import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
 import NotificationBell from '../shared/NotificationBell';
 import ProfileDropdown from './ProfileDropdown';
 import SidebarNavTooltip from './nav/SidebarNavTooltip';
 
 const downloadLabel = 'Baixar App Android';
+const academyLabel = 'Academia Morante';
 
 interface SidebarAccountActionsProps {
   collapsed?: boolean;
@@ -19,8 +21,11 @@ export default function SidebarAccountActions({
   onNavigate,
 }: SidebarAccountActionsProps) {
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
   const themeLabel = theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro';
   const stackActions = collapsed || compact;
+  const isAcademyActive =
+    location.pathname === '/academia' || location.pathname.startsWith('/academia/');
 
   return (
     <>
@@ -36,6 +41,23 @@ export default function SidebarAccountActions({
           <span className={collapsed ? 'sr-only' : 'flex-1'}>{downloadLabel}</span>
           {!collapsed && <i className="bi bi-box-arrow-up-right text-xs" aria-hidden="true" />}
         </a>
+      </SidebarNavTooltip>
+      <SidebarNavTooltip label={academyLabel} collapsed={collapsed}>
+        <Link
+          to="/academia"
+          aria-current={isAcademyActive ? 'page' : undefined}
+          onClick={onNavigate}
+          className={`mb-1 flex w-full items-center gap-3 rounded-xl py-2 text-sm font-semibold transition-colors ${
+            collapsed ? 'justify-center' : 'px-3'
+          } ${
+            isAcademyActive
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'text-slate-200 hover:bg-slate-700 hover:text-white'
+          }`}
+        >
+          <i className="bi bi-mortarboard-fill text-lg" aria-hidden="true" />
+          <span className={collapsed ? 'sr-only' : 'flex-1'}>{academyLabel}</span>
+        </Link>
       </SidebarNavTooltip>
       <div className={`flex items-center gap-1 ${stackActions ? 'flex-col' : 'justify-between'}`}>
         <NotificationBell

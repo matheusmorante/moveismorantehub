@@ -30,7 +30,12 @@ import ReceiptsPage from '../pages/App/Stock/Receipts/Index';
 import Suppliers from '../pages/App/Suppliers/Index';
 import SystemDocs from '../pages/App/SystemDocs/Index';
 import Variations from '../pages/App/Variations/Index';
-import { ImageTemplatesPage, LabelPrinting, SiteElementsPage } from './lazyRouteModules';
+import {
+  AcademiaMorantePage,
+  ImageTemplatesPage,
+  LabelPrinting,
+  SiteElementsPage,
+} from './lazyRouteModules';
 
 /** Rotas internas de catálogo, marketing, estoque, pessoas, financeiro e utilidades gerais. */
 export function renderErpCatalogStockAndFinanceRoutes(fallback: JSX.Element) {
@@ -190,6 +195,10 @@ export function renderErpCatalogStockAndFinanceRoutes(fallback: JSX.Element) {
       />
       <Route path="/mobile-app" element={<MobileAppLanding />} />
       <Route path="/system-docs" element={<SystemDocs />} />
+      <Route
+        path="/academia"
+        element={<Suspense fallback={fallback}><AcademiaMorantePage /></Suspense>}
+      />
     </>
   );
 }
