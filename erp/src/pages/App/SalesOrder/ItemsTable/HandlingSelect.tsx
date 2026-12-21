@@ -3,8 +3,20 @@ import { createPortal } from 'react-dom';
 import { Drill } from '@/components/shared/DrillIcon';
 import { isGenericHandlingLabel } from '@/pages/utils/sales/handlingMigration';
 import type { HandlingOption } from '@/pages/utils/settingsService';
+import { splitThirdPartyAssemblerLabel } from '@/../../shared-utils/orderItemPresentation';
 
 const STANDARD_HANDLING_GREEN = '#10b981';
+
+const renderHandlingLabel = (label: string) => {
+  const { before, emphasized, after } = splitThirdPartyAssemblerLabel(label);
+  return (
+    <>
+      {before}
+      {emphasized && <strong className="font-extrabold">{emphasized}</strong>}
+      {after}
+    </>
+  );
+};
 
 interface HandlingSelectProps {
   options: HandlingOption[];
@@ -65,6 +77,11 @@ export const HandlingSelect: React.FC<HandlingSelectProps> = ({
     selectedOption?.includeInAssemblySchedule || selectedOption?.isAssemblyOutside
   );
   const selectedColor = getHandlingColor(selectedOption);
+  const shouldUseViewportMenu =
+    useViewportMenu ||
+    options.some((option) =>
+      option.label.toLocaleLowerCase('pt-BR').includes('montador terceirizado')
+    );
   const isCurrentValueMissing =
     value && !selectedOption && !isGenericHandlingLabel(value);
   const menuOptions = [
@@ -114,7 +131,7 @@ export const HandlingSelect: React.FC<HandlingSelectProps> = ({
   };
 
   useEffect(() => {
-    if (!isMenuOpen || !useViewportMenu) return;
+    if (!isMenuOpen || !shouldUseViewportMenu) return;
 
     const updateMenuPosition = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
@@ -161,9 +178,9 @@ export const HandlingSelect: React.FC<HandlingSelectProps> = ({
       document.removeEventListener('pointerdown', handleOutsidePointer);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isMenuOpen, useViewportMenu]);
+  }, [isMenuOpen, shouldUseViewportMenu]);
 
-  if (useViewportMenu) {
+  if (shouldUseViewportMenu) {
     return (
       <div className="relative flex min-w-0 items-center">
         {hasAssemblyIcon && (
@@ -204,7 +221,11 @@ export const HandlingSelect: React.FC<HandlingSelectProps> = ({
             }
           }}
         >
-          {selectedOption?.label || (isCurrentValueMissing ? `${value} (Atual)` : placeholder)}
+          {selectedOption
+            ? renderHandlingLabel(selectedOption.label)
+            : isCurrentValueMissing
+              ? renderHandlingLabel(`${value} (Atual)`)
+              : placeholder}
         </button>
         <i
           className={`bi ${isMenuOpen ? 'bi-chevron-up' : 'bi-chevron-down'} pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400`}
@@ -255,7 +276,7 @@ export const HandlingSelect: React.FC<HandlingSelectProps> = ({
                       {hasOptionAssemblyIcon && (
                         <Drill size={13} aria-hidden="true" className="shrink-0" style={{ color: optionColor }} />
                       )}
-                      <span className="break-words">{entry.label}</span>
+                      <span className="break-words">{renderHandlingLabel(entry.label)}</span>
                     </span>
                     {isSelected && <i className="bi bi-check2 shrink-0" aria-hidden="true" />}
                   </button>

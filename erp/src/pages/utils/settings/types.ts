@@ -30,6 +30,7 @@ export interface HandlingOption {
   label: string;
   includeInAssemblySchedule: boolean;
   isAssemblyOutside?: boolean; // Se a montagem é realizada fora (na casa do cliente)
+  isAssemblyAtDelivery?: boolean;
   color?: string; // Cor personalizada para identificação visual (Hex)
 }
 

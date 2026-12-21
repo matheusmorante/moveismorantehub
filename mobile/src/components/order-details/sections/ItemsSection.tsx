@@ -2,7 +2,10 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { DollarSign, FileText, PackageCheck } from 'lucide-react-native';
 import { SectionCard, SectionHeader } from './SectionCard';
 import { MobileDrill } from '../../shared/MobileDrill';
-import { resolveOrderItemHandling } from '../../../../../shared-utils/orderItemPresentation';
+import {
+  resolveOrderItemHandling,
+  splitThirdPartyAssemblerLabel,
+} from '../../../../../shared-utils/orderItemPresentation';
 import {
   operationItemAssembly,
   presentOperationCardItems,
@@ -67,6 +70,7 @@ export function ItemsSection({
             const row = operationItems.rows[index];
             const assembly = operationItemAssembly[row?.assembly || 'none'];
             const handlingType = resolveOrderItemHandling(item);
+            const handlingLabelParts = splitThirdPartyAssemblerLabel(handlingType);
             const qty = Number(item.quantity || item.qty || 1);
             const unitPrice = Number(item.unitPrice || 0);
             const unitDiscount = Number(item.unitDiscount || 0);
@@ -115,7 +119,11 @@ export function ItemsSection({
                       <View style={styles.handlingInline}>
                         <PackageCheck size={13} color={assembly.color} />
                         <Text style={[styles.handlingText, dark && styles.handlingTextDark]}>
-                          {handlingType}
+                          {handlingLabelParts.before}
+                          {handlingLabelParts.emphasized ? (
+                            <Text style={styles.thirdPartyAssembler}>{handlingLabelParts.emphasized}</Text>
+                          ) : null}
+                          {handlingLabelParts.after}
                         </Text>
                       </View>
                     </View>
@@ -280,6 +288,7 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: '#64748b',
   },
+  thirdPartyAssembler: { fontWeight: '900' },
   handlingTextDark: { color: '#94a3b8' },
   legend: {
     flexDirection: 'row',

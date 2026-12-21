@@ -22,6 +22,22 @@ const normalizeLabel = (value: string): string =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
+export const splitThirdPartyAssemblerLabel = (label: string): {
+  before: string;
+  emphasized: string;
+  after: string;
+} => {
+  const phrase = 'montador terceirizado';
+  const index = label.toLocaleLowerCase('pt-BR').lastIndexOf(phrase);
+  if (index < 0) return { before: label, emphasized: '', after: '' };
+
+  return {
+    before: label.slice(0, index),
+    emphasized: label.slice(index, index + phrase.length),
+    after: label.slice(index + phrase.length),
+  };
+};
+
 export const resolveOrderItemTypeLabel = (
   item?: OrderItemPresentationInput | null
 ): 'Salvados' | 'Usado' | 'Normal' | null => {

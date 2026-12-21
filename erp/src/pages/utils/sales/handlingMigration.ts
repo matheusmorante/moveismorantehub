@@ -51,6 +51,20 @@ export const MORANTE_DELIVERY_HANDLING_OPTIONS: HandlingOption[] = [
     isAssemblyOutside: true,
   },
   {
+    label: 'Desmontagem no mostruário > Entregue com montagem em domicílio',
+    includeInAssemblySchedule: false,
+    isAssemblyOutside: true,
+    isAssemblyAtDelivery: true,
+    color: '#f00018',
+  },
+  {
+    label: 'Desmontagem no mostruário > Entregue com montagem em domicílio por montador terceirizado',
+    includeInAssemblySchedule: false,
+    isAssemblyOutside: true,
+    isAssemblyAtDelivery: true,
+    color: '#f00018',
+  },
+  {
     label: 'Na caixa > Montagem por conta do cliente',
     includeInAssemblySchedule: false,
     isAssemblyOutside: false,
@@ -82,6 +96,16 @@ export const MORANTE_PICKUP_HANDLING_OPTIONS: HandlingOption[] = [
     label: 'De mostruário > Desmontagem do mostruário > Montagem na entrega',
     includeInAssemblySchedule: true,
     isAssemblyOutside: true,
+  },
+  {
+    label: 'Desmontagem no mostruário para retirada',
+    includeInAssemblySchedule: false,
+    color: '#f00018',
+  },
+  {
+    label: 'Desmontagem no mostruário para retirada por montador terceirizado',
+    includeInAssemblySchedule: false,
+    color: '#f00018',
   },
   {
     label: 'Na caixa > Montagem por conta do cliente',

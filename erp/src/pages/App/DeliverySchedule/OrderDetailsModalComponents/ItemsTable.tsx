@@ -1,6 +1,9 @@
 import { PackageCheck } from 'lucide-react';
 import { Drill } from '@/components/shared/DrillIcon';
-import { resolveOrderItemHandling } from '@/../../shared-utils/orderItemPresentation';
+import {
+  resolveOrderItemHandling,
+  splitThirdPartyAssemblerLabel,
+} from '@/../../shared-utils/orderItemPresentation';
 import {
   operationItemAssembly,
   presentOperationCardItems,
@@ -48,6 +51,7 @@ export const ItemsTable = ({
           const row = operationItems.rows[idx];
           const assembly = operationItemAssembly[row?.assembly || 'none'];
           const handlingType = resolveOrderItemHandling(item);
+          const handlingLabelParts = splitThirdPartyAssemblerLabel(handlingType);
           const qty = Number(item.quantity) || 1;
           const unitPrice = Number(item.unitPrice) || 0;
           const rawDiscount = Number(item.unitDiscount) || 0;
@@ -98,7 +102,13 @@ export const ItemsTable = ({
                           className="shrink-0"
                           color={assembly.color}
                         />
-                        <span className="break-words">{handlingType}</span>
+                        <span className="break-words">
+                          {handlingLabelParts.before}
+                          {handlingLabelParts.emphasized && (
+                            <strong className="font-extrabold">{handlingLabelParts.emphasized}</strong>
+                          )}
+                          {handlingLabelParts.after}
+                        </span>
                       </span>
                     )}
                   </div>
