@@ -49,9 +49,7 @@ function StudyOverview({ progress, onOpen }: Pick<LibraryProps, 'progress' | 'on
           <p className="text-base font-bold leading-snug">{point?.lesson.title ?? 'Todos os tópicos disponíveis estão concluídos.'}</p>
           {point && (
             <p className="mt-1 text-xs leading-5 text-blue-100">
-              {point.theme.title} · {point.slide
-                ? `Slide ${point.lesson.slides.indexOf(point.slide) + 1} de ${point.lesson.slides.length}`
-                : `${point.lesson.durationMinutes} min`}
+              {point.theme.title} · {point.slide?.title ?? `${point.lesson.durationMinutes} min`}
             </p>
           )}
         </div>
@@ -138,7 +136,7 @@ function SearchResults({ search, onOpen }: Pick<LibraryProps, 'search' | 'onOpen
                   return (
                     <button type="button" key={slide.id} onClick={() => onOpen(theme.id, lesson.id, slide.id)}
                       className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
-                      <span className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Slide {index + 1}</span>
+                      <span className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Seção {index + 1}</span>
                       <span className="flex-1">
                         <span className="font-semibold text-blue-800 dark:text-blue-300">{slide.title}</span>
                         {slide.quickAnswer && <span className="mt-1 block text-[13px] text-slate-600 dark:text-slate-300">{slide.quickAnswer}</span>}

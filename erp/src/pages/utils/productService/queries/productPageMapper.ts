@@ -23,7 +23,7 @@ export const SORT_COLUMN_MAP: Record<string, string> = {
   stock: 'stock',
   code: 'code',
   createdAt: 'created_at',
-  updatedAt: 'updated_at',
+  updatedAt: 'product_list_updated_at',
   category: 'category',
 };
 

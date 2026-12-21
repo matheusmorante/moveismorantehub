@@ -11,6 +11,15 @@ export interface AcademyStep {
   detail: string;
 }
 
+export interface AcademyWalkthrough {
+  title: string;
+  steps: (AcademyStep & {
+    image: { src: string; width: number; height: number; alt: string };
+    /** Área do controle em pixels da captura original. */
+    highlight: { x: number; y: number; width: number; height: number };
+  })[];
+}
+
 export interface AcademyChecklistItem {
   id: string;
   label: string;
@@ -65,6 +74,7 @@ export interface AcademySlide {
   paragraphs?: string[];
   bullets?: string[];
   steps?: AcademyStep[];
+  walkthrough?: AcademyWalkthrough;
   flow?: AcademyFlowDiagram;
   relations?: AcademyRelationMap;
   chart?: AcademyChart;

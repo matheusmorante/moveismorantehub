@@ -182,9 +182,9 @@ export const applyProductFiltersAndSort = async (
   if (pagination) {
     q = q.order(pagination.orderColumn, {
       ascending: pagination.ascending,
-      ...(pagination.orderColumn === 'updated_at' ? { nullsFirst: false } : {}),
+      ...(pagination.orderColumn === 'product_list_updated_at' ? { nullsFirst: false } : {}),
     });
-    if (pagination.orderColumn === 'updated_at') {
+    if (pagination.orderColumn === 'product_list_updated_at') {
       q = q.order('created_at', { ascending: false, nullsFirst: false });
       q = q.order('id', { ascending: true });
     }

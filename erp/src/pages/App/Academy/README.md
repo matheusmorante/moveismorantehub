@@ -9,9 +9,9 @@ O treinamento da Móveis Morante fica em `/academia` no ERP. Ao criar ou revisar
 | Tema | `AcademyModule` em `data/index.ts` | Vendas |
 | Módulo | Campo `topic` das aulas de um tema | Pagamentos e crediário |
 | Tópico | Um `AcademyLesson` em `lessons` | Formas de pagamento, maquininhas e juros do Senff |
-| Slide | Um `AcademySlide` em `slides` | Como a taxa muda com o parcelamento? |
+| Seção de leitura | Um `AcademySlide` em `slides` | Como a taxa muda com o parcelamento? |
 
-O sumário e o botão de avanço usam a ordem dos módulos e tópicos definida nos dados. Use `inPreparation: true` para um tópico que depende inteiramente de confirmação da loja. Ele fica visível no sumário, fora da sequência de estudo, da busca, da duração e da contagem de progresso.
+O leitor mostra todos os tópicos disponíveis do mesmo módulo em uma página, na ordem do sumário. A equipe pode rolar entre seções e tópicos sem precisar marcar nada. A conclusão de cada tópico é manual. Use `inPreparation: true` para um tópico que depende inteiramente de confirmação da loja. Ele fica visível no sumário, fora da sequência de estudo, da busca, da duração e da contagem de progresso.
 
 Cada tema tem um arquivo em `data/`.
 
@@ -26,9 +26,9 @@ Cada tema tem um arquivo em `data/`.
 - `workedExamples.ts` — Casos resolvidos de venda, cadastro, recebimento e inventário
 - `ruleUpdates.ts` — Avisos de mudanças na operação da loja
 
-## Como montar o slide
+## Como montar uma seção
 
-Comece com a dúvida ou a ação do funcionário. Divida o texto em `paragraphs` curtos. Reserve `steps` para uma sequência e `bullets` para itens independentes. Use `callouts` para explicar uma exceção, uma consequência ou uma fala sugerida à equipe. A numeração do slide é automática.
+Comece com a dúvida ou a ação do funcionário. Divida o texto em `paragraphs` curtos. Reserve `steps` para uma sequência de texto e `bullets` para itens independentes. Use `callouts` para explicar uma exceção, uma consequência ou uma fala sugerida à equipe. Textos, gráficos e exemplos ficam abertos na página.
 
 | Recurso | Quando usar | Exemplo |
 | --- | --- | --- |
@@ -39,12 +39,15 @@ Comece com a dúvida ou a ação do funcionário. Divida o texto em `paragraphs`
 | `checklist` | Mostrar itens de conferência, sem exigir marcações | Preparação da rota de entrega |
 | `example` | Mostrar uma situação, as decisões e o desfecho | Seis caixas, dois guarda-roupas |
 | `quickAnswer` | Responder à dúvida do título direto na tela inicial | Quando o frete é grátis? |
+| `walkthrough` | Ensinar onde clicar em uma sequência de capturas do sistema | Preparar etiquetas pelo recebimento no ERP |
+
+Use o carrossel somente em `walkthrough`. Cada passo traz a captura, uma orientação de clique, a descrição da imagem e o retângulo de destaque nas coordenadas originais em pixels. Confira o controle e sua permissão no sistema. Use imagens de exemplo sem dados pessoais em `images/`. As capturas de etiquetas vêm do [Guia Prático do Estoque](../../../../../docs/estoque/guia-pratico/imagens/). O deploy do ERP exclui a pasta `docs/`.
 
 Os tipos ficam em `types.ts`. Ao incluir um formato, atualize também `AcademySlideBody` e a indexação em `academyCourse.ts`. Os diagramas se adaptam ao espaço disponível na aula. Mantenha rótulos e valores legíveis mesmo sem cor.
 
 O conteúdo é de leitura e consulta, sem exercícios, respostas obrigatórias ou pontuação. Em uma situação resolvida, apresente o contexto em `subtitle`, cada decisão em `example.fields` e a consequência em `example.result`. Os IDs iniciados por `tour-` identificam os quatro casos já existentes.
 
-A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada slide disponível. Expandir uma resposta mantém o ponto de leitura. O botão **Ver no tópico** leva ao slide. A busca exibe os trechos encontrados dentro de cada tópico. No leitor, o índice permite abrir um slide pelo nome.
+A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada seção disponível. Expandir uma resposta mantém o ponto de leitura. O botão **Ver no tópico**, a busca e o índice **Neste tópico** levam diretamente à seção. A rolagem atualiza o trecho ativo, preservando o parâmetro `slide` dos links anteriores.
 
 ## Referências para manter as aulas
 
@@ -58,4 +61,4 @@ A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada sli
 - Preserve os IDs publicados de temas, aulas, slides, checklists e avisos. Um exemplo de link direto é `/academia?tema=vendas&topico=ven-pagamentos&slide=ven-pg-2`.
 - Ao mudar uma rotina, confira as aulas, os exemplos resolvidos e as respostas rápidas que a ensinam. Em `data/ruleUpdates.ts`, registre apenas mudanças reais na regra ou na operação. Revisões de texto, organização e ilustrações dispensam aviso.
 - Mantenha a entrada mais recente primeiro, com `id` único, `date` no formato `YYYY-MM-DD`, `moduleId` do tema, `lessonId` do tópico e, quando necessário, `slideId` do trecho correspondente.
-- `academyProgressStorage.ts` guarda o progresso, o último slide visitado, as marcações antigas e os avisos lidos no `localStorage` por usuário e navegador, na chave `morante-academy-progress-v1:<userId>`. Não há sincronização entre dispositivos nem consulta ao Supabase para carregar o conteúdo.
+- `academyProgressStorage.ts` guarda o progresso, a última seção visitada, as marcações antigas e os avisos lidos no `localStorage` por usuário e navegador, na chave `morante-academy-progress-v1:<userId>`. Não há sincronização entre dispositivos nem consulta ao Supabase para carregar o conteúdo.

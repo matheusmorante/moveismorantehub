@@ -7,7 +7,7 @@ export const isUuid = (value: unknown): value is string =>
   typeof value === 'string' && UUID_REGEX.test(value);
 
 export const LIGHT_COLUMNS =
-  'id, name, marketplace_title, code, description, observations, brand, category_id, category, condition, product_kind, is_salvado, opportunity_id, width, height, depth, unit_price, price, cost_price, freight_type, freight_cost, ipi_percent, final_purchase_price, promo_price, initial_stock, stock, min_stock, unit, active, is_draft, status, deleted, supplier_id, main_supplier_id, supplier_ids, images, has_variations, item_type, created_at, updated_at, slug, featured, is_combo, combo_items, technical_specs';
+  'id, name, marketplace_title, code, description, observations, brand, category_id, category, condition, product_kind, is_salvado, opportunity_id, width, height, depth, unit_price, price, cost_price, freight_type, freight_cost, ipi_percent, final_purchase_price, promo_price, initial_stock, stock, min_stock, unit, active, is_draft, status, deleted, supplier_id, main_supplier_id, supplier_ids, images, has_variations, item_type, created_at, updated_at, product_list_updated_at, slug, featured, is_combo, combo_items, technical_specs';
 
 export const LIGHT_COLUMNS_WITH_CATS =
   LIGHT_COLUMNS +

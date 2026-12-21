@@ -150,6 +150,7 @@ export type Product = {
   trash_block_reason?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  productListUpdatedAt?: string;
 
   // Dimensions & Details
   width?: number;

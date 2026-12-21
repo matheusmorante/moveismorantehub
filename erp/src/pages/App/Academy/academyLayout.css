@@ -103,17 +103,13 @@
   .academy-mark-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .academy-mark-complete { justify-content: center; width: 2.5rem; font-size: 1.125rem; }
 }
-.academy-next-title { display: none; }
 @container player (max-width: 22rem) {
-  .academy-player article footer { padding-inline: .625rem; gap: .25rem; }
-  .academy-player article footer button { padding-inline: .55rem; gap: .375rem; font-size: .8125rem; }
+  .academy-player footer { padding-inline: .625rem; }
+  .academy-player footer button { padding-inline: .55rem; gap: .375rem; font-size: .8125rem; }
 }
-.academy-player article:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
+.academy-player:focus-visible, .academy-slide-body:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
 @container player (min-width: 32rem) {
   .academy-example-row { grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1rem; }
-  .academy-next-slide { max-width: 74%; }
-  .academy-next-label { font-size: .75rem; line-height: 1rem; color: #dbeafe; }
-  .academy-next-title { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   .academy-page * { transition: none; }

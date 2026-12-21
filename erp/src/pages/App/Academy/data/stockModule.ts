@@ -1,6 +1,17 @@
 import { inventoryExample, receiptExample } from './workedExamples';
 import { damageAtWarehouse } from './sharedDiagrams';
 import type { AcademyModule } from '../types';
+import actionsImage from '../images/16-menus-de-acoes.png';
+import selectionImage from '../images/15-selecionar-etiquetas.png';
+
+const receiptMenu = {
+  src: actionsImage, width: 560, height: 290,
+  alt: 'À direita, o menu de um recebimento com status Recebido. A impressão de etiquetas é a primeira opção.',
+};
+const labelSelection = {
+  src: selectionImage, width: 672, height: 398,
+  alt: 'Dois guarda-roupas e uma mesa selecionados. O rodapé indica três etiquetas no total.',
+};
 
 export const stockModule: AcademyModule = {
   id: 'estoque-inventario',
@@ -265,6 +276,31 @@ export const stockModule: AcademyModule = {
           paragraphs: [
             'No ERP, abra os três pontos da nota vinculada ou do recebimento com status Recebido. No app, use os três pontos do recebimento com esse status.',
           ],
+          walkthrough: {
+            title: 'Como preparar etiquetas pelo recebimento no ERP',
+            steps: [
+              {
+                image: receiptMenu, highlight: { x: 303, y: 55, width: 210, height: 48 },
+                label: 'Clique em “Imprimir etiquetas de identificação”',
+                detail: 'Use o menu do recebimento à direita. A opção exige permissão de impressão e produtos vinculados.',
+              },
+              {
+                image: labelSelection, highlight: { x: 15, y: 200, width: 40, height: 108 },
+                label: 'Confira quais produtos estão marcados',
+                detail: 'Clique na linha para incluir ou retirar um produto. Se todos os itens certos já estão marcados, mantenha a seleção.',
+              },
+              {
+                image: labelSelection, highlight: { x: 512, y: 205, width: 122, height: 98 },
+                label: 'Ajuste as quantidades com − e +',
+                detail: 'Conte móveis completos. Neste exemplo, dois guarda-roupas e uma mesa precisam de três etiquetas.',
+              },
+              {
+                image: labelSelection, highlight: { x: 401, y: 337, width: 238, height: 40 },
+                label: 'Clique em “Imprimir Etiquetas”',
+                detail: 'Confira o total no rodapé antes de clicar. O ERP abre a tela de impressão com os itens escolhidos.',
+              },
+            ],
+          },
           relations: {
             root: 'Modo de impressão',
             items: [

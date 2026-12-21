@@ -271,9 +271,9 @@ export const fetchMobileProductsPage = async (
       );
     }
 
-    const orderColumn = options?.sortBy === 'updatedAt' ? 'updated_at' : 'created_at';
+    const orderColumn = options?.sortBy === 'updatedAt' ? 'product_list_updated_at' : 'created_at';
     query = query.order(orderColumn, { ascending: false, nullsFirst: false });
-    if (orderColumn === 'updated_at') {
+    if (orderColumn === 'product_list_updated_at') {
       query = query.order('created_at', { ascending: false, nullsFirst: false });
       query = query.order('id', { ascending: true });
     }

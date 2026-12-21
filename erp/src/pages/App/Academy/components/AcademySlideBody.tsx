@@ -4,6 +4,7 @@ import type { AcademyCalloutTone, AcademySlide } from '../types';
 import { AcademyExample } from './AcademyExample';
 import { AcademyFlowDiagramView } from './AcademyFlowDiagramView';
 import { AcademyBarChart, AcademyRelationGraph } from './AcademyVisuals';
+import { AcademyImageWalkthrough } from './AcademyImageWalkthrough';
 
 const CALLOUT_STYLES: Record<AcademyCalloutTone, { box: string; icon: string; label: string }> = {
   info: {
@@ -36,11 +37,13 @@ const CALLOUT_STYLES: Record<AcademyCalloutTone, { box: string; icon: string; la
 const linkClass = 'inline-flex items-center gap-2 py-1 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300';
 
 export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
+  const headingId = `academy-section-${slide.id}`;
   return (
-    <div className="academy-slide-body space-y-5 text-[15px] leading-6 text-slate-700 dark:text-slate-200">
+    <section data-academy-section={slide.id} tabIndex={-1} aria-labelledby={headingId}
+      className="academy-slide-body scroll-mt-4 space-y-5 text-[15px] leading-6 text-slate-700 dark:text-slate-200">
       <div>
         {slide.badge && <p className="mb-1.5 text-[13px] font-bold text-blue-700 dark:text-blue-300">{slide.badge}</p>}
-        <h3 id="academy-slide-heading" className="text-xl font-bold leading-snug tracking-tight text-slate-900 dark:text-white sm:text-[22px]">
+        <h3 id={headingId} className="text-xl font-bold leading-snug tracking-tight text-slate-900 dark:text-white sm:text-[22px]">
           {slide.title}
         </h3>
         {slide.subtitle && <p className="mt-2 max-w-[70ch]">{slide.subtitle}</p>}
@@ -72,6 +75,8 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
           ))}
         </ol>
       )}
+
+      {slide.walkthrough && <AcademyImageWalkthrough walkthrough={slide.walkthrough} />}
 
       {slide.checklist && (
         <ul aria-label="Itens para conferir" className="divide-y divide-slate-200 rounded-xl border border-slate-200 px-4 dark:divide-slate-700 dark:border-slate-700">
@@ -107,6 +112,6 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
           {slide.link.label}<i className="bi bi-arrow-right" aria-hidden="true" />
         </Link>
       ))}
-    </div>
+    </section>
   );
 }

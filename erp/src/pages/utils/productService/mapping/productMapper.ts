@@ -147,6 +147,7 @@ export const mapFromDB = (data: any, index?: number): Product => {
           : [],
     createdAt: data.created_at,
     updatedAt: data.updated_at,
+    productListUpdatedAt: data.product_list_updated_at,
     width: parsedWidth,
     height: parsedHeight,
     depth: parsedDepth,

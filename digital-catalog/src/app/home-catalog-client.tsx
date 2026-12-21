@@ -2,7 +2,6 @@
 
 import { Suspense } from 'react';
 import { HeroBanner } from '@/components/layout';
-import { FeaturedProducts } from '@/features/products/components/featured-products';
 import { ProductGrid } from '@/features/products/components/product-grid';
 import { AdvantagesSection } from '@/components/sections/advantages-section';
 import { FilterContent } from '@/features/products/components/filter-sidebar';
@@ -48,8 +47,6 @@ function HomeContent({ responsiveBanners }: HomeCatalogProps) {
         <div className="space-y-6 pb-20">
           <div className="space-y-4 pb-6 mb-8 pt-4">
             <h2 className="text-2xl md:text-3xl font-black text-primary">{pageTitle}</h2>
-
-            {showHeroAndAdvantages && <FeaturedProducts />}
 
             {hasActiveFilters && (
               <ProductFilter

@@ -14,6 +14,8 @@ import {
   toggleLessonCompletion,
 } from './academyProgressStorage';
 import { availableLessons, resumeInTheme } from './academyCourse';
+import { useAcademyReadingPosition } from './useAcademyReadingPosition';
+import type { AcademyLesson } from './types';
 import { AcademySearchBar } from './components/AcademySearchBar';
 import { AcademyLibrary } from './components/AcademyLibrary';
 import { AcademyTopicSidebar } from './components/AcademyTopicSidebar';
@@ -29,15 +31,13 @@ function AcademyCourse({ userId }: { userId?: string }) {
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
-  const top = useRef<HTMLDivElement>(null);
   const previousProgress = useRef(progress);
   const theme = findAcademyModule(params.get('tema'));
   const lesson = findAcademyLesson(theme, params.get('topico')) ?? (theme && resumeInTheme(theme, progress));
   const slide = lesson?.slides.find((item) => item.id === params.get('slide')) ?? lesson?.slides[0];
   const lessons = theme ? availableLessons(theme) : [];
-  const index = lesson ? lessons.indexOf(lesson) : -1;
-  const next = lessons[index + 1];
-  const isCompleted = !!lesson && progress.completedLessonIds.includes(lesson.id);
+  const moduleLessons = lesson?.inPreparation ? [lesson] : lessons.filter((item) => item.topic === lesson?.topic);
+  const top = useAcademyReadingPosition(theme?.id, lesson?.id, slide?.id, setParams);
   const unread = getUnreadRuleUpdates(ACADEMY_RULE_UPDATES, progress.readRuleUpdateIds);
 
   useEffect(() => {
@@ -52,10 +52,6 @@ function AcademyCourse({ userId }: { userId?: string }) {
       setProgress((current) => recordLastOpenedLesson(current, theme.id, lesson.id, slide.id));
     }
   }, [theme, lesson, slide]);
-
-  useEffect(() => {
-    top.current?.scrollIntoView?.({ block: 'start' });
-  }, [theme, lesson]);
 
   const open = (themeId: string, lessonId?: string, slideId?: string) => {
     const selected = findAcademyModule(themeId);
@@ -72,15 +68,16 @@ function AcademyCourse({ userId }: { userId?: string }) {
 
   const back = () => setParams(new URLSearchParams());
 
-  const complete = (done: boolean) => {
-    if (!lesson || lesson.inPreparation) return;
-    setProgress((current) => toggleLessonCompletion(current, lesson.id, done));
-    setAnnouncement(`Tópico “${lesson.title}” ${done ? 'concluído' : 'reaberto'}.`);
+  const complete = (topic: AcademyLesson, done: boolean) => {
+    if (topic.inPreparation) return;
+    setProgress((current) => toggleLessonCompletion(current, topic.id, done));
+    setAnnouncement(`Tópico “${topic.title}” ${done ? 'concluído' : 'reaberto'}.`);
   };
 
-  const finish = () => {
-    if (!theme || !lesson || lesson.inPreparation) return;
-    complete(true);
+  const finish = (topic: AcademyLesson) => {
+    if (!theme || topic.inPreparation) return;
+    complete(topic, true);
+    const next = lessons[lessons.indexOf(topic) + 1];
     if (next) open(theme.id, next.id);
     else back();
   };
@@ -120,17 +117,24 @@ function AcademyCourse({ userId }: { userId?: string }) {
           <AcademyTopicSidebar theme={theme} progress={getModuleProgress(theme, progress.completedLessonIds)}
             selectedLessonId={lesson.id} completedLessonIds={progress.completedLessonIds}
             onBackToThemes={back} backLabel={search.trim() ? 'Resultados da busca' : undefined} onSelectLesson={(id) => open(theme.id, id)} />
-          <AcademyLessonPlayer
-            key={lesson.id}
-            lesson={lesson}
-            moduleTitle={theme.title}
-            slideIndex={lesson.slides.indexOf(slide)}
-            onSelectSlide={(id) => setParams({ tema: theme.id, topico: lesson.id, slide: id }, { replace: true })}
-            isCompleted={isCompleted}
-            hasNextLesson={!!next}
-            onToggleComplete={() => complete(!isCompleted)}
-            onCompleteAndNext={finish}
-          />
+          <div className="min-w-0 space-y-10">
+            {moduleLessons.map((topic) => {
+              const completed = progress.completedLessonIds.includes(topic.id);
+              return (
+                <AcademyLessonPlayer
+                  key={topic.id}
+                  lesson={topic}
+                  moduleTitle={theme.title}
+                  currentSectionId={topic === lesson ? slide.id : undefined}
+                  onSelectSection={(id) => setParams({ tema: theme.id, topico: topic.id, slide: id }, { replace: true })}
+                  isCompleted={completed}
+                  hasNextLesson={topic !== lessons[lessons.length - 1]}
+                  onToggleComplete={() => complete(topic, !completed)}
+                  onCompleteAndNext={() => finish(topic)}
+                />
+              );
+            })}
+          </div>
         </div>
       ) : (
         <AcademyLibrary progress={progress} unreadUpdates={unread} search={search}
@@ -157,7 +161,7 @@ function AcademyCourse({ userId }: { userId?: string }) {
           setAnnouncement('Progresso da Academia Morante reiniciado.');
         }}
         title="Reiniciar progresso da Academia?"
-        message="O último slide, os tópicos concluídos e os avisos lidos serão limpos neste navegador."
+        message="O ponto de leitura, os tópicos concluídos e os avisos lidos serão limpos neste navegador."
         confirmLabel="Reiniciar progresso"
         type="warning"
       />

@@ -81,8 +81,8 @@ export function filterAndSortProducts(
       else if (sortBy === 'createdAt')
         comparison = new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
       else if (sortBy === 'updatedAt') {
-        comparison = new Date(a.updatedAt || a.createdAt || 0).getTime()
-          - new Date(b.updatedAt || b.createdAt || 0).getTime();
+        comparison = new Date(a.productListUpdatedAt || a.updatedAt || a.createdAt || 0).getTime()
+          - new Date(b.productListUpdatedAt || b.updatedAt || b.createdAt || 0).getTime();
       }
       else if (sortBy === 'category')
         comparison = (a.category || '').localeCompare(b.category || '');

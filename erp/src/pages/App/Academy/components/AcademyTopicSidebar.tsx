@@ -89,7 +89,7 @@ export function AcademyTopicSidebar({
                             <span className="mt-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                               {completed && <span className="sr-only">Concluído. </span>}
                               {lesson.inPreparation ? 'Em preparação' : `${lesson.durationMinutes} min`}
-                              {!lesson.inPreparation && ` · ${lesson.slides.length} ${lesson.slides.length === 1 ? 'slide' : 'slides'}`}
+                              {!lesson.inPreparation && ` · ${lesson.slides.length} ${lesson.slides.length === 1 ? 'seção' : 'seções'}`}
                             </span>
                           </span>
                         </button>

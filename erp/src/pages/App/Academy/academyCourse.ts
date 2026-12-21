@@ -59,6 +59,8 @@ function slideText(slide: AcademySlide) {
     slide.example?.result, ...(slide.example?.fields.flatMap(({ label, detail }) => [label, detail]) ?? []),
     ...(slide.paragraphs ?? []), ...(slide.bullets ?? []),
     ...(slide.steps?.flatMap((item) => [item.label, item.detail]) ?? []),
+    slide.walkthrough?.title,
+    ...(slide.walkthrough?.steps.flatMap(({ label, detail, image }) => [label, detail, image.alt]) ?? []),
     ...(slide.checklist?.map((item) => item.label) ?? []),
     ...(slide.callouts?.flatMap((item) => [item.title, item.text]) ?? []),
     flow?.title, flow?.caption, flow?.decision?.question,

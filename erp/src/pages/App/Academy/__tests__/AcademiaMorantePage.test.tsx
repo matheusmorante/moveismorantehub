@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AcademiaMorantePage from '../Index';
 
@@ -66,25 +66,26 @@ describe('AcademiaMorantePage', () => {
       screen.getByRole('heading', { name: 'Primeiro contato, saudação e gentileza' }),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar concluído' }));
-    expect(screen.getByRole('button', { name: 'Concluído' })).toBeTruthy();
+    const topic = within(screen.getByRole('article', { name: 'Primeiro contato, saudação e gentileza' }));
+    fireEvent.click(topic.getByRole('button', { name: 'Marcar concluído' }));
+    expect(topic.getByRole('button', { name: 'Concluído' })).toBeTruthy();
 
     const saved = window.localStorage.getItem('morante-academy-progress-v1:test-user-academy');
     expect(saved).toContain('atd-primeiro-contato');
   });
 
-  it('exibe o exemplo resolvido de leitura pelo índice de slides sem exercícios ou respostas obrigatórias', () => {
+  it('exibe o exemplo resolvido na leitura contínua e permite ir até ele pelo índice', () => {
     render(
       <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-passo-a-passo']}>
         <AcademiaMorantePage />
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByText('Índice dos slides'));
-    fireEvent.click(screen.getByRole('button', { name: /Um balcão para pia com entrega a 3,8 km/i }));
-
-    expect(screen.getByLabelText('Exemplo resolvido')).toBeTruthy();
-    expect(screen.getByText('Resultado')).toBeTruthy();
+    const topic = within(screen.getByRole('article', { name: 'As cinco etapas de uma venda' }));
+    expect(topic.getByLabelText('Exemplo resolvido')).toBeTruthy();
+    fireEvent.click(topic.getByText('Neste tópico'));
+    fireEvent.click(topic.getByRole('button', { name: /Um balcão para pia com entrega a 3,8 km/i }));
+    expect(topic.getByText('Resultado')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -98,7 +99,7 @@ describe('AcademiaMorantePage', () => {
     expect(screen.queryByLabelText('Exemplo resolvido')).toBeNull();
   });
 
-  it('renderiza fluxogramas visuais nos slides de processo', () => {
+  it('renderiza fluxogramas nas seções de processo', () => {
     render(
       <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-passo-a-passo']}>
         <AcademiaMorantePage />
