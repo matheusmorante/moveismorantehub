@@ -1,4 +1,5 @@
 import { damageAtWarehouse } from './sharedDiagrams';
+import { assemblyListWalkthrough } from './systemWalkthroughs';
 import type { AcademyModule } from '../types';
 
 export const assemblyModule: AcademyModule = {
@@ -22,15 +23,7 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-ls-1',
           badge: 'Logística',
           title: 'Como localizar uma montagem no ERP?',
-          flow: {
-            title: 'Da lista ao pedido',
-            nodes: [
-              { id: 'lista', label: 'Abra Logística', detail: 'Escolha Lista de montagem.', icon: 'bi-list-ul' },
-              { id: 'dia', label: 'Confira a data', detail: 'Veja Para hoje ou abra a seção do dia agendado.', icon: 'bi-calendar-day' },
-              { id: 'busca', label: 'Use Buscar', detail: 'Pesquise pelo cliente ou pela descrição do item.', icon: 'bi-search' },
-              { id: 'pedido', label: 'Abra o pedido', detail: 'Confira os detalhes em modo de leitura.', icon: 'bi-receipt', tone: 'success' },
-            ],
-          },
+          walkthrough: assemblyListWalkthrough,
           paragraphs: ['A lista agrupa os serviços agendados de hoje em diante. Se não encontrar um pedido, limpe a busca e confira se ele já tem uma data definida.'],
           link: { label: 'Abrir Lista de montagem', to: '/logistics/assembly-list' },
         },

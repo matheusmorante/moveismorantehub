@@ -14,7 +14,7 @@ export function AcademyModuleRow({ module, progress, unreadRuleCount, onSelect }
   const lessons = availableLessons(module);
   const groups = groupLessons(module).filter(({ lessons }) => lessons.some((item) => !item.inPreparation));
   const minutes = lessons.reduce((sum, lesson) => sum + lesson.durationMinutes, 0);
-  const { completedCount, totalCount, percentage, isComplete } = progress;
+  const { percentage, isComplete } = progress;
   return (
     <button
       type="button"
@@ -44,9 +44,8 @@ export function AcademyModuleRow({ module, progress, unreadRuleCount, onSelect }
         <span>{groups.length} {groups.length === 1 ? 'módulo' : 'módulos'} · {minutes} min</span>
       </span>
       <span className="academy-theme-progress space-y-1.5">
-        <span className="flex justify-between gap-1 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-          <span>{completedCount} de {totalCount} {totalCount === 1 ? 'tópico' : 'tópicos'}</span>
-          <span>{percentage}%</span>
+        <span className="flex justify-end text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+          {percentage}%
         </span>
         <AcademyProgressBar value={percentage} label={`Progresso em ${module.title}`} heightClass="h-1.5" complete={isComplete} />
       </span>

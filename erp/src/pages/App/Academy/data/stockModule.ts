@@ -1,5 +1,6 @@
 import { inventoryExample, receiptExample } from './workedExamples';
 import { damageAtWarehouse } from './sharedDiagrams';
+import { inboundQuickProductWalkthrough, productRegistrationLesson } from './productRegistrationLesson';
 import type { AcademyModule } from '../types';
 import actionsImage from '../images/16-menus-de-acoes.png';
 import selectionImage from '../images/15-selecionar-etiquetas.png';
@@ -138,15 +139,16 @@ export const stockModule: AcademyModule = {
           id: 'est-vc-2',
           badge: 'Cadastro rápido',
           title: 'Simples, Variação ou Composto?',
+          walkthrough: inboundQuickProductWalkthrough,
           flow: {
             title: 'Encontre o tipo de cadastro',
             nodes: [],
             decision: {
               question: 'Como o item se relaciona com os demais?',
               branches: [
-                { condition: 'Item independente', target: 'Produto simples', detail: 'Uma luminária sem outras versões continua simples, mesmo com várias unidades.' },
-                { condition: 'Outra cor ou medida', target: 'Variação de produto existente', detail: 'O produto pai já existe para esse fornecedor. Se o NCM for diferente, confira as três opções.', tone: 'primary' },
-                { condition: 'Conjunto', target: 'Produto composto', detail: 'Informe ao menos duas peças distintas e as quantidades. Não use para cor ou medida.', tone: 'success' },
+                { condition: 'Item independente', target: 'Novo produto simples', detail: 'Uma luminária sem outras versões continua simples, mesmo com várias unidades.' },
+                { condition: 'Outra cor ou medida', target: 'Nova variação de um produto existente', detail: 'O produto pai já existe para esse fornecedor. Se o NCM for diferente, confira as três opções.', tone: 'primary' },
+                { condition: 'Conjunto', target: 'Novo produto composto', detail: 'Informe ao menos duas peças distintas e as quantidades. Não use para cor ou medida.', tone: 'success' },
               ],
             },
           },
@@ -171,6 +173,7 @@ export const stockModule: AcademyModule = {
         },
       ],
     },
+    productRegistrationLesson,
     {
       id: 'est-recebimentos',
       title: 'Recebimentos, custos e frete fora da nota',
@@ -248,7 +251,7 @@ export const stockModule: AcademyModule = {
     {
       id: 'est-etiquetas',
       title: 'Etiquetas de identificação e múltiplos volumes',
-      summary: 'Como identificar cada móvel completo e evitar duplicatas nos dois modos de impressão.',
+      summary: 'Identifique cada móvel completo, evite duplicatas na impressão e etiquete as unidades já vendidas.',
       durationMinutes: 4,
       topic: 'Recebimentos e etiquetas',
       slides: [
@@ -256,7 +259,7 @@ export const stockModule: AcademyModule = {
           id: 'est-etq-1',
           badge: 'Regra dos volumes',
           title: 'Quantas etiquetas vão em um móvel com três caixas?',
-          quickAnswer: 'Uma por móvel completo. Confira todas as caixas e cole a etiqueta no volume 1 ou no volume principal definido pela equipe.',
+          quickAnswer: 'Uma etiqueta de identificação por móvel completo. Confira todas as caixas e cole no volume 1 ou no volume principal definido pela equipe.',
           flow: {
             title: 'Da conferência à identificação',
             nodes: [
@@ -309,6 +312,18 @@ export const stockModule: AcademyModule = {
             ],
           },
           link: { label: 'Abrir Etiquetas de identificação', to: '/estoque/etiquetas?category=identificacao' },
+        },
+        {
+          id: 'est-etq-venda-agendada',
+          badge: 'Separação da venda',
+          title: 'Identifique a unidade separada para o cliente',
+          paragraphs: [
+            'Antes de colar a etiqueta da venda, leia a descrição impressa na caixa e confira se o produto e a variação correspondem ao pedido. Escreva o nome do cliente e o dia/mês da retirada ou entrega daquele item e cole na caixa certa.',
+          ],
+          link: {
+            label: 'Ver também como etiquetar a peça do mostruário',
+            to: '/academia?tema=vendas&topico=ven-passo-a-passo&slide=ven-pp-etiqueta-venda',
+          },
         },
       ],
     },

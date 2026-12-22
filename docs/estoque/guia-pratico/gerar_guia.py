@@ -690,8 +690,9 @@ y = note('Evite duas etiquetas para o mesmo móvel', 'Cada impressão cria nova 
 y = base('05 / Etiquetas', 'Um móvel pode ter várias caixas', 'O estoque conta o móvel completo. Cada caixa dele é um volume.')
 y = note('Exemplo: um guarda-roupa com três volumes', '<b>1 guarda-roupa = 1 unidade de estoque = 1 identificação.</b><br/>Confira os três volumes, mas cole a etiqueta de identificação apenas no volume 1.', y, fill=MINT)
 top = y - 12
+row_spacing = 122
 for unit_index, unit_name in enumerate(['UNIDADE A', 'UNIDADE B']):
-    row_y = top - unit_index * 150
+    row_y = top - unit_index * row_spacing
     para(unit_name, row_y, M, TW, size=11, color=TEAL, bold=True)
     for i in range(3):
         bx, by, bw, bh = M + 7 + i * 169, row_y - 103, 144, 75
@@ -710,10 +711,18 @@ for unit_index, unit_name in enumerate(['UNIDADE A', 'UNIDADE B']):
             c.setFont('SegoeBold', 8)
             c.setFillColor(colors.white)
             c.drawCentredString(bx + 72, by + 10.5, f'ETIQUETA {unit_name[-1]}')
-y = top - 303
+y = top - 2 * row_spacing
 y = para('<b>Na imagem: seis caixas formam dois móveis.</b> Imprima duas etiquetas, uma para cada móvel, e confira as demais caixas de cada conjunto.', y, size=12)
 y = step(1, 'Cole no volume 1 e confira a correspondência', 'Leia o produto da etiqueta e confira com a caixa antes de colar. Não misture a identificação de uma unidade com volumes de outra.', y)
 y = step(2, 'Se não puder colar no volume 1, mantenha um padrão', 'Combine com a equipe qual caixa será a principal e use sempre essa. Etiquetas em caixas diferentes podem causar separação ou entrega incompleta.', y)
+y = note(
+    'Etiqueta da venda com entrega ou retirada agendada',
+    'Para um móvel convencional, de Salvados ou usado, escreva o <b>nome do cliente e o dia/mês agendado</b> para ele.<br/>'
+    '<b>No estoque,</b> leia a descrição da caixa, confira o produto e a variação no pedido e cole na caixa certa.<br/>'
+    '<b>No mostruário,</b> etiquete a própria peça vendida, como a última unidade em liquidação ou de Salvados, '
+    'ou a peça montada que o cliente precisa quando o prazo não permite montar outra. A etiqueta mostra que a unidade já tem comprador.',
+    y,
+)
 
 # 17 - Compras
 y = base('06 / Compras', 'Pedido de compra registra o combinado', 'Estoque > Pedidos de compra > três pontinhos > Novo pedido.')

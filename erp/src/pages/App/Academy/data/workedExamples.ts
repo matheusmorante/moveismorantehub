@@ -1,4 +1,5 @@
 import type { AcademySlide } from '../types';
+import { inventoryWalkthrough, saleOrderWalkthrough } from './systemWalkthroughs';
 
 // Os quatro casos mantêm os identificadores das demonstrações anteriores.
 export const saleExample: AcademySlide = {
@@ -6,6 +7,7 @@ export const saleExample: AcademySlide = {
   badge: 'Exemplo resolvido',
   title: 'Um balcão para pia com entrega a 3,8 km',
   subtitle: 'Ana escolheu um balcão branco, vai pagar por Pix na loja e pediu uma ligação antes da saída e outra na chegada.',
+  walkthrough: saleOrderWalkthrough,
   example: {
     fields: [
       { label: 'Pedido', detail: 'O vendedor confere o código e a data e seleciona o balcão na variação branca. Assim, a saída será do item certo.' },
@@ -13,6 +15,7 @@ export const saleExample: AcademySlide = {
       { label: 'Frete', detail: 'A rota em Curitiba tem 3,8 km. O frete fica em R$ 0,00 e a modalidade continua sendo Entrega.' },
       { label: 'Avisos', detail: 'Ligar antes e ligar ao chegar ficam marcados. Como Ana já pagou na loja, a equipe não precisa levar maquininha para essa cobrança.' },
       { label: 'Pagamento', detail: 'O vendedor registra o Pix, confere o recebimento e seleciona Finalizar Cadastro.' },
+      { label: 'Etiqueta da venda', detail: 'Com a entrega marcada para 24/12, a equipe lê a descrição da caixa e confirma que é o balcão branco do pedido. Depois cola a etiqueta “Ana · 24/12” na caixa separada.' },
     ],
     result: 'O pedido fica Agendado, aparece na Agenda e dá baixa em uma unidade do balcão branco. A equipe recebe os dois avisos de ligação.',
   },
@@ -53,6 +56,7 @@ export const inventoryExample: AcademySlide = {
   badge: 'Exemplo resolvido',
   title: 'O sistema indica cinco cadeiras e há quatro no depósito',
   subtitle: 'A equipe está conferindo apenas um produto e suas variações no modo Produto.',
+  walkthrough: inventoryWalkthrough,
   example: {
     fields: [
       { label: 'Sistema', detail: 'O saldo da cadeira na cor escolhida é de 5 unidades.' },

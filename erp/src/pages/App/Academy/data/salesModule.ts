@@ -2,6 +2,7 @@ import { customerExample, saleExample } from './workedExamples';
 import { SENFF_CREDIT_OPTIONS } from '../../../../../../shared-utils/orders/senffCredit';
 import { paymentMachines } from './sharedDiagrams';
 import type { AcademyModule } from '../types';
+import { appointmentWalkthrough, customerRegistrationWalkthrough, senffPaymentWalkthrough } from './salesWalkthroughs';
 
 export const salesModule: AcademyModule = {
   id: 'vendas',
@@ -96,6 +97,7 @@ export const salesModule: AcademyModule = {
           badge: 'Etapa 4 · Avisos',
           title: 'Registre as três respostas de entrega',
           subtitle: 'Responda de acordo com o combinado. A equipe de entrega usa essas informações para planejar a visita.',
+          walkthrough: appointmentWalkthrough,
           relations: {
             root: 'Avisos do pedido',
             items: [
@@ -114,6 +116,36 @@ export const salesModule: AcademyModule = {
             { label: 'Finalizar Cadastro', detail: 'Ao concluir um pedido válido, ele muda para Agendado, baixa o estoque dos itens cadastrados e entra na Agenda.' },
           ],
         },
+        {
+          id: 'ven-pp-etiqueta-venda',
+          badge: 'Depois de agendar',
+          title: 'Como etiquetar o móvel vendido para entrega ou retirada?',
+          quickAnswer: 'Escreva o nome do cliente e o dia/mês da entrega ou retirada daquele item. Leia a descrição da caixa e compare com o pedido antes de colar. Identifique a caixa separada no estoque ou a própria peça vendida do mostruário.',
+          paragraphs: [
+            'Ao agendar a entrega ou a retirada de um móvel convencional, de Salvados ou usado, escreva na etiqueta o nome do cliente e o dia/mês marcado para aquele item. A etiqueta avisa à equipe que a unidade já tem comprador e evita que seja vendida de novo.',
+          ],
+          flow: {
+            title: 'Onde colocar a etiqueta da venda?',
+            nodes: [],
+            decision: {
+              question: 'Qual unidade vai para o cliente?',
+              branches: [
+                {
+                  condition: 'Unidade no estoque',
+                  target: 'Cole na caixa separada',
+                  detail: 'Sempre leia a descrição impressa na caixa e compare o produto e a variação com o pedido antes de colar.',
+                  tone: 'primary',
+                },
+                {
+                  condition: 'Peça vendida do mostruário',
+                  target: 'Coloque na própria peça',
+                  detail: 'Identifique a última unidade exposta, como em liquidação ou Salvados, ou a peça já montada que o cliente precisa porque não dá tempo de montar outra até a data combinada.',
+                  tone: 'success',
+                },
+              ],
+            },
+          },
+        },
         saleExample,
       ],
     },
@@ -129,6 +161,7 @@ export const salesModule: AcademyModule = {
           badge: 'Campos do cadastro',
           title: 'Quais dados do cliente são obrigatórios?',
           subtitle: 'Comece pelo nome completo. Confira os demais campos conforme a venda.',
+          walkthrough: customerRegistrationWalkthrough,
           relations: {
             root: 'Tipo de venda',
             items: [
@@ -188,6 +221,7 @@ export const salesModule: AcademyModule = {
           id: 'ven-pg-2',
           badge: 'Cartão Senff',
           title: 'Como a taxa muda com o parcelamento?',
+          walkthrough: senffPaymentWalkthrough,
           chart: {
             title: 'Taxa do Senff por número de parcelas',
             unit: 'percent',

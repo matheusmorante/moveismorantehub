@@ -8,6 +8,16 @@ import type { AcademyRuleUpdate } from '../types';
  */
 export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
   {
+    id: '2026-12-22-etiqueta-venda-agendada',
+    date: '2026-12-22',
+    title: 'Identifique a peça vendida com nome e data',
+    areaLabel: 'Vendas, Estoque e Entregas',
+    moduleId: 'vendas',
+    lessonId: 'ven-passo-a-passo',
+    slideId: 'ven-pp-etiqueta-venda',
+    summary: 'Ao agendar entrega ou retirada, coloque uma etiqueta com o nome do cliente e o dia/mês na caixa conferida no estoque ou na própria peça do mostruário que foi vendida.',
+  },
+  {
     id: '2026-12-20-entregas-papel-avisos-ligacao',
     date: '2026-12-20',
     title: 'Confira os avisos de ligação antes de sair',

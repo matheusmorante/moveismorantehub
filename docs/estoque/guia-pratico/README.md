@@ -1,5 +1,9 @@
 # Fonte do guia prático do estoque
 
+## Etiqueta de venda agendada em 22/12/2026
+
+A página 19 orienta a identificar o móvel vendido com o nome do cliente e o dia/mês da entrega ou retirada. Confira a descrição da caixa com o pedido antes de colar. Quando a venda for da unidade exposta, coloque a etiqueta na própria peça do mostruário.
+
 ## Atualização de 17/12/2026 — XML completo automático da NF de entrada após Ciência
 
 As páginas 5 e 7 passam a orientar que, com a Ciência automática ativa, a NF-e que chega inicialmente como resumo da SEFAZ recebe o XML completo e seus itens automaticamente após a liberação pela SEFAZ (respeitando o prazo de 90 dias do Ambiente Nacional). O botão **Obter XML** continua disponível para adiantar a importação manualmente ou substituir notas com itens sem valores comerciais.

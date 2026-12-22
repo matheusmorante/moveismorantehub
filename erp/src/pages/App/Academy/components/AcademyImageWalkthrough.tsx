@@ -38,8 +38,8 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
         </div>
       )}
       <figure aria-live="polite" aria-atomic="true">
-        <div className="grid place-items-center rounded-lg bg-white"
-          style={{ aspectRatio: Math.min(...steps.map(({ image }) => image.width / image.height)), touchAction: 'pan-y pinch-zoom' }}
+        <div className="mx-auto grid w-full place-items-center rounded-lg bg-white"
+          style={{ aspectRatio: image.width / image.height, maxWidth: image.width, touchAction: 'pan-y pinch-zoom' }}
           onTouchStart={({ touches }) => { touch.current = touches.length === 1 ? touches[0] : null; }}
           onTouchCancel={() => { touch.current = null; }}
           onTouchEnd={({ changedTouches }) => {
@@ -50,7 +50,7 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
             const dy = changedTouches[0].clientY - start.clientY;
             if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
           }}>
-          <div className="relative w-full" style={{ maxWidth: image.width }}>
+          <div className="relative w-full">
             <img src={image.src} alt={image.alt} width={image.width} height={image.height}
               className="block h-auto w-full rounded-lg" loading="lazy" draggable={false} />
             <span aria-hidden="true" className="pointer-events-none absolute rounded-md ring-[3px] ring-orange-600 ring-offset-1 ring-offset-white"

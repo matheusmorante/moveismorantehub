@@ -1,5 +1,6 @@
 import type { AcademyModule } from '../types';
 import { deliveryTiming } from './sharedDiagrams';
+import { agendaWalkthrough } from './systemWalkthroughs';
 
 export const deliveriesModule: AcademyModule = {
   id: 'entregas',
@@ -21,14 +22,7 @@ export const deliveriesModule: AcademyModule = {
           id: 'ent-as-1',
           badge: 'Agenda',
           title: 'O que está programado para hoje?',
-          flow: {
-            title: 'Consulta da Agenda',
-            nodes: [
-              { id: 'periodo', label: 'Escolha o período', icon: 'bi-calendar-week' },
-              { id: 'tipo', label: 'Filtre a atividade', detail: 'Entrega, retirada ou assistência.', icon: 'bi-funnel' },
-              { id: 'agenda', label: 'Confira a lista', detail: 'Todos os resultados aparecem na mesma página.', icon: 'bi-list-check', tone: 'success' },
-            ],
-          },
+          walkthrough: agendaWalkthrough,
           paragraphs: ['A Agenda mostra os pedidos agendados. Os atendidos e cancelados saem da lista automaticamente.'],
           link: { label: 'Abrir Agenda', to: '/delivery-schedule' },
         },
@@ -87,6 +81,7 @@ export const deliveriesModule: AcademyModule = {
           title: 'Leia o papel da entrega antes de sair',
           checklist: [
             { id: 'ent-check-cor', label: 'Os itens e as cores correspondem ao pedido.' },
+            { id: 'ent-check-etiqueta-venda', label: 'Nos pedidos de venda, conferi o nome do cliente e o dia/mês da entrega na etiqueta da peça separada.' },
             { id: 'ent-check-ferramentas', label: 'As ferramentas necessárias estão separadas.' },
             { id: 'ent-check-avisos', label: 'Li os avisos e separei a maquininha se o pedido exigir.' },
           ],
