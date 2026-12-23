@@ -44,6 +44,9 @@ export interface SharePostInstructionsData {
 
 type ShareCampaignModelRow = SharePostInstructionsData['allModels'][number];
 
+const SHARE_PRODUCT_COLUMNS =
+  'id, name, price, promo_price, slug, opportunity_id, images, product_images(image_url, is_main), product_variations(id, name, image_url)';
+
 /** Valida o token de compartilhamento e carrega produto, imagens, campanhas e assets oficiais. */
 export async function loadSharePostInstructionsData(
   token: string
@@ -56,11 +59,19 @@ export async function loadSharePostInstructionsData(
 
   if (!shareToken || shareToken.revoked_at) return null;
 
-  const { data: product } = await supabase
-    .from('products')
-    .select('*, product_images(*), product_variations(*)')
-    .eq('id', shareToken.product_id)
-    .maybeSingle();
+  const [{ data: rawProduct }, { data: campaigns }] = await Promise.all([
+    supabase
+      .from('products')
+      .select(SHARE_PRODUCT_COLUMNS)
+      .eq('id', shareToken.product_id)
+      .maybeSingle(),
+    supabase
+      .from('post_creator_campaigns')
+      .select('id, name, slug, instructions, formats')
+      .eq('active', true)
+      .order('created_at', { ascending: false }),
+  ]);
+  const product = rawProduct as Record<string, any> | null;
 
   const {
     resolveProductImages,
@@ -82,12 +93,6 @@ export async function loadSharePostInstructionsData(
   const productPrice = product?.sale_price || product?.price || 0;
   const productOldPrice = product?.old_price || 0;
   const productCatalogUrl = `https://moveismorante.com.br/produto/${product?.slug || shareToken.product_id}${shareToken.variation_id ? `?var=${shareToken.variation_id}` : ''}`;
-
-  const { data: campaigns } = await supabase
-    .from('post_creator_campaigns')
-    .select('id, name, slug, instructions, formats')
-    .eq('active', true)
-    .order('created_at', { ascending: false });
 
   const activeCampaigns = campaigns || [];
   const productOpportunityId = product?.opportunity_id || null;

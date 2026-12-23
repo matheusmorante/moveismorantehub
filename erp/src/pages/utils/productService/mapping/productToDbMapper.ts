@@ -260,6 +260,9 @@ export const mapToDB = (product: Partial<Product>) => {
             variationDetails: product.variations.map((variation) => {
               const details = removeInitialStockFields(variation);
               if (isSalvado) delete (details as any).stock;
+              // Mídia de variação já é persistida em product_variations.image_url (media_only_in_vd = 0).
+              delete (details as any).images;
+              delete (details as any).image_url;
               return details;
             }),
           }

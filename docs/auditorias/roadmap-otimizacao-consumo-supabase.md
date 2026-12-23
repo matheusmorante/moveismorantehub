@@ -24727,3 +24727,28 @@ Auditoria complementar em `hkoxhourxwlddgsfdgws` (`pg_stat_statements` desde `20
 - **`produto/[slug]/page.tsx`:** já usa `React.cache` (`getProductData`) compartilhando uma única chamada de `public_catalog_product_detail_page_compact` entre `generateMetadata` e `ProductPage`; `dynamic = 'force-dynamic'` mantido por requisito explícito de ocultação imediata no ERP.
 - **`catalog_product_card_page_compact` (`1.271` calls):** `EXPLAIN (ANALYZE, BUFFERS)` da CTE `eligible` executou em `1,55 ms` / `675` hits sobre `156` produtos publicados usando `idx_products_status` e `idx_product_variations_product_id`, sem gargalo de índice.
 - **Validação da rodada 10:** `npx --prefix digital-catalog tsc -p digital-catalog/tsconfig.json --noEmit` (`TSC_EXIT=0`) e `git diff --check` (`DIFF_CHECK=0`).
+
+
+## 23/12/2026 (rodada 11) — Commit/push das rodadas 8–10 e remoção de mídia duplicada em `technical_specs.variationDetails` (SCE-563)
+
+- **Deploy / Git:** rodadas 8–10 (`SCE-556` a `SCE-562`) commitadas e enviadas em `main` (`e13ac7aa4`).
+
+### SCE-563 — Parar de duplicar `images` e `image_url` dentro de `products.technical_specs.variationDetails` (ERP)
+**Executada localmente (sem commit/push ainda).** [productToDbMapper.ts](../../erp/src/pages/utils/productService/mapping/productToDbMapper.ts).
+- **Evidência / origem:** na amostra SQL de 50 produtos recentes, `technical_specs` tinha média de `3.889,4` B/produto (`194.469` B totais), sendo `3.217,9` B (`82,7%`) dentro de `variationDetails`. Dentro de `variationDetails`, apenas `images` (`31.238` B) e `image_url` (`18.706` B) somavam **`49.944` B** (~`1.000` B/produto).
+- **Validação de segurança no remoto (`hkoxhourxwlddgsfdgws`):** em todas as `445` entradas de `variationDetails` (`201` com mídia), **`media_only_in_vd = 0`** (todas já existem em `product_variations.image_url`). Já `desc_only_in_vd = 157`, motivo pelo qual `description` foi **mantida intacta**.
+- **Conferência de código:** `productVariationMapper.ts` sempre lê mídia via `parseVariationImages(v.image_url, v.images)` e sobrescreve `images`/`image_url` no retorno.
+- **Solução:** removeu `images` e `image_url` do objeto gravado em `technical_specs.variationDetails` em `productToDbMapper.ts` (preservando `description`, dados fiscais, custos e `sync*`). O serviço mobile (`mobileProductMutationService.ts`) foi mantido inalterado nesta rodada por possuir testes unitários explícitos verificando `variationDetails[].images`.
+- **Economia esperada:** ~`1.000` B a menos por produto salvo com variação em tamanho de linha, WAL e leituras subsequentes de `GET products` em `/products` (`25,32 MB` / 7d).
+- **Reversão:** remover as duas linhas `delete (details as any).images` / `delete (details as any).image_url` em `productToDbMapper.ts`.
+
+
+## 23/12/2026 (rodada 12) — Projeção estreita e paralelização em `share/post-instructions` do Catálogo Digital (SCE-564)
+
+### SCE-564 — Estreitar `SELECT *` de `products`/`product_images`/`product_variations` e paralelizar `post_creator_campaigns`
+**Executada localmente (sem commit/push ainda).** [loadSharePostInstructionsData.ts](../../digital-catalog/src/app/share/post-instructions/%5Btoken%5D/_components/loadSharePostInstructionsData.ts) e [json/route.ts](../../digital-catalog/src/app/share/post-instructions/%5Btoken%5D/json/route.ts).
+- **Causa raiz:** ambas as rotas executavam `select('*, product_images(*), product_variations(*)')` (trazendo `technical_specs` inteiro ~`3.889` B, `description`, `fiscal`, `cost_price`, `seo_description` etc.) e só depois buscavam `post_creator_campaigns` em série.
+- **Solução:** restringiu a consulta para `id, name, price, promo_price, slug, opportunity_id, images, product_images(image_url, is_main), product_variations(id, name, image_url)` (colunas confirmadas no schema `public` e em `postProductImageResolver.ts`) e passou a executar `products` e `post_creator_campaigns` em paralelo com `Promise.all`.
+- **Verificações sem alteração:** `public.product_analytics` está em volume baixo (`5.492` linhas totais / `357` em 7d / `2.360 kB`); `CatalogVisitTracker.tsx` e `useProductViewTracking.ts` já deduplicam por sessão via `sessionStorage`; `selected-catalog-api.ts` já usa RPCs compactas com `abortSignal`.
+- **Economia esperada:** menor payload por abertura de link compartilhado de instruções de post e redução de 1 round-trip sequencial na rota.
+- **Reversão:** restaurar `select('*, product_images(*), product_variations(*)')` e a ordem sequencial nas duas rotas.

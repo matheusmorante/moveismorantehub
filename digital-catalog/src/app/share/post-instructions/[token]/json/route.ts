@@ -33,18 +33,21 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  // 2. Buscar Produto com Imagens e Variações
-  const { data: product } = await supabase
-    .from('products')
-    .select('*, product_images(*), product_variations(*)')
-    .eq('id', shareToken.product_id)
-    .maybeSingle();
-
-  // 3. Buscar apenas os campos de campanha que entram na página e no JSON.
-  const { data: campaigns } = await supabase
-    .from('post_creator_campaigns')
-    .select('id, name, slug, instructions, formats')
-    .eq('active', true);
+  // 2. Buscar apenas os campos necessários de produto e campanhas em paralelo.
+  const [{ data: rawProduct }, { data: campaigns }] = await Promise.all([
+    supabase
+      .from('products')
+      .select(
+        'id, name, price, promo_price, slug, opportunity_id, images, product_images(image_url, is_main), product_variations(id, name, image_url)'
+      )
+      .eq('id', shareToken.product_id)
+      .maybeSingle(),
+    supabase
+      .from('post_creator_campaigns')
+      .select('id, name, slug, instructions, formats')
+      .eq('active', true),
+  ]);
+  const product = rawProduct as Record<string, any> | null;
 
   const {
     resolveProductImages,
