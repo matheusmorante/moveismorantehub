@@ -6,6 +6,7 @@
 
 ## Referências atuais
 
+- [Rolagem por toque na aba Itens da NF de entrada no app — 23/12](historico-correcoes-2026-12-23.md#rolagem-por-toque-na-aba-itens-da-nf-de-entrada-no-app). O toque de fechar fica restrito ao fundo da modal para liberar a rolagem vertical do conteúdo em toda a largura; o fluxo de itens e o ERP permanecem inalterados.
 - [Pagamento Senff no formulário de vendas — 19/12](historico-correcoes-2026-12-19.md#pagamento-senff-no-formulário-de-vendas). Inclui as taxas informadas de 1x a 10x, preserva a classificação fiscal como crédito e registra a limitação de edição no app durante a entrega.
 - [Contatos dos clientes na lista de pedidos — 19/12](historico-correcoes-2026-12-19.md#contatos-dos-clientes-na-lista-de-pedidos). Mantém origem e dados congelados e consulta contatos quando faltam no pedido.
 - [Dados do pedido vinculado em assistências — 19/12](historico-correcoes-2026-12-19.md#dados-do-pedido-vinculado-em-assistências). Mantém o código e o método de entrega com uma projeção menor e leitura dos campos legados quando necessários.
