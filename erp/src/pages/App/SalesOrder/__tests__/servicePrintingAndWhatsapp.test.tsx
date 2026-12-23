@@ -5,6 +5,9 @@ import { buildSalesOrderHtml, buildReceiptHtml } from '@/pages/utils/printing/pr
 import { buildDeliveryMessage, buildCustomerOrderMessage, buildAssistanceServiceOrderMessage } from '@/pages/utils/whatsapp/whatsappTemplates';
 import { buildAssistanceOsHtml } from '@/pages/App/SalesOrder/OrderActions/printers/printAssistanceOs';
 import { buildOrderMetaTemplateParams } from '@/pages/utils/whatsapp/metaOrderParams';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
+import { CustomerSection } from '@/pages/App/DeliverySchedule/OrderDetailsModalComponents/CustomerSection';
 
 vi.mock('@/pages/utils/supabaseConfig', () => ({
   supabase: {
@@ -114,6 +117,40 @@ describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', (
     const html = buildReceiptHtml(mockOrder);
     expect(html).toContain('Guarda-Roupa Casal 6 Portas');
     expect(html).toContain('Serviço de Montagem e Fixação');
+  });
+
+  it.each([
+    ['detalhes', (order: Order) => renderToStaticMarkup(createElement(CustomerSection, order.customerData))],
+    ['papel de venda', (order: Order) => buildSalesOrderHtml(order)],
+    ['recibo', buildReceiptHtml],
+  ] as const)('agrupa os números próprios e identifica terceiros em %s', (_document, renderDocument) => {
+    const fullAddress = { ...mockOrder.customerData.fullAddress, phoneContactName: 'Ana de Exemplo' };
+    const html = renderDocument({
+      ...mockOrder,
+      customerData: {
+        ...mockOrder.customerData,
+        phone: '(41) 90000-0001',
+        fullAddress,
+        additionalContacts: [
+          { type: 'own', name: '', phone: '(41) 90000-0002' },
+          { name: '', phone: '(41) 90000-0003' },
+          { name: 'Bruno de Exemplo', phone: '(41) 90000-0004' },
+        ],
+      },
+      shipping: {
+        ...mockOrder.shipping,
+        useCustomerAddress: false,
+        deliveryAddress: { ...mockOrder.customerData.fullAddress, street: 'Rua da Entrega' },
+      },
+    });
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const label = (text: string) =>
+      Array.from(document.querySelectorAll('span, p')).find((element) => element.textContent === text);
+    const ownPhones = label('(41) 90000-0002, (41) 90000-0003');
+    expect(ownPhones).toBeDefined();
+    expect(label('Carlos Alberto')?.parentElement?.contains(ownPhones!)).toBe(true);
+    expect(label('Ana de Exemplo')?.parentElement?.textContent).toContain('(41) 90000-0001');
+    expect(label('Bruno de Exemplo')?.parentElement?.textContent).toContain('(41) 90000-0004');
   });
 
   it('gera um recibo único com a programação de cada entrega e omite retiradas', () => {

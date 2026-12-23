@@ -37,10 +37,10 @@ export const customerRegistrationWalkthrough: AcademyWalkthrough = {
       detail: 'Escolha Pessoa Física ou Pessoa Jurídica, informe o nome completo ou a razão social e preencha o documento conforme a operação da venda.',
     },
     {
-      image: { src: customerPhone, width: 640, height: 126, alt: 'Campo Telefone preenchido com número fictício e a caixa de confirmação ao lado.' },
-      highlight: { x: 16, y: 35, width: 237, height: 52 },
-      label: 'Confirme o telefone',
-      detail: 'Confira o número com o cliente e marque a caixa de confirmação ao lado do campo para registrar que o contato está correto.',
+      image: { src: customerPhone, width: 640, height: 227, alt: 'Lista Contatos com um número próprio conferido e um número de terceiro com nome preenchido.' },
+      highlight: { x: 16, y: 50, width: 608, height: 161 },
+      label: 'Preencha e confira os contatos',
+      detail: 'Confira o telefone principal e marque a caixa ao lado dele. Clique em Novo para acrescentar outro telefone. Em De terceiro, preencha também o nome de quem atende.',
     },
     {
       image: { src: customerAddress, width: 640, height: 330, alt: 'Seção Endereço com CEP, Logradouro, Número, Bairro, Complemento, Cidade e UF.' },

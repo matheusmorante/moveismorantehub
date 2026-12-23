@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import { getTestArtifactContext } from '../../../../../../../shared-utils/testing/testArtifactContext';
 import Person from '../../../../types/person.type';
+import { CustomerContactsSection } from './personForm/CustomerContactsSection';
 import {
   usePersonForm,
   PersonIdentificationSection,
@@ -31,6 +32,7 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
 }) => {
   const { isAdministrator } = useAuth();
   const {
+    form,
     formData,
     setFormData,
     phoneConfirmed,
@@ -50,9 +52,10 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
     handleEmployeeEmailBlur,
     handleAddressChange,
     handleCepBlur,
-    addAdditionalContact,
-    removeAdditionalContact,
-    updateAdditionalContact,
+    contacts,
+    addContact,
+    changeContact,
+    removeContact,
     handleSubmit,
   } = usePersonForm({
     isOpen,
@@ -113,7 +116,7 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
 
         <form noValidate
           onSubmit={handleSubmit}
-          className={`p-8 flex flex-col gap-8 max-h-[70vh] overflow-y-auto custom-scrollbar ${collectionName === 'customers' ? 'customer-person-form' : ''}`}
+          className={`flex flex-col gap-8 max-h-[70vh] overflow-y-auto custom-scrollbar ${collectionName === 'customers' ? 'customer-person-form p-4 sm:p-8' : 'p-8'}`}
         >
           {canMarkTestArtifact && (
             <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
@@ -158,6 +161,31 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
               />
             )}
 
+            {collectionName === 'customers' && (
+              <CustomerContactsSection
+                contacts={contacts}
+                errors={form.formState.errors.contacts}
+                noPhone={Boolean(formData.noPhone)}
+                phoneConfirmed={phoneConfirmed}
+                phoneConfirmationError={phoneConfirmationError}
+                onConfirmPhone={handlePhoneConfirmedChange}
+                onToggleNoPhone={handleToggleNoPhone}
+                onAdd={addContact}
+                onChange={(rowId, patch) => {
+                  changeContact(rowId, patch);
+                  const index = contacts.findIndex((contact) => contact.rowId === rowId);
+                  if (patch.phone !== undefined) form.clearErrors(`contacts.${index}.phone`);
+                  if (patch.name !== undefined || patch.type !== undefined) {
+                    form.clearErrors(`contacts.${index}.name`);
+                  }
+                }}
+                onRemove={(rowId) => {
+                  removeContact(rowId);
+                  form.clearErrors('contacts');
+                }}
+              />
+            )}
+
             <PersonContactsSection
               formData={formData}
               setFormData={setFormData}
@@ -165,14 +193,7 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
               person={person}
               collectionName={collectionName}
               settings={settings}
-              phoneConfirmed={phoneConfirmed}
-              phoneConfirmationError={phoneConfirmationError}
-              onTogglePhoneConfirmed={handlePhoneConfirmedChange}
-              onToggleNoPhone={handleToggleNoPhone}
               handleEmployeeEmailBlur={handleEmployeeEmailBlur}
-              addAdditionalContact={addAdditionalContact}
-              removeAdditionalContact={removeAdditionalContact}
-              updateAdditionalContact={updateAdditionalContact}
             />
           </div>
 

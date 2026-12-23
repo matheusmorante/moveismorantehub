@@ -3,6 +3,7 @@ import CustomerData from '../../types/customerData.type';
 import Person from '../../types/person.type';
 import { withOrderAddressSnapshot } from '../orderAddressSnapshot';
 import { fetchPersonById } from '../personService';
+import { getCustomerPhoneContactName } from '../../../../../shared-utils/people/customerContacts';
 
 const isCustomerSnapshotIncomplete = (customerData?: CustomerData): boolean => {
   if (!customerData) return true;
@@ -27,6 +28,7 @@ const mapPersonToCustomerSnapshot = (person: Person, currentData?: CustomerData)
     id: person.id,
     fullName: person.fullName || person.tradeName || currentData?.fullName || '',
     phone: person.phone || currentData?.phone || '',
+    phoneContactName: getCustomerPhoneContactName(person.phone ? person : currentData) || undefined,
     noPhone: person.noPhone ?? currentData?.noPhone ?? false,
     noAddress: person.noAddress ?? currentData?.noAddress ?? false,
     fullAddress: {

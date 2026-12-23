@@ -1,16 +1,19 @@
 import CustomerData from '../types/customerData.type';
 import { toTitleCase } from '../utils/shared/formatters';
+import { groupCustomerContacts } from '../../../../shared-utils/people/customerContacts';
 
 interface Props {
-  customerData: CustomerData;
+  customerData?: CustomerData;
+  address?: Partial<CustomerData['fullAddress']>;
   isPickup?: boolean;
   noAddress?: boolean;
   isOperationInfo?: boolean;
   hideAddress?: boolean;
 }
 
-const CustomerDataInputs = ({ customerData, isPickup, noAddress, isOperationInfo, hideAddress }: Props) => {
-  const addr = customerData.fullAddress || {};
+const CustomerDataInputs = ({ customerData, address, isPickup, noAddress, isOperationInfo, hideAddress }: Props) => {
+  const addr = address ?? customerData?.fullAddress ?? {};
+  const { ownPhones, thirdPartyContacts } = groupCustomerContacts(customerData ?? {});
   const hasAnyAddress = !!(
     addr.street || addr.number || addr.complement || addr.neighborhood || addr.city || addr.observation
   );
@@ -48,38 +51,36 @@ const CustomerDataInputs = ({ customerData, isPickup, noAddress, isOperationInfo
           </h3>
         )}
         <div className="flex flex-wrap gap-x-6 gap-y-1">
-          <div className="flex flex-col flex-grow min-w-[200px]">
-            <span className={`${isOperationInfo ? 'text-[9px]' : 'text-[10px]'} font-black uppercase text-slate-400 tracking-widest mb-0.5 leading-none`}>
-              Nome Completo
-            </span>
-            <span className={`${isOperationInfo ? 'text-sm' : 'text-lg'} font-bold text-slate-900 leading-tight`}>
-              {toTitleCase(customerData.fullName)}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {customerData.phone && !customerData.noPhone && (
-              <div className="flex flex-col border-l border-slate-100 pl-4 min-w-[150px]">
-                <span className={`${isOperationInfo ? 'text-[9px]' : 'text-[10px]'} font-black uppercase text-slate-400 tracking-widest mb-0.5 leading-none`}>
-                  Celular
-                </span>
-                <span className={`${isOperationInfo ? 'text-sm' : 'text-lg'} font-bold text-slate-900`}>
-                  {customerData.phone}
-                </span>
-              </div>
+          <div className="flex flex-col flex-grow min-w-[200px] max-w-full break-inside-avoid">
+            {!isOperationInfo && (
+              <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-0.5 leading-none">
+                Cliente
+              </span>
             )}
-
-            {(customerData.additionalContacts || []).map((contact, idx) => (
-              <div key={idx} className="flex flex-col">
-                <span className={`${isOperationInfo ? 'text-[9px]' : 'text-[10px]'} font-bold uppercase text-slate-400 tracking-wider mb-0.5`}>
-                  {toTitleCase(contact.name || 'Contato Extra')}
-                </span>
-                <span className={`${isOperationInfo ? 'text-sm' : 'text-base'} font-medium text-slate-800`}>
-                  {contact.phone}
-                </span>
-              </div>
-            ))}
+            <span className={`${isOperationInfo ? 'text-sm' : 'text-lg'} font-bold text-slate-900 leading-tight`}>
+              {toTitleCase(customerData?.fullName)}
+            </span>
+            {ownPhones.length > 0 && (
+              <span className="text-sm font-semibold text-slate-700 break-words">
+                {ownPhones.join(', ')}
+              </span>
+            )}
           </div>
+
+          {thirdPartyContacts.length > 0 && (
+            <div className="flex max-w-full flex-wrap gap-x-6 gap-y-2">
+              {thirdPartyContacts.map((contact, idx) => (
+                <div key={idx} className="flex min-w-0 flex-col break-inside-avoid">
+                  <span className={`${isOperationInfo ? 'text-[9px]' : 'text-[10px]'} font-black uppercase text-slate-400 tracking-widest mb-0.5 leading-none`}>
+                    {contact.name || 'Contato de terceiro'}
+                  </span>
+                  <span className={`${isOperationInfo ? 'text-sm' : 'text-base'} font-medium text-slate-800`}>
+                    {contact.phone || 'Telefone não informado'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {showAddress && (
@@ -142,7 +143,7 @@ const CustomerDataInputs = ({ customerData, isPickup, noAddress, isOperationInfo
           )
         )}
 
-        {customerData.observations && (
+        {customerData?.observations && (
           <div className="mt-1 pt-1 border-t border-slate-100 italic">
             <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest block mb-0.5">
               OBSERVAÇÕES SOBRE O CLIENTE:

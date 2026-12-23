@@ -134,15 +134,15 @@ describe('person form owner', () => {
       { initialProps: { person: null as any } }
     );
 
-    act(() =>
+    act(() => {
       result.current.setFormData((current) => ({
         ...current,
         fullName: 'Maria Silva',
         marketingOrigin: 'organic',
-        phone: '(41) 99999-8888',
         fullAddress: validAddress,
-      }))
-    );
+      }));
+      result.current.changeContact(result.current.contacts[0].rowId, { phone: '(41) 99999-8888' });
+    });
 
     await act(async () => {
       await result.current.handleSubmit(submitEvent);
@@ -181,12 +181,9 @@ describe('person form owner', () => {
     act(() => result.current.handlePhoneConfirmedChange(true));
     expect(result.current.phoneConfirmed).toBe(true);
 
-    act(() =>
-      result.current.setFormData((current) => ({
-        ...current,
-        phone: '(41) 98888-7777',
-      }))
-    );
+    act(() => {
+      result.current.changeContact(result.current.contacts[0].rowId, { phone: '(41) 98888-7777' });
+    });
     expect(result.current.phoneConfirmed).toBe(false);
 
     await act(async () => {

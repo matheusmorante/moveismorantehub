@@ -1,10 +1,12 @@
 import FullAddress from './fullAddress.type';
+import type { SavedAdditionalContact } from '../../../../shared-utils/people/customerContacts';
 
 type CustomerData = {
   id?: string;
   personType?: 'PF' | 'PJ';
   fullName: string;
   phone: string;
+  phoneContactName?: string;
   email?: string;
   cpfCnpj?: string;
   document?: string; // Campo legado ainda presente em pedidos antigos.
@@ -14,7 +16,7 @@ type CustomerData = {
   noPhone?: boolean;
   noAddress?: boolean;
   fullAddress: FullAddress;
-  additionalContacts?: { name: string; phone: string }[];
+  additionalContacts?: SavedAdditionalContact[];
   observations?: string;
 };
 

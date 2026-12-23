@@ -292,6 +292,7 @@ const NewSaleOrder = ({
               id: person.id,
               fullName: person.fullName || person.tradeName || '',
               phone: person.phone || '',
+              phoneContactName: person.phoneContactName,
               noPhone: person.noPhone || false,
               fullAddress: person.fullAddress || {
                 cep: '',
@@ -309,7 +310,7 @@ const NewSaleOrder = ({
             }
             setIsCustomerRegistrationOpen(false);
             if (pendingOrderData) {
-              applyOrderData(pendingOrderData);
+              applyOrderData({ ...pendingOrderData, customerData: undefined });
             }
             toast.success('Cliente cadastrado e pedido preenchido com sucesso via JSON!');
           }}

@@ -3,6 +3,7 @@ import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { Mail, MessageCircle, Phone, User, FileText, UserCheck } from 'lucide-react-native';
 import { SectionCard, SectionHeader } from './SectionCard';
 import { toTitleCase } from '../../../utils/orderUtils';
+import { groupCustomerContacts } from '../../../../../shared-utils/people/customerContacts';
 
 interface CustomerSectionProps {
   customer: any;
@@ -11,9 +12,7 @@ interface CustomerSectionProps {
 }
 
 export function CustomerSection({ customer, seller, dark }: CustomerSectionProps) {
-  const contacts = (customer?.additionalContacts || []).filter(
-    (contact: any) => contact?.name || contact?.phone
-  );
+  const { ownPhones, thirdPartyContacts } = groupCustomerContacts(customer ?? {});
   const customerObservation = String(
     customer?.observations || customer?.observation || customer?.notes || ''
   ).trim();
@@ -38,26 +37,40 @@ export function CustomerSection({ customer, seller, dark }: CustomerSectionProps
       <Text style={[styles.strong, dark && styles.light]}>
         {toTitleCase(customer?.fullName || customer?.name || 'Cliente Consumidor')}
       </Text>
-
-
-      {Boolean(customer?.phone) && (
+      {ownPhones.length > 0 && (
         <View style={[styles.phoneRow, dark && styles.phoneRowDark]}>
           <View style={{ flex: 1, gap: 1 }}>
             <View style={styles.inline}>
               <Phone size={13} color="#2563eb" />
-              <Text style={styles.phoneLabel}>Telefone Principal</Text>
+              <Text style={[styles.phoneLabel, dark && styles.light]}>Cliente</Text>
             </View>
-            <Text style={[styles.phoneValue, dark && styles.light]}>{customer.phone}</Text>
+            <Text style={[styles.phoneValue, dark && styles.light]}>
+              {ownPhones.length === 1 ? ownPhones[0] : ownPhones.map((phone, index) => (
+                <React.Fragment key={`${phone}-${index}`}>
+                  {index > 0 ? ', ' : ''}
+                  <Text
+                    accessibilityRole="link"
+                    accessibilityLabel={`Conversar no WhatsApp pelo número ${phone}`}
+                    style={styles.phoneLink}
+                    onPress={() => openWhatsApp(phone)}
+                  >
+                    {phone}
+                  </Text>
+                </React.Fragment>
+              ))}
+            </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openWhatsApp(customer.phone)}
-            style={styles.whatsappButton}
-            accessibilityLabel="Conversar no WhatsApp"
-          >
-            <MessageCircle size={14} color="#ffffff" />
-            <Text style={styles.whatsappButtonText}>WhatsApp</Text>
-          </TouchableOpacity>
+          {ownPhones.length === 1 && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => openWhatsApp(ownPhones[0])}
+              style={styles.whatsappButton}
+              accessibilityLabel={`Conversar no WhatsApp pelo número ${ownPhones[0]}`}
+            >
+              <MessageCircle size={14} color="#ffffff" />
+              <Text style={styles.whatsappButtonText}>WhatsApp</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -84,10 +97,10 @@ export function CustomerSection({ customer, seller, dark }: CustomerSectionProps
         </View>
       )}
 
-      {contacts.map((contact: any, index: number) => (
+      {thirdPartyContacts.map((contact, index) => (
         <View key={index} style={[styles.contact, dark && styles.contactDark]}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.contactName}>{contact.name || 'Contato adicional'}</Text>
+            <Text style={styles.contactName}>{contact.name || 'Contato de terceiro'}</Text>
             <Text style={[styles.contactPhone, dark && styles.light]}>
               {contact.phone || 'Telefone não informado'}
             </Text>
@@ -97,7 +110,7 @@ export function CustomerSection({ customer, seller, dark }: CustomerSectionProps
               activeOpacity={0.8}
               onPress={() => openWhatsApp(contact.phone)}
               style={styles.whatsappMiniButton}
-              accessibilityLabel="Conversar no WhatsApp"
+              accessibilityLabel={`Conversar no WhatsApp com ${contact.name || contact.phone}`}
             >
               <MessageCircle size={12} color="#ffffff" />
             </TouchableOpacity>
@@ -147,6 +160,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
   },
+  phoneLink: { textDecorationLine: 'underline' },
   whatsappButton: {
     flexDirection: 'row',
     alignItems: 'center',

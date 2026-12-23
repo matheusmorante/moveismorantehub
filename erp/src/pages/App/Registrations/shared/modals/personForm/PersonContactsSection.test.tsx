@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -248,5 +248,55 @@ describe('Check de conferência do telefone no formulário de cliente', () => {
     );
 
     expect(screen.queryByRole('checkbox', { name: 'Confirmar número para contato' })).toBeNull();
+  });
+});
+
+describe('Lista de contatos do cliente', () => {
+  it('adiciona e remove linhas, valida os campos visíveis e grava os contatos na ordem da lista', async () => {
+    render(<PersonFormModal isOpen onClose={vi.fn()} collectionName="customers" title="Cliente" />);
+
+    const main = within(screen.getByRole('group', { name: 'Contato principal' }));
+    const add = screen.getByRole('button', { name: 'Novo' });
+    const submit = screen.getByRole('button', { name: 'Criar Cliente' });
+    expect((main.getByLabelText('Tipo') as HTMLSelectElement).value).toBe('own');
+    expect(main.queryByRole('textbox', { name: 'Nome do contato' })).toBeNull();
+    expect(main.queryByRole('button', { name: /Remover/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Não \(Loja Física\)/i }));
+    fireEvent.change(screen.getByLabelText('Nome Completo *'), { target: { value: 'Ana Souza' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Não Informar' }));
+
+    fireEvent.change(main.getByLabelText('Tipo'), { target: { value: 'third_party' } });
+    fireEvent.change(main.getByRole('textbox', { name: 'Nome do contato' }), { target: { value: '  Bruno  ' } });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    const second = within(screen.getByRole('group', { name: 'Contato 2' }));
+    const third = within(screen.getByRole('group', { name: 'Contato 3' }));
+    expect((second.getByLabelText('Tipo') as HTMLSelectElement).value).toBe('third_party');
+    expect(second.getByRole('textbox', { name: 'Nome do contato' })).toBeTruthy();
+
+    fireEvent.change(third.getByRole('textbox', { name: 'Telefone' }), { target: { value: '41988887777' } });
+    fireEvent.change(third.getByLabelText('Tipo'), { target: { value: 'own' } });
+    expect(third.queryByRole('textbox', { name: 'Nome do contato' })).toBeNull();
+
+    await act(async () => { fireEvent.click(submit); });
+    expect(main.getByText('Informe o número do contato.')).toBeTruthy();
+    expect(second.getByText('Informe o número do contato.')).toBeTruthy();
+    expect(second.getByText('Informe o nome do contato.')).toBeTruthy();
+    expect(mocks.identifiers).not.toHaveBeenCalled();
+
+    fireEvent.click(second.getByRole('button', { name: 'Remover contato 2' }));
+    const remaining = within(screen.getByRole('group', { name: 'Contato 2' }));
+    expect((remaining.getByRole('textbox', { name: 'Telefone' }) as HTMLInputElement).value).toBe('(41) 98888-7777');
+    fireEvent.change(main.getByRole('textbox', { name: 'Telefone principal' }), { target: { value: '41999998888' } });
+    fireEvent.click(main.getByRole('checkbox'));
+    await act(async () => { fireEvent.click(submit); });
+
+    expect(mocks.save).toHaveBeenCalledWith('customers', expect.objectContaining({
+      phone: '(41) 99999-8888',
+      phoneContactName: 'Bruno',
+      additionalContacts: [{ type: 'own', phone: '(41) 98888-7777', name: '' }],
+    }));
+    expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('contacts');
   });
 });

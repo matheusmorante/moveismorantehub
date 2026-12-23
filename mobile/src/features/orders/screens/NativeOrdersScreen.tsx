@@ -16,6 +16,7 @@ import { OrdersHeader } from '../components/OrdersHeader';
 import { MobileOrderPagination } from '../components/MobileOrderPagination';
 import { useMobileOrders } from '../hooks/useMobileOrders';
 import type { MobileOrderType } from '../domain/types';
+import { NewCustomerAction } from '../customer-registration/NewCustomerAction';
 
 interface Props {
   isDarkMode: boolean;
@@ -92,6 +93,7 @@ export const NativeOrdersScreen: React.FC<Props> = ({ isDarkMode, onSelectOrder 
           <Text style={[styles.menuSubtitle, isDarkMode && styles.mutedDark]}>
             Escolha o módulo que deseja consultar.
           </Text>
+          <NewCustomerAction dark={isDarkMode} />
           {ORDER_SECTIONS.map(({ type, title, description, Icon }) => (
             <TouchableOpacity
               key={type}

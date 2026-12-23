@@ -16,6 +16,7 @@ describe('orderSnapshotResolution', () => {
     personType: 'PF',
     fullName: 'Carmen José da Silva',
     phone: '(41) 99864-6446',
+    phoneContactName: 'Nome do primeiro contato',
     noPhone: false,
     noAddress: false,
     fullAddress: {
@@ -73,6 +74,11 @@ describe('orderSnapshotResolution', () => {
     expect(mockFetch).toHaveBeenCalledWith('43f8df58-6606-4625-9988-797407cf83e6');
     expect(resolvedOrder.customerData?.fullName).toBe('Carmen José da Silva');
     expect(resolvedOrder.customerData?.phone).toBe('(41) 99864-6446');
+    expect(resolvedOrder.customerData?.phoneContactName).toBe(mockDbPerson.phoneContactName);
+    expect(buildOrderPersistencePayload(resolvedOrder).order_data.customerData).toMatchObject({
+      phoneContactName: mockDbPerson.phoneContactName,
+      additionalContacts: mockDbPerson.additionalContacts,
+    });
     expect(resolvedOrder.customerData?.fullAddress?.street).toBe('Rua Rio Guaíba');
     expect(resolvedOrder.customerData?.fullAddress?.number).toBe('135');
     expect(resolvedOrder.shipping?.deliveryAddress?.street).toBe('Rua Rio Guaíba');

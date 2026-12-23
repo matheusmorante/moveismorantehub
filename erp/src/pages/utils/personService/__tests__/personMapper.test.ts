@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { mapToDB, mapFromDB } from '../personMapper';
 import type Person from '@/pages/types/person.type';
+import { getCustomerContacts, splitCustomerContacts } from '../../../../../../shared-utils/people/customerContacts';
 
 describe('personMapper - Fiscal and Identification mapping', () => {
   it('preserves the no-phone exception through persistence and reload', () => {
@@ -8,6 +9,34 @@ describe('personMapper - Fiscal and Identification mapping', () => {
     expect(row.address).toMatchObject({ noPhone: true, noAddress: true });
     expect(mapFromDB({ ...row, id: 'customer', address: JSON.stringify(row.address) }).noPhone).toBe(true);
     expect(mapFromDB({ ...row, id: 'customer', address: {} }).noPhone).toBe(false);
+  });
+
+  it('reopens legacy contacts and retains the first number in the phone column', () => {
+    const legacy = mapFromDB({
+      id: 'customer',
+      phone: '41999998888',
+      address: JSON.stringify({
+        city: 'Curitiba',
+        additionalContacts: [
+          { name: 'Maria', phone: '41977776666' },
+          { name: '', phone: '4133334444' },
+        ],
+      }),
+    });
+    const contacts = getCustomerContacts(legacy);
+    expect(contacts.map((contact) => contact.type)).toEqual(['own', 'third_party', 'own']);
+    contacts[0] = { type: 'third_party', name: 'João', phone: contacts[0].phone };
+
+    const row = mapToDB('customers', { ...legacy, ...splitCustomerContacts(contacts) });
+    expect(row.phone).toBe('41999998888');
+    expect(row.address).toMatchObject({ city: 'Curitiba', phoneContactName: 'João' });
+    const reloaded = mapFromDB({ ...row, id: 'customer', address: JSON.stringify(row.address) });
+    expect(getCustomerContacts(reloaded)).toEqual(contacts);
+
+    contacts[0].type = 'own';
+    const cleared = mapToDB('customers', { ...reloaded, ...splitCustomerContacts(contacts) });
+    expect(cleared.address).not.toHaveProperty('phoneContactName');
+    expect(getCustomerContacts(mapFromDB(cleared))[0]).toMatchObject({ type: 'own', name: '' });
   });
   describe('mapToDB', () => {
     it('persists ieIndicator to dedicated column dbObj.ie_indicator and NOT in address JSON', () => {

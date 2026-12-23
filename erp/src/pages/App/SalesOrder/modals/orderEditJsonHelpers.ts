@@ -1,5 +1,6 @@
 import { migrateOrderHandlings } from '@/pages/utils/sales/handlingMigration';
 import { parseStorageDateToLocal } from '../hooks/form-flow/useSalesOrderForm';
+import { getCustomerContacts, getCustomerPhoneContactName } from '../../../../../../shared-utils/people/customerContacts';
 
 export function applyImportedOrderDataToForm(orderData: any, formActions: any): void {
   const migrated = migrateOrderHandlings(orderData);
@@ -81,6 +82,8 @@ export function buildImportedClientDraft(clientData: any): Record<string, any> {
     fullName: clientData.fullName || '',
     cpfCnpj: clientData.cpfCnpj || '',
     phone: clientData.phone || '',
+    phoneContactName: getCustomerPhoneContactName(clientData),
+    additionalContacts: getCustomerContacts(clientData).slice(1),
     email: clientData.email || '',
     noPhone: clientData.noPhone !== undefined ? !!clientData.noPhone : false,
     marketingOrigin: clientData.marketingOrigin || 'organic',

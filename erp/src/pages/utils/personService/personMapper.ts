@@ -32,6 +32,7 @@ export const mapToDB = (collectionName: string, person: Partial<Person>) => {
     p.fullAddress ||
     p.address ||
     p.additionalContacts !== undefined ||
+    p.phoneContactName !== undefined ||
     p.noAddress !== undefined ||
     p.noPhone !== undefined ||
     p.role !== undefined ||
@@ -41,7 +42,7 @@ export const mapToDB = (collectionName: string, person: Partial<Person>) => {
     if (typeof addressVal === 'string' && addressVal.trim().startsWith('{')) {
       try {
         addressVal = JSON.parse(addressVal);
-      } catch (e) {
+      } catch {
         // keep as string
       }
     }
@@ -50,6 +51,10 @@ export const mapToDB = (collectionName: string, person: Partial<Person>) => {
       addressVal = { ...addressVal };
       if (p.additionalContacts !== undefined) {
         addressVal.additionalContacts = p.additionalContacts;
+      }
+      if (p.phoneContactName !== undefined) {
+        if (p.phoneContactName) addressVal.phoneContactName = p.phoneContactName;
+        else delete addressVal.phoneContactName;
       }
       if (p.noAddress !== undefined) {
         addressVal.noAddress = p.noAddress;
@@ -103,7 +108,7 @@ export const mapFromDB = (data: any): Person => {
   if (typeof parsedAddress === 'string') {
     try {
       parsedAddress = JSON.parse(parsedAddress);
-    } catch (e) {
+    } catch {
       // keep as string if not JSON
     }
   }
@@ -127,6 +132,8 @@ export const mapFromDB = (data: any): Person => {
     ieIndicator: (data.ie_indicator as '1' | '2' | '9') || '9',
     email: data.email || '',
     phone: data.phone || '',
+    phoneContactName: typeof parsedAddress?.phoneContactName === 'string'
+      ? parsedAddress.phoneContactName : undefined,
     noPhone: typeof parsedAddress === 'object' && parsedAddress !== null
       ? parsedAddress.noPhone === true : false,
     address: parsedAddress || {},

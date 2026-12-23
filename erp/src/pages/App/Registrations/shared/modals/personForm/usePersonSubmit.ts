@@ -3,12 +3,20 @@ import { toast } from 'react-toastify';
 import Person from '@/pages/types/person.type';
 import { savePerson } from '@/pages/utils/personService';
 import { capitalizePerson } from '@/pages/utils/shared/formatters';
-import { flattenFormErrors, UseZodFormReturn } from '@/hooks/useZodForm';
+import { flattenFormErrors, type useZodForm } from '@/hooks/useZodForm';
+import type { createPersonFormSchema } from '@/pages/utils/personService/personFormValidation';
+import {
+  splitCustomerContacts,
+  type CustomerContact,
+} from '../../../../../../../../shared-utils/people/customerContacts';
 import { getPersonCollectionStrategy } from './personSubmitStrategy';
 
+type PersonFormValues = Partial<Person> & { contacts?: CustomerContact[] };
+type PersonResolverForm = ReturnType<typeof useZodForm<ReturnType<typeof createPersonFormSchema>>>;
+
 export interface UsePersonSubmitProps {
-  form: UseZodFormReturn<any>;
-  formData: Partial<Person>;
+  form: Pick<PersonResolverForm, 'validateAndRun'>;
+  formData: PersonFormValues;
   phoneConfirmed?: boolean;
   collectionName: string;
   person?: Person | null;
@@ -37,10 +45,13 @@ export const usePersonSubmit = ({
 
     return form.validateAndRun(
       { ...formData, phoneConfirmed },
-      async (validatedData: Partial<Person> & { phoneConfirmed?: boolean }) => {
+      async (validatedData) => {
         setLoading(true);
         try {
-          const { phoneConfirmed: _discardPhoneConfirmation, ...validatedPersonData } = validatedData;
+          const { phoneConfirmed: _discardPhoneConfirmation, contacts, ...personData } = validatedData;
+          const validatedPersonData = (contacts && collectionName === 'customers'
+            ? { ...personData, ...splitCustomerContacts(contacts, personData.noPhone) }
+            : personData) as Partial<Person>;
           const isValidPreSubmit = await strategy.validatePreSubmit(
             validatedPersonData,
             person?.id

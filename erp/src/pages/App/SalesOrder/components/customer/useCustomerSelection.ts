@@ -4,6 +4,7 @@ import Person from '@/pages/types/person.type';
 import { fetchPersonById, getRecentPeople, searchPeople } from '@/pages/utils/personService';
 import { toTitleCase } from '@/pages/utils/shared/formatters';
 import { getTestArtifactContext } from '../../../../../../../shared-utils/testing/testArtifactContext';
+import { getCustomerPhoneContactName } from '../../../../../../../shared-utils/people/customerContacts';
 import { FINAL_CONSUMER_NAME, isFinalConsumerSelection } from './customerSelectionRules';
 import {
   canSearchCustomerAutocomplete,
@@ -222,6 +223,7 @@ export function useCustomerSelection({
       id: customer.id,
       fullName: formattedName,
       phone: customer.phone || '',
+      phoneContactName: customer.phoneContactName,
       noPhone: customer.noPhone || false,
       noAddress: customer.noAddress || legacyNoAddress,
       fullAddress: customer.fullAddress || EMPTY_ADDRESS,
@@ -242,6 +244,7 @@ export function useCustomerSelection({
         id: customerData.id,
         fullName: customerData.fullName,
         phone: customerData.phone,
+        phoneContactName: getCustomerPhoneContactName(customerData),
         noPhone: customerData.noPhone,
         noAddress: customerData.noAddress,
         fullAddress: customerData.fullAddress || EMPTY_ADDRESS,

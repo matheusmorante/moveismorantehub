@@ -54,13 +54,4 @@ export const formatDocument = (value: string, personType: string): string => {
     );
 };
 
-export const formatPhone = (value: string): string => {
-  const digits = value.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits;
-  const area = digits.slice(0, 2);
-  const number = digits.slice(2);
-  const prefixLength = digits.length > 10 ? 5 : 4;
-  return `(${area}) ${number.slice(0, prefixLength)}${
-    number.length > prefixLength ? `-${number.slice(prefixLength)}` : ''
-  }`;
-};
+export { formatPersonPhone as formatPhone } from '../../../../../../shared-utils/people/customerContacts';

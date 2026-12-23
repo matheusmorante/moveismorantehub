@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, act, cleanup, waitFor } from '@testing-library/react';
 import CustomerDataInputs from '../customer/CustomerData';
 import CustomerData from '@/pages/types/customerData.type';
 import Person from '@/pages/types/person.type';
@@ -41,6 +41,7 @@ const mockPeople: Person[] = [
 ];
 
 vi.mock('@/pages/utils/personService', () => ({
+  fetchPersonById: vi.fn(async (id: string) => mockPeople.find((person) => person.id === id) ?? null),
   getRecentPeople: vi.fn(async () => mockPeople),
   searchPeople: vi.fn(async (term: string) =>
     mockPeople.filter((p) => p.fullName.toLowerCase().includes(term.toLowerCase()))
@@ -84,10 +85,11 @@ describe('CustomerDataInputs Component', () => {
     try {
       fireEvent.change(screen.getByPlaceholderText('Busque pelo nome ou telefone...'), { target: { value: 'Cliente teste' } });
       await act(async () => { await vi.advanceTimersByTimeAsync(301); });
-      expect(searchPeople).toHaveBeenLastCalledWith('Cliente teste', 'customers', 20, identity);
+      expect(searchPeople).toHaveBeenLastCalledWith('Cliente teste', 'customers', 5, identity);
       view.rerender(<CustomerDataInputs {...props} isTestMode={false} />);
       await act(async () => {});
-      expect(getRecentPeople).toHaveBeenLastCalledWith('customers', 20, undefined);
+      expect(searchPeople).toHaveBeenLastCalledWith('Cliente teste', 'customers', 5, undefined);
+      expect(getRecentPeople).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -129,6 +131,25 @@ describe('CustomerDataInputs Component', () => {
     expect(screen.getByRole('switch', { name: 'Consumidor final' })).toBeTruthy();
     expect(screen.getByText('Novo cliente')).toBeTruthy();
     expect(screen.getByPlaceholderText('Busque pelo nome ou telefone...')).toBeTruthy();
+  });
+
+  it('leva a identificação do primeiro contato e os demais números para a venda', async () => {
+    const contactCustomer: Person = {
+      ...mockPeople[0],
+      phoneContactName: 'Ana de Exemplo',
+      additionalContacts: [{ type: 'own', phone: '41900000002', name: '' }],
+    };
+    vi.mocked(searchPeople).mockResolvedValueOnce([contactCustomer]);
+    const setCustomerData = vi.fn();
+    render(<CustomerDataInputs customerData={emptyCustomer} setCustomerData={setCustomerData} errors={{}} isPickup={false} />);
+    fireEvent.change(screen.getByPlaceholderText('Busque pelo nome ou telefone...'), { target: { value: 'Carlos' } });
+    await waitFor(() => expect(searchPeople).toHaveBeenCalledWith('Carlos', 'customers', 5, undefined));
+    fireEvent.click(await screen.findByRole('button', { name: /Carlos Alberto/ }));
+    expect(setCustomerData).toHaveBeenCalledWith(expect.objectContaining({
+      phone: contactCustomer.phone,
+      phoneContactName: contactCustomer.phoneContactName,
+      additionalContacts: contactCustomer.additionalContacts,
+    }));
   });
 
   it('permite alternar para Consumidor Final ativando noAddress e preenchendo o nome', async () => {

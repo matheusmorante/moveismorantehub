@@ -121,12 +121,8 @@ export const OrderPrintDocument: React.FC<OrderPrintDocumentProps> = ({
     if (normalized && !tagByNormalizedText.has(normalized)) tagByNormalizedText.set(normalized, tag.trim());
   });
   const tags = [...tagByNormalizedText.values()];
-  const printableCustomerData = {
-    ...documentOrder.customerData,
-    fullAddress: getEffectiveOrderDeliveryAddress(documentOrder) || {},
-  };
-  const addr = printableCustomerData.fullAddress || {};
-  const hasAnyAddress = !!(addr.street || addr.neighborhood || addr.city);
+  const addr = getEffectiveOrderDeliveryAddress(documentOrder);
+  const hasAnyAddress = !!(addr?.street || addr?.neighborhood || addr?.city);
   const showShippingColumn =
     !isBudget || hasAnyAddress || !!documentOrder.shipping?.distance || (documentOrder.shipping?.value ?? 0) > 0;
 
@@ -141,7 +137,8 @@ export const OrderPrintDocument: React.FC<OrderPrintDocumentProps> = ({
       {!isLogisticsPrint && <OrderOperationalNotices tags={tags} isBudget={isBudget} />}
 
       <CustomerData
-        customerData={printableCustomerData}
+        customerData={documentOrder.customerData}
+        address={addr ?? {}}
         isPickup={isPickup}
         noAddress={documentOrder.shipping?.noAddress}
         isOperationInfo={isOperationInfo}

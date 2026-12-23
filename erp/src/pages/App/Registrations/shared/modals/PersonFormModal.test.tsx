@@ -39,6 +39,7 @@ describe('PersonFormModal artefato de teste', () => {
     mocks.setIsTestArtifact.mockReset();
     mocks.usePersonForm.mockReset();
     mocks.usePersonForm.mockReturnValue({
+      form: { formState: { errors: {} }, clearErrors: vi.fn() },
       formData: {},
       setFormData: vi.fn(),
       isTestArtifact: false,
@@ -54,9 +55,10 @@ describe('PersonFormModal artefato de teste', () => {
       handleEmployeeEmailBlur: vi.fn(),
       handleAddressChange: vi.fn(),
       handleCepBlur: vi.fn(),
-      addAdditionalContact: vi.fn(),
-      removeAdditionalContact: vi.fn(),
-      updateAdditionalContact: vi.fn(),
+      contacts: [{ rowId: 0, type: 'own', phone: '', name: '' }],
+      addContact: vi.fn(),
+      removeContact: vi.fn(),
+      changeContact: vi.fn(),
       handleSubmit: vi.fn((event?: React.FormEvent) => event?.preventDefault()),
     });
   });

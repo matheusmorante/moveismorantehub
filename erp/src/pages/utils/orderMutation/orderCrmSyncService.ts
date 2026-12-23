@@ -21,6 +21,7 @@ export const ensureCustomerInCrm = async (
     const personToSave = {
       fullName: customerData.fullName,
       phone: customerData.phone || '',
+      phoneContactName: customerData.phoneContactName,
       noPhone: customerData.noPhone || false,
       fullAddress: customerData.fullAddress,
       noAddress: customerData.noAddress || false,

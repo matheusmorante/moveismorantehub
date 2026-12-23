@@ -161,6 +161,11 @@ export const salesModule: AcademyModule = {
           badge: 'Campos do cadastro',
           title: 'Quais dados do cliente são obrigatórios?',
           subtitle: 'Comece pelo nome completo. Confira os demais campos conforme a venda.',
+          paragraphs: [
+            'Em Contatos, a primeira linha começa como Próprio e fornece o telefone principal. Quando o número for de outra pessoa, selecione De terceiro e preencha o nome que aparece ao lado.',
+            'Clique em Novo para incluir outro número. Cada linha extra começa como De terceiro. Preencha o telefone e o nome de quem atende. Se o número for do próprio cliente, selecione Próprio. Use a lixeira para retirar linhas extras.',
+            'Nos detalhes da venda, no papel de venda e no recibo, os telefones próprios aparecem juntos em Cliente. Cada contato de terceiro aparece com o nome e o número.',
+          ],
           walkthrough: customerRegistrationWalkthrough,
           relations: {
             root: 'Tipo de venda',

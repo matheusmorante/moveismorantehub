@@ -57,6 +57,7 @@ export function useOrderEditJsonImport({ formActions }: UseOrderEditJsonImportPa
         id: person.id,
         fullName: person.fullName || person.tradeName || '',
         phone: person.phone || '',
+        phoneContactName: person.phoneContactName,
         noPhone: person.noPhone || false,
         fullAddress: person.fullAddress || {
           cep: '',
@@ -74,7 +75,7 @@ export function useOrderEditJsonImport({ formActions }: UseOrderEditJsonImportPa
       }
       setIsCustomerRegistrationOpen(false);
       if (pendingOrderData) {
-        applyOrderData(pendingOrderData);
+        applyOrderData({ ...pendingOrderData, customerData: undefined });
       }
       toast.success('Cliente cadastrado e pedido preenchido com sucesso via JSON!');
     },

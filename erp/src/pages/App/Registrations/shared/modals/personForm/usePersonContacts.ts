@@ -1,49 +1,38 @@
-import React from 'react';
-import Person from '@/pages/types/person.type';
+import { useCallback, useRef, useState } from 'react';
+import type Person from '@/pages/types/person.type';
+import {
+  createCustomerContact,
+  getCustomerContacts,
+  type CustomerContact,
+} from '../../../../../../../../shared-utils/people/customerContacts';
 
-export interface UsePersonContactsProps {
-  formData: Partial<Person>;
-  setFormData: React.Dispatch<React.SetStateAction<Partial<Person>>>;
+const getRows = (person?: Person | null) =>
+  getCustomerContacts(person ?? undefined).map((contact, rowId) => ({ ...contact, rowId }));
+
+export function usePersonContacts(person?: Person | null) {
+  const [contacts, setContacts] = useState(() => getRows(person));
+  const nextRowId = useRef(contacts.length);
+
+  const resetContacts = useCallback((currentPerson?: Person | null) => {
+    const rows = getRows(currentPerson);
+    nextRowId.current = rows.length;
+    setContacts(rows);
+  }, []);
+
+  const addContact = () => {
+    const row = { ...createCustomerContact('third_party'), rowId: nextRowId.current++ };
+    setContacts((current) => [...current, row]);
+  };
+
+  const changeContact = (rowId: number, patch: Partial<CustomerContact>) => {
+    setContacts((current) => current.map((contact) =>
+      contact.rowId === rowId ? { ...contact, ...patch } : contact
+    ));
+  };
+
+  const removeContact = (rowId: number) => {
+    setContacts((current) => current.filter((contact, index) => index === 0 || contact.rowId !== rowId));
+  };
+
+  return { contacts, resetContacts, addContact, changeContact, removeContact };
 }
-
-export const usePersonContacts = ({
-  formData,
-  setFormData,
-}: UsePersonContactsProps) => {
-  const addAdditionalContact = () => {
-    const current = formData.additionalContacts || [];
-    setFormData((prev) => ({
-      ...prev,
-      additionalContacts: [...current, { name: '', phone: '' }],
-    }));
-  };
-
-  const removeAdditionalContact = (index: number) => {
-    const current = formData.additionalContacts || [];
-    setFormData((prev) => ({
-      ...prev,
-      additionalContacts: current.filter((_, i) => i !== index),
-    }));
-  };
-
-  const updateAdditionalContact = (
-    index: number,
-    field: 'name' | 'phone',
-    value: string
-  ) => {
-    const current = formData.additionalContacts || [];
-    const updated = current.map((c, i) =>
-      i === index ? { ...c, [field]: value } : c
-    );
-    setFormData((prev) => ({
-      ...prev,
-      additionalContacts: updated,
-    }));
-  };
-
-  return {
-    addAdditionalContact,
-    removeAdditionalContact,
-    updateAdditionalContact,
-  };
-};

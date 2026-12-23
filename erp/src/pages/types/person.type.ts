@@ -1,5 +1,6 @@
 import FullAddress from './fullAddress.type';
 import { UserRole } from '@/context/AuthContext';
+import type { SavedAdditionalContact } from '../../../../shared-utils/people/customerContacts';
 
 export type Person = {
   id?: string;
@@ -16,6 +17,7 @@ export type Person = {
   ieIndicator?: '1' | '2' | '9'; // 1 = Contribuinte ICMS, 2 = Isento, 9 = Não Contribuinte
   email?: string;
   phone?: string;
+  phoneContactName?: string;
   noPhone?: boolean;
   fullAddress?: FullAddress;
   noAddress?: boolean;
@@ -34,7 +36,7 @@ export type Person = {
   deletedAt?: string;
   createdAt?: string;
   updatedAt?: string;
-  additionalContacts?: { name: string; phone: string }[];
+  additionalContacts?: SavedAdditionalContact[];
   observations?: string;
   stockOrigins?: ('normal' | 'salvados' | 'usados')[];
 };

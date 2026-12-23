@@ -8,6 +8,16 @@ import type { AcademyRuleUpdate } from '../types';
  */
 export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
   {
+    id: '2026-12-23-contatos-cadastro-cliente',
+    date: '2026-12-23',
+    title: 'Cadastre os telefones do cliente na mesma lista',
+    areaLabel: 'Vendas',
+    moduleId: 'vendas',
+    lessonId: 'ven-cadastro-cliente',
+    slideId: 'ven-cli-1',
+    summary: 'Em Contatos, confira o telefone da primeira linha e clique em Novo para incluir outro. Para cada número marcado como De terceiro, informe o nome de quem atende.',
+  },
+  {
     id: '2026-12-22-etiqueta-venda-agendada',
     date: '2026-12-22',
     title: 'Identifique a peça vendida com nome e data',

@@ -179,6 +179,7 @@ const UnlinkedReturnOrderModal = ({ onClose, onSaveSuccess }: Props) => {
                 id: person.id,
                 fullName: person.fullName || person.tradeName || '',
                 phone: person.phone || '',
+                phoneContactName: person.phoneContactName,
                 noPhone: person.noPhone || false,
                 fullAddress: person.fullAddress || EMPTY_CUSTOMER.fullAddress,
                 additionalContacts: person.additionalContacts || [],

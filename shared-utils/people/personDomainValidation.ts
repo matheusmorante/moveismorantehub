@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getRecipientTaxIdValidationMessage } from '../recipientTaxId';
+import { customerContactListSchema } from './customerContacts';
 import { PERSON_STOCK_ORIGIN_VALUES } from './personStockOrigins';
 
 export type PersonRequiredFields = {
@@ -8,6 +9,7 @@ export type PersonRequiredFields = {
 
 export type PersonFormValidationOptions = {
   requirePhoneConfirmation?: boolean;
+  useCustomerContactList?: boolean;
 };
 
 export const hasCustomerPhoneValue = (phone?: string | null): boolean => {
@@ -28,6 +30,7 @@ export const createPersonFormSchema = (
   const isEmployee = collectionName === 'employees';
   const isCustomer = collectionName === 'customers';
   const isSupplier = collectionName === 'suppliers';
+  const useCustomerContactList = isCustomer && options.useCustomerContactList;
 
   return z.object({
     fullName: z
@@ -38,6 +41,7 @@ export const createPersonFormSchema = (
     phone: z.string().optional().nullable(),
     noPhone: z.boolean().optional(),
     phoneConfirmed: z.boolean().optional(),
+    contacts: customerContactListSchema.optional(),
     cpfCnpj: z.string().optional().nullable(),
     email: z.string().optional().nullable(),
     rgIe: z.string().optional().nullable(),
@@ -77,8 +81,35 @@ export const createPersonFormSchema = (
         });
       }
 
-      // 2. Telefone obrigatório
-      if (
+      const primaryPhone = useCustomerContactList ? data.contacts?.[0]?.phone : data.phone;
+
+      if (useCustomerContactList) {
+        if (!data.contacts?.length) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Informe o contato principal.',
+            path: ['contacts'],
+          });
+        }
+
+        data.contacts?.forEach((contact, index) => {
+          if (index === 0 && data.noPhone) return;
+          if (!/\d/.test(contact.phone)) {
+            ctx.addIssue({
+              code: 'custom',
+              message: 'Informe o número do contato.',
+              path: ['contacts', index, 'phone'],
+            });
+          }
+          if (contact.type === 'third_party' && !contact.name) {
+            ctx.addIssue({
+              code: 'custom',
+              message: 'Informe o nome do contato.',
+              path: ['contacts', index, 'name'],
+            });
+          }
+        });
+      } else if (
         isCustomer &&
         requiredFields.customer?.phone &&
         !data.noPhone &&
@@ -93,7 +124,10 @@ export const createPersonFormSchema = (
 
       if (
         options.requirePhoneConfirmation &&
-        requiresCustomerPhoneConfirmation(data, collectionName) &&
+        requiresCustomerPhoneConfirmation(
+          { phone: primaryPhone, noPhone: data.noPhone },
+          collectionName,
+        ) &&
         !data.phoneConfirmed
       ) {
         ctx.addIssue({

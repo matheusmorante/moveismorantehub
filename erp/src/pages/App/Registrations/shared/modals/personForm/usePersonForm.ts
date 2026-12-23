@@ -39,20 +39,25 @@ export const usePersonForm = ({
   canMarkTestArtifact = false,
 }: UsePersonFormProps) => {
   const isEmployee = collectionName === 'employees';
+  const isCustomer = collectionName === 'customers';
 
   const [formData, setFormData] = useState<Partial<Person>>(() =>
     createInitialPersonState(collectionName, person, title)
   );
+  const { contacts, resetContacts, addContact, changeContact, removeContact } = usePersonContacts(person);
+  const primaryPhone = isCustomer ? contacts[0].phone : formData.phone;
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
-  const previousPhoneRef = useRef(normalizePhoneForConfirmation(formData.phone));
+  const previousPhoneRef = useRef(normalizePhoneForConfirmation(primaryPhone));
 
   const [settings] = useState(getSettings());
   const form = useZodForm(
     createPersonFormSchema(collectionName, settings.requiredFields, {
       requirePhoneConfirmation: true,
+      useCustomerContactList: isCustomer,
     }),
-    { ...formData, phoneConfirmed }
+    { ...formData, contacts: isCustomer ? contacts : undefined, phoneConfirmed }
   );
+  const { clearErrors } = form;
   const phoneConfirmationError =
     typeof form.formState.errors.phoneConfirmed?.message === 'string'
       ? form.formState.errors.phoneConfirmed.message
@@ -65,19 +70,20 @@ export const usePersonForm = ({
     const nextState = createInitialPersonState(collectionName, person, title);
     previousPhoneRef.current = normalizePhoneForConfirmation(nextState.phone);
     setFormData(nextState);
+    resetContacts(person);
     setPhoneConfirmed(false);
-    form.clearErrors('phoneConfirmed');
-  }, [person, isOpen, collectionName, title, form.clearErrors]);
+    clearErrors(['contacts', 'phoneConfirmed']);
+  }, [person, isOpen, collectionName, title, clearErrors, resetContacts]);
 
   // Altera o número -> exige nova conferência no check
   useEffect(() => {
-    const normalizedPhone = normalizePhoneForConfirmation(formData.phone);
+    const normalizedPhone = normalizePhoneForConfirmation(primaryPhone);
     if (previousPhoneRef.current !== normalizedPhone) {
       previousPhoneRef.current = normalizedPhone;
       setPhoneConfirmed(false);
-      form.clearErrors('phoneConfirmed');
+      clearErrors('phoneConfirmed');
     }
-  }, [formData.phone, form.clearErrors]);
+  }, [primaryPhone, clearErrors]);
 
   // Sub-hook: Address handling & CEP lookup
   const {
@@ -93,16 +99,6 @@ export const usePersonForm = ({
     person,
   });
 
-  // Sub-hook: Additional contacts list management
-  const {
-    addAdditionalContact,
-    removeAdditionalContact,
-    updateAdditionalContact,
-  } = usePersonContacts({
-    formData,
-    setFormData,
-  });
-
   // Sub-hook: Employee role management and email blur sync
   const { toggleEmployeeRole, handleEmployeeEmailBlur } = useEmployeeRoles({
     formData,
@@ -114,7 +110,7 @@ export const usePersonForm = ({
   // Sub-hook: Submission pipeline using Strategy Pattern
   const { loading, handleSubmit } = usePersonSubmit({
     form,
-    formData,
+    formData: isCustomer ? { ...formData, contacts } : formData,
     phoneConfirmed,
     collectionName,
     person,
@@ -127,11 +123,14 @@ export const usePersonForm = ({
   const handlePhoneConfirmedChange = (confirmed: boolean) => {
     setPhoneConfirmed(confirmed);
     if (confirmed) {
-      form.clearErrors('phoneConfirmed');
+      clearErrors('phoneConfirmed');
     }
   };
 
   const handleToggleNoPhone = () => {
+    if (!formData.noPhone && isCustomer) {
+      changeContact(contacts[0].rowId, { phone: '' });
+    }
     setFormData((prev) => {
       const nextNoPhone = !prev.noPhone;
       return {
@@ -141,7 +140,7 @@ export const usePersonForm = ({
       };
     });
     setPhoneConfirmed(false);
-    form.clearErrors('phoneConfirmed');
+    clearErrors(['contacts.0', 'phoneConfirmed']);
   };
 
   const setIsTestArtifact = (enabled: boolean) => {
@@ -170,9 +169,10 @@ export const usePersonForm = ({
     handleEmployeeEmailBlur,
     handleAddressChange,
     handleCepBlur,
-    addAdditionalContact,
-    removeAdditionalContact,
-    updateAdditionalContact,
+    contacts,
+    addContact,
+    changeContact,
+    removeContact,
     handleSubmit,
   };
 };

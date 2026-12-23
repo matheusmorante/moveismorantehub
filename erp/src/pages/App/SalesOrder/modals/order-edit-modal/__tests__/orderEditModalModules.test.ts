@@ -185,19 +185,32 @@ describe('OrderEditModal Modular Architecture', () => {
       );
 
       act(() => {
+        result.current.handleLoadJSON({
+          client: { fullName: 'Maria Silva', phone: '41988887777', phoneContactName: 'João' },
+          order: { customerData: { fullName: 'Dados do JSON', phone: '41900001111' } },
+        });
+      });
+      expect(result.current.pendingCustomerData.phoneContactName).toBe('João');
+
+      act(() => {
         result.current.handleCustomerRegistered({
           id: 'cli-99',
           fullName: 'Maria Silva',
           phone: '41988887777',
+          phoneContactName: 'João',
+          additionalContacts: [{ type: 'own', name: '', phone: '41999997777' }],
           marketingOrigin: 'instagram',
         });
       });
 
+      expect(formActions.setCustomerData).toHaveBeenCalledTimes(1);
       expect(formActions.setCustomerData).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'cli-99',
           fullName: 'Maria Silva',
           phone: '41988887777',
+          phoneContactName: 'João',
+          additionalContacts: [{ type: 'own', name: '', phone: '41999997777' }],
         })
       );
       expect(formActions.setMarketingOrigin).toHaveBeenCalledWith('instagram');

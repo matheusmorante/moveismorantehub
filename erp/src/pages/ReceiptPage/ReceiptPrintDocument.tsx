@@ -21,16 +21,14 @@ export const ReceiptPrintDocument: React.FC<ReceiptPrintDocumentProps> = ({ orde
           (appointment.deliveryMethod ?? order.shipping?.deliveryMethod) === 'delivery'
       )
     : order.shipping?.deliveryMethod !== 'pickup';
-  const printableCustomerData = {
-    ...order.customerData,
-    fullAddress: getEffectiveOrderDeliveryAddress(order) || {},
-  };
+  const address = getEffectiveOrderDeliveryAddress(order) || {};
 
   return (
     <div className="flex flex-col gap-1 text-slate-900 bg-white p-4 min-h-screen">
       <Header seller={order.seller} />
       <CustomerData
-        customerData={printableCustomerData}
+        customerData={order.customerData}
+        address={address}
         isPickup={!hasDeliveryOperation}
         noAddress={order.shipping?.noAddress}
       />

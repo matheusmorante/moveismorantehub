@@ -29,7 +29,7 @@ export const customerExample: AcademySlide = {
   example: {
     fields: [
       { label: 'Identificação', detail: 'A cliente informa o telefone. O vendedor compara o número com os resultados da busca para identificar o cadastro correto.' },
-      { label: 'Entrega', detail: 'O vendedor confirma o nome completo, o telefone para contato, a rua, o número e a cidade. Confere também o CPF ou CNPJ para a entrega.' },
+      { label: 'Entrega', detail: 'O vendedor confere o nome completo, o CPF ou CNPJ e o endereço. Se Ana informar o número da pessoa que vai receber o móvel, ele adiciona esse número em Contatos, seleciona De terceiro e registra o nome.' },
       { label: 'Se houver dúvida', detail: 'O vendedor confirma os dados com a cliente antes de vincular o pedido. Usa Novo cliente apenas se ela ainda não tiver cadastro.' },
     ],
     result: 'A venda fica associada à pessoa certa. A equipe de entrega consegue ligar para a cliente e localizar o endereço combinado.',

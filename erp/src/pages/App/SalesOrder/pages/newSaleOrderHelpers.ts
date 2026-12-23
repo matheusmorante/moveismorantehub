@@ -2,6 +2,7 @@ import type Order from '@/pages/types/order.type';
 import type { useSalesOrderForm } from '../hooks/form-flow/useSalesOrderForm';
 import { getTestArtifactContext } from '../../../../../../shared-utils/testing/testArtifactContext';
 import { readTestArtifactIdentity } from '../../../../../../shared-utils/testing/testArtifactPolicy';
+import { getCustomerContacts, getCustomerPhoneContactName } from '../../../../../../shared-utils/people/customerContacts';
 
 type FormActions = ReturnType<typeof useSalesOrderForm>['actions'];
 
@@ -95,6 +96,7 @@ export const buildPendingCustomerFromImportedJson = (clientData: any) => ({
   fullName: clientData.fullName || '',
   cpfCnpj: clientData.cpfCnpj || '',
   phone: clientData.phone || '',
+  phoneContactName: getCustomerPhoneContactName(clientData),
   email: clientData.email || '',
   noPhone: clientData.noPhone !== undefined ? !!clientData.noPhone : false,
   marketingOrigin: clientData.marketingOrigin || 'organic',
@@ -107,7 +109,7 @@ export const buildPendingCustomerFromImportedJson = (clientData: any) => ({
     complement: clientData.fullAddress?.complement || '',
     observation: clientData.fullAddress?.observation || '',
   },
-  additionalContacts: clientData.additionalContacts || [],
+  additionalContacts: getCustomerContacts(clientData).slice(1),
 });
 
 export const consumeDuplicateOrderFromSession = (): Order | null => {

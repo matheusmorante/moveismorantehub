@@ -1,14 +1,17 @@
 import CustomerData from '../types/customerData.type';
 import { toTitleCase } from '../utils/shared/formatters';
+import { groupCustomerContacts } from '../../../../shared-utils/people/customerContacts';
 
 interface Props {
-  customerData: CustomerData;
+  customerData?: CustomerData;
+  address?: Partial<CustomerData['fullAddress']>;
   isPickup?: boolean;
   noAddress?: boolean;
 }
 
-const CustomerDataInputs = ({ customerData, isPickup, noAddress }: Props) => {
-  const addr = customerData.fullAddress || {};
+const CustomerDataInputs = ({ customerData, address, isPickup, noAddress }: Props) => {
+  const addr = address ?? customerData?.fullAddress ?? {};
+  const { ownPhones, thirdPartyContacts } = groupCustomerContacts(customerData ?? {});
   const hasAnyAddress = !!(addr.street || addr.neighborhood || addr.city);
   const showAddress = !isPickup && !noAddress && hasAnyAddress;
 
@@ -18,25 +21,30 @@ const CustomerDataInputs = ({ customerData, isPickup, noAddress }: Props) => {
         Informações do Cliente
       </h2>
       <div className="flex flex-wrap gap-y-3 gap-x-10">
-        <div className="flex flex-col">
+        <div className="flex max-w-full flex-col break-inside-avoid">
           <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
             Cliente
           </span>
           <span className="text-sm font-black text-slate-800 tracking-tight">
-            {toTitleCase(customerData.fullName)}
+            {toTitleCase(customerData?.fullName)}
           </span>
+          {ownPhones.length > 0 && (
+            <span className="text-sm font-bold text-slate-800 break-words">{ownPhones.join(', ')}</span>
+          )}
         </div>
 
-        {customerData.phone && (
-          <div className="flex flex-col">
+        {thirdPartyContacts.map((contact, idx) => (
+          <div key={idx} className="flex min-w-0 flex-col break-inside-avoid">
             <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
-              Contato
+              {contact.name || 'Contato de terceiro'}
             </span>
-            <span className="text-sm font-black text-slate-800">{customerData.phone}</span>
+            <span className="text-sm font-black text-slate-800">
+              {contact.phone || 'Telefone não informado'}
+            </span>
           </div>
-        )}
+        ))}
 
-        {customerData.cpfCnpj && (
+        {customerData?.cpfCnpj && (
           <div className="flex flex-col">
             <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
               Documento
@@ -45,21 +53,6 @@ const CustomerDataInputs = ({ customerData, isPickup, noAddress }: Props) => {
           </div>
         )}
 
-        {customerData.additionalContacts &&
-          customerData.additionalContacts.length > 0 &&
-          customerData.additionalContacts.map((contact, idx) =>
-            contact.name || contact.phone ? (
-              <div key={idx} className="flex flex-col">
-                <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider text-nowrap">
-                  Contato Adic. {idx + 1}
-                </span>
-                <span className="text-sm font-black text-slate-800 text-nowrap">
-                  {contact.name ? `${toTitleCase(contact.name)} ` : ''}
-                  {contact.phone ? `(${contact.phone})` : ''}
-                </span>
-              </div>
-            ) : null
-          )}
       </div>
 
       {showAddress && (
