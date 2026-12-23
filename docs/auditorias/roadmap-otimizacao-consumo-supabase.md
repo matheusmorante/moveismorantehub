@@ -24555,3 +24555,21 @@ A [migration 20261223152903](../../supabase/migrations/20261223152903_add_produc
 ### Avaliado e mantido sem alteração nesta rodada
 - `order_data.payments` em `read_order_summaries`: embora `missing_norm_when_legacy = 0` nos `1.446` pedidos ativos, [orderPaymentsMapper.ts](../../erp/src/pages/utils/orderMapper/orderPaymentsMapper.ts) ainda mescla `id` e `dueDate` de `rawLegacy.payments`.
 - `productDraftPersistence.ts` (`635` chamadas, `technical_specs`): faz merge de `existing.technical_specs`, exigindo leitura do objeto inteiro.
+
+
+## 23/12/2026 (rodada 3) — `notification_draft_order_count` em passagem única e triagem de próximos alvos (SCE-545)
+
+### SCE-545 — Eliminar segunda varredura e self-join em `public.notification_draft_order_count()`
+
+**Executada no Supabase operacional (`hkoxhourxwlddgsfdgws`).** `notification_draft_order_count()` somou `12.505` chamadas acumuladas (`690 s`) e `605` execuções / `110,5 s` nas últimas 24 h. A definição anterior executava duas varreduras em `public.orders` mais um self-join `o.id IN (SELECT d.id FROM public.orders AS d ...)` antes de filtrar os critérios escalares baratos, medindo `20,892 ms` e `1.007` `shared_blks_hit` em `EXPLAIN (ANALYZE, BUFFERS)`.
+
+A [migration 20261223153140](../../supabase/migrations/20261223153140_optimize_notification_draft_order_count_single_pass.sql) reescreveu a função em uma única passagem com o filtro escalar antes de `NOT public.order_list_is_test(...)`, preservando `SECURITY INVOKER`, `STABLE`, `search_path = ''`, `statement_timeout = '20s'`, owner `postgres` e ACL.
+- **Equivalência:** `29 == 29` antes e depois.
+- **Planos medidos (`EXPLAIN (ANALYZE, BUFFERS)`):** a query SQL direta usa `idx_orders_live_drafts_non_test` em `0,85 ms` e `30` `shared_blks_hit`; dentro da função (que mantém `SET statement_timeout = '20s'`, impedindo inline e gerando overhead de planejamento), caiu de `20,892 ms` (`1.007` hits) para `3,666 ms` na 1ª chamada / `9,451 ms` na 2ª (`897` hits; `2,2–5,7×` mais rápida). Reversão: restaurar a definição anterior (`md5 = a6b02bd767b6cff89e1d0b4548855b55`).
+
+### Verificações de adoção e alvos avaliados sem alteração segura imediata
+- **Adoção de índices:** `idx_products_slug_pattern` (SCE-544) já registrou `8` `idx_scan` naturais logo após a criação; `idx_orders_live_drafts_non_test` acumula `6.433` scans e `idx_people_live_phone_last8` `1.990` scans.
+- **`search_catalog_shallow('sofa', 15)`:** os ramos principais já usam os índices GIN `immutable_unaccent` (`2,357 ms` / `46` hits + `3,301 ms` / `98` hits = `5,6 ms` / `144` hits para 3 linhas). A latência da chamada via função (`56–140 ms`, `1.918` hits) concentra-se no planejamento interno PL/pgSQL (`~6,3 ms` / `~770` hits por ramo). Não foi alterada sem evidência de ganho estrutural.
+- **`inventoryStockCalculator.ts` (`3× .select('*, product_variations(*)')`):** mantido sem alteração porque `updateProduct` pode mesclar `productToUpdate.variations` no cache local e enviar o objeto para `syncProductToSupabase`, exigindo um contrato separado de patch parcial de estoque antes de estreitar a projeção.
+- **`list_order_schedule_ids('erp_schedule', '{}'::jsonb, 1, 200, true)` (`676,4 ms`, `5.175` hits):** entre `1.446` pedidos ativos, `1.245` são `fulfilled` (86%), `107` são `scheduled`/`draft` e `104` `cancelled`/`budget`; como `erp_schedule` inclui `fulfilled` por regra de produto, reduzir esse custo exige mudança estrutural (ex.: índice/filtro de janela padrão ou paginação na aba de atendidos) com aceite de negócio.
+- **`products` lista (`6651683894143764220`, `7.761,7` hits/chamada):** o índice `idx_products_live_non_test` está ativo (`0,375 ms` / `144` hits na contagem); o volume de hits restantes vem das políticas RLS múltiplas (`multiple_permissive_policies = 163`) e dos joins amplos (`product_variations(*)`, `product_categories`, `product_images`), aguardando consolidação RLS no SQL Editor e revisão dos consumidores de `/products`.
