@@ -71,9 +71,13 @@ export const getSettings = (): AppSettings => {
 };
 
 const settingsSubscribers = new Set<(settings: AppSettings) => void>();
+const SETTINGS_REMOTE_CACHE_TTL_MS = 2 * 60_000;
 let settingsRevision = 0;
 let lastRemoteRevision = -1;
 let lastRemoteSnapshot: string | null = null;
+let lastRemoteReadAt = 0;
+let lastRemoteReadSessionRevision = -1;
+let lastRemoteReadUserId: string | null = null;
 let settingsSessionRevision = 0;
 let settingsSessionUserId: string | null = null;
 let settingsSessionReady = false;
@@ -91,6 +95,9 @@ supabase.auth?.onAuthStateChange?.((_event, session) => {
   settingsSessionReady = true;
   lastRemoteRevision = -1;
   lastRemoteSnapshot = null;
+  lastRemoteReadAt = 0;
+  lastRemoteReadSessionRevision = -1;
+  lastRemoteReadUserId = null;
 });
 
 const readSettingsOnce = (revision: number, sessionRevision: number, userId: string | null) => {
@@ -125,6 +132,7 @@ export const notifySettingsSubscribers = (settings: AppSettings) => {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === SETTINGS_KEY) {
+      lastRemoteReadAt = 0;
       notifySettingsSubscribers(getSettings());
     }
   });
@@ -140,6 +148,23 @@ export const subscribeToSettings = (callback: (settings: AppSettings) => void, o
   const defaults = getDefaultSettings();
   // Initial load from localStorage for speed
   callback(getSettings());
+
+  // Passive readers reuse a recently confirmed remote read in the same session.
+  // Callers requesting confirmation (onRemoteLoad) always read fresh from Supabase.
+  const canReuseRecentRemoteRead =
+    !options?.onRemoteLoad &&
+    settingsSessionReady &&
+    lastRemoteReadAt > 0 &&
+    Date.now() - lastRemoteReadAt < SETTINGS_REMOTE_CACHE_TTL_MS &&
+    lastRemoteReadSessionRevision === settingsSessionRevision &&
+    lastRemoteReadUserId === settingsSessionUserId &&
+    lastRemoteRevision === settingsRevision;
+
+  if (canReuseRecentRemoteRead) {
+    return () => {
+      settingsSubscribers.delete(callback);
+    };
+  }
 
   // Initial load from Supabase
   let active = true; const revision = settingsRevision;
@@ -178,6 +203,9 @@ export const subscribeToSettings = (callback: (settings: AppSettings) => void, o
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(mergedSettings)); } catch { /* The remote read remains authoritative when cache is unavailable. */ }
         lastRemoteSnapshot = remoteSnapshot;
         lastRemoteRevision = settingsRevision + 1;
+        lastRemoteReadAt = Date.now();
+        lastRemoteReadSessionRevision = sessionRevision;
+        lastRemoteReadUserId = sessionUserId;
         notifySettingsSubscribers(mergedSettings);
         options?.onRemoteLoad({ confirmed: true });
       } else {
@@ -204,6 +232,7 @@ export async function saveSettings(settings: AppSettings, options?: { confirm: t
     const current = options.isCurrent ?? (() => true);
     if (!current()) return { confirmed: false, cached: false };
     settingsRevision++;
+    lastRemoteReadAt = 0;
     const uncertain = () => Object.assign(new Error('A configuração não foi confirmada. Recarregue e confira antes de repetir.'), { uncertain: true });
     let response;
     try {
@@ -225,6 +254,7 @@ export async function saveSettings(settings: AppSettings, options?: { confirm: t
     return { confirmed: true, cached };
   }
   // 1. Save to localStorage (Local First)
+  lastRemoteReadAt = 0;
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(safeSettings));
   notifySettingsSubscribers(safeSettings);
 

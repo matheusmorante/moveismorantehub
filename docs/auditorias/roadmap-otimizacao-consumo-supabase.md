@@ -24536,3 +24536,22 @@ Leitura somente leitura no projeto operacional `hkoxhourxwlddgsfdgws`. A janela 
 **Prioridade 3 — leituras e refreshes já otimizados localmente.** As mudanças SCE-539 a SCE-542 reduzem leituras repetidas de `profiles`, refreshes de notificações durante foco com Realtime saudável, polling Rede sem pendências e a projeção da consulta de pedidos do WhatsApp. A telemetria atual ainda contém as chamadas anteriores à publicação. Esta rodada as publica; a redução observável deve ser comparada em uma nova janela de 24 h.
 
 Os alertas `multiple_permissive_policies` (`163` ocorrências), `unindexed_foreign_keys` (`25`) e `unused_index` (`113`) continuam sendo avisos gerais do linter; não quantificam pressão nesta carga. Não foram alteradas políticas, índices, frequência de cron, configurações de compute ou plano. Não houve DML nem migration nova. A revisão confirma o estado remoto da migration existente. Não executei testes conforme a skill. `git diff --check` foi executado antes de publicar as alterações locais.
+
+
+## 23/12/2026 (rodada 2) — Cache TTL de `settings` no ERP e índice `slug text_pattern_ops` + `autovacuum` (SCE-543 e SCE-544)
+
+### SCE-543 — Reutilizar leitura remota confirmada de `settings` por 2 min em consumidores passivos (ERP)
+
+**Alteração local (ERP).** A linha `public.settings (id = 'app')` ocupa `75.104` bytes (`aiPrompts` `42.679` bytes + `whatsappAiAgent` `17.168` bytes = ~80% do documento) e gerou `48` leituras / `3,53 MB` estimados em 24 h (`37` em `/sales-order`, `4` em `/estoque/etiquetas`, `4` em `/delivery-schedule`, `3` em `/academia`). Em [storage.ts](../../erp/src/pages/utils/settings/storage.ts), `readSettingsOnce` deduplicava apenas chamadas simultâneas em voo; cada nova montagem/rota disparava novo `SELECT data`. O aplicativo móvel já reutiliza a leitura em sessão em `appSettingsCache.ts`.
+
+Adicionado TTL em memória `SETTINGS_REMOTE_CACHE_TTL_MS = 2 * 60_000` para leitores passivos (`subscribeToSettings` sem `options?.onRemoteLoad`), mantendo consulta imediata ao servidor para os três chamadores que exigem confirmação (`useWhatsAppAiAgentSwitch.ts`, `useSettingsForm.ts`, `MobileLabelsPage.tsx`), e invalidando o cache em `onAuthStateChange`, evento `storage` entre abas e `saveSettings`. Reversão: remover o guard `canReuseRecentRemoteRead` e as variáveis de timestamp em `storage.ts`.
+
+### SCE-544 — Índice `idx_products_slug_pattern` e `autovacuum`/`ANALYZE` em 3 tabelas sem análise manual
+
+**Executada no Supabase operacional (`hkoxhourxwlddgsfdgws`).** Em `pg_stat_statements`, a consulta de unicidade de slug de [uniqueSlug.ts](../../shared-utils/core/uniqueSlug.ts) (`slug LIKE 'prefixo%'`) somava `750` chamadas, `130.579` buffer hits e `11.122,8 ms` acumulados por falta de índice com `text_pattern_ops`. Em `EXPLAIN (ANALYZE, BUFFERS)` para `'sofa%'`: caiu de `Seq Scan` (`cost = 140,22`, `132` `shared hit`, `516` linhas descartadas) para `Bitmap Index Scan` via `idx_products_slug_pattern` (`56 kB`, `cost = 28,47` `-79,7%`, `27 hit + 3 read = 30` blocos frios `-77,3%`, `0` linhas descartadas).
+
+A [migration 20261223152903](../../supabase/migrations/20261223152903_add_products_slug_pattern_index_and_tune_stale_autovacuum.sql) também ajustou `autovacuum` (`vacuum/analyze scale_factor = 0,05`, `threshold = 25`) e executou `ANALYZE` em `dashboard_sales_daily` (`22,5%` dead), `nfe_outbound_attempts` (`25,8%` dead, `2.366` seq_scans) e `attribute_values` (`14,5%` dead), além de `ANALYZE public.products`. Reversão: `DROP INDEX IF EXISTS public.idx_products_slug_pattern` e `ALTER TABLE ... RESET (...)` nas 3 tabelas.
+
+### Avaliado e mantido sem alteração nesta rodada
+- `order_data.payments` em `read_order_summaries`: embora `missing_norm_when_legacy = 0` nos `1.446` pedidos ativos, [orderPaymentsMapper.ts](../../erp/src/pages/utils/orderMapper/orderPaymentsMapper.ts) ainda mescla `id` e `dueDate` de `rawLegacy.payments`.
+- `productDraftPersistence.ts` (`635` chamadas, `technical_specs`): faz merge de `existing.technical_specs`, exigindo leitura do objeto inteiro.
