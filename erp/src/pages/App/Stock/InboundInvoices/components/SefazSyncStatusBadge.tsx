@@ -188,16 +188,26 @@ export const SefazSyncStatusBadge: React.FC<SefazSyncStatusBadgeProps> = ({ onSy
       requestScienceProcessing();
       await recoverMissingNsu();
     })();
+    const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
     const interval = setInterval(() => {
-      void syncIfDue();
-    }, 45000); // Polling leve a cada 45 segundos para atualizar o indicador
+      if (isVisible()) void syncIfDue();
+    }, 45000); // Polling leve a cada 45 segundos apenas com a aba visível
     const recoveryInterval = setInterval(() => {
-      void recoverMissingNsu();
+      if (isVisible()) void recoverMissingNsu();
     }, NSU_RECOVERY_CHECK_INTERVAL_MS);
+    const handleVisibility = () => {
+      if (isVisible()) void syncIfDue();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
     return () => {
       scienceQueueMounted.current = false;
       clearInterval(interval);
       clearInterval(recoveryInterval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
       if (scienceRetryTimer.current) clearTimeout(scienceRetryTimer.current);
       scienceRetryTimer.current = null;
     };

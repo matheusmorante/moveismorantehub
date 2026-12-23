@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { AppState, View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { AlertTriangle, RefreshCw } from 'lucide-react-native';
 import * as stockService from '../../../../services/stockService';
 
@@ -208,14 +208,21 @@ export const SefazSyncStatusBadge: React.FC<Props> = ({ isDarkMode, onSyncSucces
       requestScienceProcessing();
       await recoverMissingNsu();
     })();
+    let isActive = AppState.currentState === 'active';
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      const becameActive = !isActive && nextState === 'active';
+      isActive = nextState === 'active';
+      if (becameActive) void syncIfDue();
+    });
     const interval = setInterval(() => {
-      void syncIfDue();
-    }, 45000); // Polling leve a cada 45 segundos
+      if (isActive) void syncIfDue();
+    }, 45000); // Polling leve a cada 45 segundos apenas com o app ativo
     const recoveryInterval = setInterval(() => {
-      void recoverMissingNsu();
+      if (isActive) void recoverMissingNsu();
     }, NSU_RECOVERY_CHECK_INTERVAL_MS);
     return () => {
       scienceQueueMounted.current = false;
+      appStateSub.remove();
       clearInterval(interval);
       clearInterval(recoveryInterval);
       if (scienceRetryTimer.current) clearTimeout(scienceRetryTimer.current);

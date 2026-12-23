@@ -66,7 +66,7 @@ export const NavigationRailFooter: React.FC<NavigationRailFooterProps> = memo(({
     let lastResumeRefreshAt = 0;
     const startInterval = () => {
       if (intervalId === undefined && document.visibilityState !== 'hidden') {
-        intervalId = window.setInterval(() => void refreshQuota(), 30_000);
+        intervalId = window.setInterval(() => void refreshQuota(), 120_000);
       }
     };
     const stopInterval = () => {
@@ -82,7 +82,7 @@ export const NavigationRailFooter: React.FC<NavigationRailFooterProps> = memo(({
       }
       startInterval();
       const now = Date.now();
-      if (now - lastResumeRefreshAt >= 1_000) {
+      if (now - lastResumeRefreshAt >= 30_000) {
         lastResumeRefreshAt = now;
         void refreshQuota();
       }

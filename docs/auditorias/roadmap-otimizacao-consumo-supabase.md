@@ -24573,3 +24573,67 @@ A [migration 20261223153140](../../supabase/migrations/20261223153140_optimize_n
 - **`inventoryStockCalculator.ts` (`3× .select('*, product_variations(*)')`):** mantido sem alteração porque `updateProduct` pode mesclar `productToUpdate.variations` no cache local e enviar o objeto para `syncProductToSupabase`, exigindo um contrato separado de patch parcial de estoque antes de estreitar a projeção.
 - **`list_order_schedule_ids('erp_schedule', '{}'::jsonb, 1, 200, true)` (`676,4 ms`, `5.175` hits):** entre `1.446` pedidos ativos, `1.245` são `fulfilled` (86%), `107` são `scheduled`/`draft` e `104` `cancelled`/`budget`; como `erp_schedule` inclui `fulfilled` por regra de produto, reduzir esse custo exige mudança estrutural (ex.: índice/filtro de janela padrão ou paginação na aba de atendidos) com aceite de negócio.
 - **`products` lista (`6651683894143764220`, `7.761,7` hits/chamada):** o índice `idx_products_live_non_test` está ativo (`0,375 ms` / `144` hits na contagem); o volume de hits restantes vem das políticas RLS múltiplas (`multiple_permissive_policies = 163`) e dos joins amplos (`product_variations(*)`, `product_categories`, `product_images`), aguardando consolidação RLS no SQL Editor e revisão dos consumidores de `/products`.
+
+
+## 23/12/2026 (rodada 4) — Auditoria de `list_order_page_ids` e script manual de consolidação RLS (SCE-546)
+
+### SCE-546 — Script pronto para consolidação das políticas permissivas redundantes (SQL Editor)
+
+**Script gerado (aguarda execução manual no SQL Editor).** Como `apply_migration` via MCP sofre timeout de `3m0s` com `DROP POLICY`, foi gerado [sql-manual-consolidacao-rls-2026-12-23.sql](sql-manual-consolidacao-rls-2026-12-23.sql) a partir de `pg_policies` do projeto operacional `hkoxhourxwlddgsfdgws`.
+- Cobre todas as `32` tabelas com sobreposição real por `(role, action)`, preservando roles, `USING` e `WITH CHECK` efetivos, além dos guards verificados por `cleanup_stale_dashboard_drafts`, `get_dashboard_metrics` e `get_dashboard_sales_summary` (nenhuma `RESTRICTIVE` adicionada).
+- Envolve `is_administrator()` em `(SELECT public.is_administrator())` nas políticas recriadas de `settings`, `ncm_aliases` e `ncm_correlations`, e `app_private.has_manage_promotions_permission()` em `(SELECT ...)` em `promotions`/`promotion_items`.
+- `api_usage_daily`, `api_usage_logs`, `attribute_dependency_alternatives`, `site_element_announcement_bars` e `site_element_models` foram inspecionadas e já possuem roles disjuntos (`anon` vs `authenticated`).
+- A execução do script deve ser feita manualmente no SQL Editor e conferida em seguida via `get_issues` (`multiple_permissive_policies`) e pela query de verificação no final do arquivo.
+
+### Auditoria de `public.list_order_page_ids` (sem alteração arriscada)
+- 1ª chamada fria na sessão: `446,481 ms` (`4.949` hits); chamadas aquecidas: `24,32–44,88 ms` (`4.949` hits).
+- O plano SQL direto usa `idx_orders_erp_live_non_test_cover` (`17,2 ms`, `3.490` hits), pois `o.deleted` e `o.order_data` são lidos no heap para normalização. Os `1.459` hits adicionais da função vêm do planejamento dinâmico (`EXECUTE format`).
+- Uma tentativa de substituir `o.order_data` por subqueries escalares por PK em `normalized` piorou os hits (`3.490 -> 6.112`, por subplano `idx_orders_deleted` com `2.622` hits) e foi descartada.
+- Status de publicação da rodada anterior: commit `be73479b5` (**SCE-545**) enviado para `origin/main`.
+
+
+## 23/12/2026 (rodada 5) — Auditoria global (`calls`, `WAL`, `disk reads`, `realtime`, 7 d) e cortes em `anon` SSR + pollings (SCE-547 a SCE-551)
+
+Auditoria complementar em `hkoxhourxwlddgsfdgws` (`pg_stat_statements` desde `2026-12-10`, telemetria 7 d `322,09 MB` / `23.576` execuções no ERP, partições `realtime.messages_2026_12_21` `4.887` msgs / `2026_12_22` `4.552` msgs):
+- **Maiores volumes de chamadas (aplicação):** `site_element_announcement_bars` (`anon`, **`22.679`** chamadas, `75.037` hits), `profiles` (`authenticated`, `15.586`, já endereçada na SCE-539), `notification_draft_order_count` (`12.545`, SCE-545), `public_catalog_product_detail_with_campaign_compact` (`7.913`), `site_element_models` (`anon`, **`5.828`**, `62.923` hits).
+- **Maiores geradores de WAL:** `create_order_with_inventory_transaction` (`107,97 MB`), `customer_support_receive_message_echo` (`101,99 MB`), `flush_supabase_telemetry` (**`89,55 MB`**, `4.730` chamadas — também **#1 em leituras de disco: `1.142`**), `customer_support_receive_message_with_ai_job` (`89,02 MB`), `apply_ncm_catalog_sync` (`75,16 MB`).
+- **Realtime Broadcast:** todos os triggers `broadcast_table_refresh` já operam `FOR EACH STATEMENT`; as contagens (`1.872` / `1.284` em `erp-order-items-refresh`, `1.027` / `798` em `erp-orders-refresh`, `741` / `795` em `erp-whatsapp-conversations-refresh`) refletem comandos distintos de criação/edição.
+
+### Otimizações locais aplicadas nesta rodada
+- **SCE-547 (Catálogo Digital — `22.679` chamadas `anon`):** [server.tsx](../../digital-catalog/src/features/announcement-bar/server.tsx) trocou `cache: 'no-store'` por `next: { revalidate: 60 }`. Expiração no segundo exato permanece garantida por `AnnouncementExpiry` no cliente. Reversão: voltar `cache: 'no-store'`.
+- **SCE-548 (ERP — #1 `disk reads` e #3 `WAL`):** [queryGuard.ts](../../erp/src/services/monitoring/queryGuard.ts) ampliou `flushInterval` de `600_000 ms` (10 min) para `1_200_000 ms` (20 min), reduzindo ~50% de flushes/WAL/leituras mantendo todos os totais e histogramas em memória. Reversão: voltar `600000`.
+- **SCE-549 (ERP — polling IA):** [openAiQuotaService.ts](../../erp/src/pages/utils/aiService/openAiQuotaService.ts) ampliou `CACHE_TTL_MS` (`20 s -> 60 s`), `POLL_INTERVAL_MS` (`30 s -> 120 s`), passou a pular checagens com aba oculta e atualizar no retorno à visibilidade. Reversão: restaurar `20_000`/`30_000`.
+- **SCE-550 (ERP — polling WhatsApp):** [NavigationRailFooter.tsx](../../erp/src/pages/App/CustomerSupport/components/navigationRail/NavigationRailFooter.tsx) ampliou o polling visível (`30 s -> 120 s`) e o cooldown de resume (`1 s -> 30 s`), mantendo `refreshAfterSend` imediato ao enviar. Reversão: restaurar `30_000`/`1_000`.
+- **SCE-551 (ERP — painel de uso IA):** [AiUsageDashboardPanel.tsx](../../erp/src/pages/App/Settings/components/ai/AiUsageDashboardPanel.tsx) passou a pular os 3 `COUNT(*)` paralelos em `api_usage_logs` quando a aba está oculta, retomar na visibilidade e ampliar o intervalo (`60 s -> 120 s`). Reversão: restaurar `60000`.
+
+### Mantidos para decisão explícita
+- **`digital-catalog/src/features/carousel-banners/server.ts` (`5.828` chamadas `anon`):** possui comentário explícito exigindo que ativação de banner no ERP apareça na próxima requisição da vitrine (`cache: 'no-store'`). Mantido intacto até confirmação do usuário sobre aceitar `revalidate: 60` ou webhook de revalidação.
+- **`sql-manual-consolidacao-rls-2026-12-23.sql` (SCE-546):** segue pendente de execução manual no SQL Editor.
+- **`public.supabase_telemetry`:** tabela com `43,5 MB` (~20% do banco); a SCE-548 desacelera novas gravações pela metade sem alterar retenção ou métricas.
+
+
+## 23/12/2026 (rodada 6) — Cache dos banners do catálogo e pausa em segundo plano do `SefazSyncStatusBadge` (SCE-552 e SCE-553)
+
+### SCE-552 — Revalidação de 60 s nos banners do carrossel (`site_element_models`, `5.828` chamadas `anon`)
+**Executada (com confirmação explícita do operador).** [server.ts](../../digital-catalog/src/features/carousel-banners/server.ts) trocou `cache: 'no-store'` por `next: { revalidate: 60 }`. Substitui a pendência registrada na SCE-547..551. Reversão: restaurar `cache: 'no-store'`.
+
+### SCE-553 — Pausar polling de `SefazSyncStatusBadge` em aba oculta / app em background (ERP + Mobile, paridade §17)
+**Executada.** Os indicadores [ERP](../../erp/src/pages/App/Stock/InboundInvoices/components/SefazSyncStatusBadge.tsx) e [Mobile](../../mobile/src/features/stock/invoices/components/SefazSyncStatusBadge.tsx) mantinham `setInterval` de `45 s` (`syncIfDue`) e `5 min` (`recoverMissingNsu`) mesmo em segundo plano. Agora só consultam com aba `visible` / `AppState === 'active'` e retomam `syncIfDue()` imediatamente ao retornar. Regras, botões, passos operacionais e lógica fiscal SEFAZ permanecem inalterados (sem necessidade de alterar o guia prático do estoque). Reversão: remover os guards de visibilidade/`AppState`.
+
+### Alvos inspecionados sem alteração
+- `digital-catalog/src/app/produto/[slug]/page.tsx`: mantém `dynamic = 'force-dynamic'` por requisito explícito de ocultação imediata do ERP.
+- `mobile/src/features/logistics/hooks/useDriverLocation.ts` e `DeliveryPreparationScreen.tsx`: os `setInterval` de `5 s` checam apenas status local de GPS (`getLocationAccessStatus`), sem acesso ao Supabase.
+- `erp/src/pages/App/SalesOrder/OrderHistoryList/components/CancelScheduledSaleButton.tsx`: precisa do pedido completo para abrir edição/emissão da devolução vinculada.
+
+
+## 23/12/2026 (rodada 7) — Polling de conversas WhatsApp e `autovacuum` de `products`/`metrics` (SCE-554 e SCE-555)
+
+### SCE-554 — Reduzir polling de fallback e rajada de foco em `useConversationsPolling.ts` (ERP)
+**Executada localmente.** [useConversationsPolling.ts](../../erp/src/pages/App/CustomerSupport/hooks/conversations/useConversationsPolling.ts) disparava refresh a cada `30 s` mesmo com o canal Broadcast privado `erp-whatsapp-conversations-refresh` ativo, e sem cooldown entre eventos simultâneos `focus` + `visibilitychange`. Ajustado para `90 s` como fallback de segurança e cooldown de `10 s` no retorno de foco/visibilidade. Reversão: restaurar `30000` e remover `lastResumeRefreshAt`.
+
+### SCE-555 — `autovacuum` e `ANALYZE` em `products`, `dashboard_daily_metrics` e `product_supplier_codes`
+**Executada no Supabase operacional (`hkoxhourxwlddgsfdgws`).** A [migration 20261223154449](../../supabase/migrations/20261223154449_tune_products_and_metrics_autovacuum.sql) ajustou `autovacuum` (`vacuum/analyze scale_factor = 0,05`, `threshold = 25`) e executou `ANALYZE` em `products` (`19,5%` dead, `354.476` `idx_scan`), `dashboard_daily_metrics` (`14,4%` dead, `last_analyze = null`) e `product_supplier_codes` (`19,1%` dead, `last_autovacuum = null`). Reversão: `ALTER TABLE ... RESET (...)` nas 3 tabelas.
+
+### Verificações extras
+- `digital-catalog/src/lib/store-settings-cache.ts`: já possui cache em memória de `10 min` (`store_style_settings`).
+- `mobile/src/features/stock/labels/useMobileLabelSession.ts`: o timer de `60 s` chama apenas `getSession()` local e só renova quando faltam `< 90 s` para expirar.

@@ -49,9 +49,10 @@ class QueryGuard {
   }
 
   private startTimers() {
-    // A cada 10 minutos, salva os dados agregados no Supabase e limpa o buffer local
+    // A cada 20 minutos, salva os dados agregados no Supabase e limpa o buffer local
+    // (preserva todos os totais e histogramas com metade das escritas/WAL).
     if (!this.flushInterval) {
-      this.flushInterval = setInterval(() => this.flush(), 600000);
+      this.flushInterval = setInterval(() => this.flush(), 1_200_000);
     }
 
     // Descarta janelas sem atividade; as anomalias são verificadas em cada resposta.

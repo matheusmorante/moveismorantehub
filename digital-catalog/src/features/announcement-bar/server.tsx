@@ -19,7 +19,7 @@ async function getStorefrontAnnouncementBar(): Promise<AnnouncementBarRow | null
   try {
     const response = await fetch(url, {
       headers: { apikey: supabaseAnonKey },
-      cache: 'no-store',
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) return null;

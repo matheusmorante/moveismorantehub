@@ -22,8 +22,8 @@ export async function getStorefrontCarouselBanners(): Promise<StorefrontCarousel
   try {
     const response = await fetch(url, {
       headers: { apikey: supabaseAnonKey },
-      // An ERP activation must be visible on the next storefront request.
-      cache: 'no-store',
+      // Cache curto de 60 s confirmado pelo operador para reduzir leituras anon SSR.
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) return [];

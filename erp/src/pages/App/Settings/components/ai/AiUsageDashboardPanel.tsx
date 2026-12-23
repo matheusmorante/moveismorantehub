@@ -11,11 +11,25 @@ export const AiUsageDashboardPanel: React.FC = () => {
   });
 
   useEffect(() => {
-    loadUsage();
-    // O painel é informativo; atualizar a cada minuto mantém a leitura atual
-    // sem consultar todo o histórico diário de uso a cada 10 segundos.
-    const interval = setInterval(loadUsage, 60000);
-    return () => clearInterval(interval);
+    const runIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void loadUsage();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void loadUsage();
+    };
+    runIfVisible();
+    // Painel informativo: atualiza a cada 2 minutos apenas com a aba visível.
+    const interval = setInterval(runIfVisible, 120_000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, []);
 
   const loadUsage = async () => {

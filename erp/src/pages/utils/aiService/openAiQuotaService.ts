@@ -14,7 +14,8 @@ export interface AiQuotaStatus {
 const QUOTA_COOLDOWN_KEY = 'morante_ai_quota_exhausted_until';
 let cachedStatus: AiQuotaStatus | null = null;
 let lastCheckTime = 0;
-const CACHE_TTL_MS = 20_000;
+const CACHE_TTL_MS = 60_000;
+const POLL_INTERVAL_MS = 120_000;
 
 export const recordAiQuotaExhausted = (cooldownMinutes = 15) => {
   try {
@@ -124,6 +125,7 @@ export const useAiQuotaStatus = () => {
   useEffect(() => {
     let active = true;
     const check = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const result = await checkAiQuotaStatus();
         if (active) setStatus(result);
@@ -131,11 +133,20 @@ export const useAiQuotaStatus = () => {
         if (active) setLoading(false);
       }
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
     void check();
-    const interval = setInterval(check, 30_000);
+    const interval = setInterval(check, POLL_INTERVAL_MS);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
     return () => {
       active = false;
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
   }, []);
 
