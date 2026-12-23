@@ -5,7 +5,10 @@ import { supabase } from '../services/supabaseClient';
 import { completeGoogleSignIn } from '../services/auth/googleAuth';
 import { resolveMobileUserProfile } from '../services/auth/mobileAuthProfile';
 import { offlineSyncManager } from '../services/offline/offlineSyncManager';
-import { shouldRunAuthSessionMaintenance } from '../../../shared-utils/auth/authSessionPolicy';
+import {
+  shouldRunAuthSessionMaintenance,
+  shouldSkipProfileRefreshOnTokenRefresh,
+} from '../../../shared-utils/auth/authSessionPolicy';
 import { getCachedPasswordConfigured } from '../../../shared-utils/auth/passwordCredentialCache';
 import { withTimeout } from '../../../shared-utils/core/withTimeout';
 import {
@@ -76,6 +79,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [loadingProfile, setLoadingProfile] = useState(() => !resolveWebDevOverrideProfile());
   const authSyncId = useRef(0);
   const resolvedSessionUserIdRef = useRef<string | null>(null);
+  const resolvedProfileAtRef = useRef<number>(0);
 
   const {
     passwordCredentialStatus,
@@ -102,6 +106,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       const previousUserId = resolvedSessionUserIdRef.current ?? userProfile?.id ?? undefined;
       resolvedSessionUserIdRef.current = null;
+      resolvedProfileAtRef.current = 0;
       offlineSyncManager.setCurrentUserId(null);
       await supabase.auth.signOut();
       setUserProfile(null);
@@ -129,7 +134,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (isCurrentSync()) setLoadingProfile(true);
       const profileRequest = resolveMobileUserProfile(session).then((profile) => {
-        if (isCurrentSync()) setUserProfile(profile);
+        if (isCurrentSync()) {
+          if (session?.user?.id && profile) {
+            resolvedSessionUserIdRef.current = session.user.id;
+            resolvedProfileAtRef.current = Date.now();
+          }
+          setUserProfile(profile);
+        }
         return profile;
       });
       const profile = await withTimeout(
@@ -151,6 +162,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       } else if (isCurrentSync() && !session?.user) {
         resolvedSessionUserIdRef.current = null;
+        resolvedProfileAtRef.current = 0;
         setPasswordCredentialStatus('idle');
       }
     } catch (err) {
@@ -221,9 +233,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         event === 'SIGNED_IN' &&
         Boolean(session?.user?.id) &&
         resolvedSessionUserIdRef.current === session?.user?.id;
-      const runSessionMaintenance = shouldRunAuthSessionMaintenance(
-        isDuplicateSignedIn ? 'TOKEN_REFRESHED' : event
-      );
+      const normalizedEvent = isDuplicateSignedIn ? 'TOKEN_REFRESHED' : event;
+      const runSessionMaintenance = shouldRunAuthSessionMaintenance(normalizedEvent);
+      if (
+        shouldSkipProfileRefreshOnTokenRefresh(
+          normalizedEvent,
+          resolvedSessionUserIdRef.current,
+          session?.user?.id,
+          resolvedProfileAtRef.current
+        )
+      ) {
+        return;
+      }
       if (session?.user && runSessionMaintenance) {
         setPasswordCredentialStatus(
           getCachedPasswordConfigured(session.user.id) ? 'configured' : 'checking'
@@ -232,6 +253,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (event === 'SIGNED_OUT') resetPasswordCredentialState(resolvedSessionUserIdRef.current ?? undefined);
         else setPasswordCredentialStatus('idle');
         resolvedSessionUserIdRef.current = null;
+        resolvedProfileAtRef.current = 0;
       }
       setTimeout(() => {
         void syncAuthProfile(session, runSessionMaintenance);

@@ -13,7 +13,55 @@ interface RedeTransactionStatusResponse {
   returnCode?: string | null;
 }
 
+export const REDE_SYNC_STORAGE_KEY = 'morantehub_rede_sync_state';
+export const REDE_SYNC_PENDING_INTERVAL_MS = 5 * 60_000;
+export const REDE_SYNC_IDLE_INTERVAL_MS = 30 * 60_000;
+export const REDE_SYNC_REQUESTED_EVENT = 'morantehub:rede-sync-requested';
+
+interface RedeSyncState {
+  lastCheckAt: number;
+  hasPending: boolean;
+}
+
+const readRedeSyncState = (): RedeSyncState | null => {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(REDE_SYNC_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RedeSyncState>;
+    if (typeof parsed.lastCheckAt !== 'number' || typeof parsed.hasPending !== 'boolean') {
+      return null;
+    }
+    return { lastCheckAt: parsed.lastCheckAt, hasPending: parsed.hasPending };
+  } catch {
+    return null;
+  }
+};
+
+const writeRedeSyncState = (state: RedeSyncState): void => {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(REDE_SYNC_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota/access errors
+  }
+};
+
+export const markRedeTransactionPending = (): void => {
+  writeRedeSyncState({ lastCheckAt: 0, hasPending: true });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(REDE_SYNC_REQUESTED_EVENT));
+  }
+};
+
 export const redeConciliationService = {
+  shouldRunSync(now: number = Date.now()): boolean {
+    const state = readRedeSyncState();
+    if (!state || state.lastCheckAt <= 0) return true;
+    const cooldownMs = state.hasPending ? REDE_SYNC_PENDING_INTERVAL_MS : REDE_SYNC_IDLE_INTERVAL_MS;
+    return now - state.lastCheckAt >= cooldownMs;
+  },
+
   /**
    * Consulta o status de uma transação específica na Rede
    */
@@ -84,19 +132,27 @@ export const redeConciliationService = {
    * Busca todas as transações pendentes e atualiza o status
    */
   async syncPendingTransactions() {
-    const { data: pending } = await supabase
+    const { data: pending, error } = await supabase
       .from('rede_transactions')
       .select('tid, order_id, amount, payment_method')
       .eq('status', 'pending')
       .eq('payment_method', 'pix');
 
-    if (!pending || pending.length === 0) return;
+    if (error) return;
 
-    for (const tx of pending) {
+    const rows = pending ?? [];
+    if (rows.length === 0) {
+      writeRedeSyncState({ lastCheckAt: Date.now(), hasPending: false });
+      return;
+    }
+
+    let stillHasPending = false;
+    for (const tx of rows) {
       const status = await this.checkTransactionStatus(tx.tid);
       if (status && (status.returnCode === '00' || status.returnCode === '0')) {
         await this.reconcileApprovedTransaction({ ...tx, ...status });
       } else {
+        stillHasPending = true;
         // Atualiza apenas a data da última checagem
         await supabase
           .from('rede_transactions')
@@ -104,5 +160,6 @@ export const redeConciliationService = {
           .eq('tid', tx.tid);
       }
     }
+    writeRedeSyncState({ lastCheckAt: Date.now(), hasPending: stillHasPending });
   },
 };

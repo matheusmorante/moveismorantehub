@@ -1,7 +1,11 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { crmIntelligenceService, CustomerDesire } from '@/pages/utils/aiService/crmIntelligenceService';
-import { redeConciliationService } from '@/services/finance/redeConciliationService';
+import {
+  REDE_SYNC_PENDING_INTERVAL_MS,
+  REDE_SYNC_REQUESTED_EVENT,
+  redeConciliationService,
+} from '@/services/finance/redeConciliationService';
 import { SupabaseAnomalyNotification } from '../types';
 
 interface UseGlobalAppEventsOptions {
@@ -57,21 +61,28 @@ export function useGlobalAppEvents({ isAdmin = false }: UseGlobalAppEventsOption
   }, [isAdmin]);
 
   useEffect(() => {
-    // Polling de transações Rede a cada 5 minutos somente com aba visível e sem sobreposição.
+    // Polling de transações Rede compartilhado entre abas (5 min com pendência, 30 min ocioso),
+    // somente com aba visível e sem sobreposição.
     let inFlight = false;
-    const runSync = () => {
+    const runSync = (force = false) => {
       if (inFlight) return;
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (!force && !redeConciliationService.shouldRunSync()) return;
       inFlight = true;
       Promise.resolve(redeConciliationService.syncPendingTransactions()).finally(() => {
         inFlight = false;
       });
     };
 
-    const syncInterval = setInterval(runSync, 300000);
-    runSync();
+    const handleSyncRequested = () => runSync(true);
+    const syncInterval = setInterval(() => runSync(false), REDE_SYNC_PENDING_INTERVAL_MS);
+    window.addEventListener(REDE_SYNC_REQUESTED_EVENT, handleSyncRequested);
+    runSync(false);
 
-    return () => clearInterval(syncInterval);
+    return () => {
+      clearInterval(syncInterval);
+      window.removeEventListener(REDE_SYNC_REQUESTED_EVENT, handleSyncRequested);
+    };
   }, []);
 
   return {

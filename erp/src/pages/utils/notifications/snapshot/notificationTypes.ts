@@ -24,4 +24,5 @@ export type MatchNotificationSummary = {
 export const NOTIFICATION_READ_STORAGE_KEY = 'pdv_notifications_read';
 export const NOTIFICATION_SNAPSHOT_FRESH_MS = 30_000;
 export const NOTIFICATION_FOCUS_REFRESH_COOLDOWN_MS = 60_000;
+export const NOTIFICATION_FOCUS_REFRESH_HEALTHY_COOLDOWN_MS = 5 * 60_000;
 export const NOTIFICATION_RECONNECT_BATCH_WINDOW_MS = 10_000;

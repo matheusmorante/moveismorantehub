@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/pages/utils/supabaseConfig';
-import { shouldRunAuthSessionMaintenance } from '../../../../shared-utils/auth/authSessionPolicy';
+import {
+  shouldRunAuthSessionMaintenance,
+  shouldSkipProfileRefreshOnTokenRefresh,
+} from '../../../../shared-utils/auth/authSessionPolicy';
 import { getCachedPasswordConfigured } from '../../../../shared-utils/auth/passwordCredentialCache';
 import { withTimeout } from '../../../../shared-utils/core/withTimeout';
 import { waitForAuthOperation } from '../../../../shared-utils/auth/authOperationTimeout';
@@ -54,6 +57,8 @@ export function useAuthSession({
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const profileResolvedUserIdRef = useRef<string | null>(null);
+  const profileResolvedAtRef = useRef<number>(0);
+  const resolvedProfileRef = useRef<Profile | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -109,7 +114,11 @@ export function useAuthSession({
       }
       const previousResolvedUserId = profileResolvedUserIdRef.current;
       const previousResolvedUserEmail = user?.email ?? undefined;
-      if (!newUser) profileResolvedUserIdRef.current = null;
+      if (!newUser) {
+        profileResolvedUserIdRef.current = null;
+        profileResolvedAtRef.current = 0;
+        resolvedProfileRef.current = null;
+      }
       setUser(newUser);
 
       if (newUser) {
@@ -123,15 +132,27 @@ export function useAuthSession({
         }
 
         try {
-          const resolvedProfile = await fetchUserProfile({
-            user: newUser,
-            syncEmployee: runSessionMaintenance,
-          });
+          const skipProfileFetch = shouldSkipProfileRefreshOnTokenRefresh(
+            source,
+            profileResolvedUserIdRef.current,
+            newUser.id,
+            profileResolvedAtRef.current
+          );
+          const resolvedProfile = skipProfileFetch
+            ? resolvedProfileRef.current
+            : await fetchUserProfile({
+                user: newUser,
+                syncEmployee: runSessionMaintenance,
+              });
 
           if (resolvedProfile) {
             profileResolvedUserIdRef.current = newUser.id;
+            resolvedProfileRef.current = resolvedProfile;
+            if (!skipProfileFetch) profileResolvedAtRef.current = Date.now();
             setProfile(resolvedProfile);
           } else {
+            profileResolvedAtRef.current = 0;
+            resolvedProfileRef.current = null;
             setProfile(null);
           }
 
@@ -335,6 +356,8 @@ export function useAuthSession({
     clearTestArtifactContext();
     clearEmployeeSyncCache(signedOutUserEmail);
     profileResolvedUserIdRef.current = null;
+    profileResolvedAtRef.current = 0;
+    resolvedProfileRef.current = null;
     setUser(null);
     setProfile(null);
     resetRoleMode();

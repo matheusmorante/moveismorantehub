@@ -95,7 +95,7 @@ export async function handleConsultarMeusPedidos(
   const { data: rows, error } = await supabase
     .from('orders')
     .select(
-      'id, order_number, order_index, status, order_type, customer_name, total_amount, scheduled_date, delivery_method, delivery_status, items, order_data'
+      'id, order_number, order_index, status, order_type, customer_name, total_amount, scheduled_date, delivery_method, delivery_status, items, order_data_items:order_data->items'
     )
     .or('deleted.is.null,deleted.eq.false')
     .eq('customer_id', customerId)
@@ -122,8 +122,8 @@ export async function handleConsultarMeusPedidos(
   const pedidos = rows.map((r: any) => {
     const rawItems = Array.isArray(r.items)
       ? r.items
-      : Array.isArray(r.order_data?.items)
-        ? r.order_data.items
+      : Array.isArray(r.order_data_items)
+        ? r.order_data_items
         : [];
     return {
       numeroPedido: String(r.order_number ?? r.order_index ?? ''),

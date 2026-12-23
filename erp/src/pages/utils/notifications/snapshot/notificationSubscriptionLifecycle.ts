@@ -17,6 +17,7 @@ import {
 } from '../../../../../../shared-utils/realtime/operationalRefreshTopics';
 import {
   NOTIFICATION_FOCUS_REFRESH_COOLDOWN_MS,
+  NOTIFICATION_FOCUS_REFRESH_HEALTHY_COOLDOWN_MS,
   NOTIFICATION_RECONNECT_BATCH_WINDOW_MS,
 } from './notificationTypes';
 
@@ -154,7 +155,11 @@ export const startNotificationListeners = () => {
       refresh(refreshProducts, refreshOrders, refreshMatches);
       return;
     }
-    if (!s.fetchedAt || Date.now() - s.fetchedAt >= NOTIFICATION_FOCUS_REFRESH_COOLDOWN_MS) {
+    const focusCooldownMs =
+      channelReady && !hasUndeliveredOrderChange
+        ? NOTIFICATION_FOCUS_REFRESH_HEALTHY_COOLDOWN_MS
+        : NOTIFICATION_FOCUS_REFRESH_COOLDOWN_MS;
+    if (!s.fetchedAt || Date.now() - s.fetchedAt >= focusCooldownMs) {
       refresh(true, true, true);
     }
   };

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 // import QRCode from 'qrcode.react';
 import { supabase } from '@/pages/utils/supabaseConfig';
 import { toast } from 'react-toastify';
+import { markRedeTransactionPending } from '@/services/finance/redeConciliationService';
 
 interface PixPaymentModalProps {
   isOpen: boolean;
@@ -49,6 +50,7 @@ export const PixPaymentModal: React.FC<PixPaymentModalProps> = ({
         qrCodeImage: data.qrCodeImage,
         tid: data.tid,
       });
+      markRedeTransactionPending();
       setTimeLeft(1200);
     } catch (err: any) {
       console.error('Erro Pix:', err);
