@@ -6,8 +6,9 @@ import { supabase } from '@/lib/supabase/client';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { submittedSearchFormSchema } from '@/shared-utils/lookupFormSchemas';
 import { toast } from 'sonner';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogCategoriesQuery } from '@/lib/catalog-menu-queries';
+import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 import {
   filterPublicCatalogSuggestions,
   isCatalogSearchLongEnough,
@@ -18,6 +19,7 @@ import {
 export function useSearch() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const currentSearchParam = searchParams?.get('search') || '';
 
   const [isOpen, setIsOpen] = useState(false);
@@ -85,6 +87,7 @@ export function useSearch() {
     setLoadingSuggestions(true);
     setShowSuggestions(true);
     let isCurrent = true;
+    const abortController = new AbortController();
 
     const timer = setTimeout(async () => {
       try {
@@ -126,54 +129,67 @@ export function useSearch() {
         const environments = matched.filter((c) => c.type === 'environment').slice(0, 5);
         const categories = matched.filter((c) => c.type === 'category').slice(0, 5);
 
-        // Sugestões usam a mesma busca do catálogo, com a página limitada a vinte.
-        const { data: searchRows, error: prodErr } = await supabase.rpc(
-          'search_catalog_product_page',
-          {
-            p_search: values.search,
-            p_category_ids: null,
-            p_environment_category_ids: null,
-            p_type: 'all',
-            p_min_price: 0,
-            p_max_price: 10000,
-            p_page: 1,
-            p_page_size: MAX_PRODUCT_SEARCH_SUGGESTIONS,
-            p_sort_by: 'newest',
-          }
-        );
-        if (prodErr) throw prodErr;
+        // Sugestões usam a mesma busca do catálogo, com cache curto e cancelamento em voo.
+        const products = await queryClient.fetchQuery({
+          queryKey: ['catalog-search-suggestions', cleanQuery],
+          staleTime: 2 * 60 * 1000,
+          gcTime: 10 * 60 * 1000,
+          queryFn: async () => {
+            const { data: searchRows, error: prodErr } = await withAbortTimeout(
+              supabase.rpc('search_catalog_product_page', {
+                p_search: values.search,
+                p_category_ids: null,
+                p_environment_category_ids: null,
+                p_type: 'all',
+                p_min_price: 0,
+                p_max_price: 10000,
+                p_page: 1,
+                p_page_size: MAX_PRODUCT_SEARCH_SUGGESTIONS,
+                p_sort_by: 'newest',
+              }),
+              'catalogo:busca-sugestoes',
+              15_000,
+              abortController.signal
+            );
+            if (prodErr) throw prodErr;
 
-        const orderedIds = (searchRows || []).map((row: { product_id: string }) => row.product_id);
-        let products: any[] = [];
-        if (orderedIds.length > 0) {
-          const { data: prodData, error: detailsError } = await supabase
-            .from('products')
-            .select(
-              'id, name, price, promo_price, slug, status, deleted_at, product_images(image_url, is_main), product_variations(status)'
-            )
-            .eq('status', 'published')
-            .is('deleted_at', null)
-            .in('id', orderedIds);
-          if (detailsError) throw detailsError;
+            const orderedIds = (searchRows || []).map((row: { product_id: string }) => row.product_id);
+            if (orderedIds.length === 0) return [];
 
-          const filtered = filterPublicCatalogSuggestions(
-            orderCatalogSearchResultsByIds(prodData || [], orderedIds)
-          );
-          products = filtered.map((p: any) => {
-            const mainImg =
-              p.product_images?.find((img: any) => img.is_main)?.image_url ||
-              p.product_images?.[0]?.image_url ||
-              '';
-            return {
-              id: p.id,
-              name: p.name,
-              price: p.price,
-              promo_price: p.promo_price,
-              slug: p.slug,
-              image: mainImg,
-            };
-          });
-        }
+            const { data: prodData, error: detailsError } = await withAbortTimeout(
+              supabase
+                .from('products')
+                .select(
+                  'id, name, price, promo_price, slug, status, deleted_at, product_images(image_url, is_main), product_variations(status)'
+                )
+                .eq('status', 'published')
+                .is('deleted_at', null)
+                .in('id', orderedIds),
+              'catalogo:busca-sugestoes-detalhes',
+              15_000,
+              abortController.signal
+            );
+            if (detailsError) throw detailsError;
+
+            const filtered = filterPublicCatalogSuggestions(
+              orderCatalogSearchResultsByIds(prodData || [], orderedIds)
+            );
+            return filtered.map((p: any) => {
+              const mainImg =
+                p.product_images?.find((img: any) => img.is_main)?.image_url ||
+                p.product_images?.[0]?.image_url ||
+                '';
+              return {
+                id: p.id,
+                name: p.name,
+                price: p.price,
+                promo_price: p.promo_price,
+                slug: p.slug,
+                image: mainImg,
+              };
+            });
+          },
+        });
 
         if (isCurrent) {
           setSuggestions({
@@ -183,7 +199,9 @@ export function useSearch() {
           });
         }
       } catch (err) {
-        if (isCurrent) console.error('Erro ao buscar sugestões:', err);
+        if (isCurrent && !abortController.signal.aborted) {
+          console.error('Erro ao buscar sugestões:', err);
+        }
       } finally {
         if (isCurrent) setLoadingSuggestions(false);
       }
@@ -191,9 +209,10 @@ export function useSearch() {
 
     return () => {
       isCurrent = false;
+      abortController.abort();
       clearTimeout(timer);
     };
-  }, [isOpen, query, allDbCategories, validateValues]);
+  }, [isOpen, query, allDbCategories, validateValues, queryClient]);
 
   const submit = form.submit(({ search }) => {
     // Reseta filtros de ambiente e categoria anteriores para busca ampla

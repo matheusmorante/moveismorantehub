@@ -20,7 +20,9 @@ export type GeoMapOrderProjection = Pick<
 > & {
   id: string;
   totalAmount: number;
-  customerData: Pick<Order['customerData'], 'fullName'> & { fullAddress?: FullAddress };
+  customerData: Pick<Order['customerData'], 'fullName'> & {
+    fullAddress?: Partial<Pick<FullAddress, 'city' | 'neighborhood' | 'street' | 'number'>>;
+  };
   shipping?: Pick<Partial<Order['shipping']>, 'destinationCoords'>;
   itemsSummary?: Pick<Partial<Order['itemsSummary']>, 'itemsTotalValue'>;
 };

@@ -57,14 +57,20 @@ export const fetchRecentOrders = async (
   }
 };
 
-// Mantém a identificação de testes sem transferir itens, pagamentos e outros
-// dados do pedido que o mapa não utiliza.
+// Mantém a identificação de testes e os campos de endereço usados pelo mapa sem
+// transferir CPF/CNPJ, telefone, email, itens, pagamentos e outros dados.
 const GEO_MAP_COLUMNS = `
   id, total_amount, status, order_type, customer_name,
-  map_customer:order_data->customerData,
+  map_customer_full_name:order_data->customerData->>fullName,
+  map_customer_name:order_data->customerData->>name,
+  map_addr_city:order_data->customerData->fullAddress->>city,
+  map_addr_neighborhood:order_data->customerData->fullAddress->>neighborhood,
+  map_addr_street:order_data->customerData->fullAddress->>street,
+  map_addr_number:order_data->customerData->fullAddress->>number,
   map_destination_coords:order_data->shipping->destinationCoords,
   map_items_total:order_data->itemsSummary->itemsTotalValue,
-  legacy_customer:order_data->customer_data,
+  legacy_customer_full_name:order_data->customer_data->>fullName,
+  legacy_customer_name_field:order_data->customer_data->>name,
   legacy_id:order_data->id, legacy_number:order_data->orderNumber,
   legacy_number_snake:order_data->order_number,
   legacy_customer_name:order_data->customerName,
@@ -86,15 +92,29 @@ type GeoMapRow = {
   status: GeoMapOrderProjection['status'];
   order_type: GeoMapOrderProjection['orderType'] | null;
   customer_name: string | null;
-  map_customer: GeoMapOrderProjection['customerData'] | null;
+  map_customer_full_name: string | null;
+  map_customer_name: string | null;
+  map_addr_city: string | null;
+  map_addr_neighborhood: string | null;
+  map_addr_street: string | null;
+  map_addr_number: string | null;
   map_destination_coords: NonNullable<GeoMapOrderProjection['shipping']>['destinationCoords'] | null;
   map_items_total: number | string | null;
+  legacy_customer_full_name: string | null;
+  legacy_customer_name_field: string | null;
 } & Record<string, unknown>;
 
 const getGeoMapTestData = (row: GeoMapRow) => ({
   id: row.legacy_id, orderNumber: row.legacy_number, order_number: row.legacy_number_snake,
   customerName: row.legacy_customer_name, customer_name: row.legacy_customer_name_snake,
-  customerData: row.map_customer, customer_data: row.legacy_customer,
+  customerData: {
+    fullName: row.map_customer_full_name,
+    name: row.map_customer_name,
+  },
+  customer_data: {
+    fullName: row.legacy_customer_full_name,
+    name: row.legacy_customer_name_field,
+  },
   notes: row.test_notes, observation: row.test_observation,
   is_test: row.test_is_test, isTest: row.test_isTest,
   test_environment: row.test_environment, testEnvironment: row.test_environment_camel,
@@ -128,13 +148,30 @@ export const fetchGeoMapOrders = async (
 
     const rows = (data || []) as unknown as GeoMapRow[];
     return rows.filter((row) => !isHmlFiscalTestOrder(getGeoMapTestData(row))).map(
-      (r) =>
-        ({
+      (r) => {
+        const hasAddress =
+          r.map_addr_city != null ||
+          r.map_addr_neighborhood != null ||
+          r.map_addr_street != null ||
+          r.map_addr_number != null;
+        return {
           id: String(r.id),
           totalAmount: Number(r.total_amount || 0),
           status: r.status,
           orderType: r.order_type || 'sale',
-          customerData: r.map_customer || { fullName: r.customer_name || '' },
+          customerData: {
+            fullName: r.map_customer_full_name || r.customer_name || '',
+            ...(hasAddress
+              ? {
+                  fullAddress: {
+                    city: r.map_addr_city ?? '',
+                    neighborhood: r.map_addr_neighborhood ?? '',
+                    street: r.map_addr_street ?? '',
+                    number: r.map_addr_number ?? '',
+                  },
+                }
+              : {}),
+          },
           shipping: r.map_destination_coords == null ? {} : { destinationCoords: r.map_destination_coords },
           itemsSummary: {
             itemsTotalValue: Number(
@@ -142,7 +179,8 @@ export const fetchGeoMapOrders = async (
             ),
           },
           deleted: false,
-        })
+        };
+      }
     );
   } catch (err) {
     if (!options.signal?.aborted) console.error('[OrdersSync] Falha em fetchGeoMapOrders:', err);

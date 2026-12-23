@@ -28,12 +28,37 @@ interface TechnicalAttributeRow {
   readonly dependency_value?: string | null;
 }
 
+interface TechnicalAttributeValueRow {
+  readonly id: string;
+  readonly attribute_id: string;
+  readonly value: string;
+  readonly sort_order?: number | null;
+  readonly active?: boolean | null;
+}
+
+interface TechnicalDependencyAlternativeRow {
+  readonly attribute_id: string;
+  readonly reference_attribute_id: string;
+  readonly operator: NonNullable<TechnicalFieldDefinition['dependency']>['operator'];
+  readonly value: string;
+}
+
 const cachedDefinitions = new Map<string, {
   data: TechnicalFieldDefinition[];
   timestamp: number;
   categoryLinksVerified: boolean;
 }>();
 const inFlightDefinitions = new Map<string, Promise<TechnicalFieldDefinition[]>>();
+
+let cachedGlobalAttributes: { data: TechnicalAttributeRow[]; timestamp: number } | null = null;
+let inFlightGlobalAttributes: Promise<TechnicalAttributeRow[]> | null = null;
+let cachedGlobalValues: { data: TechnicalAttributeValueRow[]; timestamp: number } | null = null;
+let inFlightGlobalValues: Promise<TechnicalAttributeValueRow[]> | null = null;
+let cachedGlobalDependencyAlternatives: {
+  data: TechnicalDependencyAlternativeRow[];
+  timestamp: number;
+} | null = null;
+let inFlightGlobalDependencyAlternatives: Promise<TechnicalDependencyAlternativeRow[]> | null = null;
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de cache em memória
 const APPLICATION_PAGE_SIZE = 1000;
@@ -92,6 +117,142 @@ const isMissingDependencyAlternativesRelation = (error: { code?: string | null; 
 export const invalidateTechnicalFieldDefinitionsCache = () => {
   cachedDefinitions.clear();
   inFlightDefinitions.clear();
+  cachedGlobalAttributes = null;
+  inFlightGlobalAttributes = null;
+  cachedGlobalValues = null;
+  inFlightGlobalValues = null;
+  cachedGlobalDependencyAlternatives = null;
+  inFlightGlobalDependencyAlternatives = null;
+};
+
+const loadGlobalAttributes = async (forceRefresh?: boolean): Promise<TechnicalAttributeRow[]> => {
+  const now = Date.now();
+  if (!forceRefresh) {
+    if (cachedGlobalAttributes && now - cachedGlobalAttributes.timestamp < CACHE_TTL_MS) {
+      return cachedGlobalAttributes.data;
+    }
+    if (inFlightGlobalAttributes) {
+      return inFlightGlobalAttributes;
+    }
+  }
+
+  const request = (async () => {
+    try {
+      const initialAttributeQuery = await supabase
+        .from('attributes')
+        .select('id, name, active, data_type, unit, is_custom, decimal_places, group_id, configuration, dependency_attribute_id, dependency_operator, dependency_value')
+        .order('name');
+      let attributes: TechnicalAttributeRow[] | null = initialAttributeQuery.data;
+      let error = initialAttributeQuery.error;
+
+      if (error && (error.message?.includes('decimal_places') || error.code === '42703')) {
+        const fallbackQuery = await supabase
+          .from('attributes')
+          .select('id, name, active, data_type, unit, is_custom')
+          .order('name');
+        attributes = fallbackQuery.data;
+        error = fallbackQuery.error;
+      }
+
+      if (error && (error.message?.includes('is_custom') || error.code === '42703')) {
+        const fallbackQuery = await supabase
+          .from('attributes')
+          .select('id, name, active, data_type, unit')
+          .order('name');
+        attributes = fallbackQuery.data;
+        error = fallbackQuery.error;
+      }
+
+      if (error) throw error;
+      const resolved = attributes ?? [];
+      cachedGlobalAttributes = { data: resolved, timestamp: Date.now() };
+      return resolved;
+    } finally {
+      inFlightGlobalAttributes = null;
+    }
+  })();
+
+  inFlightGlobalAttributes = request;
+  return request;
+};
+
+const loadGlobalOptionValues = async (
+  forceRefresh?: boolean
+): Promise<TechnicalAttributeValueRow[]> => {
+  const now = Date.now();
+  if (!forceRefresh) {
+    if (cachedGlobalValues && now - cachedGlobalValues.timestamp < CACHE_TTL_MS) {
+      return cachedGlobalValues.data;
+    }
+    if (inFlightGlobalValues) {
+      return inFlightGlobalValues;
+    }
+  }
+
+  const request = (async () => {
+    try {
+      const valuesResult = await supabase
+        .from('attribute_values')
+        .select('id, attribute_id, value, sort_order, active')
+        .limit(10000);
+      const valueResult =
+        valuesResult.error &&
+        (valuesResult.error.message?.includes('sort_order') ||
+          valuesResult.error.message?.includes('active') ||
+          valuesResult.error.code === '42703')
+          ? await supabase.from('attribute_values').select('id, attribute_id, value').limit(10000)
+          : valuesResult;
+      if (valueResult.error) throw valueResult.error;
+      const resolved = (valueResult.data ?? []) as TechnicalAttributeValueRow[];
+      cachedGlobalValues = { data: resolved, timestamp: Date.now() };
+      return resolved;
+    } finally {
+      inFlightGlobalValues = null;
+    }
+  })();
+
+  inFlightGlobalValues = request;
+  return request;
+};
+
+const loadGlobalDependencyAlternatives = async (
+  forceRefresh?: boolean
+): Promise<TechnicalDependencyAlternativeRow[]> => {
+  const now = Date.now();
+  if (!forceRefresh) {
+    if (
+      cachedGlobalDependencyAlternatives &&
+      now - cachedGlobalDependencyAlternatives.timestamp < CACHE_TTL_MS
+    ) {
+      return cachedGlobalDependencyAlternatives.data;
+    }
+    if (inFlightGlobalDependencyAlternatives) {
+      return inFlightGlobalDependencyAlternatives;
+    }
+  }
+
+  const request = (async () => {
+    try {
+      const dependencyAlternativesResult = await fetchAllDependencyAlternatives();
+      const dependencyAlternativesTableMissing = Boolean(
+        dependencyAlternativesResult.error &&
+          isMissingDependencyAlternativesRelation(dependencyAlternativesResult.error),
+      );
+      if (dependencyAlternativesResult.error && !dependencyAlternativesTableMissing) {
+        throw dependencyAlternativesResult.error;
+      }
+      const resolved = dependencyAlternativesTableMissing
+        ? []
+        : (dependencyAlternativesResult.data ?? []);
+      cachedGlobalDependencyAlternatives = { data: resolved, timestamp: Date.now() };
+      return resolved;
+    } finally {
+      inFlightGlobalDependencyAlternatives = null;
+    }
+  })();
+
+  inFlightGlobalDependencyAlternatives = request;
+  return request;
 };
 
 /** Loads and maps the technical fields shared by product and variation forms. */
@@ -129,69 +290,25 @@ export const fetchTechnicalFieldDefinitions = async (
 
   const fetchPromise = (async () => {
     try {
-      const initialAttributeQuery = await supabase
-        .from('attributes')
-        .select('id, name, active, data_type, unit, is_custom, decimal_places, group_id, configuration, dependency_attribute_id, dependency_operator, dependency_value')
-        .order('name');
-      let attributes: TechnicalAttributeRow[] | null = initialAttributeQuery.data;
-      let error = initialAttributeQuery.error;
-
-      if (error && (error.message?.includes('decimal_places') || error.code === '42703')) {
-        const fallbackQuery = await supabase
-          .from('attributes')
-          .select('id, name, active, data_type, unit, is_custom')
-          .order('name');
-        attributes = fallbackQuery.data;
-        error = fallbackQuery.error;
-      }
-
-      if (error && (error.message?.includes('is_custom') || error.code === '42703')) {
-        const fallbackQuery = await supabase
-          .from('attributes')
-          .select('id, name, active, data_type, unit')
-          .order('name');
-        attributes = fallbackQuery.data;
-        error = fallbackQuery.error;
-      }
-
-      if (error) throw error;
-
-      const hasPrimaryDependencies = (attributes ?? []).some(
+      const attributes = await loadGlobalAttributes(options.forceRefresh);
+      const hasPrimaryDependencies = attributes.some(
         (attribute) => attribute.dependency_attribute_id && attribute.dependency_operator && attribute.dependency_value != null,
       );
       const [
-        valuesResult,
+        values,
         { data: categoryLinks, error: categoryLinksError },
         { data: applicationLinks, error: applicationLinksError },
-        dependencyAlternativesResult,
+        dependencyAlternatives,
       ] = await Promise.all([
         includeOptionValues
-          ? supabase
-              .from('attribute_values')
-              .select('id, attribute_id, value, sort_order, active')
-              .limit(10000)
-          : Promise.resolve({ data: [], error: null }),
+          ? loadGlobalOptionValues(options.forceRefresh)
+          : Promise.resolve<TechnicalAttributeValueRow[]>([]),
         fetchRequiredCategoryLinks(categoryIds),
         fetchCategoryApplications(categoryIds),
         hasPrimaryDependencies
-          ? fetchAllDependencyAlternatives()
-          : Promise.resolve({ data: [], error: null }),
+          ? loadGlobalDependencyAlternatives(options.forceRefresh)
+          : Promise.resolve<TechnicalDependencyAlternativeRow[]>([]),
       ]);
-      const valueResult =
-        valuesResult.error &&
-        (valuesResult.error.message?.includes('sort_order') ||
-          valuesResult.error.message?.includes('active') ||
-          valuesResult.error.code === '42703')
-          ? await supabase.from('attribute_values').select('id, attribute_id, value').limit(10000)
-          : valuesResult;
-      if (valueResult.error) throw valueResult.error;
-      const values: Array<{
-        id: string;
-        attribute_id: string;
-        value: string;
-        sort_order?: number | null;
-        active?: boolean | null;
-      }> = valueResult.data ?? [];
 
       if (categoryLinksError) {
         console.warn('Aviso ao buscar category_attributes:', categoryLinksError);
@@ -201,16 +318,6 @@ export const fetchTechnicalFieldDefinitions = async (
         console.warn('Aviso ao buscar aplicações das características por categoria:', applicationLinksError);
         if (options.requireCategoryLinks) throw applicationLinksError;
       }
-      const dependencyAlternativesTableMissing = Boolean(
-        dependencyAlternativesResult.error &&
-          isMissingDependencyAlternativesRelation(dependencyAlternativesResult.error),
-      );
-      if (dependencyAlternativesResult.error && !dependencyAlternativesTableMissing) {
-        throw dependencyAlternativesResult.error;
-      }
-      const dependencyAlternatives = dependencyAlternativesTableMissing
-        ? []
-        : dependencyAlternativesResult.data ?? [];
 
       const mappedFields: TechnicalFieldDefinition[] = (attributes ?? [])
         .filter((attribute) => !isExcludedCharacteristic(String(attribute.name)))

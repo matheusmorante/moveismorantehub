@@ -6,6 +6,7 @@ import { isCatalogNeverRequiredCharacteristicName } from '../../../../../../../s
 import { supabase } from '../../../../../services/supabaseClient';
 import { isWeightCharacteristicName } from '../../../domain/productCharacteristics';
 import { fetchMobileAttributeOptions } from './mobileAttributeQueryService';
+import { invalidateMobileProductTechnicalFieldsCache } from '../mobileProductTechnicalService';
 import {
   assertUniqueCharacteristicOptions,
   isMissingColumn,
@@ -74,6 +75,7 @@ export const saveMobileAttributeDefinition = async (
   if (typeof data !== 'string' || !data) {
     throw new Error('O banco não retornou o identificador da característica salva.');
   }
+  invalidateMobileProductTechnicalFieldsCache();
   return data;
 };
 
@@ -82,6 +84,7 @@ export const deleteMobileAttribute = async (id: string): Promise<'deactivated' |
     p_attribute_id: id,
   });
   if (error) throw error;
+  invalidateMobileProductTechnicalFieldsCache();
   return data === 'deactivated' ? 'deactivated' : 'deleted';
 };
 
@@ -134,6 +137,7 @@ const saveMobileAttributeOptions = async (
   ) {
     throw new Error('O banco não confirmou todas as opções. Atualize a lista antes de tentar novamente.');
   }
+  invalidateMobileProductTechnicalFieldsCache();
   return savedOptions;
 };
 

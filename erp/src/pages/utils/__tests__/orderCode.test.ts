@@ -38,25 +38,24 @@ describe('imutabilidade do código do pedido', () => {
     const { getNextOrderIndex } = await import('../orderCode');
     const { supabase } = await import('../supabaseConfig');
 
-    // Mock de pedidos no banco contendo pedidos reais e pedidos de teste residuais
-    (supabase as any).from = vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        order: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue({
-            data: [
-              { order_number: '990012', order_data: { orderIndex: 990012 } }, // Teste
-              { order_number: '880008', order_data: { orderIndex: 880008 } }, // Teste
-              { order_number: '2456', order_data: { orderIndex: 2456 } }, // Último Real
-              { order_number: '2455', order_data: { orderIndex: 2455 } }, // Real Anterior
-            ],
-            error: null,
-          }),
-        }),
-      }),
+    // Mock do fast-path indexado e do fallback contendo pedidos reais e de teste residuais
+    const limitMock = vi.fn().mockResolvedValue({
+      data: [{ order_index: 2456, order_number: '2456' }],
+      error: null,
     });
+    const orderMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const ltMock = vi.fn().mockReturnValue({ order: orderMock });
+    const notMock = vi.fn().mockReturnValue({ lt: ltMock });
+    const selectMock = vi.fn().mockReturnValue({ not: notMock, order: orderMock });
+    (supabase as any).from = vi.fn().mockReturnValue({ select: selectMock });
 
     const nextIndex = await getNextOrderIndex();
-    // A sequência real DEVE ser 2457, completamente imune aos códigos 880008 e 990012
+    // A sequência real DEVE ser 2457, filtrando códigos >= 800000 direto no banco
+    expect(selectMock).toHaveBeenCalledWith('order_index, order_number');
+    expect(notMock).toHaveBeenCalledWith('order_index', 'is', null);
+    expect(ltMock).toHaveBeenCalledWith('order_index', 800000);
+    expect(orderMock).toHaveBeenCalledWith('order_index', { ascending: false });
+    expect(limitMock).toHaveBeenCalledWith(1);
     expect(nextIndex).toBe(2457);
   });
 });

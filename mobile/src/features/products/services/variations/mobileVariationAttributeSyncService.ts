@@ -5,6 +5,7 @@ import {
 } from '../../../../../../shared-utils/variationFamilyFormSchemas';
 import { withTimeout } from '../../../../../../shared-utils/core/withTimeout';
 import { supabase } from '../../../../services/supabaseClient';
+import { invalidateMobileProductTechnicalFieldsCache } from '../categories/mobileProductTechnicalService';
 import type { MobileVariationAttribute } from '../../domain/variationActionsDomain';
 import {
   ensureQueryIsCurrent,
@@ -106,6 +107,7 @@ async function ensureSingleAttributeAndValue(
       );
     }
     attribute = response.data;
+    invalidateMobileProductTechnicalFieldsCache();
   }
 
   if (
@@ -152,6 +154,7 @@ async function ensureSingleAttributeAndValue(
     );
     throwAttributeWriteError(response.error);
     canonicalValue = response.data?.value;
+    invalidateMobileProductTechnicalFieldsCache();
   }
 
   if (

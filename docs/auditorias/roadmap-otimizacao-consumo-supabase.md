@@ -24637,3 +24637,93 @@ Auditoria complementar em `hkoxhourxwlddgsfdgws` (`pg_stat_statements` desde `20
 ### Verificações extras
 - `digital-catalog/src/lib/store-settings-cache.ts`: já possui cache em memória de `10 min` (`store_style_settings`).
 - `mobile/src/features/stock/labels/useMobileLabelSession.ts`: o timer de `60 s` chama apenas `getSession()` local e só renova quando faltam `< 90 s` para expirar.
+
+
+## 23/12/2026 (rodada 8) — Projeção estreita no Radar Geográfico e fast-path indexado em `getNextOrderIndex` (SCE-556 e SCE-557)
+
+### SCE-556 — Estreitar `GEO_MAP_COLUMNS` em `fetchGeoMapOrders` (ERP)
+**Executada localmente (sem commit/push).** [dashboardOrdersQueries.ts](../../erp/src/pages/utils/orderSyncQueries/dashboardOrdersQueries.ts) e [dashboardOrderProjection.type.ts](../../erp/src/pages/types/dashboardOrderProjection.type.ts).
+- **Evidência / origem:** `queryid = -1659659110950559981` em `pg_stat_statements` (`473` execuções, `90.789,7 ms`, `191,94 ms` média, `950,7` hits/call); na telemetria de 7 dias, `ERP / GET orders` somou `31` execuções, `17.612,0 ms`, `1,97 MB` e `1.550` linhas.
+- **Causa raiz:** buscava o objeto inteiro `order_data->customerData` (incluindo CPF/CNPJ, telefone, e-mail, observações) e `order_data->customer_data`, embora `ProfitHeatMap.tsx` leia apenas `city`, `neighborhood`, `street` e `number`, e `isTestOrder` (`hmlTestData.ts`) leia apenas `fullName` e `name`. `isIdentifiedTestArtifact` (`testArtifactPolicy.ts`) não lê `customerData`.
+- **Solução:** substituiu `map_customer:order_data->customerData` e `legacy_customer:order_data->customer_data` pelas projeções escalares `->>` (`fullName`, `name`, `city`, `neighborhood`, `street`, `number` e `fullName`/`name` legados), reconstruindo `customerData` mínimo no retorno e estreitando `GeoMapOrderProjection['customerData']['fullAddress']`.
+- **Economia medida na amostra SQL (50 pedidos recentes):** `order_data->'customerData'` caiu de `28.318` bytes para `10.183` bytes (com chaves JSON dos aliases; valores puros = `2.533` bytes) — redução de **`18.135` bytes (`-64,0%`)** por consulta de 50 pedidos (~`8,58 MB` projetados em `473` chamadas equivalentes; não representa cobrança oficial de egress). Reduz também exposição de PII no mapa.
+- **Validação:** ESLint `EXIT=0`, `git diff --check` `EXIT=0`. Nenhum teste dinâmico executado. Sintaxe PostgREST `alias:col->a->>b` já validada no repositório (`useInventoryOrdersLookup.ts:45`).
+- **Reversão:** restaurar `map_customer:order_data->customerData`, `legacy_customer:order_data->customer_data` e `fullAddress?: FullAddress`.
+
+### SCE-557 — Fast-path indexado em `getNextOrderIndex` (ERP)
+**Executada localmente (sem commit/push).** [orderCode.ts](../../erp/src/pages/utils/order/orderCode.ts) e [orderCode.test.ts](../../erp/src/pages/utils/__tests__/orderCode.test.ts).
+- **Evidência / origem:** `queryid = -7920904323325373762` em `pg_stat_statements` (`210` execuções, `17.290,3 ms`, `82,3 ms` média, `2.928,4` hits/call).
+- **Causa raiz:** lia `200` pedidos ordenados por `created_at DESC` e extraía 4 campos JSON de `order_data` via TOAST apenas para encontrar o maior código comercial `< 800000` (não é numeração fiscal NF-e/NFC-e).
+- **Equivalência comprovada no remoto (`hkoxhourxwlddgsfdgws`):** `max_col_index = 15470`, `max_col_number = 15470`, `max_legacy = 15470`, `missing_both_live = 0`, `legacy_without_col_index = 0`.
+- **Solução:** adicionou fast-path `SELECT order_index, order_number FROM orders WHERE order_index IS NOT NULL AND order_index < 800000 ORDER BY order_index DESC LIMIT 1`, mantendo os fallbacks existentes (`200` recentes e `500`) apenas quando `maxCode === 0`. Atualizou `orderCode.test.ts` para o novo contrato.
+- **Economia medida (`EXPLAIN (ANALYZE, BUFFERS)` no remoto):**
+  - Antes (`LIMIT 200` + 4 extrações JSON): `15,801 ms`, `3.017` shared buffer hits (`idx_orders_created_at`).
+  - Depois (`Index Scan Backward using idx_orders_order_index`): `0,029 ms` (`545×` mais rápido), **`3` shared buffer hits (`-99,9%`)**. (Planejamento observado na execução pontual: `9,177 ms` / `593` hits, não comparado como egress.)
+- **Validação:** ESLint `EXIT=0`, `git diff --check` `EXIT=0`. Vitest não executado (sem pedido explícito).
+- **Reversão:** remover o bloco fast-path inicial em `getNextOrderIndex` e restaurar o mock anterior em `orderCode.test.ts`.
+
+### Alerta de dados e candidatos remanescentes (sem alteração)
+- **Duplicados em `public.people` (requer ação manual do operador):** existem `55` registros ativos de `person_type = 'employees'` distribuídos em apenas `9` e-mails distintos (`dup_groups = 1`, `max_rows = 47`, `max_ativos = 47`, criados entre `2026-03-19` e `2026-10-20`). Nenhuma exclusão DML foi executada.
+- **`find_people_by_phone_last8` já ativo:** `1.481` execuções, `13,60 ms` média; `-2540908610260609979` (`phone.ilike`) permanece apenas como fallback internacional/curto em `customerMatchingService.ts` e `orderTools.ts`.
+- **Maiores alvos restantes (telemetria 7d / `pg_stat_statements`):** `GET products` em `/products` (`734` execs, `25,32 MB`; `technical_specs` média `4.003,5` B/produto em 50 linhas), `GET people` em `/sales-order` (`1.333` execs, `11,69 MB`), `GET orders` em `/sales-order` (`1.120` execs, `8,83 MB`), atributos em `/products` (`attribute_values` `2,15 MB`, `attributes` `1,85 MB`, `attribute_category_applications` `0,92 MB`) e `queryid = -2605431114712524240` (`175` execs, `3.228,6` hits/call em `products` com `product_variations`, chamador ainda não localizado).
+- **`docs/auditorias/sql-manual-consolidacao-rls-2026-12-23.sql` (SCE-546):** segue pendente de execução manual no Supabase SQL Editor.
+
+
+## 23/12/2026 (rodada 9) — Índice parcial + fast-path em `auto_fulfill_scheduled_orders()` e cache global de características técnicas (SCE-558 e SCE-559)
+
+### SCE-558 — Índice parcial e fast-path desassistido em `public.auto_fulfill_scheduled_orders()` (#1 em `shared_blks_hit` no banco)
+**Executada no Supabase operacional (`hkoxhourxwlddgsfdgws`) e espelhada localmente (sem commit/push).** [20261223160049_optimize_auto_fulfill_scheduled_orders_partial_index.sql](../../supabase/migrations/20261223160049_optimize_auto_fulfill_scheduled_orders_partial_index.sql).
+- **Evidência / origem:** `queryid = 6259416268233072029` (`SELECT public.auto_fulfill_scheduled_orders()`) era o **#1 absoluto em `shared_blks_hit`** no `pg_stat_statements`: `18.966.308` hits acumulados em `9.431` execuções (~1×/minuto via `pg_cron`), `826.254,1 ms` (`13,8 min`), média `87,61 ms` e `2.011,1` hits/call.
+- **Causa raiz:** `idx_orders_scheduled_active` lia `69` pedidos `scheduled` elegíveis a cada minuto e descompactava `order_data` TOASTado de todos eles (`342` hits apenas na etapa de elegibilidade/schedule, sendo `274` hits em TOAST), embora `44` fossem pedidos de teste diretos (`is_test`/`isTest`) e `14` fossem `pendingScheduling = 'true'`, restando apenas `22` candidatos reais.
+- **Solução:**
+  1. Criou o índice parcial `idx_orders_scheduled_auto_fulfill_live` (`16 kB`) em `public.orders (order_type, id)` filtrando `status = 'scheduled'`, `COALESCE(deleted, false) = false`, `order_type IN ('sale','return','assistance')`, excluindo `is_test = 'true'`, `isTest = 'true'` e `pendingScheduling = 'true'`.
+  2. Em `public.auto_fulfill_scheduled_orders()`, preservando `owner = postgres`, `SECURITY DEFINER`, `search_path = 'pg_catalog', 'public', 'extensions'` e `acl = {postgres=X/postgres}`, adicionou pré-coleta de `v_candidate_ids text[]` via o novo índice parcial apenas quando `v_without_operator_identity = true` (execução desassistida do `pg_cron`), retornando imediatamente com `0` processados quando vazio e filtrando `o.id = ANY(v_candidate_ids)` no cursor principal. O caminho autenticado (`v_without_operator_identity = false`) permanece inalterado.
+- **Economia medida (`EXPLAIN (ANALYZE, BUFFERS)` no remoto):**
+  - Coleta de IDs: `Index Only Scan using idx_orders_scheduled_auto_fulfill_live` → `22` linhas com `2 hit + 1 read = 3` buffers (`idx_size = 16 kB`).
+  - Etapa elegibilidade/schedule: caiu de **`342` hits (`274` em TOAST, `69` loops)** para **`189` hits (`118` em TOAST, `22` loops)** — redução de **`-44,7%`** nos buffers totais da etapa e **`-56,9%`** em leituras TOAST (ou **`~-99%`** quando não há candidatos pendentes).
+- **Reversão:** restaurar a definição anterior de `public.auto_fulfill_scheduled_orders()` (sem `v_candidate_ids`) e remover `idx_orders_scheduled_auto_fulfill_live` manualmente caso necessário.
+
+### SCE-559 — Cache global de 5 min para características técnicas (`attributes`, `attribute_values`, `attribute_dependency_alternatives`, `attribute_groups`) — ERP + Mobile (paridade §17)
+**Executada localmente (sem commit/push, sem OTA mobile).**
+- **ERP:** [technicalFieldService.ts](../../erp/src/pages/App/Products/services/technicalFieldService.ts).
+- **Mobile:** [mobileProductTechnicalService.ts](../../mobile/src/features/products/services/categories/mobileProductTechnicalService.ts), [mobileAttributeMutationService.ts](../../mobile/src/features/products/services/categories/attribute-service/mobileAttributeMutationService.ts), [mobileVariationAttributeSyncService.ts](../../mobile/src/features/products/services/variations/mobileVariationAttributeSyncService.ts), [mobileProductTechnicalService.test.ts](../../mobile/src/features/products/services/__tests__/mobileProductTechnicalService.test.ts), [mobileProductTechnicalServiceFallbacks.test.ts](../../mobile/src/features/products/services/__tests__/mobileProductTechnicalServiceFallbacks.test.ts).
+- **Evidência / origem:** telemetria 7d em `/products` registrou `GET attribute_values` (`26` execs, `16.976 ms`, `2,15 MB`, `15.010` linhas para tabela com `579` linhas), `GET attributes` (`57` execs, `35.891 ms`, `1,85 MB`, `6.099` linhas para tabela com `107` linhas) e `GET attribute_category_applications` (`57` execs, `0,92 MB`).
+- **Causa raiz:** no ERP, `cachedDefinitions` incluía `unitPolicy`, `includeOptionValues` e `categoryIds` na chave, re-baixando `attributes`, `attribute_values` (`limit 10000`) e `attribute_dependency_alternatives` inteiros a cada troca de categoria ou formulário, apesar de serem globais. No Mobile, `fetchMobileProductTechnicalFields` não possuía cache nem deduplicação in-flight.
+- **Solução:** separou caches globais com TTL de `5 min` e deduplicação in-flight para as tabelas globais em ambas as plataformas (mantendo busca por categoria apenas para `category_attributes` e `attribute_category_applications`), com invalidação imediata em `invalidateTechnicalFieldDefinitionsCache()` (ERP) e `invalidateMobileProductTechnicalFieldsCache()` (Mobile, conectada em `saveMobileAttributeDefinition`, `deleteMobileAttribute`, `saveMobileAttributeOptions` e inserções em `mobileVariationAttributeSyncService.ts`).
+- **Economia esperada:** redução substancial de requisições repetidas e bytes transferidos de `attributes` e `attribute_values` ao alternar produtos/categorias/variações no ERP e no app (não contabilizada como redução oficial de egress faturado).
+- **Validação:** `npx --prefix erp eslint` (`EXIT=0`) e `git diff --check` (`EXIT=0`) nos arquivos alterados. Testes Vitest não executados sem pedido explícito.
+- **Reversão:** remover os caches globais em `technicalFieldService.ts` e `mobileProductTechnicalService.ts` e as chamadas de invalidação nos serviços mobile.
+
+### Diagnósticos adicionais sem alteração
+- **`public_catalog_product_detail_page_compact` / `..._with_campaign_compact` (`#4` e `#5` em `shared_blks_hit`):** medição com `EXPLAIN (ANALYZE, BUFFERS)` mostrou que `public_catalog_product_characteristic_units` já utiliza `idx_attributes_normalized_unit_name` (`45.097` `idx_scan`), e que a maior parte dos buffer hits observados (~`735`–`894` hits por função `LANGUAGE sql` aninhada) provém de planejamento recorrente em conexões pooled, não de falta de índice. Mantido sem alteração para evitar complexidade sem ganho líquido comprovado.
+- **`dispatch_return_fiscal_emission_worker()` (`#9`, `9.431` calls):** `public.nfe_return_fiscal_emission_jobs` tem `0` linhas ativas; os `338` hits/call correspondem ao planejamento recorrente do job por minuto (cron não alterado por regra).
+
+
+## 23/12/2026 (rodada 10) — Otimizações no Catálogo Digital (`store_style_settings`, `category_relationships`/`opportunities` e busca) (SCE-560 a SCE-562)
+
+### SCE-560 — Cache HTTP (`next: { revalidate: 300 }`) em `store_style_settings` no SSR do Catálogo Digital
+**Executada localmente (sem commit/push).** [store-settings-cache.ts](../../digital-catalog/src/lib/store-settings-cache.ts).
+- **Evidência / origem:** `queryid = 5649414704898771803` em `pg_stat_statements` (`2.603` execuções, `2.167,4 ms`) para uma tabela de **1 única linha** (`store_style_settings`).
+- **Causa raiz:** `getCachedStoreStyleSettings()` é chamada no SSR de `produto/[slug]/page.tsx` (`force-dynamic`). Em funções serverless, o cache em memória local (`let cachedStyleSettings`) perde a cada instância/cold start e o cliente `supabase-js` bate direto no Supabase sem aproveitar o Data Cache do Next.js.
+- **Solução:** no servidor (`typeof window === 'undefined'`), passou a consultar `/rest/v1/store_style_settings` via `fetch` com `next: { revalidate: 300 }` usando `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` (mesmo padrão de Dev/Prod de `announcement-bar/server.tsx` e `carousel-banners/server.ts`), com fallback automático para `supabase.from('store_style_settings')`. No browser, preservou o cache em memória de 10 min, deduplicação in-flight e `invalidateStoreStyleSettings()`.
+- **Economia esperada:** redução expressiva das `2.603` leituras repetidas de `store_style_settings` em SSR, preservando ocultação imediata de produtos em `produto/[slug]/page.tsx`.
+- **Reversão:** remover `fetchStoreStyleSettingsOnServer()`.
+
+### SCE-561 — Eliminar queries redundantes de `category_relationships` e `opportunities` na vitrine
+**Executada localmente (sem commit/push).** [catalog-menu-queries.ts](../../digital-catalog/src/lib/catalog-menu-queries.ts), [useHomeCatalogFilters.ts](../../digital-catalog/src/features/catalog/hooks/useHomeCatalogFilters.ts) e [useCatalogProductsQuery.ts](../../digital-catalog/src/features/products/hooks/useCatalogProductsQuery.ts).
+- **Evidência / origem:** `category_relationships` possui apenas `58` linhas (já carregadas integralmente por `catalogRelationshipsQuery` com `staleTime: 10 min`) e `opportunities` possui apenas `3` linhas. Ainda assim, `useCatalogProductsQuery.ts` disparava uma nova query `.from('category_relationships').in('parent_id', filters.envs)` a cada filtro de ambiente e uma segunda query de `opportunities` separada da consulta de `useHomeCatalogFilters.ts`.
+- **Solução:** centralizou `catalogOpportunitiesQuery` (`queryKey: ['catalog-opportunities']`, `staleTime: 10 min`, `gcTime: 30 min`) em `catalog-menu-queries.ts`, reutilizando-a em `useHomeCatalogFilters.ts` (filtrando `active === true` localmente) e em `useCatalogProductsQuery.ts`; substituiu a consulta por ambiente em `useCatalogProductsQuery.ts` por filtro local sobre `catalogRelationshipsQuery`; adicionou invalidação de `['catalog-meta']` e `['catalog-search-suggestions']` no `BroadcastChannel('catalog-updates')`.
+- **Economia esperada:** elimina requisições repetidas de `category_relationships` por troca de ambiente e a leitura duplicada de `opportunities` na vitrine.
+- **Reversão:** restaurar as queries diretas em `useHomeCatalogFilters.ts` e `useCatalogProductsQuery.ts`.
+
+### SCE-562 — Cache de 2 min + `AbortController` nas sugestões de busca do cabeçalho
+**Executada localmente (sem commit/push).** [use-search.ts](../../digital-catalog/src/components/layout/header/use-search.ts).
+- **Evidência / origem:** cada digitação na busca do cabeçalho executava **2 round-trips** ao Supabase (`rpc('search_catalog_product_page')` + `from('products').in('id', orderedIds)`) sem cache de React Query e sem cancelamento `AbortController` quando o usuário continuava digitando.
+- **Solução:** passou a executar as sugestões via `queryClient.fetchQuery({ queryKey: ['catalog-search-suggestions', cleanQuery], staleTime: 2 * 60 * 1000 })` com `AbortController` e `withAbortTimeout` no cleanup do `useEffect`, mantendo integralmente a validação `useZodForm` (`submittedSearchFormSchema`) e a invalidação via `BroadcastChannel('catalog-updates')`.
+- **Economia esperada:** elimina buscas duplicadas para termos repetidos na sessão e cancela consultas em voo descartadas durante digitação rápida.
+- **Reversão:** restaurar a chamada direta sem `queryClient.fetchQuery` e `AbortController` em `use-search.ts`.
+
+### Verificações no Catálogo Digital sem alteração (evidência medida)
+- **`produto/[slug]/page.tsx`:** já usa `React.cache` (`getProductData`) compartilhando uma única chamada de `public_catalog_product_detail_page_compact` entre `generateMetadata` e `ProductPage`; `dynamic = 'force-dynamic'` mantido por requisito explícito de ocultação imediata no ERP.
+- **`catalog_product_card_page_compact` (`1.271` calls):** `EXPLAIN (ANALYZE, BUFFERS)` da CTE `eligible` executou em `1,55 ms` / `675` hits sobre `156` produtos publicados usando `idx_products_status` e `idx_product_variations_product_id`, sem gargalo de índice.
+- **Validação da rodada 10:** `npx --prefix digital-catalog tsc -p digital-catalog/tsconfig.json --noEmit` (`TSC_EXIT=0`) e `git diff --check` (`DIFF_CHECK=0`).

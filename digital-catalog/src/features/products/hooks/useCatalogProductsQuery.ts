@@ -14,7 +14,11 @@ import {
   isCatalogSearchLongEnough,
 } from '../product-search-suggestions';
 import { getCachedStoreStyleSettings, invalidateStoreStyleSettings } from '@/lib/store-settings-cache';
-import { catalogCategoriesQuery } from '@/lib/catalog-menu-queries';
+import {
+  catalogCategoriesQuery,
+  catalogOpportunitiesQuery,
+  catalogRelationshipsQuery,
+} from '@/lib/catalog-menu-queries';
 import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 
 export interface CatalogFilters {
@@ -46,10 +50,12 @@ export function useCatalogProductsQuery(filters: CatalogFilters | undefined, cur
         // Avisos antigos ou sem escopo continuam atualizando também a aparência.
         if (message?.scope !== 'products') invalidateStoreStyleSettings();
         queryClient.invalidateQueries({ queryKey: ['catalog-products'] });
+        queryClient.invalidateQueries({ queryKey: ['catalog-search-suggestions'] });
         queryClient.invalidateQueries({ queryKey: ['catalog-categories'] });
         queryClient.invalidateQueries({ queryKey: ['catalog-category-relationships'] });
         queryClient.invalidateQueries({ queryKey: ['catalog-environment-categories'] });
         queryClient.invalidateQueries({ queryKey: ['catalog-opportunities'] });
+        queryClient.invalidateQueries({ queryKey: ['catalog-meta'] });
       }
     };
     channel.addEventListener('message', handleMessage);
@@ -85,16 +91,13 @@ export function useCatalogProductsQuery(filters: CatalogFilters | undefined, cur
       let allowedCategoryIds: string[] = [];
 
       if (filters?.envs && filters.envs.length > 0) {
-        const { data: rels, error: relationshipError } = await queryClient.fetchQuery({
-          queryKey: ['catalog-environment-categories', filters.envs], staleTime: 10 * 60 * 1000,
-          queryFn: () => withAbortTimeout(supabase
-          .from('category_relationships')
-          .select('child_id')
-          .in('parent_id', filters.envs!), 'catalogo:categorias-ambiente', 15_000),
-        });
-        if (relationshipError) throw relationshipError;
+        const allRelationships = await queryClient.fetchQuery(catalogRelationshipsQuery);
+        const envSet = new Set(filters.envs);
+        const childIds = (allRelationships || [])
+          .filter((r: { parent_id: string; child_id: string }) => envSet.has(r.parent_id))
+          .map((r: { parent_id: string; child_id: string }) => r.child_id);
 
-        allowedCategoryIds = [...filters.envs, ...(rels?.map((r) => r.child_id) || [])];
+        allowedCategoryIds = [...filters.envs, ...childIds];
       }
 
       let resolvedOppId = filters?.type || 'all';
@@ -105,11 +108,7 @@ export function useCatalogProductsQuery(filters: CatalogFilters | undefined, cur
         resolvedOppId !== 'salvados' &&
         resolvedOppId !== 'promotion'
       ) {
-        const { data: dbOpps, error: opportunityError } = await queryClient.fetchQuery({
-          queryKey: ['catalog-opportunities'], staleTime: 10 * 60 * 1000,
-          queryFn: () => withAbortTimeout(supabase.from('opportunities').select('id, name, slug'), 'catalogo:oportunidades', 15_000),
-        });
-        if (opportunityError) throw opportunityError;
+        const dbOpps = await queryClient.fetchQuery(catalogOpportunitiesQuery);
         if (dbOpps) {
           const matchedOpp = dbOpps.find(
             (o: any) =>

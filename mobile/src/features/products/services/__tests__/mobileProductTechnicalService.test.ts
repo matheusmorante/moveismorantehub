@@ -8,7 +8,10 @@ const { supabaseMock } = vi.hoisted(() => ({
 
 vi.mock('../../../../services/supabaseClient', () => ({ supabase: supabaseMock }));
 
-import { fetchMobileProductTechnicalFields } from '../categories/mobileProductTechnicalService';
+import {
+  fetchMobileProductTechnicalFields,
+  invalidateMobileProductTechnicalFieldsCache,
+} from '../categories/mobileProductTechnicalService';
 import { missingCategoryApplicationsQuery } from './mobileProductTechnicalService.testUtils';
 import { registerMobileProductTechnicalCatalogFailureCases } from './mobileProductTechnicalServiceCatalogFailureCases';
 import { registerTechnicalLinksAndDependenciesCases } from './mobile-technical-service-cases/technicalLinksAndDependenciesCases';
@@ -17,6 +20,7 @@ import { registerTechnicalWeightMeasureAndOptionsCases } from './mobile-technica
 describe('mobileProductTechnicalService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateMobileProductTechnicalFieldsCache();
   });
 
   const ctx = { supabaseMock, fetchMobileProductTechnicalFields };

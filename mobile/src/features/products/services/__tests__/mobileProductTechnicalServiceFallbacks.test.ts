@@ -8,12 +8,16 @@ const { supabaseMock } = vi.hoisted(() => ({
 
 vi.mock('../../../../services/supabaseClient', () => ({ supabase: supabaseMock }));
 
-import { fetchMobileProductTechnicalFields } from '../categories/mobileProductTechnicalService';
+import {
+  fetchMobileProductTechnicalFields,
+  invalidateMobileProductTechnicalFieldsCache,
+} from '../categories/mobileProductTechnicalService';
 import { missingCategoryApplicationsQuery } from './mobileProductTechnicalService.testUtils';
 
 describe('mobileProductTechnicalService optional schema fallbacks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateMobileProductTechnicalFieldsCache();
   });
 
   it('usa fallbacks de colunas opcionais e conserva opções e vínculos obrigatórios', async () => {

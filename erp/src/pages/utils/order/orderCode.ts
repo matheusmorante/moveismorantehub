@@ -76,22 +76,44 @@ export const formatOrderCode = (order?: Partial<Order> | Record<string, any>): s
  */
 export const getNextOrderIndex = async (): Promise<number> => {
   try {
-    const { data: orders, error: fetchErr } = await supabase
+    // Fast-path indexado: evita ler 200 registros e extrair order_data via TOAST.
+    const { data: latestIndexed, error: latestIndexedErr } = await supabase
       .from('orders')
-      .select(ORDER_CODE_PROJECTION)
-      .order('created_at', { ascending: false })
-      .limit(200);
+      .select('order_index, order_number')
+      .not('order_index', 'is', null)
+      .lt('order_index', TEST_ORDER_CODE_THRESHOLD)
+      .order('order_index', { ascending: false })
+      .limit(1);
 
-    if (fetchErr) {
-      throw new Error(`Erro ao consultar pedidos existentes: ${fetchErr.message}`);
+    if (latestIndexedErr) {
+      throw new Error(`Erro ao consultar pedidos existentes: ${latestIndexedErr.message}`);
     }
 
     let maxCode = 0;
-    for (const o of orders || []) {
+    for (const o of latestIndexed || []) {
       const num = getPersistedOrderIndex(o);
       // Blindagem: pedidos de teste (>= 800000) são estritamente ignorados
       if (num && num < TEST_ORDER_CODE_THRESHOLD && num > maxCode) {
         maxCode = num;
+      }
+    }
+
+    if (maxCode === 0) {
+      const { data: orders, error: fetchErr } = await supabase
+        .from('orders')
+        .select(ORDER_CODE_PROJECTION)
+        .order('created_at', { ascending: false })
+        .limit(200);
+
+      if (fetchErr) {
+        throw new Error(`Erro ao consultar pedidos existentes: ${fetchErr.message}`);
+      }
+
+      for (const o of orders || []) {
+        const num = getPersistedOrderIndex(o);
+        if (num && num < TEST_ORDER_CODE_THRESHOLD && num > maxCode) {
+          maxCode = num;
+        }
       }
     }
 

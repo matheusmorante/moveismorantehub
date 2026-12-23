@@ -5,8 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
-import { supabase } from '@/lib/supabase/client';
-import { catalogCategoriesQuery } from '@/lib/catalog-menu-queries';
+import { catalogCategoriesQuery, catalogOpportunitiesQuery } from '@/lib/catalog-menu-queries';
 import { resolveSlugsFromCategoryIds } from '@/lib/slug-utils';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { storefrontFilterChangeFormSchema } from '../../../../../shared-utils/catalogFormSchemas';
@@ -35,16 +34,13 @@ export function useHomeCatalogFilters() {
     queryFn: async () => {
       const [catRes, oppRes] = await Promise.all([
         queryClient.fetchQuery(catalogCategoriesQuery),
-        supabase
-          .from('opportunities')
-          .select(
-            'id, name, slug, badge_color, border_color, border_style, badge_animation, title_color'
-          )
-          .eq('active', true),
+        queryClient.fetchQuery(catalogOpportunitiesQuery),
       ]);
       return {
         categories: (catRes || []) as CatalogCategoryMeta[],
-        opportunities: (oppRes.data || []) as CatalogOpportunityMeta[],
+        opportunities: (oppRes || []).filter(
+          (opp: { active?: boolean | null }) => opp.active === true
+        ) as CatalogOpportunityMeta[],
       };
     },
     staleTime: 10 * 60 * 1000,
