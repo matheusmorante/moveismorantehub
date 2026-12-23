@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
-import { supabase } from '@/lib/supabase/client';
-
-import { getCachedStoreStyleSettings } from '@/lib/store-settings-cache';
+import {
+  getCachedStoreStyleSettings,
+  seedStoreStyleSettings,
+} from '@/lib/store-settings-cache';
 
 const fallback = {
   primary_color: '#173f7a',
@@ -12,29 +13,47 @@ const fallback = {
   hero_overlay: 'dark',
 };
 
-export function StoreDesignProvider() {
-  useEffect(() => {
-    async function applyStoreDesign() {
-      const { data } = await getCachedStoreStyleSettings();
+const HERO_OVERLAYS = {
+  soft: 'rgb(15 23 42 / 0.55)',
+  dark: 'rgb(0 0 0 / 0.80)',
+  vibrant: 'rgb(79 18 0 / 0.72)',
+} as const;
 
-      const design = { ...fallback, ...data };
-      const root = document.documentElement;
-      const heroOverlays = {
-        soft: 'rgb(15 23 42 / 0.55)',
-        dark: 'rgb(0 0 0 / 0.80)',
-        vibrant: 'rgb(79 18 0 / 0.72)',
-      } as const;
-      root.style.setProperty('--primary', design.primary_color);
-      root.style.setProperty('--accent', design.accent_color);
-      root.style.setProperty('--background', design.background_color);
-      root.style.setProperty(
-        '--hero-overlay',
-        heroOverlays[design.hero_overlay as keyof typeof heroOverlays]
-      );
+function applyDesignVariables(data: Record<string, any> | null | undefined) {
+  const design = { ...fallback, ...data };
+  const root = document.documentElement;
+  root.style.setProperty('--primary', design.primary_color);
+  root.style.setProperty('--accent', design.accent_color);
+  root.style.setProperty('--background', design.background_color);
+  root.style.setProperty(
+    '--hero-overlay',
+    HERO_OVERLAYS[design.hero_overlay as keyof typeof HERO_OVERLAYS] || HERO_OVERLAYS.dark
+  );
+}
+
+export function StoreDesignProvider({
+  initialData,
+}: {
+  initialData?: Record<string, any> | null;
+}) {
+  useEffect(() => {
+    if (initialData) {
+      seedStoreStyleSettings(initialData);
+      applyDesignVariables(initialData);
+      return;
     }
 
-    applyStoreDesign();
-  }, []);
+    let cancelled = false;
+    async function applyStoreDesign() {
+      const { data } = await getCachedStoreStyleSettings();
+      if (!cancelled) applyDesignVariables(data);
+    }
+
+    void applyStoreDesign();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialData]);
 
   return null;
 }

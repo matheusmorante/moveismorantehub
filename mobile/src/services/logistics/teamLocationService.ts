@@ -1,3 +1,4 @@
+import { AppState, type AppStateStatus } from 'react-native';
 import { supabase } from '../supabaseClient';
 import {
   evaluateDisconnectedState,
@@ -264,21 +265,52 @@ export function subscribeToTeamLocations(
   responsibleUserId: string,
   onUpdate: () => void
 ): () => void {
-  const channel = supabase
-    .channel('team-locations-realtime')
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'team_locations',
-        filter: `user_id=eq.${responsibleUserId}`,
-      },
-      () => onUpdate()
-    )
-    .subscribe();
+  let channel: ReturnType<typeof supabase.channel> | null = null;
+  let disposed = false;
+
+  const detach = () => {
+    if (!channel) return;
+    const toRemove = channel;
+    channel = null;
+    void supabase.removeChannel(toRemove);
+  };
+
+  const attach = () => {
+    if (disposed || channel) return;
+    channel = supabase
+      .channel(`team-locations-realtime-${responsibleUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'team_locations',
+          filter: `user_id=eq.${responsibleUserId}`,
+        },
+        () => onUpdate()
+      )
+      .subscribe();
+  };
+
+  const handleAppState = (state: AppStateStatus) => {
+    if (state === 'active') {
+      if (!channel) {
+        attach();
+        onUpdate();
+      }
+    } else {
+      detach();
+    }
+  };
+
+  if (!AppState.currentState || AppState.currentState === 'active') {
+    attach();
+  }
+  const appStateSub = AppState.addEventListener('change', handleAppState);
 
   return () => {
-    void supabase.removeChannel(channel);
+    disposed = true;
+    appStateSub.remove();
+    detach();
   };
 }

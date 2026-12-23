@@ -191,6 +191,10 @@ export async function saveMobileProduct(
         initialStockEntries: _initialStockEntries,
         discountPercent: _discountPercent,
         discountFixed: _discountFixed,
+        // Mídia de variação já é persistida em product_variations.image_url (media_only_in_vd = 0).
+        images: _images,
+        image_url: _imageUrl,
+        imageUrl: _imageUrlCamel,
         ...details
       } = detailsSource;
       return details;

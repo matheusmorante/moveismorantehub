@@ -24752,3 +24752,61 @@ Auditoria complementar em `hkoxhourxwlddgsfdgws` (`pg_stat_statements` desde `20
 - **Verificações sem alteração:** `public.product_analytics` está em volume baixo (`5.492` linhas totais / `357` em 7d / `2.360 kB`); `CatalogVisitTracker.tsx` e `useProductViewTracking.ts` já deduplicam por sessão via `sessionStorage`; `selected-catalog-api.ts` já usa RPCs compactas com `abortSignal`.
 - **Economia esperada:** menor payload por abertura de link compartilhado de instruções de post e redução de 1 round-trip sequencial na rota.
 - **Reversão:** restaurar `select('*, product_images(*), product_variations(*)')` e a ordem sequencial nas duas rotas.
+
+
+## 23/12/2026 (rodada 13) — Commit/push de SCE-563/564 e paridade mobile em `variationDetails` (SCE-565)
+
+- **Deploy / Git:** rodadas 11–12 (`SCE-563` e `SCE-564`) commitadas e enviadas em `main` (`b8755048b`).
+
+### SCE-565 — Remover mídia duplicada (`images`, `image_url`, `imageUrl`) de `technical_specs.variationDetails` no Mobile (paridade §17 com SCE-563)
+**Executada localmente (sem commit/push ainda).** [mobileProductMutationService.ts](../../mobile/src/features/products/services/products/mobileProductMutationService.ts) e [saveGalleryAndDraftVersionCases.ts](../../mobile/src/features/products/services/__tests__/mutation-service-cases/saveGalleryAndDraftVersionCases.ts).
+- **Causa raiz:** o app ainda copiava `images`, `image_url` e `imageUrl` para `technical_specs.variationDetails`, embora `p_variations[].image_url` seja a fonte persistida (`media_only_in_vd = 0` no banco remoto).
+- **Solução:** omitiu `images`, `image_url` e `imageUrl` ao montar `technicalSpecs.variationDetails` (sem alterar `p_variations` nem `draftProduct`), atualizando os 4 asserts de `saveGalleryAndDraftVersionCases.ts` para confirmar a ausência em `variationDetails` preservando os asserts de `p_variations[].image_url`.
+- **Economia esperada:** ~`1.000` B a menos por produto salvo com variação pelo app em tamanho de linha, WAL e leituras subsequentes de `products`.
+- **Reversão:** remover as 3 chaves desestruturadas em `mobileProductMutationService.ts` e restaurar os asserts anteriores em `saveGalleryAndDraftVersionCases.ts`.
+
+
+## 23/12/2026 (rodada 14) — Hidratação SSR de `store_style_settings` no Catálogo Digital e cooldowns/Realtime no App Mobile (SCE-566 a SCE-568)
+
+### SCE-566 — Hidratação SSR + `sessionStorage` para `store_style_settings` (Catálogo Digital)
+**Executada localmente (sem commit/push).** [store-settings-cache.ts](../../digital-catalog/src/lib/store-settings-cache.ts), [store-design-provider.tsx](../../digital-catalog/src/components/layout/store-design-provider.tsx) e [layout.tsx](../../digital-catalog/src/app/layout.tsx).
+- **Evidência / origem:** `store_style_settings` possui apenas `1` linha, mas acumulou `2.603` execuções no Supabase (`queryid = 5649414704898771803`). Além do SSR (mitigado em SCE-560), `<StoreDesignProvider />` em `RootLayout` fazia 1 requisição direta do browser ao Supabase a cada nova sessão/aba aberta.
+- **Solução:** adicionou `<StoreDesignBootstrap />` (Server Component em `<Suspense fallback={null}>` em `layout.tsx`) lendo do Data Cache do servidor (`next: { revalidate: 300 }`) e passando `initialData` ao `StoreDesignProvider`, que chama `seedStoreStyleSettings(initialData)` sem disparar fetch no browser (hidratando também `useCatalogProductsQuery`). Adicionou cache em `sessionStorage` (TTL `10 min`, limpo por `invalidateStoreStyleSettings()`) como fallback de cliente e removeu o import não utilizado de `supabase` em `store-design-provider.tsx`.
+- **Economia esperada:** reduz drasticamente as requisições diretas de visitantes em `store_style_settings` (convergindo para ~1 leitura a cada 5 min no servidor Vercel), preservando o fallback de cliente e invalidação via `BroadcastChannel`.
+- **Reversão:** restaurar `<StoreDesignProvider />` sem `StoreDesignBootstrap` e remover `seedStoreStyleSettings`/`sessionStorage`.
+
+### SCE-567 — Cooldown de foreground, eliminação de double-fetch no mount e skip de `UPDATE` inútil em `NotificationContext.tsx` (App Mobile — paridade §17 com SCE-541)
+**Executada localmente (sem commit/push, sem OTA).** [NotificationContext.tsx](../../mobile/src/contexts/NotificationContext.tsx).
+- **Causa raiz:** o provider disparava `fetchAppNotificationSummaries` na montagem e uma 2ª vez ~200 ms depois no primeiro `status === 'SUBSCRIBED'` do canal privado Broadcast; refazia a consulta a cada retorno de `AppState` → `'active'` sem cooldown mesmo com canal saudável; executava `UPDATE app_notifications SET read = true WHERE read = false` ao abrir o modal mesmo com `unreadCount === 0`; e chamava `notifChannel.unsubscribe()` em vez de `supabase.removeChannel(notifChannel)` no cleanup.
+- **Solução:** adicionou cooldown de `5 min` no retorno de foreground quando o canal Broadcast está `SUBSCRIBED` (`60 s` caso contrário), restringiu o refetch em `SUBSCRIBED` para reconexões reais após o primeiro handshake, evitou `UPDATE app_notifications` quando `unreadCount === 0`, e passou a usar `supabase.removeChannel(notifChannel)` no cleanup.
+- **Reversão:** restaurar `NotificationContext.tsx`.
+
+### SCE-568 — Cooldown em listeners de `AppState` → `'active'` no App Mobile (`useMobileProductMetadata`, `useFinanceHubData` e `useInvoices`)
+**Executada localmente (sem commit/push, sem OTA).** [useMobileProductMetadata.ts](../../mobile/src/features/products/hooks/useMobileProductMetadata.ts), [useFinanceHubData.ts](../../mobile/src/features/finance/hooks/useFinanceHubData.ts) e [useInvoices.ts](../../mobile/src/features/stock/invoices/hooks/useInvoices.ts).
+- **Causa raiz:** alternar entre apps no celular (ex.: WhatsApp ↔ MoranteHub) disparava imediatamente novas consultas ao Supabase (`opportunities` e `suppliers` em Produtos, `fetchFinancialTransactionMonths` no Financeiro e `fetchInboundInvoicesPage` em Notas Fiscais — que já possui canal privado Broadcast `subscribeToInboundInvoiceListRefresh`).
+- **Solução:** aplicou cooldown apenas no retorno de foreground (`AppState` → `'active'`): `5 min` em `useMobileProductMetadata.ts`, `2 min` em `useFinanceHubData.ts` e `60 s` em `useInvoices.ts`. Mudanças de filtros, busca, paginação, pull-to-refresh e eventos Realtime continuam imediatos (sem alteração operacional no guia de estoque §11).
+- **Validação da rodada 14:** `npx --prefix digital-catalog tsc -p digital-catalog/tsconfig.json --noEmit` (`CATALOG_TSC=0`) e `git diff --check` (`DIFF_CHECK=0`) nos 7 arquivos alterados. Testes Vitest/Maestro não foram executados sem pedido explícito.
+- **Reversão:** remover os guards de cooldown nos 3 listeners de `AppState`.
+
+
+## 23/12/2026 (rodada 15) — Hidratação SSR de metadados do Catálogo Digital e caches/pausa Realtime no App Mobile (SCE-569 a SCE-571)
+
+### SCE-569 — Hidratação SSR no `RootLayout` de `categories`, `category_relationships` e `opportunities` (Catálogo Digital)
+**Executada localmente (sem commit/push).** [catalog-menu-server.ts](../../digital-catalog/src/lib/catalog-menu-server.ts), [react-query-provider.tsx](../../digital-catalog/src/lib/react-query-provider.tsx) e [layout.tsx](../../digital-catalog/src/app/layout.tsx).
+- **Evidência / origem:** todo visitante que abre o Catálogo Digital disparava 3 requisições diretas do browser ao Supabase (`categories`: `46` linhas, `879` execuções em `pg_stat_statements`; `category_relationships`: `58` linhas; `opportunities`: `3` linhas) via `useSubHeaderData`, `useSearch`, `useHomeCatalogFilters`, `useCatalogProductsQuery` e `categorias/[slug]/page.tsx`.
+- **Solução:** adicionou `getCachedCatalogMenuMetadata()` usando `fetch` com `next: { revalidate: 300 }` e `AbortSignal.timeout(4_000)` (compatível com Dev/Prod e com static/dynamic rendering), carregado em paralelo com `getCachedStoreStyleSettings()` em `RootLayout` e semeado diretamente no `QueryClient` inicial de `ReactQueryProvider` (`['catalog-categories']`, `['catalog-category-relationships']`, `['catalog-opportunities']`), preservando o fallback do cliente e invalidações via `BroadcastChannel('catalog-updates')`.
+- **Economia esperada:** elimina até `4` requisições diretas do browser ao Supabase por nova visita/aba aberta no Catálogo Digital (`store_style_settings` + `categories` + `category_relationships` + `opportunities`), convergindo para ~1 leitura a cada 5 min compartilhada no Data Cache do servidor.
+- **Reversão:** remover `catalog-menu-server.ts` e restaurar `ReactQueryProvider`/`RootLayout` anteriores.
+
+### SCE-570 — Cache de 5 min em `aiSummaryService.ts` e pausa de `postgres_changes` em background em `teamLocationService.ts` (App Mobile)
+**Executada localmente (sem commit/push, sem OTA).** [aiSummaryService.ts](../../mobile/src/services/summary/aiSummaryService.ts) e [teamLocationService.ts](../../mobile/src/services/logistics/teamLocationService.ts).
+- **Causa raiz:** `generateDeliveryAISummary()` consultava `settings` (`data->handlingOptions,data->orderTypes`) sem cache a cada troca de período (`Hoje` / `Amanhã` / `Próximos dias`) ou mudança da lista; e `subscribeToTeamLocations()` mantinha o canal `postgres_changes` em `team_locations` aberto mesmo com o aplicativo em `background`/`inactive` (e com nome fixo `'team-locations-realtime'`).
+- **Solução:** adicionou cache em memória de `5 min` + deduplicação in-flight para `handlingOptions`/`orderTypes` em `aiSummaryService.ts`, e passou a desconectar o canal dedicado `team-locations-realtime-${responsibleUserId}` quando `AppState` sai de `'active'` e reconectar (+ `onUpdate()`) ao retornar.
+- **Reversão:** restaurar as funções anteriores nos 2 arquivos.
+
+### SCE-571 — Cache de 5 min + dedupe in-flight em `fetchFinancialCategories` (App Mobile)
+**Executada localmente (sem commit/push, sem OTA).** [mobileCategoryService.ts](../../mobile/src/services/financial/crud/mobileCategoryService.ts).
+- **Causa raiz:** `fetchFinancialCategories()` não tinha cache e era chamada repetidamente a cada troca de mês/filtro em `useFinanceHubData`, relatórios (`mobileFinanceReports`), transações (`mobileTransactionCrudService`) e `GlobalAgentScreen` (não existem mutações em `financial_categories` no app mobile).
+- **Solução:** adicionou cache em memória de `5 min` + deduplicação in-flight (com `invalidateFinancialCategoriesCache()` exportada) e reaproveitamento local em `fetchFinancialCategoriesForAgent(type)` quando o cache do banco estiver aquecido.
+- **Validação da rodada 15:** `npx --prefix digital-catalog tsc -p digital-catalog/tsconfig.json --noEmit` (`CATALOG_TSC=0`) e `git diff --check` (`DIFF_CHECK=0` / `CAT_DIFF_CHECK=0`) em todos os arquivos alterados. Testes Vitest/Maestro não foram executados sem pedido explícito.
+- **Reversão:** remover o cache em memória de `mobileCategoryService.ts`.

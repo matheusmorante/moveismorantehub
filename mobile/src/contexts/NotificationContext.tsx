@@ -21,6 +21,9 @@ interface NotificationContextProps {
 
 const NotificationContext = createContext<NotificationContextProps | undefined>(undefined);
 
+const NOTIFICATION_FOREGROUND_HEALTHY_COOLDOWN_MS = 5 * 60_000;
+const NOTIFICATION_FOREGROUND_FALLBACK_COOLDOWN_MS = 60_000;
+
 export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [notifications, setNotifications] = useState<any[]>([]);
   const unreadCount = notifications.filter((entry) => !entry.read).length;
@@ -31,6 +34,9 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   const seen = useRef(new Set<string>());
   const controller = useRef<AbortController | null>(null);
   const signedOut = useRef(false);
+  const channelReady = useRef(false);
+  const hadInitialSubscribe = useRef(false);
+  const lastSuccessfulFetchAt = useRef(0);
   const format = (n: any) => ({
     id: n.id, title: n.title, message: n.message, type: n.type, createdAt: n.created_at,
     timestamp: new Date(n.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -53,6 +59,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
         inserts.current.forEach((row, id) => rows.set(id, row));
         const formatted = [...rows.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id))).slice(0, 50);
         formatted.forEach((row) => seen.current.add(String(row.id)));
+        lastSuccessfulFetchAt.current = Date.now();
         setNotifications(formatted.map((row) => readAtStart === readRevision.current ? row : { ...row, read: true }));
       } catch { /* Preserve the current list until reconnect or the next refresh. */ }
     })();
@@ -61,6 +68,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   };
 
   const handleOpenNotificationsModal = async () => {
+    if (unreadCount === 0) return;
     readRevision.current++;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
@@ -73,7 +81,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     registerPushToken();
     const cleanTokenListeners = initPushTokenListeners();
 
-    fetchNotifications();
+    void fetchNotifications();
 
     // Broadcast compacto evita transportar order_data; o pedido completo é lido ao abrir.
     const notifChannel = supabase
@@ -99,22 +107,47 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
           );
         }
       )
-      .subscribe((status) => { if (status === 'SUBSCRIBED') void fetchNotifications(); });
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          channelReady.current = true;
+          const isReconnect = hadInitialSubscribe.current;
+          hadInitialSubscribe.current = true;
+          const staleOnSubscribe =
+            lastSuccessfulFetchAt.current === 0 ||
+            Date.now() - lastSuccessfulFetchAt.current >= NOTIFICATION_FOREGROUND_FALLBACK_COOLDOWN_MS;
+          // Evita duplicar a leitura disparada logo na montagem quando o primeiro handshake fecha.
+          if (isReconnect && staleOnSubscribe) void fetchNotifications();
+          return;
+        }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          channelReady.current = false;
+        }
+      });
 
-    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void fetchNotifications(); });
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const cooldownMs = channelReady.current
+        ? NOTIFICATION_FOREGROUND_HEALTHY_COOLDOWN_MS
+        : NOTIFICATION_FOREGROUND_FALLBACK_COOLDOWN_MS;
+      if (Date.now() - lastSuccessfulFetchAt.current < cooldownMs) return;
+      void fetchNotifications();
+    });
     const auth = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
         signedOut.current = event === 'SIGNED_OUT';
         generation.current++; controller.current?.abort(); pendingFetch.current = null;
         inserts.current.clear(); seen.current.clear(); setNotifications([]);
+        lastSuccessfulFetchAt.current = 0;
         if (event === 'SIGNED_IN') void fetchNotifications();
       }
     });
     return () => {
       generation.current++; controller.current?.abort();
+      channelReady.current = false;
+      hadInitialSubscribe.current = false;
       foreground.remove(); auth.data.subscription.unsubscribe();
       cleanTokenListeners();
-      notifChannel.unsubscribe();
+      void supabase.removeChannel(notifChannel);
     };
   }, []);
 

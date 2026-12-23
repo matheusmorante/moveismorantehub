@@ -140,23 +140,57 @@ export const determineResultNature = (
   return type === 'income' ? 'RECEITA' : 'DESPESA';
 };
 
+const FINANCIAL_CATEGORIES_CACHE_TTL_MS = 5 * 60_000;
+let cachedFinancialCategories: {
+  data: FinancialCategory[];
+  fromDatabase: boolean;
+  fetchedAt: number;
+} | null = null;
+let inFlightFinancialCategories: Promise<FinancialCategory[]> | null = null;
+
+export const invalidateFinancialCategoriesCache = () => {
+  cachedFinancialCategories = null;
+  inFlightFinancialCategories = null;
+};
+
 export const fetchFinancialCategories = async (): Promise<FinancialCategory[]> => {
-  try {
-    const { data, error } = await supabase
-      .from('financial_categories')
-      .select('id,name,type,result_nature,parent_id')
-      .order('name', { ascending: true });
+  if (
+    cachedFinancialCategories &&
+    Date.now() - cachedFinancialCategories.fetchedAt < FINANCIAL_CATEGORIES_CACHE_TTL_MS
+  ) {
+    return cachedFinancialCategories.data;
+  }
+  if (inFlightFinancialCategories) return inFlightFinancialCategories;
 
-    if (!error && data && data.length > 0) {
-      const mapped = data.map((c) => ({
-        ...c,
-        result_nature: c.result_nature || determineResultNature(c.name, c.type),
-      }));
-      return sortCategoriesWithOthersAtEnd(mapped);
-    }
-  } catch {}
+  const request = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('financial_categories')
+        .select('id,name,type,result_nature,parent_id')
+        .order('name', { ascending: true });
 
-  return sortCategoriesWithOthersAtEnd(DEFAULT_FINANCIAL_CATEGORIES);
+      if (!error && data && data.length > 0) {
+        const mapped = data.map((c) => ({
+          ...c,
+          result_nature: c.result_nature || determineResultNature(c.name, c.type),
+        }));
+        const sorted = sortCategoriesWithOthersAtEnd(mapped);
+        cachedFinancialCategories = {
+          data: sorted,
+          fromDatabase: true,
+          fetchedAt: Date.now(),
+        };
+        return sorted;
+      }
+    } catch {}
+
+    return sortCategoriesWithOthersAtEnd(DEFAULT_FINANCIAL_CATEGORIES);
+  })().finally(() => {
+    inFlightFinancialCategories = null;
+  });
+
+  inFlightFinancialCategories = request;
+  return request;
 };
 
 /**
@@ -166,6 +200,15 @@ export const fetchFinancialCategories = async (): Promise<FinancialCategory[]> =
 export const fetchFinancialCategoriesForAgent = async (
   type?: 'income' | 'expense'
 ): Promise<FinancialCategory[]> => {
+  if (
+    cachedFinancialCategories?.fromDatabase &&
+    Date.now() - cachedFinancialCategories.fetchedAt < FINANCIAL_CATEGORIES_CACHE_TTL_MS
+  ) {
+    return type
+      ? cachedFinancialCategories.data.filter((category) => category.type === type)
+      : cachedFinancialCategories.data;
+  }
+
   try {
     let query = supabase
       .from('financial_categories')

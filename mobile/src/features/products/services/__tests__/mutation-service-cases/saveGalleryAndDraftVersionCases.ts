@@ -64,10 +64,11 @@ export function registerSaveGalleryAndDraftVersionCases({
     const expectedVariationImages = variationImages.slice(0, 15);
 
     expect(parameters.p_product.images).toEqual(parentImages);
-    expect(parameters.p_product.technical_specs.variationDetails.map((row: any) => row.images)).toEqual([
-      expectedVariationImages,
-      expectedVariationImages,
-    ]);
+    for (const row of parameters.p_product.technical_specs.variationDetails) {
+      expect(row).not.toHaveProperty('images');
+      expect(row).not.toHaveProperty('image_url');
+      expect(row).not.toHaveProperty('imageUrl');
+    }
     expect(parameters.p_variations.map((row: any) => row.image_url)).toEqual([
       expectedVariationImages.join(','),
       expectedVariationImages.join(','),
@@ -121,9 +122,9 @@ export function registerSaveGalleryAndDraftVersionCases({
     expect(parameters.p_product.has_variations).toBe(true);
     expect(parameters.p_product.is_draft).toBe(true);
     expect(parameters.p_product.images).toEqual(parentImages);
-    expect(parameters.p_product.technical_specs.variationDetails[0].images).toEqual(
-      expectedVariationImages
-    );
+    expect(parameters.p_product.technical_specs.variationDetails[0]).not.toHaveProperty('images');
+    expect(parameters.p_product.technical_specs.variationDetails[0]).not.toHaveProperty('image_url');
+    expect(parameters.p_product.technical_specs.variationDetails[0]).not.toHaveProperty('imageUrl');
     expect(parameters.p_variations[0].image_url).toBe(expectedVariationImages.join(','));
     expect(parameters.p_variations[0].image_url).not.toContain(parentImages[0]);
   });
@@ -157,7 +158,7 @@ export function registerSaveGalleryAndDraftVersionCases({
     expect(parameters.p_product.is_draft).toBe(true);
     expect(parameters.p_product.images).toEqual(parentImages);
     expect(parameters.p_product.technical_specs.variationDetails).toHaveLength(1);
-    expect(parameters.p_product.technical_specs.variationDetails[0].images).toEqual([]);
+    expect(parameters.p_product.technical_specs.variationDetails[0]).not.toHaveProperty('images');
     expect(parameters.p_variations).toHaveLength(1);
     expect(parameters.p_variations[0].image_url).toBeNull();
   });
@@ -193,7 +194,7 @@ export function registerSaveGalleryAndDraftVersionCases({
     const parameters = mocks.rpc.mock.calls[0][1];
 
     expect(parameters.p_product.images).toEqual(parentImages);
-    expect(parameters.p_product.technical_specs.variationDetails[0].images).toEqual(parentImages);
+    expect(parameters.p_product.technical_specs.variationDetails[0]).not.toHaveProperty('images');
     expect(parameters.p_variations[0].use_parent_name).toBe(true);
     expect(parameters.p_variations[0].image_url).toBe(parentImages.join(','));
   });

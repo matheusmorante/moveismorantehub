@@ -4,17 +4,65 @@ let cachedStyleSettings: any = null;
 let fetchPromise: Promise<any> | null = null;
 let fetchedAt = 0;
 let generation = 0;
+const STYLE_COLUMNS =
+  'id, border_width, border_radius, shadow, opportunity_emphasis, button_style, primary_color, accent_color, background_color, hero_overlay, product_image_fit, product_grid_columns, product_grid_gap';
+const SERVER_REVALIDATE_SECONDS = 300;
+const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
+const SESSION_STORAGE_KEY = 'morantehub_store_style_settings';
+
+function readSessionCache(): any | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: unknown; fetchedAt?: unknown };
+    if (
+      parsed &&
+      parsed.data &&
+      typeof parsed.fetchedAt === 'number' &&
+      Date.now() - parsed.fetchedAt < CLIENT_CACHE_TTL_MS
+    ) {
+      return parsed.data;
+    }
+  } catch {
+    // Ignore storage access or parse errors in private browsing modes.
+  }
+  return null;
+}
+
+function writeSessionCache(data: any, timestamp: number) {
+  if (typeof window === 'undefined' || !data) return;
+  try {
+    window.sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ data, fetchedAt: timestamp })
+    );
+  } catch {
+    // Ignore storage quota or security errors.
+  }
+}
+
 export function invalidateStoreStyleSettings() {
   generation++;
   cachedStyleSettings = null;
   fetchedAt = 0;
   fetchPromise = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors.
+    }
+  }
 }
 
-const STYLE_COLUMNS =
-  'id, border_width, border_radius, shadow, opportunity_emphasis, button_style, primary_color, accent_color, background_color, hero_overlay, product_image_fit, product_grid_columns, product_grid_gap';
-const SERVER_REVALIDATE_SECONDS = 300;
-const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
+export function seedStoreStyleSettings(data: any) {
+  if (!data || typeof window === 'undefined') return;
+  const now = Date.now();
+  cachedStyleSettings = data;
+  fetchedAt = now;
+  writeSessionCache(data, now);
+}
 
 async function fetchStoreStyleSettingsOnServer(): Promise<{ data: any; error: any } | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -55,6 +103,13 @@ export async function getCachedStoreStyleSettings() {
     return { data: cachedStyleSettings, error: null };
   }
 
+  const sessionCached = readSessionCache();
+  if (sessionCached) {
+    cachedStyleSettings = sessionCached;
+    fetchedAt = Date.now();
+    return { data: sessionCached, error: null };
+  }
+
   if (fetchPromise) {
     return fetchPromise;
   }
@@ -69,8 +124,10 @@ export async function getCachedStoreStyleSettings() {
         .maybeSingle();
 
       if (!error && data && currentGeneration === generation) {
+        const now = Date.now();
         cachedStyleSettings = data;
-        fetchedAt = Date.now();
+        fetchedAt = now;
+        writeSessionCache(data, now);
       }
       return { data, error };
     } finally {

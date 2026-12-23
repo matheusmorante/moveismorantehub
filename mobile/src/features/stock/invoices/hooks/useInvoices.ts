@@ -121,9 +121,16 @@ export const useInvoices = () => {
       initialLoadTimer.current = null;
       void loadInvoicesRef.current();
     };
-    const unsubscribe = subscribeToInboundInvoiceListRefresh(scheduleRefresh, startInitialLoadOrRefresh);
+    let lastRefreshAt = Date.now();
+    const triggerRefresh = () => {
+      lastRefreshAt = Date.now();
+      scheduleRefresh();
+    };
+    const unsubscribe = subscribeToInboundInvoiceListRefresh(triggerRefresh, startInitialLoadOrRefresh);
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') scheduleRefresh();
+      if (state !== 'active') return;
+      if (Date.now() - lastRefreshAt < 60_000) return;
+      triggerRefresh();
     });
 
     return () => {

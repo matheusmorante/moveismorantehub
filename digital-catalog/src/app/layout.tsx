@@ -8,6 +8,8 @@ import { ReactQueryProvider } from '@/lib/react-query-provider';
 import { ConfirmDialogProvider } from '@/components/providers/confirm-dialog-provider';
 import { CatalogVisitTracker } from '@/features/analytics/CatalogVisitTracker';
 import { AnnouncementBar } from '@/features/announcement-bar';
+import { getCachedStoreStyleSettings } from '@/lib/store-settings-cache';
+import { getCachedCatalogMenuMetadata } from '@/lib/catalog-menu-server';
 
 const inter = Inter({
   variable: '--font-sans',
@@ -39,11 +41,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const [styleResult, initialCatalogMetadata] = await Promise.all([
+    getCachedStoreStyleSettings().catch(() => ({ data: null, error: null })),
+    getCachedCatalogMenuMetadata(),
+  ]);
+
   return (
     <html
       lang="pt-BR"
@@ -51,9 +58,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col font-sans overflow-x-hidden bg-background">
-        <StoreDesignProvider />
+        <StoreDesignProvider initialData={styleResult?.data ?? null} />
         <ConfirmDialogProvider>
-          <ReactQueryProvider>
+          <ReactQueryProvider initialCatalogMetadata={initialCatalogMetadata}>
             <Suspense fallback={null}>
               <CatalogVisitTracker />
               <SiteChrome announcementBar={<Suspense fallback={null}><AnnouncementBar /></Suspense>}>

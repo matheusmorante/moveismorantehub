@@ -54,6 +54,45 @@ export function subscribeSummaryQuota(callback: (exceeded: boolean) => void): ()
   };
 }
 
+let cachedSummaryHandlingSettings: { data: any; fetchedAt: number } | null = null;
+let inFlightSummaryHandlingSettings: Promise<any> | null = null;
+const SUMMARY_SETTINGS_CACHE_TTL_MS = 5 * 60_000;
+
+async function getCachedSummaryHandlingSettings(): Promise<any> {
+  if (
+    cachedSummaryHandlingSettings &&
+    Date.now() - cachedSummaryHandlingSettings.fetchedAt < SUMMARY_SETTINGS_CACHE_TTL_MS
+  ) {
+    return cachedSummaryHandlingSettings.data;
+  }
+  if (inFlightSummaryHandlingSettings) return inFlightSummaryHandlingSettings;
+
+  const request = (async () => {
+    try {
+      const response = await withTimeout(
+        supabase
+          .from('settings')
+          .select('data->handlingOptions,data->orderTypes')
+          .eq('id', 'app')
+          .maybeSingle()
+          .then((result) => ({ result })),
+        15_000,
+        null,
+        'resumo:configuracoes'
+      );
+      if (!response) throw new Error('Tempo de leitura das configurações excedido.');
+      const data = response.result.data ?? null;
+      cachedSummaryHandlingSettings = { data, fetchedAt: Date.now() };
+      return data;
+    } finally {
+      inFlightSummaryHandlingSettings = null;
+    }
+  })();
+
+  inFlightSummaryHandlingSettings = request;
+  return request;
+}
+
 export const generateDeliveryAISummary = async (
   mode: 'today' | 'tomorrow' | 'next_days' | 'next5days',
   forceRefresh: boolean = false,
@@ -85,19 +124,7 @@ export const generateDeliveryAISummary = async (
 
     let settingsData: any = null;
     try {
-      const response = await withTimeout(
-        supabase
-        .from('settings')
-        .select('data->handlingOptions,data->orderTypes')
-        .eq('id', 'app')
-        .maybeSingle()
-        .then((result) => ({ result })),
-        15_000,
-        null,
-        'resumo:configuracoes'
-      );
-      if (!response) throw new Error('Tempo de leitura das configurações excedido.');
-      settingsData = response.result.data;
+      settingsData = await getCachedSummaryHandlingSettings();
     } catch {
       console.warn('Configurações de IA não carregadas.');
     }

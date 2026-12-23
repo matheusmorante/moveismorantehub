@@ -76,10 +76,16 @@ export function useFinanceHubData({ userProfile }: UseFinanceHubDataProps) {
     }
   }, []);
 
+  const lastMonthsLoadAtRef = useRef(0);
+
   useEffect(() => {
+    lastMonthsLoadAtRef.current = Date.now();
     void loadMonths();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void loadMonths();
+      if (state !== 'active') return;
+      if (Date.now() - lastMonthsLoadAtRef.current < 2 * 60_000) return;
+      lastMonthsLoadAtRef.current = Date.now();
+      void loadMonths();
     });
     return () => {
       subscription.remove();
