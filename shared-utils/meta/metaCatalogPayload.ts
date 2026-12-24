@@ -15,21 +15,116 @@ import {
   type MetaCatalogVariationSource,
 } from './metaCatalogConstants';
 
-/** Monta uma descrição única mantendo prefixo, texto configurado e conteúdo do item nessa ordem. */
+function normalizeLineEndings(value: string | null | undefined): string {
+  return String(value ?? '').replace(/\r\n/g, '\n').trim();
+}
+
+function formatBoldItalicLine(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) return '';
+  const unwrapped = trimmed
+    .replace(/^\*{3}(.+)\*{3}$/, '$1')
+    .replace(/^\*_(.+)_\*$/, '$1')
+    .replace(/^_\*(.+)\*_$/, '$1')
+    .trim();
+  return unwrapped ? `*_${unwrapped}_*` : '';
+}
+
+/** Resolve a oportunidade associada ao item, aceitando relação única ou em lista do Supabase. */
+export function resolveMetaCatalogOpportunity(source?: {
+  opportunity?: MetaCatalogOpportunitySource | null;
+  opportunities?: MetaCatalogOpportunitySource | readonly MetaCatalogOpportunitySource[] | null;
+} | null): MetaCatalogOpportunitySource | null {
+  if (!source) return null;
+  if (source.opportunity) return source.opportunity;
+  if (Array.isArray(source.opportunities)) return source.opportunities[0] ?? null;
+  return source.opportunities ?? null;
+}
+
+/**
+ * Formata o aviso da oportunidade em parágrafos separados, com negrito e itálico
+ * compatível com o WhatsApp (`*_texto_*` por linha, sem atravessar quebras de linha).
+ */
+export function formatMetaCatalogOpportunityNotice(
+  opportunity?: MetaCatalogOpportunitySource | null
+): string {
+  const rawObservations = normalizeLineEndings(opportunity?.observations);
+  if (!rawObservations) return '';
+
+  const oppName = String(opportunity?.name ?? '').trim();
+  const oppLabel = oppName ? ` (${oppName})` : '';
+  const lines = rawObservations.split('\n');
+
+  if (lines.length === 1) {
+    return formatBoldItalicLine(`⚠️ Aviso Importante${oppLabel}: ${rawObservations}`);
+  }
+
+  const formattedParagraphs = rawObservations
+    .split(/\n{2,}/)
+    .map((paragraph) =>
+      paragraph
+        .split('\n')
+        .map(formatBoldItalicLine)
+        .filter(Boolean)
+        .join('\n')
+    )
+    .filter(Boolean);
+
+  if (oppName && formattedParagraphs[0] === formatBoldItalicLine(oppName)) {
+    formattedParagraphs.shift();
+  }
+
+  const header = formatBoldItalicLine(`⚠️ Aviso Importante${oppLabel}:`);
+  return [header, ...formattedParagraphs].filter(Boolean).join('\n\n');
+}
+
+function stripLeadingPrefixes(text: string, prefixes: readonly string[]): string {
+  const validPrefixes = prefixes.filter(Boolean);
+  let remaining = text;
+  let stripped = true;
+
+  while (stripped && remaining) {
+    stripped = false;
+    for (const prefix of validPrefixes) {
+      if (remaining.startsWith(prefix)) {
+        remaining = remaining.slice(prefix.length).trim();
+        stripped = true;
+      }
+    }
+  }
+
+  return remaining;
+}
+
+/**
+ * Monta uma descrição única: descrição base (sem duplicar prefixo), aviso da
+ * oportunidade em negrito/itálico em parágrafo separado (quando houver) e texto do item.
+ */
 export function buildMetaCatalogDescription(
   productDescription: string | null | undefined,
-  whatsappBaseDescription?: string | null
+  whatsappBaseDescription?: string | null,
+  opportunity?: MetaCatalogOpportunitySource | null
 ): string {
-  const globalPrefix = META_CATALOG_GLOBAL_PREFIX.trim();
-  const productText = String(productDescription ?? '').trim();
-  const itemDescription = productText.startsWith(globalPrefix)
-    ? productText.slice(globalPrefix.length).trim()
-    : productText;
-  const configuredBase = (
+  const globalPrefix = normalizeLineEndings(META_CATALOG_GLOBAL_PREFIX);
+  const configuredBase = normalizeLineEndings(
     whatsappBaseDescription ?? META_CATALOG_WHATSAPP_BASE_DESCRIPTION
-  ).trim();
+  );
+  const itemDescription = stripLeadingPrefixes(
+    normalizeLineEndings(productDescription),
+    [globalPrefix, configuredBase]
+  );
+  const opportunityNotice = formatMetaCatalogOpportunityNotice(opportunity);
+  const shouldInsertNotice = Boolean(
+    opportunityNotice && !itemDescription.startsWith(opportunityNotice)
+  );
 
-  return [globalPrefix, configuredBase, itemDescription].filter(Boolean).join('\n\n');
+  return [
+    configuredBase,
+    shouldInsertNotice ? opportunityNotice : '',
+    itemDescription,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**
@@ -131,17 +226,11 @@ export function buildDescription(
   baseDescription: string | null | undefined,
   opportunity?: MetaCatalogOpportunitySource | null
 ): string {
-  const parts: string[] = [META_CATALOG_GLOBAL_PREFIX];
+  const globalPrefix = normalizeLineEndings(META_CATALOG_GLOBAL_PREFIX);
+  const opportunityNotice = formatMetaCatalogOpportunityNotice(opportunity);
+  const content = normalizeLineEndings(baseDescription || parentTitle);
 
-  if (opportunity?.observations) {
-    const oppLabel = opportunity.name ? ` (${opportunity.name})` : '';
-    parts.push(`***Aviso Importante${oppLabel}: ${opportunity.observations}***`);
-  }
-
-  const content = baseDescription || parentTitle;
-  if (content) parts.push(content);
-
-  return parts.join('\n\n');
+  return [globalPrefix, opportunityNotice, content].filter(Boolean).join('\n\n');
 }
 
 /**

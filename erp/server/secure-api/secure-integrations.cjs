@@ -30,9 +30,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// erp/node_modules/@supabase/supabase-js/dist/tracingRegistry.cjs
+// node_modules/@supabase/supabase-js/dist/tracingRegistry.cjs
 var require_tracingRegistry = __commonJS({
-  "erp/node_modules/@supabase/supabase-js/dist/tracingRegistry.cjs"(exports2) {
+  "node_modules/@supabase/supabase-js/dist/tracingRegistry.cjs"(exports2) {
     var EXTRACTOR_KEY = Symbol.for("@supabase/supabase-js.traceContextExtractor");
     function registerTraceContextExtractor(extractor) {
       globalThis[EXTRACTOR_KEY] = extractor;
@@ -55,9 +55,9 @@ var require_tracingRegistry = __commonJS({
   }
 });
 
-// erp/node_modules/@supabase/supabase-js/dist/index.cjs
+// node_modules/@supabase/supabase-js/dist/index.cjs
 var require_dist = __commonJS({
-  "erp/node_modules/@supabase/supabase-js/dist/index.cjs"(exports2) {
+  "node_modules/@supabase/supabase-js/dist/index.cjs"(exports2) {
     var require_tracingRegistry2 = require_tracingRegistry();
     var _supabase_functions_js = require("@supabase/functions-js");
     var _supabase_postgrest_js = require("@supabase/postgrest-js");
@@ -867,7 +867,7 @@ var require_dist = __commonJS({
   }
 });
 
-// erp/api/_lib/secureIntegrations/handler.ts
+// api/_lib/secureIntegrations/handler.ts
 var handler_exports = {};
 __export(handler_exports, {
   checkAiQuotaOrReject: () => checkAiQuotaOrReject,
@@ -882,7 +882,7 @@ __export(handler_exports, {
 });
 module.exports = __toCommonJS(handler_exports);
 
-// erp/api/_lib/secureIntegrations/types.ts
+// api/_lib/secureIntegrations/types.ts
 var MAX_META_REQUEST_BYTES = 1e6;
 var MAX_OPENAI_REQUEST_BYTES = 4e6;
 var MAX_ROUTE_REQUEST_BYTES = 16e3;
@@ -898,7 +898,7 @@ function getOperation(req) {
   return Array.isArray(value) ? String(value[0] || "") : String(value || "");
 }
 
-// erp/api/_lib/authenticatedErpRequest.ts
+// api/_lib/authenticatedErpRequest.ts
 var import_supabase_js = __toESM(require_dist(), 1);
 var DEFAULT_PERMISSION_ROLES = {
   createEditOrders: ["manager"],
@@ -971,7 +971,7 @@ function hasErpPermission(context, permission) {
   return context.roles.some((role) => allowedRoles.includes(role));
 }
 
-// erp/server/secure-api/verifyMetaAppCredentials.ts
+// server/secure-api/verifyMetaAppCredentials.ts
 var import_node_crypto = require("node:crypto");
 function getGraphErrorDetails(body) {
   const graphError = body && typeof body === "object" && !Array.isArray(body) ? body.error : void 0;
@@ -1053,7 +1053,7 @@ async function verifyMetaAppCredentials({
   return { valid: true };
 }
 
-// erp/server/secure-api/verifyWhatsAppWebhookSubscription.ts
+// server/secure-api/verifyWhatsAppWebhookSubscription.ts
 var import_node_crypto2 = require("node:crypto");
 function isRecord(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -1123,7 +1123,7 @@ async function verifyWhatsAppWebhookSubscription({
   return { valid: false, reason: "pagination_limit_exceeded" };
 }
 
-// erp/server/secure-api/ensureWhatsAppEchoWebhookSubscription.ts
+// server/secure-api/ensureWhatsAppEchoWebhookSubscription.ts
 var import_node_crypto3 = require("node:crypto");
 function isRecord2(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -1238,11 +1238,11 @@ async function ensureWhatsAppEchoWebhookSubscription({
   return { valid: true, changed: true, fields: verifiedFields };
 }
 
-// shared-utils/meta/metaCatalogIds.ts
+// ../shared-utils/meta/metaCatalogIds.ts
 var META_ADS_CREATIVE_CATALOG_ID = "3884846918337684";
 var META_WHATSAPP_CATALOG_ID = "949184464866249";
 
-// erp/src/pages/utils/metaService/metaGraphProxyPolicy.ts
+// src/pages/utils/metaService/metaGraphProxyPolicy.ts
 var numericId = (value) => {
   const normalized2 = typeof value === "string" ? value.trim() : "";
   if (!/^\d{1,32}$/.test(normalized2)) throw new Error("Identificador Meta inv\xE1lido.");
@@ -1437,14 +1437,14 @@ function planMetaGraphRequest(input, settings) {
   }
 }
 
-// erp/api/_lib/metaCatalogReconciliation/handler.ts
+// api/_lib/metaCatalogReconciliation/handler.ts
 var import_node_crypto6 = require("node:crypto");
 
-// erp/api/_lib/metaCatalogReconciliation/run.ts
+// api/_lib/metaCatalogReconciliation/run.ts
 var import_node_crypto5 = require("node:crypto");
 var import_supabase_js2 = __toESM(require_dist(), 1);
 
-// shared-utils/meta/metaCatalogConstants.ts
+// ../shared-utils/meta/metaCatalogConstants.ts
 var META_CATALOG_GLOBAL_PREFIX = `\u{1F69A}\u{1F4E6} Entrega r\xE1pida (1 a 5 dias \xFAteis) para Curitiba e Regi\xE3o, consulte conosco a disponibilidade e o valor do frete
 
 \u{1F4B3} Pagamento parcelado nas bandeiras VISA, MASTER, MASTERCARD, MAESTRO, HIPERCARD, ELO, em at\xE9 10x sem juros no cart\xE3o de cr\xE9dito
@@ -1489,13 +1489,73 @@ var META_CATALOG_WHATSAPP_BASE_DESCRIPTION = `\u{1F3E0} *M\xF3veis Morante*
 
 \u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015\u2015`;
 
-// shared-utils/meta/metaCatalogPayload.ts
-function buildMetaCatalogDescription(productDescription, whatsappBaseDescription) {
-  const globalPrefix = META_CATALOG_GLOBAL_PREFIX.trim();
-  const productText = String(productDescription ?? "").trim();
-  const itemDescription = productText.startsWith(globalPrefix) ? productText.slice(globalPrefix.length).trim() : productText;
-  const configuredBase = (whatsappBaseDescription ?? META_CATALOG_WHATSAPP_BASE_DESCRIPTION).trim();
-  return [globalPrefix, configuredBase, itemDescription].filter(Boolean).join("\n\n");
+// ../shared-utils/meta/metaCatalogPayload.ts
+function normalizeLineEndings(value) {
+  return String(value ?? "").replace(/\r\n/g, "\n").trim();
+}
+function formatBoldItalicLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return "";
+  const unwrapped = trimmed.replace(/^\*{3}(.+)\*{3}$/, "$1").replace(/^\*_(.+)_\*$/, "$1").replace(/^_\*(.+)\*_$/, "$1").trim();
+  return unwrapped ? `*_${unwrapped}_*` : "";
+}
+function resolveMetaCatalogOpportunity(source) {
+  if (!source) return null;
+  if (source.opportunity) return source.opportunity;
+  if (Array.isArray(source.opportunities)) return source.opportunities[0] ?? null;
+  return source.opportunities ?? null;
+}
+function formatMetaCatalogOpportunityNotice(opportunity) {
+  const rawObservations = normalizeLineEndings(opportunity?.observations);
+  if (!rawObservations) return "";
+  const oppName = String(opportunity?.name ?? "").trim();
+  const oppLabel = oppName ? ` (${oppName})` : "";
+  const lines = rawObservations.split("\n");
+  if (lines.length === 1) {
+    return formatBoldItalicLine(`\u26A0\uFE0F Aviso Importante${oppLabel}: ${rawObservations}`);
+  }
+  const formattedParagraphs = rawObservations.split(/\n{2,}/).map(
+    (paragraph) => paragraph.split("\n").map(formatBoldItalicLine).filter(Boolean).join("\n")
+  ).filter(Boolean);
+  if (oppName && formattedParagraphs[0] === formatBoldItalicLine(oppName)) {
+    formattedParagraphs.shift();
+  }
+  const header = formatBoldItalicLine(`\u26A0\uFE0F Aviso Importante${oppLabel}:`);
+  return [header, ...formattedParagraphs].filter(Boolean).join("\n\n");
+}
+function stripLeadingPrefixes(text, prefixes) {
+  const validPrefixes = prefixes.filter(Boolean);
+  let remaining = text;
+  let stripped = true;
+  while (stripped && remaining) {
+    stripped = false;
+    for (const prefix of validPrefixes) {
+      if (remaining.startsWith(prefix)) {
+        remaining = remaining.slice(prefix.length).trim();
+        stripped = true;
+      }
+    }
+  }
+  return remaining;
+}
+function buildMetaCatalogDescription(productDescription, whatsappBaseDescription, opportunity) {
+  const globalPrefix = normalizeLineEndings(META_CATALOG_GLOBAL_PREFIX);
+  const configuredBase = normalizeLineEndings(
+    whatsappBaseDescription ?? META_CATALOG_WHATSAPP_BASE_DESCRIPTION
+  );
+  const itemDescription = stripLeadingPrefixes(
+    normalizeLineEndings(productDescription),
+    [globalPrefix, configuredBase]
+  );
+  const opportunityNotice = formatMetaCatalogOpportunityNotice(opportunity);
+  const shouldInsertNotice = Boolean(
+    opportunityNotice && !itemDescription.startsWith(opportunityNotice)
+  );
+  return [
+    configuredBase,
+    shouldInsertNotice ? opportunityNotice : "",
+    itemDescription
+  ].filter(Boolean).join("\n\n");
 }
 function resolveProductType(product) {
   const relations = product.product_categories || [];
@@ -1547,14 +1607,10 @@ function extractVariationAttributes(attributes) {
   return { color, size };
 }
 function buildDescription(parentTitle, baseDescription, opportunity) {
-  const parts = [META_CATALOG_GLOBAL_PREFIX];
-  if (opportunity?.observations) {
-    const oppLabel = opportunity.name ? ` (${opportunity.name})` : "";
-    parts.push(`***Aviso Importante${oppLabel}: ${opportunity.observations}***`);
-  }
-  const content = baseDescription || parentTitle;
-  if (content) parts.push(content);
-  return parts.join("\n\n");
+  const globalPrefix = normalizeLineEndings(META_CATALOG_GLOBAL_PREFIX);
+  const opportunityNotice = formatMetaCatalogOpportunityNotice(opportunity);
+  const content = normalizeLineEndings(baseDescription || parentTitle);
+  return [globalPrefix, opportunityNotice, content].filter(Boolean).join("\n\n");
 }
 function buildMetaCatalogItems(products, variations, opportunities) {
   const oppMap = /* @__PURE__ */ new Map();
@@ -1682,7 +1738,7 @@ function buildMetaCatalogItems(products, variations, opportunities) {
   return allItems;
 }
 
-// shared-utils/meta/metaCatalogBatchPayload.ts
+// ../shared-utils/meta/metaCatalogBatchPayload.ts
 var META_CATALOG_BATCH_LIMIT = 50;
 var META_CATALOG_AVAILABILITY = {
   availability: "in stock",
@@ -1734,7 +1790,12 @@ var buildMetaCatalogBatchPayload = (products, whatsappBaseDescription) => {
     }
     const cleanTitle = product.name || product.title || (product.description ? String(product.description).split("\n")[0] : "Produto Morante");
     const baseDescription = product.whatsappDescription || product.whatsapp_description || product.description || cleanTitle;
-    const cleanDescription = buildMetaCatalogDescription(baseDescription, whatsappBaseDescription);
+    const opportunity = resolveMetaCatalogOpportunity(product);
+    const cleanDescription = buildMetaCatalogDescription(
+      baseDescription,
+      whatsappBaseDescription,
+      opportunity
+    );
     const rawPrice = product.sales_price ?? product.salesPrice ?? product.price ?? product.unitPrice ?? product.unit_price ?? 0;
     let itemPrice = Number(rawPrice);
     const promoPrice = product.promo_price ?? product.promoPrice ? Number(product.promo_price ?? product.promoPrice) : 0;
@@ -1742,7 +1803,7 @@ var buildMetaCatalogBatchPayload = (products, whatsappBaseDescription) => {
     const hasPromo = promoPrice > 0 && promoPrice < itemPrice;
     const currentPrice = hasPromo ? promoPrice : itemPrice;
     const oldPriceFormatted = hasPromo ? formatMetaCatalogDecimalPrice(itemPrice) : void 0;
-    const opportunityName = product.opportunityName || product.opportunity_name || product.opportunities?.name || "";
+    const opportunityName = product.opportunityName || product.opportunity_name || opportunity?.name || "";
     const productType = product.productType || (product.groupName && product.groupName !== "Furniture" ? product.groupName : void 0) || (product.group_name && product.group_name !== "Furniture" ? product.group_name : void 0) || resolveProductType(product);
     const condition = product.condition === "used" || product.condition === "usado" ? "used" : product.is_salvado || product.condition === "refurbished" ? "refurbished" : "new";
     const productLink = product.url || (product.slug ? `https://moveismorante.com.br/produto/${product.slug}` : `https://moveismorante.com.br/produto/${product.id}`);
@@ -1800,7 +1861,7 @@ var buildMetaCatalogBatchPayload = (products, whatsappBaseDescription) => {
   return { item_type: "PRODUCT_ITEM", requests };
 };
 
-// erp/api/_lib/metaCatalogReconciliation/graph.ts
+// api/_lib/metaCatalogReconciliation/graph.ts
 var PRODUCT_FIELDS = [
   "id",
   "retailer_id",
@@ -2034,10 +2095,10 @@ function failedItems(row, changes) {
   return failures;
 }
 
-// erp/api/_lib/metaCatalogReconciliation/plan.ts
+// api/_lib/metaCatalogReconciliation/plan.ts
 var import_node_crypto4 = require("node:crypto");
 
-// shared-utils/testing/testArtifactPolicy.ts
+// ../shared-utils/testing/testArtifactPolicy.ts
 var record2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 function artifactData(value) {
   const row = record2(value);
@@ -2063,7 +2124,7 @@ function isIdentifiedTestArtifact(value) {
   return data.is_test === true || data.is_test === "true" || data.isTest === true || data.isTest === "true";
 }
 
-// shared-utils/products/core/isTestProduct.ts
+// ../shared-utils/products/core/isTestProduct.ts
 var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
 var hasExplicitTestIdentifier = (value) => typeof value === "string" && (/^\s*(?:TEST_AUT_|NFEHML26P\d*)/i.test(value) || /\[?\s*HML\s*NF\s*TEST\b/i.test(value));
 var isHmlFiscalTestProduct = (observations) => typeof observations === "string" && ["HMLNFTEST", "NFE_HML_MATRIX_2026_10"].some(
@@ -2089,7 +2150,7 @@ var isTestProduct = (value) => {
   return variations.some(isTestProduct);
 };
 
-// shared-utils/products/catalog/productMetaCatalogSyncItems.ts
+// ../shared-utils/products/catalog/productMetaCatalogSyncItems.ts
 var deletedItem = (id, code) => ({
   id,
   code,
@@ -2170,10 +2231,10 @@ function buildProductMetaCatalogSyncItems(product, variations, opportunities) {
   return [...built, ...legacyDeletes];
 }
 
-// erp/api/_lib/metaCatalogReconciliation/source.ts
+// api/_lib/metaCatalogReconciliation/source.ts
 var UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 var PAGE_SIZE = 200;
-var PRODUCT_FIELDS2 = "id,name,description,status,active,deleted,deleted_at,opportunity_id,unit_price,price,promo_price,images,brand,code,is_draft,slug,is_salvado,product_kind,material,condition,observations,testArtifact:technical_specs->testArtifact,product_categories(categories(name,type)),opportunities(id,name,observations)";
+var PRODUCT_FIELDS2 = "id,name,description,status,active,deleted,deleted_at,opportunity_id,unit_price,price,promo_price,images,brand,code,is_draft,slug,is_salvado,product_kind,material,condition,observations,testArtifact:technical_specs->testArtifact,product_categories(categories(name,type)),opportunities(id,name,slug,observations)";
 var VARIATION_FIELDS = "id,product_id,status,active,merged_to_variation_id,name,sku,image_url,price,promo_price,attributes,use_parent_price,use_parent_promo_price";
 async function* completePages(load, entity, keyOf) {
   const seen = /* @__PURE__ */ new Set();
@@ -2354,7 +2415,7 @@ async function loadDesiredCatalog(db, description, productIds, candidateProductI
   return desired;
 }
 
-// erp/api/_lib/metaCatalogReconciliation/plan.ts
+// api/_lib/metaCatalogReconciliation/plan.ts
 var OWNER_PREFIX = "morantehub:v1:";
 var ownershipLabel = (productId) => OWNER_PREFIX + productId.toLowerCase();
 function ownerOf(product, verified) {
@@ -2481,7 +2542,7 @@ function planCatalogChanges(desired, remote, verified, { scope, completeSnapshot
   return result;
 }
 
-// erp/api/_lib/metaCatalogReconciliation/deletionHistory.ts
+// api/_lib/metaCatalogReconciliation/deletionHistory.ts
 async function recordDeletionAttempts(db, { runId, catalogId, retailerIds, trigger }) {
   const { error } = await db.from("meta_catalog_sync_deletions").insert(retailerIds.map((retailerId) => ({
     run_id: runId,
@@ -2498,7 +2559,7 @@ async function confirmDeletionHistory(db, { runId, catalogId, retailerIds }) {
   }
 }
 
-// erp/api/_lib/metaCatalogReconciliation/run.ts
+// api/_lib/metaCatalogReconciliation/run.ts
 var MAX_CATALOG_DELETIONS = 50;
 var MIN_DELETIONS_FOR_RATIO_GUARD = 10;
 var MAX_CATALOG_DELETION_SHARE = 0.25;
@@ -2846,7 +2907,7 @@ function safeReason(error) {
   return error.message;
 }
 
-// erp/api/_lib/metaCatalogReconciliation/handler.ts
+// api/_lib/metaCatalogReconciliation/handler.ts
 var CONFIRMED_LEGACY_HANDLE = "morantehub-reconciled";
 async function handleMetaCatalogCron(req, res) {
   if (req.method !== "GET") return res.status(405).end();
@@ -2909,7 +2970,7 @@ async function handleCatalogOperation(body, context, res) {
   }
 }
 
-// erp/api/_lib/secureIntegrations/handlers/metaGraphHandler.ts
+// api/_lib/secureIntegrations/handlers/metaGraphHandler.ts
 function getMetaGraphSettings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const config = value;
@@ -3172,7 +3233,7 @@ async function handleMetaGraph(req, res) {
   }
 }
 
-// erp/api/_lib/secureIntegrations/aiQuotaBridge.ts
+// api/_lib/secureIntegrations/aiQuotaBridge.ts
 var import_supabase_js3 = __toESM(require_dist(), 1);
 var quotaServiceDb = null;
 function getQuotaServiceDb() {
@@ -3255,7 +3316,7 @@ async function recordAiUsageTokensSafe(_userDb, params) {
   }
 }
 
-// shared-utils/ai-agent/openAiAgentAdapter.ts
+// ../shared-utils/ai-agent/openAiAgentAdapter.ts
 var schemaTypes = {
   OBJECT: "object",
   STRING: "string",
@@ -3384,7 +3445,7 @@ function parseOpenAiAgentResponse(response) {
   };
 }
 
-// erp/api/_lib/secureIntegrations/handlers/openAiHandler.ts
+// api/_lib/secureIntegrations/handlers/openAiHandler.ts
 async function handleOpenAi(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "M\xE9todo n\xE3o permitido." });
   const openAiApiKey = process.env.OPENAI_API_KEY?.trim();
@@ -3511,7 +3572,7 @@ async function handleOpenAi(req, res) {
   }
 }
 
-// erp/api/_lib/secureIntegrations/handlers/geminiHandler.ts
+// api/_lib/secureIntegrations/handlers/geminiHandler.ts
 async function handleGemini(req, res) {
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "M\xE9todo n\xE3o permitido." });
@@ -3527,7 +3588,7 @@ async function handleGemini(req, res) {
   return handleOpenAi(req, res);
 }
 
-// erp/api/_lib/secureIntegrations/handlers/googleRoutesHandler.ts
+// api/_lib/secureIntegrations/handlers/googleRoutesHandler.ts
 function validPoint(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const point = value;
@@ -3579,7 +3640,7 @@ async function handleGoogleRoutes(req, res) {
   }
 }
 
-// erp/api/_lib/secureIntegrations/handler.ts
+// api/_lib/secureIntegrations/handler.ts
 var operations = {
   "meta-graph": handleMetaGraph,
   "meta-catalog-cron": handleMetaCatalogCron,

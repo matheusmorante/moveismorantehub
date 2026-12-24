@@ -57,6 +57,7 @@ export interface MetaCatalogVariationSource {
 export interface MetaCatalogOpportunitySource {
   id: string;
   name?: string | null;
+  slug?: string | null;
   observations?: string | null;
 }
 

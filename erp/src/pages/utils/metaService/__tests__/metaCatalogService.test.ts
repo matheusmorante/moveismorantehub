@@ -84,12 +84,53 @@ describe('metaCatalogService', () => {
       const { data } = request.payload.requests[0];
       expect(data).toMatchObject({ availability: 'in stock', quantity_to_sell_on_facebook: 1 });
       const description = data.description as string;
-      expect(description).toContain('Base institucional personalizada');
-      expect(description).toContain('Descrição específica do produto');
-      expect(description.split(META_CATALOG_GLOBAL_PREFIX.trim())).toHaveLength(2);
+      expect(description).toBe('Base institucional personalizada\n\nDescrição específica do produto');
+      expect(description).not.toContain(META_CATALOG_GLOBAL_PREFIX.trim());
     });
 
-    it('aplica a base configurada também no envio Graph em lote', async () => {
+    it('insere aviso de oportunidade em negrito e itálico após a base e antes da descrição do item', async () => {
+      vi.mocked(metaHttpClient.request).mockImplementation(async (operation) =>
+        operation === 'check_catalog_batch'
+          ? response({ status: 'finished', errors_total_count: 0 })
+          : response({ handles: ['h_opp'] })
+      );
+
+      await metaCatalogService.syncProductToCatalog(
+        {
+          id: 'prod-opp',
+          code: 'SKU-OPP',
+          name: 'Sofá Salvado',
+          description: 'Sofá retrátil 2,20m',
+          price: 1200,
+          stock: 1,
+          image_url: 'https://moveismorante.com.br/sofa.png',
+          active: true,
+          is_salvado: true,
+          opportunities: {
+            id: 'opp-salvado',
+            name: 'Queima dos Salvados',
+            slug: 'salvado',
+            observations: 'Móveis Salvados\n\nPeça única com preço reduzido.',
+          },
+        },
+        'UPDATE'
+      );
+
+      const request = vi.mocked(metaHttpClient.request).mock.calls[0][1] as any;
+      const description = request.payload.requests[0].data.description as string;
+      expect(description).toBe(
+        [
+          'Base institucional personalizada',
+          '*_⚠️ Aviso Importante (Queima dos Salvados):_*',
+          '*_Móveis Salvados_*',
+          '*_Peça única com preço reduzido._*',
+          'Sofá retrátil 2,20m',
+        ].join('\n\n')
+      );
+      expect(description).not.toContain(META_CATALOG_GLOBAL_PREFIX.trim());
+    });
+
+    it('aplica a base configurada uma única vez também no envio Graph em lote', async () => {
       vi.mocked(metaHttpClient.request).mockImplementation(async (operation) =>
         operation === 'check_catalog_batch'
           ? response({ status: 'finished', errors_total_count: 0 })
@@ -105,14 +146,27 @@ describe('metaCatalogService', () => {
           price: 250,
           stock: 2,
           images: ['https://cdn.example.test/mesa.png'],
+          opportunities: {
+            id: 'opp-ult',
+            name: 'Última Unidade',
+            slug: 'mostruario',
+            observations: 'Móvel em última unidade do mostruário.\n\nAproveite!',
+          },
         },
       ]);
 
       const request = vi.mocked(metaHttpClient.request).mock.calls[0][1] as any;
       const description = request.payload.requests[0].data.description as string;
-      expect(description).toContain('Base institucional personalizada');
-      expect(description).toContain('Descrição específica do lote');
-      expect(description.split(META_CATALOG_GLOBAL_PREFIX.trim())).toHaveLength(2);
+      expect(description).toBe(
+        [
+          'Base institucional personalizada',
+          '*_⚠️ Aviso Importante (Última Unidade):_*',
+          '*_Móvel em última unidade do mostruário._*',
+          '*_Aproveite!_*',
+          'Descrição específica do lote',
+        ].join('\n\n')
+      );
+      expect(description).not.toContain(META_CATALOG_GLOBAL_PREFIX.trim());
     });
   });
 

@@ -21,7 +21,7 @@ const ChannelDescriptionsSection: React.FC<Props> = ({ settings, onChange }) => 
       ring: 'focus:ring-green-400',
       border: 'border-green-100 dark:border-green-900/30',
       bg: 'bg-green-50/40 dark:bg-green-900/5',
-      hint: 'Use emojis, *negrito* e quebras de linha. Este texto é enviado pela Graph API após o prefixo comercial e antes da descrição do item no Catálogo Meta.',
+      hint: 'Use emojis, *negrito* e quebras de linha. Este texto é enviado uma única vez pela Graph API como descrição base no Catálogo Meta, antes do aviso de oportunidade (quando houver) e da descrição do item.',
       placeholder: `🏠 *Móveis Morante*\n📍 R. Cascavel, 306 - Colombo - PR\n⌚ Seg-Sex: 9h às 18h | Sáb: 9h às 17h\n📞 (41) 99749-3547\n\n――――――――――――`,
     },
     {
@@ -50,9 +50,9 @@ const ChannelDescriptionsSection: React.FC<Props> = ({ settings, onChange }) => 
             Como funciona
           </p>
           <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1 leading-relaxed">
-            A descrição base do WhatsApp é incluída nos envios do Catálogo Meta via Graph API, após
-            o prefixo comercial e antes do conteúdo do produto. O Catálogo Digital mantém sua
-            configuração separada.
+            A descrição base do WhatsApp é incluída uma única vez nos envios do Catálogo Meta via
+            Graph API, antes do aviso de oportunidade (quando houver) e do conteúdo do produto. O
+            Catálogo Digital mantém sua configuração separada.
           </p>
         </div>
       </div>

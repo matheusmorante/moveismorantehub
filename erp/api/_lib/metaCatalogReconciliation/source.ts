@@ -14,7 +14,7 @@ import { buildProductMetaCatalogSyncItems } from '../../../../shared-utils/produ
 export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_SIZE = 200;
 const PRODUCT_FIELDS =
-  'id,name,description,status,active,deleted,deleted_at,opportunity_id,unit_price,price,promo_price,images,brand,code,is_draft,slug,is_salvado,product_kind,material,condition,observations,testArtifact:technical_specs->testArtifact,product_categories(categories(name,type)),opportunities(id,name,observations)';
+  'id,name,description,status,active,deleted,deleted_at,opportunity_id,unit_price,price,promo_price,images,brand,code,is_draft,slug,is_salvado,product_kind,material,condition,observations,testArtifact:technical_specs->testArtifact,product_categories(categories(name,type)),opportunities(id,name,slug,observations)';
 const VARIATION_FIELDS =
   'id,product_id,status,active,merged_to_variation_id,name,sku,image_url,price,promo_price,attributes,use_parent_price,use_parent_promo_price';
 

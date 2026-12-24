@@ -1,4 +1,9 @@
-import { buildMetaCatalogDescription, resolveProductType } from './metaCatalogPayload';
+import {
+  buildMetaCatalogDescription,
+  resolveMetaCatalogOpportunity,
+  resolveProductType,
+  type MetaCatalogOpportunitySource,
+} from './metaCatalogPayload';
 
 export const META_CATALOG_BATCH_LIMIT = 50;
 
@@ -31,9 +36,11 @@ export interface MetaCatalogBatchSource {
   productType?: string | null;
   groupName?: string | null;
   group_name?: string | null;
+  opportunity_id?: string | null;
   opportunityName?: string | null;
   opportunity_name?: string | null;
-  opportunities?: { name?: string | null } | null;
+  opportunity?: MetaCatalogOpportunitySource | null;
+  opportunities?: MetaCatalogOpportunitySource | readonly MetaCatalogOpportunitySource[] | null;
   activeCampaignNames?: readonly string[] | null;
   condition?: string | null;
   is_salvado?: boolean | null;
@@ -151,7 +158,12 @@ export const buildMetaCatalogBatchPayload = (
       product.whatsapp_description ||
       product.description ||
       cleanTitle;
-    const cleanDescription = buildMetaCatalogDescription(baseDescription, whatsappBaseDescription);
+    const opportunity = resolveMetaCatalogOpportunity(product);
+    const cleanDescription = buildMetaCatalogDescription(
+      baseDescription,
+      whatsappBaseDescription,
+      opportunity
+    );
     const rawPrice =
       product.sales_price ??
       product.salesPrice ??
@@ -168,7 +180,7 @@ export const buildMetaCatalogBatchPayload = (
     const currentPrice = hasPromo ? promoPrice : itemPrice;
     const oldPriceFormatted = hasPromo ? formatMetaCatalogDecimalPrice(itemPrice) : undefined;
     const opportunityName =
-      product.opportunityName || product.opportunity_name || product.opportunities?.name || '';
+      product.opportunityName || product.opportunity_name || opportunity?.name || '';
     const productType =
       product.productType ||
       (product.groupName && product.groupName !== 'Furniture' ? product.groupName : undefined) ||

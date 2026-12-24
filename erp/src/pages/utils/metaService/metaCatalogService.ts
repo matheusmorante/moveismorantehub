@@ -1,6 +1,7 @@
 import { getSettings } from '@/pages/utils/settingsService';
 import {
   buildMetaCatalogDescription,
+  resolveMetaCatalogOpportunity,
   resolveProductType,
 } from '../../../../../shared-utils/metaCatalogPayload';
 import {
@@ -158,9 +159,11 @@ export const metaCatalogService = {
       product.whatsapp_description ||
       product.description ||
       cleanTitle;
+    const opportunity = resolveMetaCatalogOpportunity(product);
     const cleanDescription = buildMetaCatalogDescription(
       productDescription,
-      settings.channelBaseDescriptions?.whatsapp
+      settings.channelBaseDescriptions?.whatsapp,
+      opportunity
     );
 
     const singleImageUrls: string[] = [];
@@ -195,7 +198,7 @@ export const metaCatalogService = {
     const hasPromo = promoPrice > 0 && promoPrice < itemPrice;
     const currentPrice = hasPromo ? promoPrice : itemPrice;
     const oldPriceFormatted = hasPromo ? formatDecimalPrice(itemPrice) : undefined;
-    const oppName = product.opportunityName || product.opportunity_name || (product.opportunities?.name) || '';
+    const oppName = product.opportunityName || product.opportunity_name || opportunity?.name || '';
     const productType =
       product.productType ||
       (product.groupName && product.groupName !== 'Furniture' ? product.groupName : undefined) ||

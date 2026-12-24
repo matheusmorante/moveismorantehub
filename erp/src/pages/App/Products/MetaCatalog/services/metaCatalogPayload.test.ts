@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildMetaCatalogDescription,
   buildMetaCatalogItems,
+  META_CATALOG_GLOBAL_PREFIX,
   type MetaCatalogProductSource,
   type MetaCatalogVariationSource,
 } from './metaCatalogPayload';
+import { buildMetaCatalogBatchPayload } from '../../../../../../../shared-utils/metaCatalogBatchPayload';
 import { buildProductMetaCatalogSyncItems, type MetaCatalogDeleteItem } from '../../../../../../../shared-utils/productMetaCatalogSyncItems';
 
 describe('buildMetaCatalogItems', () => {
@@ -60,7 +63,8 @@ describe('buildMetaCatalogItems', () => {
       images: ['mesa-1.jpg'],
       brand: 'Móveis Morante',
     });
-    expect(items[0].description).toContain('Aviso Importante (Liquidação): Semana especial');
+    expect(items[0].description).toContain('*_⚠️ Aviso Importante (Liquidação): Semana especial_*');
+    expect(items[0].description).not.toContain('***');
     expect(items[0].description).toContain('Descrição para WhatsApp');
     expect(items[0].description).not.toContain('Descrição interna');
   });
@@ -331,5 +335,84 @@ describe('buildMetaCatalogItems', () => {
     expect(deleteCodes).toContain('000132-01');
     expect(deleteCodes).toContain('000132-641cc6');
     expect(deleteCodes).toContain('641cc66d-328b-4627-85a2-a4dcb45a0d53');
+  });
+
+  it('envia descrição base única seguida do aviso em negrito e itálico para Salvados, Última Unidade e Mega Liquidação', () => {
+    const customBase = '🚚📦 Entrega rápida\n\nMóveis Morante\n\n👁‍🗨 ESPECIFICAÇÕES:';
+    const cases = [
+      {
+        id: 'opp-salvado',
+        name: 'Queima dos Salvados',
+        slug: 'salvado',
+        observations: 'Móveis Salvados\n\nPode apresentar avarias.\n\nPeça única.',
+        expectedNotice: [
+          '*_⚠️ Aviso Importante (Queima dos Salvados):_*',
+          '*_Móveis Salvados_*',
+          '*_Pode apresentar avarias._*',
+          '*_Peça única._*',
+        ].join('\n\n'),
+      },
+      {
+        id: 'opp-ultima',
+        name: 'Última Unidade',
+        slug: 'mostruario',
+        observations: 'Móvel em última unidade do mostruário.\n\nAproveite!',
+        expectedNotice: [
+          '*_⚠️ Aviso Importante (Última Unidade):_*',
+          '*_Móvel em última unidade do mostruário._*',
+          '*_Aproveite!_*',
+        ].join('\n\n'),
+      },
+      {
+        id: 'opp-mega',
+        name: 'Mega Liquidação',
+        slug: 'liquidacao',
+        observations: 'Mega Liquidação\n\nPreço promocional por tempo limitado.',
+        expectedNotice: [
+          '*_⚠️ Aviso Importante (Mega Liquidação):_*',
+          '*_Preço promocional por tempo limitado._*',
+        ].join('\n\n'),
+      },
+    ];
+
+    for (const opportunity of cases) {
+      const items = buildMetaCatalogItems(
+        [
+          {
+            id: `prod-${opportunity.slug}`,
+            code: `SKU-${opportunity.slug}`,
+            name: 'Produto Teste',
+            description: 'Descrição real do móvel.',
+            status: 'published',
+            active: opportunity.slug !== 'salvado',
+            is_salvado: opportunity.slug === 'salvado',
+            deleted: false,
+            deleted_at: null,
+            opportunity_id: opportunity.id,
+            price: 999,
+            images: ['https://cdn.example.test/foto.jpg'],
+          },
+        ],
+        [],
+        [opportunity]
+      );
+
+      const batch = buildMetaCatalogBatchPayload(items, customBase);
+      const description = batch.requests[0].data.description as string;
+
+      expect(description).toBe(
+        [customBase, opportunity.expectedNotice, 'Descrição real do móvel.'].join('\n\n')
+      );
+      expect(description.split(customBase)).toHaveLength(2);
+      expect(description).not.toContain(META_CATALOG_GLOBAL_PREFIX.trim());
+    }
+  });
+
+  it('remove prefixos duplicados caso a descrição já venha com a base antiga e a configurada', () => {
+    const customBase = 'Base configurada da loja';
+    const duplicated = `${META_CATALOG_GLOBAL_PREFIX.trim()}\n\n${customBase}\n\n${customBase}\n\nConteúdo do móvel`;
+    expect(buildMetaCatalogDescription(duplicated, customBase)).toBe(
+      `${customBase}\n\nConteúdo do móvel`
+    );
   });
 });
