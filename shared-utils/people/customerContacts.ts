@@ -74,6 +74,33 @@ export function getCustomerContacts(person: CustomerContactSource = {}): Custome
   return [primary, ...additional];
 }
 
+export function formatCustomerContact(
+  contact: Pick<CustomerContact, 'type' | 'phone' | 'name'>,
+): string {
+  const phone = contactPhone(contact.phone);
+  const name = contactName(contact.name);
+  if (!phone) return '';
+  return contact.type === 'third_party' && name ? `${phone} (${name})` : phone;
+}
+
+export function getFormattedCustomerContacts(customer: CustomerContactSource = {}): string[] {
+  const contacts = getCustomerContacts(customer);
+  const visibleContacts = customer.noPhone ? contacts.slice(1) : contacts;
+  const formatted: string[] = [];
+  const seen = new Set<string>();
+
+  for (const contact of visibleContacts) {
+    const label = formatCustomerContact(contact);
+    if (!label) continue;
+    const dedupeKey = label.toLocaleLowerCase('pt-BR');
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    formatted.push(label);
+  }
+
+  return formatted;
+}
+
 export function groupCustomerContacts(customer: CustomerContactSource = {}) {
   const contacts = getCustomerContacts(customer);
   const visibleContacts = customer.noPhone ? contacts.slice(1) : contacts;

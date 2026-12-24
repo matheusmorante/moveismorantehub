@@ -1,6 +1,6 @@
 import CustomerData from '../types/customerData.type';
 import { toTitleCase } from '../utils/shared/formatters';
-import { groupCustomerContacts } from '../../../../shared-utils/people/customerContacts';
+import { getFormattedCustomerContacts } from '../../../../shared-utils/people/customerContacts';
 
 interface Props {
   customerData?: CustomerData;
@@ -11,7 +11,7 @@ interface Props {
 
 const CustomerDataInputs = ({ customerData, address, isPickup, noAddress }: Props) => {
   const addr = address ?? customerData?.fullAddress ?? {};
-  const { ownPhones, thirdPartyContacts } = groupCustomerContacts(customerData ?? {});
+  const formattedContacts = getFormattedCustomerContacts(customerData ?? {});
   const hasAnyAddress = !!(addr.street || addr.neighborhood || addr.city);
   const showAddress = !isPickup && !noAddress && hasAnyAddress;
 
@@ -28,21 +28,12 @@ const CustomerDataInputs = ({ customerData, address, isPickup, noAddress }: Prop
           <span className="text-sm font-black text-slate-800 tracking-tight">
             {toTitleCase(customerData?.fullName)}
           </span>
-          {ownPhones.length > 0 && (
-            <span className="text-sm font-bold text-slate-800 break-words">{ownPhones.join(', ')}</span>
+          {formattedContacts.length > 0 && (
+            <span className="text-sm font-bold text-slate-800 break-words">
+              {formattedContacts.join(', ')}
+            </span>
           )}
         </div>
-
-        {thirdPartyContacts.map((contact, idx) => (
-          <div key={idx} className="flex min-w-0 flex-col break-inside-avoid">
-            <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
-              {contact.name || 'Contato de terceiro'}
-            </span>
-            <span className="text-sm font-black text-slate-800">
-              {contact.phone || 'Telefone não informado'}
-            </span>
-          </div>
-        ))}
 
         {customerData?.cpfCnpj && (
           <div className="flex flex-col">

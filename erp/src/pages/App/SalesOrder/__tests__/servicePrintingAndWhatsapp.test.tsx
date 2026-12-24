@@ -2,7 +2,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import Order from '@/pages/types/order.type';
 import { buildSalesOrderHtml, buildReceiptHtml } from '@/pages/utils/printing/printHtmlBuilder';
+import { OrderPrintDocument } from '@/pages/OrderPage/OrderPrintDocument';
 import { buildDeliveryMessage, buildCustomerOrderMessage, buildAssistanceServiceOrderMessage } from '@/pages/utils/whatsapp/whatsappTemplates';
+import { getSettings } from '@/pages/utils/settingsService';
 import { buildAssistanceOsHtml } from '@/pages/App/SalesOrder/OrderActions/printers/printAssistanceOs';
 import { buildOrderMetaTemplateParams } from '@/pages/utils/whatsapp/metaOrderParams';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -26,7 +28,7 @@ vi.mock('@/pages/utils/supabaseConfig', () => ({
 }));
 
 vi.mock('@/pages/utils/settingsService', () => ({
-  getSettings: () => ({
+  getSettings: vi.fn(() => ({
     deliveryHandlingOptions: [{ label: 'Entrega Padrão' }],
     pickupHandlingOptions: [{ label: 'Retirada na Loja' }],
     whatsappTemplates: {
@@ -35,7 +37,7 @@ vi.mock('@/pages/utils/settingsService', () => ({
       orderConfirmation:
         'Olá {{customerName}}, seu pedido foi confirmado!\n{{items}}\nTotal: {{totalValue}}',
     },
-  }),
+  })),
 }));
 
 describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', () => {
@@ -119,30 +121,18 @@ describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', (
     expect(html).toContain('Serviço de Montagem e Fixação');
   });
 
-  it.each([
-    ['detalhes', (order: Order) => renderToStaticMarkup(createElement(CustomerSection, order.customerData))],
-    ['papel de venda', (order: Order) => buildSalesOrderHtml(order)],
-    ['recibo', buildReceiptHtml],
-  ] as const)('agrupa os números próprios e identifica terceiros em %s', (_document, renderDocument) => {
+  it('agrupa os números próprios e identifica terceiros nos detalhes do pedido', () => {
     const fullAddress = { ...mockOrder.customerData.fullAddress, phoneContactName: 'Ana de Exemplo' };
-    const html = renderDocument({
-      ...mockOrder,
-      customerData: {
-        ...mockOrder.customerData,
-        phone: '(41) 90000-0001',
-        fullAddress,
-        additionalContacts: [
-          { type: 'own', name: '', phone: '(41) 90000-0002' },
-          { name: '', phone: '(41) 90000-0003' },
-          { name: 'Bruno de Exemplo', phone: '(41) 90000-0004' },
-        ],
-      },
-      shipping: {
-        ...mockOrder.shipping,
-        useCustomerAddress: false,
-        deliveryAddress: { ...mockOrder.customerData.fullAddress, street: 'Rua da Entrega' },
-      },
-    });
+    const html = renderToStaticMarkup(createElement(CustomerSection, {
+      ...mockOrder.customerData,
+      phone: '(41) 90000-0001',
+      fullAddress,
+      additionalContacts: [
+        { type: 'own', name: '', phone: '(41) 90000-0002' },
+        { name: '', phone: '(41) 90000-0003' },
+        { name: 'Bruno de Exemplo', phone: '(41) 90000-0004' },
+      ],
+    }));
     const document = new DOMParser().parseFromString(html, 'text/html');
     const label = (text: string) =>
       Array.from(document.querySelectorAll('span, p')).find((element) => element.textContent === text);
@@ -151,6 +141,79 @@ describe('Serviços como itens normais no Recibo, Pedido Impresso e WhatsApp', (
     expect(label('Carlos Alberto')?.parentElement?.contains(ownPhones!)).toBe(true);
     expect(label('Ana de Exemplo')?.parentElement?.textContent).toContain('(41) 90000-0001');
     expect(label('Bruno de Exemplo')?.parentElement?.textContent).toContain('(41) 90000-0004');
+  });
+
+  it('exibe todos os números de contato com nome do terceiro entre parênteses no recibo, papel da entrega e mensagens da venda', () => {
+    const fullAddress = { ...mockOrder.customerData.fullAddress, phoneContactName: 'Ana de Exemplo' };
+    const orderWithContacts: Order = {
+      ...mockOrder,
+      customerData: {
+        ...mockOrder.customerData,
+        phone: '(41) 90000-0001',
+        fullAddress,
+        additionalContacts: [
+          { type: 'own', name: '', phone: '(41) 90000-0002' },
+          { name: '', phone: '(41) 90000-0003' },
+          { type: 'third_party', name: 'Bruno de Exemplo', phone: '(41) 90000-0004' },
+        ],
+      },
+      shipping: {
+        ...mockOrder.shipping,
+        useCustomerAddress: false,
+        deliveryAddress: { ...mockOrder.customerData.fullAddress, street: 'Rua da Entrega' },
+      },
+    };
+    const expectedContacts =
+      '(41) 90000-0001 (Ana de Exemplo), (41) 90000-0002, (41) 90000-0003, (41) 90000-0004 (Bruno de Exemplo)';
+
+    for (const html of [
+      buildReceiptHtml(orderWithContacts),
+      buildSalesOrderHtml(orderWithContacts),
+      renderToStaticMarkup(createElement(OrderPrintDocument, { order: orderWithContacts, isOperationInfo: true })),
+    ]) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const contactsNode = Array.from(doc.querySelectorAll('span')).find(
+        (element) => element.textContent === expectedContacts,
+      );
+      expect(contactsNode).toBeDefined();
+    }
+
+    const deliveryWithoutPhoneTag = buildDeliveryMessage(orderWithContacts);
+    expect(deliveryWithoutPhoneTag).toContain(`📞 *Contato:* ${expectedContacts}`);
+
+    const customerWithoutPhoneTag = buildCustomerOrderMessage(orderWithContacts);
+    expect(customerWithoutPhoneTag).toContain(`*Contatos:* ${expectedContacts}`);
+
+    vi.mocked(getSettings).mockReturnValueOnce({
+      deliveryHandlingOptions: [{ label: 'Entrega Padrão' }],
+      pickupHandlingOptions: [{ label: 'Retirada na Loja' }],
+      whatsappTemplates: {
+        deliveryInfo:
+          '*Nova venda para {{customerName}}*\n\n{{operations}}\n\n📞 *Contato:*\n{{phone}}\n{{additionalContacts}}\n\nTotal: {{totalValue}}',
+      },
+    } as any);
+    const deliveryWithPhoneAndAdditionalTags = buildDeliveryMessage(orderWithContacts);
+    expect(deliveryWithPhoneAndAdditionalTags).toContain(`📞 *Contato:*\n${expectedContacts}`);
+    expect(deliveryWithPhoneAndAdditionalTags.split('(41) 90000-0004 (Bruno de Exemplo)')).toHaveLength(2);
+
+    vi.mocked(getSettings).mockReturnValueOnce({
+      deliveryHandlingOptions: [{ label: 'Entrega Padrão' }],
+      pickupHandlingOptions: [{ label: 'Retirada na Loja' }],
+      whatsappTemplates: { orderConfirmation: '' },
+    } as any);
+    const customerDefaultTemplate = buildCustomerOrderMessage(orderWithContacts);
+    expect(customerDefaultTemplate).toContain(`*Contato:* ${expectedContacts}`);
+
+    vi.mocked(getSettings).mockReturnValueOnce({
+      deliveryHandlingOptions: [{ label: 'Entrega Padrão' }],
+      pickupHandlingOptions: [{ label: 'Retirada na Loja' }],
+      whatsappTemplates: { orderConfirmation: '' },
+    } as any);
+    const noPhoneCustomerMessage = buildCustomerOrderMessage({
+      ...mockOrder,
+      customerData: { ...mockOrder.customerData, phone: '', noPhone: true, additionalContacts: [] },
+    });
+    expect(noPhoneCustomerMessage).not.toContain('*Contato:*');
   });
 
   it('gera um recibo único com a programação de cada entrega e omite retiradas', () => {

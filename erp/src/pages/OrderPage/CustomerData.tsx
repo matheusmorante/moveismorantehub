@@ -1,6 +1,6 @@
 import CustomerData from '../types/customerData.type';
 import { toTitleCase } from '../utils/shared/formatters';
-import { groupCustomerContacts } from '../../../../shared-utils/people/customerContacts';
+import { getFormattedCustomerContacts } from '../../../../shared-utils/people/customerContacts';
 
 interface Props {
   customerData?: CustomerData;
@@ -13,7 +13,7 @@ interface Props {
 
 const CustomerDataInputs = ({ customerData, address, isPickup, noAddress, isOperationInfo, hideAddress }: Props) => {
   const addr = address ?? customerData?.fullAddress ?? {};
-  const { ownPhones, thirdPartyContacts } = groupCustomerContacts(customerData ?? {});
+  const formattedContacts = getFormattedCustomerContacts(customerData ?? {});
   const hasAnyAddress = !!(
     addr.street || addr.number || addr.complement || addr.neighborhood || addr.city || addr.observation
   );
@@ -60,27 +60,12 @@ const CustomerDataInputs = ({ customerData, address, isPickup, noAddress, isOper
             <span className={`${isOperationInfo ? 'text-sm' : 'text-lg'} font-bold text-slate-900 leading-tight`}>
               {toTitleCase(customerData?.fullName)}
             </span>
-            {ownPhones.length > 0 && (
+            {formattedContacts.length > 0 && (
               <span className="text-sm font-semibold text-slate-700 break-words">
-                {ownPhones.join(', ')}
+                {formattedContacts.join(', ')}
               </span>
             )}
           </div>
-
-          {thirdPartyContacts.length > 0 && (
-            <div className="flex max-w-full flex-wrap gap-x-6 gap-y-2">
-              {thirdPartyContacts.map((contact, idx) => (
-                <div key={idx} className="flex min-w-0 flex-col break-inside-avoid">
-                  <span className={`${isOperationInfo ? 'text-[9px]' : 'text-[10px]'} font-black uppercase text-slate-400 tracking-widest mb-0.5 leading-none`}>
-                    {contact.name || 'Contato de terceiro'}
-                  </span>
-                  <span className={`${isOperationInfo ? 'text-sm' : 'text-base'} font-medium text-slate-800`}>
-                    {contact.phone || 'Telefone não informado'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         {showAddress && (

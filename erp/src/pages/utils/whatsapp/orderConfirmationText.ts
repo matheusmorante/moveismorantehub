@@ -1,5 +1,5 @@
 export const DEFAULT_ORDER_CONFIRMATION_TEMPLATE =
-  '*Olá {{customerName}}, seu pedido foi confirmado!*\n\n*Vendedor:* {{seller}}\n\n{{operations}}\n\n*Itens:*\n{{items}}\n\n*Valor total da compra:* {{totalValue}}\n\n*Pagamento:*\n{{payments}}';
+  '*Olá {{customerName}}, seu pedido foi confirmado!*\n\n*Vendedor:* {{seller}}\n*Contato:* {{phone}}\n\n{{operations}}\n\n*Itens:*\n{{items}}\n\n*Valor total da compra:* {{totalValue}}\n\n*Pagamento:*\n{{payments}}';
 
 // Preserve ordinary digits, formatting markers and symbols such as ©, ® and ™.
 const emojiDecorations =

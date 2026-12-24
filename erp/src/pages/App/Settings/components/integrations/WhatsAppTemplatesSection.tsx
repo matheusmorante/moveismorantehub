@@ -23,6 +23,7 @@ const WhatsAppTemplatesSection: React.FC<Props> = ({ settings, onChange }) => {
       description: 'Enviado ao cliente assim que o pedido é confirmado.',
       variables: [
         '{{customerName}}',
+        '{{phone}}',
         '{{deliveryDate}}',
         '{{deliveryTime}}',
         '{{address}}',
