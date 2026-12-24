@@ -1,5 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import type { AcademyWalkthrough } from '../types';
+import { imageRegionStyle } from './academyImageRegion';
+import { AcademySteps } from './AcademySteps';
 
 const control = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 text-blue-700 hover:bg-blue-50 aria-disabled:cursor-default aria-disabled:opacity-40 dark:border-slate-600 dark:text-blue-300 dark:hover:bg-slate-800';
 
@@ -7,6 +9,7 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
   const { title, steps } = walkthrough;
   const heading = useId();
   const [index, setIndex] = useState(0);
+  const [listView, setListView] = useState(false);
   const touch = useRef<React.Touch | null>(null);
   const step = steps[index];
   if (!step) return null;
@@ -14,17 +17,26 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
   const move = (delta: number) => setIndex((current) => Math.max(0, Math.min(current + delta, steps.length - 1)));
 
   return (
-    <div role="group" aria-labelledby={heading} aria-roledescription="carrossel"
+    <div role="group" aria-labelledby={heading} aria-roledescription={listView ? undefined : 'carrossel'}
       className="max-w-[44rem] rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950 sm:p-4"
       onKeyDown={(event) => {
-        if (event.altKey || event.metaKey || event.ctrlKey) return;
+        if (listView || event.altKey || event.metaKey || event.ctrlKey) return;
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
           event.preventDefault();
           move(event.key === 'ArrowRight' ? 1 : -1);
         }
       }}>
-      <h4 id={heading} className="font-bold leading-snug text-slate-900 dark:text-white">{title}</h4>
-      {steps.length > 1 && (
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h4 id={heading} className="font-bold leading-snug text-slate-900 dark:text-white">{title}</h4>
+        {steps.length > 1 && (
+          <button type="button" onClick={() => setListView((current) => !current)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">
+            <i className={listView ? 'bi bi-images' : 'bi bi-list-ol'} aria-hidden="true" />
+            {listView ? 'Voltar às imagens' : 'Ler todos os passos'}
+          </button>
+        )}
+      </div>
+      {!listView && steps.length > 1 && (
         <div className="my-3 flex items-center justify-between gap-2">
           <button type="button" aria-label="Passo anterior" aria-disabled={index === 0}
             className={control} onClick={() => move(-1)}>
@@ -37,7 +49,9 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
           </button>
         </div>
       )}
-      <figure aria-live="polite" aria-atomic="true">
+      {listView ? (
+        <div className="mt-3 text-sm leading-relaxed"><AcademySteps steps={steps} /></div>
+      ) : <figure aria-live="polite" aria-atomic="true">
         <div className="mx-auto grid w-full place-items-center rounded-lg bg-white"
           style={{ aspectRatio: image.width / image.height, maxWidth: image.width, touchAction: 'pan-y pinch-zoom' }}
           onTouchStart={({ touches }) => { touch.current = touches.length === 1 ? touches[0] : null; }}
@@ -54,12 +68,7 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
             <img src={image.src} alt={image.alt} width={image.width} height={image.height}
               className="block h-auto w-full rounded-lg" loading="lazy" draggable={false} />
             <span aria-hidden="true" className="pointer-events-none absolute rounded-md ring-[3px] ring-orange-600 ring-offset-1 ring-offset-white"
-              style={{
-                left: `${100 * highlight.x / image.width}%`,
-                top: `${100 * highlight.y / image.height}%`,
-                width: `${100 * highlight.width / image.width}%`,
-                height: `${100 * highlight.height / image.height}%`,
-              }} />
+              style={imageRegionStyle(image, highlight)} />
           </div>
         </div>
         <figcaption className="mt-3">
@@ -67,7 +76,7 @@ export function AcademyImageWalkthrough({ walkthrough }: { walkthrough: AcademyW
           <strong className="block text-slate-900 dark:text-white">{step.label}</strong>
           <p className="mt-1 text-sm leading-relaxed">{step.detail}</p>
         </figcaption>
-      </figure>
+      </figure>}
     </div>
   );
 }

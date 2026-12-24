@@ -8,6 +8,21 @@ import type { AcademyRuleUpdate } from '../types';
  */
 export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
   {
+    id: '2026-12-24-crediario-limite-parcelas-12x',
+    date: '2026-12-24',
+    title: 'Crediário em até 12x, parcela mínima no limite mensal e revisão de limite',
+    areaLabel: 'Vendas',
+    moduleId: 'vendas',
+    lessonId: 'ven-crediario',
+    slideId: 'ven-cr-4',
+    summary: 'O crediário parcela em até 12x e a parcela com juros deve caber no Limite Mensal Disponível. Aumentos de limite dependem apenas da análise periódica da financeira.',
+    details: [
+      'O limite mensal refere-se ao valor da parcela final já com juros. Encontre a quantidade mínima de parcelas (até 12x) para que a parcela fique igual ou menor que o Limite Mensal Disponível.',
+      'Se mesmo em 12x a parcela com juros ultrapassar o Limite Mensal Disponível, não é possível financiar o valor total.',
+      'De tempos em tempos, a financeira faz uma análise geral de crédito que pode ou não aumentar o limite — o aumento não depende da compra realizada na loja.',
+    ],
+  },
+  {
     id: '2026-12-24-crediario-etapa-comercial',
     date: '2026-12-24',
     title: 'Novas regras da etapa comercial no crediário',

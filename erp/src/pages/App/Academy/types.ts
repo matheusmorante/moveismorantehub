@@ -11,13 +11,33 @@ export interface AcademyStep {
   detail: string;
 }
 
+export interface AcademyScreenshot {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+/** Área do controle em pixels da captura original. */
+export interface AcademyImageRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface AcademyWalkthrough {
   title: string;
   steps: (AcademyStep & {
-    image: { src: string; width: number; height: number; alt: string };
-    /** Área do controle em pixels da captura original. */
-    highlight: { x: number; y: number; width: number; height: number };
+    image: AcademyScreenshot;
+    highlight: AcademyImageRegion;
   })[];
+}
+
+export interface AcademyHotspotGuide {
+  title: string;
+  image: AcademyScreenshot;
+  points: readonly (AcademyStep & { highlight: AcademyImageRegion })[];
 }
 
 export interface AcademyChecklistItem {
@@ -52,9 +72,43 @@ export interface AcademyFlowDiagram {
   };
 }
 
-export interface AcademyRelationMap {
-  root: string;
-  items: { label: string; detail: string; icon: string }[];
+export interface AcademyReferenceTable {
+  columns: readonly [string, string];
+  rows: readonly (readonly [string, string])[];
+  /** Mantém pares curtos, como parcelas e taxas, lado a lado em telas estreitas. */
+  compact?: boolean;
+}
+
+interface AcademyGraphNode {
+  id: string;
+  label: string;
+}
+
+export interface AcademyRelationshipGraph {
+  title: string;
+  levels: readonly (readonly [AcademyGraphNode] | readonly [AcademyGraphNode, AcademyGraphNode])[];
+  /** As ligações avançam de um nível ao seguinte. */
+  connections: readonly { from: string; to: string; detail: string }[];
+}
+
+export interface AcademyTimeline {
+  title: string;
+  steps: readonly AcademyStep[];
+}
+
+export interface AcademySwimlane {
+  title: string;
+  lanes: readonly (AcademyStep & { handoff?: string })[];
+}
+
+export interface AcademyImpactComparison {
+  title: string;
+  scenarios: readonly { label: string; events: readonly string[] }[];
+}
+
+export interface AcademyExampleCards {
+  title: string;
+  items: readonly AcademyStep[];
 }
 
 export interface AcademyChart {
@@ -75,8 +129,14 @@ export interface AcademySlide {
   bullets?: string[];
   steps?: AcademyStep[];
   walkthrough?: AcademyWalkthrough;
+  hotspots?: AcademyHotspotGuide;
   flow?: AcademyFlowDiagram;
-  relations?: AcademyRelationMap;
+  graph?: AcademyRelationshipGraph;
+  timeline?: AcademyTimeline;
+  swimlane?: AcademySwimlane;
+  impact?: AcademyImpactComparison;
+  cards?: AcademyExampleCards;
+  table?: AcademyReferenceTable;
   chart?: AcademyChart;
   callouts?: AcademyCallout[];
   checklist?: AcademyChecklistItem[];

@@ -74,9 +74,8 @@ function AcademyCourse({ userId }: { userId?: string }) {
     setAnnouncement(`Tópico “${topic.title}” ${done ? 'concluído' : 'reaberto'}.`);
   };
 
-  const finish = (topic: AcademyLesson) => {
+  const advance = (topic: AcademyLesson) => {
     if (!theme || topic.inPreparation) return;
-    complete(topic, true);
     const next = lessons[lessons.indexOf(topic) + 1];
     if (next) open(theme.id, next.id);
     else back();
@@ -130,7 +129,11 @@ function AcademyCourse({ userId }: { userId?: string }) {
                   isCompleted={completed}
                   hasNextLesson={topic !== lessons[lessons.length - 1]}
                   onToggleComplete={() => complete(topic, !completed)}
-                  onCompleteAndNext={() => finish(topic)}
+                  onNext={() => advance(topic)}
+                  onCompleteAndNext={() => {
+                    complete(topic, true);
+                    advance(topic);
+                  }}
                 />
               );
             })}

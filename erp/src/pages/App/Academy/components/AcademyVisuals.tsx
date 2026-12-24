@@ -1,30 +1,7 @@
 import React from 'react';
 import { formatChartValue } from '../academyCourse';
-import type { AcademyChart, AcademyRelationMap } from '../types';
+import type { AcademyChart } from '../types';
 import './academyDiagrams.css';
-
-export function AcademyRelationGraph({ map }: { map: AcademyRelationMap }) {
-  return (
-    <figure className="academy-diagram" aria-label={map.root}>
-      <div className="academy-map">
-        <p className="academy-map-root">{map.root}</p>
-        <ul>
-          {map.items.map(({ label, icon, detail }) => (
-            <li key={label}>
-              <div>
-                <i aria-hidden="true" className={`bi ${icon}`} />
-                <div>
-                  <strong>{label}</strong>
-                  <p>{detail}</p>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </figure>
-  );
-}
 
 export function AcademyBarChart({ chart }: { chart: AcademyChart }) {
   const { unit, values, title, caption } = chart;

@@ -1,5 +1,5 @@
 import { inventoryExample, receiptExample } from './workedExamples';
-import { damageAtWarehouse } from './sharedDiagrams';
+import { damageAtWarehouse } from './sharedLessonContent';
 import { inboundQuickProductWalkthrough, productRegistrationLesson } from './productRegistrationLesson';
 import type { AcademyModule } from '../types';
 import actionsImage from '../images/16-menus-de-acoes.png';
@@ -19,7 +19,7 @@ export const stockModule: AcademyModule = {
   title: 'Estoque e inventário',
   subtitle: 'Conferência da carga, recebimentos, etiquetas e contagem',
   description:
-    'Todo o passo a passo resgatado do Guia Prático do Estoque: conferência, NF-e de entrada, vínculos, recebimentos, etiquetas, compras, inventário, movimentações e avarias.',
+    'Da chegada da carga à conferência do saldo, veja como registrar recebimentos, vincular produtos, emitir etiquetas e resolver divergências.',
   icon: 'bi-box-seam-fill',
   accentBgClass: 'bg-emerald-50 dark:bg-emerald-900/30',
   accentTextClass: 'text-emerald-700 dark:text-emerald-400',
@@ -86,13 +86,15 @@ export const stockModule: AcademyModule = {
         {
           id: 'est-nf-1',
           badge: 'Status da nota',
-          title: 'Entenda o que cada aviso significa',
-          relations: {
-            root: 'Situação da NF de entrada',
-            items: [
-              { icon: 'bi-file-earmark-arrow-down', label: 'NF incompleta / Obter XML', detail: 'Após a Ciência automática, o XML completo pode levar até 90 dias. Para adiantar ou corrigir itens zerados, clique em Obter XML e baixe o arquivo no Portal da NF-e.' },
-              { icon: 'bi-link-45deg', label: 'Vinculações Pendentes', detail: 'Abra Gerenciar vínculos. Para fornecedores exclusivos de Salvados, aparece “Vinculação não se aplica” e o sistema não gera recebimento.' },
-              { icon: 'bi-clipboard-check', label: 'Disponível', detail: 'Confira itens e vínculos antes de gerar o recebimento. O status da nota, sozinho, não indica entrada no saldo.' },
+          title: 'O que fazer com o aviso da NF de entrada?',
+          subtitle: 'Confira o período e pesquise a nota com pelo menos três caracteres antes de importar. Se ela já aparecer, consulte a situação da própria nota.',
+          table: {
+            columns: ['O que aparece', 'Próximo passo'],
+            rows: [
+              ['NF incompleta', 'Use Obter XML para completar a nota ou corrigir itens zerados com o arquivo oficial. Após a Ciência automática, a busca do XML completo pode levar até 90 dias.'],
+              ['Vinculações Pendentes', 'Abra Gerenciar vínculos e confira o fornecedor e cada item.'],
+              ['Vinculação não se aplica', 'Para fornecedor exclusivo de Salvados, o sistema não gera recebimento pela nota.'],
+              ['Disponível', 'Confira itens e vínculos antes de gerar o recebimento. O saldo só muda na confirmação.'],
             ],
           },
           link: { label: 'Abrir NF de entrada', to: '/estoque/notas-fiscais-entrada' },
@@ -100,13 +102,17 @@ export const stockModule: AcademyModule = {
         {
           id: 'est-nf-2',
           badge: 'Importação do XML',
-          title: 'DANFE não substitui o arquivo XML',
-          bullets: [
-            'Antes de importar, confira o período e pesquise (mínimo 3 caracteres) para evitar duplicidade. A lista mostra 15 notas por página.',
-            'No ERP, abra os três pontinhos → Importar (ou arraste o XML sobre a lista até ver o painel azul).',
-            'Foto ou PDF do DANFE não importa os produtos — use sempre o arquivo XML oficial da NF-e.',
-            'Notas já cadastradas não podem ser excluídas. Reimportar XML completo da mesma chave atualiza dados fiscais preservando vínculos e situação do recebimento.',
-          ],
+          title: 'Quando usar Importar ou Obter XML?',
+          quickAnswer: 'Se a nota já consta como incompleta, use Obter XML. Para uma nota ausente da lista, use Importar. Tenha o XML oficial da NF-e em mãos.',
+          subtitle: 'Baixe o XML oficial no Portal da NF-e. Uma foto ou um PDF do DANFE não carrega os produtos.',
+          table: {
+            columns: ['Situação', 'Caminho no ERP'],
+            rows: [
+              ['Nota ausente da lista', 'Nos três pontos, escolha Importar. Também é possível arrastar o XML sobre a lista até aparecer o painel azul.'],
+              ['Nota já cadastrada e incompleta', 'Na própria nota, selecione Obter XML. Confira se a chave do arquivo corresponde à da nota.'],
+            ],
+          },
+          paragraphs: ['A nota cadastrada permanece no histórico. Importar o XML completo da mesma chave atualiza os dados fiscais e preserva os vínculos e a situação do recebimento.'],
           callouts: [
             {
               tone: 'warning',
@@ -127,12 +133,14 @@ export const stockModule: AcademyModule = {
         {
           id: 'est-vc-1',
           badge: 'Gerenciar vínculos',
-          title: 'Associe o fornecedor e cada linha da nota',
-          bullets: [
-            'O sistema reaproveita o fornecedor pelo CNPJ do emitente. Para trocar fornecedor após vincular produtos, desvincule os produtos antes.',
-            'A escolha do produto é global para aquele fornecedor e código completo — atualiza as NFs correspondentes sem alterar XML, custos ou recebimentos passados.',
-            'Digite ao menos 3 caracteres: aparecem até 5 variações (Único) ou até 5 produtos compostos (Composto).',
-            'Use “Não se aplica” para linhas que não entram no estoque (ex.: kit de parafusos de consumo ou Salvados). Aguarde confirmar o salvamento.',
+          title: 'Como vincular o fornecedor e os produtos da nota?',
+          steps: [
+            { label: 'Confira o fornecedor pelo CNPJ', detail: 'O ERP reaproveita o cadastro do emitente. Se precisar trocar o fornecedor, desvincule antes os produtos associados.' },
+            { label: 'Compare a descrição de cada linha', detail: 'Digite ao menos três caracteres. Único mostra até cinco variações e Composto mostra até cinco produtos compostos. Confira modelo, cor e medida antes de escolher.' },
+            { label: 'Revise as exceções e aguarde o salvamento', detail: 'Use “Não se aplica” para linhas que ficam fora do estoque, como um kit de parafusos de consumo ou um item de Salvados.' },
+          ],
+          callouts: [
+            { tone: 'warning', title: 'O vínculo vale para outras notas', text: 'A escolha se aplica às notas com o mesmo fornecedor e código completo. O XML, os custos e os recebimentos anteriores permanecem como estavam.' },
           ],
         },
         {
@@ -140,17 +148,13 @@ export const stockModule: AcademyModule = {
           badge: 'Cadastro rápido',
           title: 'Simples, Variação ou Composto?',
           walkthrough: inboundQuickProductWalkthrough,
-          flow: {
-            title: 'Encontre o tipo de cadastro',
-            nodes: [],
-            decision: {
-              question: 'Como o item se relaciona com os demais?',
-              branches: [
-                { condition: 'Item independente', target: 'Novo produto simples', detail: 'Uma luminária sem outras versões continua simples, mesmo com várias unidades.' },
-                { condition: 'Outra cor ou medida', target: 'Nova variação de um produto existente', detail: 'O produto pai já existe para esse fornecedor. Se o NCM for diferente, confira as três opções.', tone: 'primary' },
-                { condition: 'Conjunto', target: 'Novo produto composto', detail: 'Informe ao menos duas peças distintas e as quantidades. Não use para cor ou medida.', tone: 'success' },
-              ],
-            },
+          table: {
+            columns: ['O que chegou', 'Qual cadastro usar'],
+            rows: [
+              ['Item independente', 'Novo produto simples. Uma luminária sem outras versões continua simples, mesmo com várias unidades.'],
+              ['Outra cor ou medida', 'Nova variação de um produto existente. O produto pai já existe para esse fornecedor. Se o NCM for diferente, confira as três opções.'],
+              ['Conjunto', 'Novo produto composto. Informe ao menos duas peças distintas e as quantidades. Não use para cor ou medida.'],
+            ],
           },
           callouts: [
             {
@@ -185,17 +189,13 @@ export const stockModule: AcademyModule = {
           id: 'est-rec-1',
           badge: 'Origem do recebimento',
           title: 'Quais dados você precisa informar?',
-          flow: {
-            title: 'Preenchimento em Recebimentos',
-            nodes: [],
-            decision: {
-              question: 'A mercadoria tem nota fiscal?',
-              branches: [
-                { condition: 'Com nota fiscal de entrada', target: 'Use os dados da NF', detail: 'Clique em Gerar recebimento na NF ou selecione a nota disponível. Consulte os itens e custos e informe só as despesas externas à nota.', tone: 'primary' },
-                { condition: 'Sem nota fiscal', target: 'Informe a carga recebida', detail: 'Selecione fornecedor, data de chegada, produtos, variações, quantidades e custo unitário. Anexe até cinco PDFs ou imagens, como a foto do pedido.' },
-              ],
-            },
-            caption: 'A opção Com pedido de compra (Beta) está indisponível. Use o pedido apenas para a conferência física.',
+          paragraphs: ['A opção Com pedido de compra (Beta) está indisponível. Use o pedido apenas para a conferência física.'],
+          table: {
+            columns: ['Origem do recebimento', 'O que preencher'],
+            rows: [
+              ['Com nota fiscal de entrada', 'Clique em Gerar recebimento na NF ou selecione a nota disponível. Consulte os itens e custos e informe só as despesas externas à nota.'],
+              ['Sem nota fiscal', 'Selecione fornecedor, data de chegada, produtos, variações, quantidades e custo unitário. Anexe até cinco PDFs ou imagens, como a foto do pedido.'],
+            ],
           },
           link: { label: 'Abrir Recebimentos', to: '/estoque/recebimentos' },
         },
@@ -214,15 +214,13 @@ export const stockModule: AcademyModule = {
           badge: 'Exemplo de rateio',
           title: 'Quanto custa cada unidade com o frete?',
           subtitle: 'Chegaram 10 unidades a R$ 100,00 cada. O fornecedor cobrou R$ 100,00 de frete fora da nota.',
-          chart: {
-            title: 'Custo por unidade com o frete rateado',
-            unit: 'currency',
-            values: [
-              { label: 'Produto', value: 100 },
-              { label: 'Frete por unidade', value: 10 },
-              { label: 'Custo final', value: 110 },
+          example: {
+            fields: [
+              { label: 'Produtos', detail: '10 unidades × R$ 100,00 = R$ 1.000,00.' },
+              { label: 'Frete por unidade', detail: 'R$ 100,00 ÷ 10 = R$ 10,00.' },
+              { label: 'Custo total', detail: 'R$ 1.000,00 em produtos + R$ 100,00 de frete = R$ 1.100,00.' },
             ],
-            caption: 'Os R$ 1.000,00 em produtos mais R$ 100,00 de frete somam R$ 1.100,00. Divida por 10 para chegar a R$ 110,00 por unidade.',
+            result: 'R$ 1.100,00 ÷ 10 = R$ 110,00 por unidade com o frete.',
           },
         },
         {
@@ -260,14 +258,7 @@ export const stockModule: AcademyModule = {
           badge: 'Regra dos volumes',
           title: 'Quantas etiquetas vão em um móvel com três caixas?',
           quickAnswer: 'Uma etiqueta de identificação por móvel completo. Confira todas as caixas e cole no volume 1 ou no volume principal definido pela equipe.',
-          flow: {
-            title: 'Da conferência à identificação',
-            nodes: [
-              { id: 'volumes', icon: 'bi-boxes', label: '3 volumes', detail: 'Confira se as caixas 1, 2 e 3 pertencem ao mesmo móvel.' },
-              { id: 'unidade', icon: 'bi-box-seam', label: '1 unidade', detail: 'O guarda-roupa completo conta como uma unidade no estoque.', tone: 'primary' },
-              { id: 'etiqueta', icon: 'bi-tag', label: '1 etiqueta', detail: 'Cole no volume 1 ou no volume principal combinado pela equipe.', tone: 'success' },
-            ],
-          },
+          paragraphs: ['Confira se as caixas 1, 2 e 3 pertencem ao mesmo guarda-roupa. Juntas, elas contam como uma unidade no estoque e recebem uma etiqueta. Cole no volume 1 ou no volume principal combinado pela equipe.'],
           callouts: [
             { tone: 'warning', title: 'Evite duplicar a identificação', text: 'Cada impressão gera uma identificação nova. Se já imprimiu pela NF-e, não repita pelo recebimento. Mantenha juntos os volumes de cada unidade.' },
           ],
@@ -304,11 +295,11 @@ export const stockModule: AcademyModule = {
               },
             ],
           },
-          relations: {
-            root: 'Modo de impressão',
-            items: [
-              { icon: 'bi-printer', label: 'Impressão normal', detail: 'Clique em Imprimir para abrir a janela do dispositivo. A etiqueta contém nome do cadastro, SKU e código QR, sem foto.' },
-              { icon: 'bi-pc-display', label: 'Impressão avançada (Beta)', detail: 'Em Estoque → Etiquetas de Preço, conecte a estação no computador da loja. Com o status Online, a fila compartilhada envia a etiqueta para a impressora configurada.' },
+          table: {
+            columns: ['Modo de impressão', 'Como funciona'],
+            rows: [
+              ['Impressão normal', 'Clique em Imprimir para abrir a janela do dispositivo. A etiqueta contém nome do cadastro, SKU e código QR, sem foto.'],
+              ['Impressão avançada (Beta)', 'Em Estoque → Etiquetas de Preço, conecte a estação no computador da loja. Com o status Online, a fila compartilhada envia a etiqueta para a impressora configurada.'],
             ],
           },
           link: { label: 'Abrir Etiquetas de identificação', to: '/estoque/etiquetas?category=identificacao' },
@@ -337,11 +328,14 @@ export const stockModule: AcademyModule = {
         {
           id: 'est-ci-1',
           badge: 'Pedido de compra',
-          title: 'Pedido de compra registra o combinado',
-          bullets: [
-            'Abra Estoque → Pedidos de compra → três pontinhos → Novo pedido. Selecione o fornecedor antes dos itens.',
-            'Revise quantidade, custo base, desconto, IPI e frete (nos campos % e R$, digitar 1234 vira 12,34).',
-            'Rascunho pode ficar incompleto. Confirmar Pedido e até o status Atendido NÃO dão entrada no estoque — use Recebimentos quando a carga chegar.',
+          title: 'Como registrar uma compra com o fornecedor?',
+          steps: [
+            { label: 'Abra um pedido', detail: 'Em Estoque, abra Pedidos de compra. Selecione Novo pedido nos três pontos e escolha o fornecedor antes de incluir os itens.' },
+            { label: 'Revise os valores', detail: 'Confira quantidade, custo base, desconto, IPI e frete. Nos campos com duas casas decimais, digitar 1234 resulta em 12,34. Confira se o campo indica % ou R$.' },
+            { label: 'Salve ou confirme', detail: 'Se faltarem dados, mantenha o rascunho. Quando o pedido refletir o combinado com o fornecedor, use Confirmar Pedido.' },
+          ],
+          callouts: [
+            { tone: 'warning', title: 'A mercadoria chegou?', text: 'A confirmação do pedido e o status Atendido ainda deixam o saldo inalterado. Confira a carga e registre a entrada em Recebimentos.' },
           ],
           link: { label: 'Abrir Pedidos de compra', to: '/estoque/pedidos-compra' },
         },
@@ -349,13 +343,13 @@ export const stockModule: AcademyModule = {
           id: 'est-ci-2',
           badge: '4 modos de inventário',
           title: 'Escolha o escopo certo antes de contar',
-          relations: {
-            root: 'O que será contado?',
-            items: [
-              { icon: 'bi-grid', label: 'Geral', detail: 'Todos os itens ativos começam em Contado 0. Use o scanner ou o cartão do fornecedor.' },
-              { icon: 'bi-ui-checks', label: 'Livre', detail: 'Inicie as etapas dos fornecedores que serão contados. As demais ficam fora da revisão.' },
-              { icon: 'bi-box', label: 'Produto', detail: 'Escolha um produto pai ativo para contar suas variações ativas.' },
-              { icon: 'bi-truck', label: 'Fornecedor', detail: 'Inclua apenas os itens de um fornecedor.' },
+          table: {
+            columns: ['Modo de inventário', 'O que será contado'],
+            rows: [
+              ['Geral', 'Todos os itens ativos começam em Contado 0. Use o scanner ou o cartão do fornecedor.'],
+              ['Livre', 'Inicie as etapas dos fornecedores que serão contados. As demais ficam fora da revisão.'],
+              ['Produto', 'Escolha um produto pai ativo para contar suas variações ativas.'],
+              ['Fornecedor', 'Inclua apenas os itens de um fornecedor.'],
             ],
           },
           callouts: [
@@ -367,21 +361,49 @@ export const stockModule: AcademyModule = {
           ],
         },
         {
+          id: 'est-ci-impacto',
+          title: 'Por que conferir a cor se o total de cadeiras está certo?',
+          subtitle: 'O ERP mostra duas cadeiras brancas e uma cinza. No depósito há uma branca e duas cinza. O total é três nos dois casos.',
+          impact: {
+            title: 'Um cliente quer duas cadeiras brancas',
+            scenarios: [
+              {
+                label: 'A equipe confere só o total',
+                events: [
+                  'O saldo indica duas brancas e a loja combina a entrega do par.',
+                  'Na separação, a equipe encontra apenas uma cadeira branca.',
+                  'A loja precisa rever o combinado com o cliente.',
+                ],
+              },
+              {
+                label: 'A equipe confere cada cor',
+                events: [
+                  'A recontagem confirma uma branca e duas cinza.',
+                  'A pessoa autorizada revisa os ajustes de −1 branca e +1 cinza e conclui o inventário.',
+                  'Antes de fechar a venda, o atendente sabe que só a cor cinza forma um par.',
+                ],
+              },
+            ],
+          },
+        },
+        {
           id: 'est-ci-3',
           badge: 'Conferência da contagem',
-          title: 'Revise Sistema, Contado e Ajuste antes de concluir',
-          subtitle: 'O ajuste é a diferença entre Contado e Sistema. “Quantidades contadas” soma unidades físicas, não itens visitados.',
+          title: 'Como interpretar um ajuste positivo ou negativo?',
+          quickAnswer: 'Ajuste é Contado menos Sistema. Registre em Contado a quantidade física de cada variação. Em caso de dúvida, use Voltar para contagem antes de concluir.',
+          subtitle: 'Em Contado, informe quantas unidades encontrou. O ERP calcula Ajuste subtraindo Sistema de Contado. O total “Quantidades contadas” soma unidades físicas.',
           chart: {
-            title: 'Ajustes em dois exemplos de contagem',
+            title: 'Quanto o saldo muda em cada caso',
             unit: 'units',
             values: [
-              { label: 'Sistema 5, contado 4', value: -1 },
+              { label: 'Sistema 2, contado 1', value: -1 },
+              { label: 'Sistema 3, contado 3', value: 0 },
               { label: 'Sistema −2, contado 0', value: 2 },
             ],
-            caption: 'A barra à esquerda do zero indica saída. À direita, indica entrada. Se houver divergência, use Voltar para contagem e reconte.',
+            caption: 'O sinal indica se o saldo diminui ou aumenta. No último caso, o ajuste de +2 leva o saldo de −2 a zero, mesmo sem chegada de mercadoria.',
           },
           callouts: [
-            { tone: 'danger', title: 'Zero também precisa de conferência', text: 'No modo Geral, deixar Contado 0 pode zerar o saldo. A pessoa autorizada deve concluir na mesma conta que iniciou a confirmação.' },
+            { tone: 'danger', title: 'Zero também precisa de conferência', text: 'No modo Geral, deixar Contado 0 pode zerar o saldo. Se houver dúvida, use Voltar para contagem e reconte. A pessoa autorizada deve concluir na mesma conta que iniciou a confirmação.' },
           ],
           link: { label: 'Abrir Inventário', to: '/estoque/inventarios' },
         },
@@ -398,12 +420,18 @@ export const stockModule: AcademyModule = {
         {
           id: 'est-ma-1',
           badge: 'Movimentações',
-          title: 'Descubra o que mudou no saldo',
-          bullets: [
-            'Em Estoque → Movimentações, filtre produto e período (use Todos para qualquer data; 15 registros por página).',
-            'Entrada acrescenta, Saída retira e Ajuste corrige após contagem ou acerto autorizado.',
-            'Somente Efetivada altera o saldo; Estornada preserva o histórico sem impactar o saldo atual.',
-            'Para corrigir uma movimentação, vá ao documento de origem — em pedidos, alterar o preço não muda o saldo.',
+          title: 'Qual movimentação explica a mudança no saldo?',
+          subtitle: 'Em Estoque, abra Movimentações e filtre por produto e período. Escolha Todos para pesquisar em qualquer data. Confira a variação e a situação do movimento.',
+          table: {
+            columns: ['Movimentação efetivada', 'Efeito no saldo'],
+            rows: [
+              ['Entrada', 'Acrescenta unidades, como na confirmação de um recebimento.'],
+              ['Saída', 'Retira unidades, como na venda agendada de um produto cadastrado.'],
+              ['Ajuste', 'Corrige a quantidade após uma contagem ou um acerto autorizado. Confira o sinal da diferença.'],
+            ],
+          },
+          callouts: [
+            { tone: 'info', title: 'Se a situação for Estornada', text: 'O registro continua no histórico, mas deixou de afetar o saldo atual. Para corrigir um movimento, consulte o documento de origem. Mudar apenas o preço de um pedido preserva a quantidade.' },
           ],
           link: { label: 'Abrir Movimentações', to: '/estoque/movimentacoes' },
         },
@@ -430,8 +458,8 @@ export const stockModule: AcademyModule = {
           title: 'Antes de encerrar o expediente ou a carga',
           checklist: [
             { id: 'chk-est-1', label: 'Carga conferida com NF ou com pedido/etiqueta/catálogo.' },
-            { id: 'chk-est-2', label: 'NF destinada à empresa correta e XML completo com todos os produtos.' },
-            { id: 'chk-est-3', label: 'Todos os itens vinculados ou marcados “Não se aplica”.' },
+            { id: 'chk-est-2', label: 'Quando há NF, o destinatário é a empresa certa e o XML traz todos os produtos.' },
+            { id: 'chk-est-3', label: 'Na NF, cada item está vinculado ou marcado como “Não se aplica”.' },
             { id: 'chk-est-4', label: 'Quantidades correspondem aos móveis completos que chegaram.' },
             { id: 'chk-est-5', label: 'Custos, descontos, frete e outras despesas revisados sem duplicidade.' },
             { id: 'chk-est-6', label: 'Recebimento como Recebido e entrada conferida em Movimentações.' },

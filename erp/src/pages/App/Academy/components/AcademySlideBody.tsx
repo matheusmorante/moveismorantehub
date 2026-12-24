@@ -1,10 +1,15 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { keepCurrencyTogether } from '../academyCourse';
 import type { AcademyCalloutTone, AcademySlide } from '../types';
 import { AcademyExample } from './AcademyExample';
 import { AcademyFlowDiagramView } from './AcademyFlowDiagramView';
-import { AcademyBarChart, AcademyRelationGraph } from './AcademyVisuals';
+import { AcademyImageHotspots } from './AcademyImageHotspots';
+import { AcademyCards, AcademyImpactView, AcademySwimlaneView, AcademyTimelineView } from './AcademyLessonFigures';
+import { AcademyRelationshipGraphView } from './AcademyRelationshipGraphView';
+import { AcademyBarChart } from './AcademyVisuals';
 import { AcademyImageWalkthrough } from './AcademyImageWalkthrough';
+import { AcademySteps } from './AcademySteps';
 
 const CALLOUT_STYLES: Record<AcademyCalloutTone, { box: string; icon: string; label: string }> = {
   info: {
@@ -44,39 +49,49 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
       <div>
         {slide.badge && <p className="mb-1.5 text-[13px] font-bold text-blue-700 dark:text-blue-300">{slide.badge}</p>}
         <h3 id={headingId} className="text-xl font-bold leading-snug tracking-tight text-slate-900 dark:text-white sm:text-[22px]">
-          {slide.title}
+          {keepCurrencyTogether(slide.title)}
         </h3>
-        {slide.subtitle && <p className="mt-2 max-w-[70ch]">{slide.subtitle}</p>}
+        {slide.subtitle && <p className="mt-2 max-w-[70ch]">{keepCurrencyTogether(slide.subtitle)}</p>}
       </div>
 
       {slide.example && <AcademyExample example={slide.example} />}
       {slide.flow && <AcademyFlowDiagramView diagram={slide.flow} />}
-      {slide.relations && <AcademyRelationGraph map={slide.relations} />}
       {slide.chart && <AcademyBarChart chart={slide.chart} />}
 
-      {slide.paragraphs?.map((item) => <p key={item} className="max-w-[70ch]">{item}</p>)}
+      {slide.paragraphs?.map((item) => <p key={item} className="max-w-[70ch]">{keepCurrencyTogether(item)}</p>)}
+      {slide.graph && <AcademyRelationshipGraphView graph={slide.graph} />}
+      {slide.timeline && <AcademyTimelineView timeline={slide.timeline} />}
+      {slide.swimlane && <AcademySwimlaneView swimlane={slide.swimlane} />}
+      {slide.impact && <AcademyImpactView impact={slide.impact} />}
+      {slide.table && (
+        <table aria-labelledby={headingId} data-compact={slide.table.compact}
+          className="academy-reference w-full max-w-[44rem] table-fixed border-collapse text-left text-sm leading-relaxed data-[compact=true]:max-w-[28rem]">
+          <thead className="border-y border-slate-200 bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100">
+            <tr>
+              <th scope="col" className="w-[37%] px-3 py-2 font-semibold">{slide.table.columns[0]}</th>
+              <th scope="col" className="px-3 py-2 font-semibold">{slide.table.columns[1]}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 border-b border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+            {slide.table.rows.map(([label, detail]) => (
+              <tr key={label} className="align-top">
+                <th scope="row" className="px-3 py-2.5 font-semibold text-slate-900 dark:text-slate-100">{keepCurrencyTogether(label)}</th>
+                <td className="px-3 py-2.5">{keepCurrencyTogether(detail)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {slide.cards && <AcademyCards cards={slide.cards} />}
       {slide.bullets && (
         <ul className="max-w-[70ch] list-disc space-y-2.5 pl-5 marker:text-blue-600 dark:marker:text-blue-300">
           {slide.bullets.map((bullet) => <li key={bullet} className="pl-1">{bullet}</li>)}
         </ul>
       )}
-      {slide.steps && (
-        <ol className="space-y-4">
-          {slide.steps.map((step, idx) => (
-            <li key={step.label} className="flex gap-3">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-50 text-sm font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200" aria-hidden="true">
-                {idx + 1}
-              </span>
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white">{step.label}</p>
-                <p className="mt-1 max-w-[67ch]">{step.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
+      {slide.steps && <AcademySteps steps={slide.steps} />}
 
       {slide.walkthrough && <AcademyImageWalkthrough walkthrough={slide.walkthrough} />}
+      {slide.hotspots && <AcademyImageHotspots guide={slide.hotspots} />}
 
       {slide.checklist && (
         <ul aria-label="Itens para conferir" className="divide-y divide-slate-200 rounded-xl border border-slate-200 px-4 dark:divide-slate-700 dark:border-slate-700">
@@ -98,7 +113,7 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
             <i className={`bi ${style.icon} text-base`} aria-hidden="true" />
             <div>
               <p className="text-sm font-bold">{callout.title}</p>
-              <Text className="mt-1 max-w-[65ch] text-[15px] leading-6">{callout.text}</Text>
+              <Text className="mt-1 max-w-[65ch] text-[15px] leading-6">{keepCurrencyTogether(callout.text)}</Text>
             </div>
           </aside>
         );

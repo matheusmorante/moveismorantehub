@@ -1,6 +1,6 @@
 ---
 name: morantehub-academia
-description: Criar e revisar aulas, slides, diagramas, exemplos resolvidos e a interface da Academia Morante no ERP MoranteHub. Usar também quando uma rotina, condição comercial ou regra ensinada à equipe mudar e for preciso atualizar o treinamento correspondente.
+description: Criar e revisar aulas e a interface da Academia Morante no ERP MoranteHub. Escolher modelos de ensino, exemplos resolvidos e blocos de leitura conforme o objetivo. Usar também quando mudar uma rotina, condição comercial ou regra ensinada à equipe.
 ---
 
 # Academia Morante
@@ -11,7 +11,7 @@ Use a pasta `erp/src/pages/App/Academy` na raiz do MoranteHub. Se estiver usando
 
 - Parta de uma pergunta real do funcionário. Identifique onde ele está, o que vê, o que deve fazer e qual resultado deve conferir. Explique por que o procedimento importa e qual problema previne.
 - Confira os botões, campos, ordem, condições, permissões e consequências no ERP e, quando a aula incluir o app, no aplicativo. Para procedimentos de estoque e fiscais, siga as referências vigentes do projeto. Prefira a mesma fonte de dados do produto para taxas e limites. Em assuntos comerciais, preserve as condições e as exceções que a loja confirmou.
-- Localize outras aulas, falas, gráficos, listas de conferência, exemplos e respostas rápidas que ensinam a mesma regra. Reaproveite diagramas em `data/sharedDiagrams.ts` quando a decisão for idêntica. Avaria no depósito, por exemplo, envolve tanto a montagem quanto o estoque e o atendimento.
+- Localize outras aulas, falas, gráficos, listas de conferência, exemplos e respostas rápidas que ensinam a mesma regra. Reaproveite o conteúdo em `data/sharedLessonContent.ts` nas orientações que se repetem. Avaria no depósito, por exemplo, envolve tanto a montagem quanto o estoque e o atendimento.
 - Se faltar uma política da loja, mantenha a lacuna explícita. Se todo o tópico depender dela, use `inPreparation: true`. Se apenas parte estiver pendente, ensine a parte confirmada e sinalize o que falta. Não invente aprovação de crédito, percentuais, prazos ou falas obrigatórias.
 
 ## Organizar a aula
@@ -20,20 +20,26 @@ Use a pasta `erp/src/pages/App/Academy` na raiz do MoranteHub. Se estiver usando
 - Dê ao tópico um título que ajude a encontrá-lo e um resumo do que a pessoa aprenderá. Em cada slide, use uma pergunta ou ação como título. A etiqueta curta dá contexto sem repetir o título nem fixar a numeração do slide.
 - Separe ideias em `paragraphs` curtos. Use `steps` só quando a ordem importar e `bullets` para itens independentes. Prefira a linguagem do balcão aos termos internos do código. Dê exemplos concretos, como o destino de uma entrega ou uma contagem física.
 - Reserve `callouts` para uma consequência relevante, uma exceção ou uma fala que a equipe possa usar. Identifique a fala sugerida com `tone: 'script'`. Mostre um alerta junto da ação arriscada. Evite repetir abaixo do gráfico tudo que ele já explica.
+- Revise o módulo inteiro em leitura contínua. Se dois blocos repetem a mesma informação, mantenha o mais fácil de consultar ou use o segundo para mostrar uma exceção. Em exemplos numéricos, confira a conta, os valores exatos nos limites e o que os dados permitem concluir. Comparar dois prazos distantes não demonstra qual é o menor prazo possível.
 
-## Escolher a representação
+## Escolher o modelo da aula
 
-| O que o funcionário precisa entender | Campo e decisão |
-| --- | --- |
-| Ordem de ações | Use `flow.nodes` com verbos curtos, passos conectados e resultado observável. Duas ligações que podem ocorrer na mesma entrega formam uma sequência. |
-| Escolha entre caminhos | Use `flow.decision` com pergunta, condição, ação e consequência por ramo. Confira limites exatos e exceções. Se a decisão for direta, use `nodes: []`. |
-| Associação sem ordem | Use `relations` com uma raiz e relações nomeadas. Exemplo de uso é ligar cada forma de pagamento à maquininha correspondente. |
-| Comparação de quantidades | Use `chart` com rótulos, unidades, valores em texto e legenda que explique a leitura. Use dados do ERP ou exemplos identificados. Preserve o zero e o sinal nas comparações. |
-| Conferência prática | Liste os itens em `checklist` para leitura imediata. Preserve os IDs. |
-| Caso concreto | Use `subtitle` para situar o caso, `example.fields` para as decisões e `example.result` para o resultado. Mostre como chegar ao resultado com dados fictícios. |
-| Dúvida frequente | Escreva a pergunta em `title` e uma resposta curta em `quickAnswer`. O leitor pode consultá-la na página inicial e abrir o slide se precisar de detalhes. |
+Combine os blocos na ordem em que cada explicação ajuda o funcionário. Uma aula pode ter mais de um modelo, como visão geral de uma venda, passos com capturas e um caso resolvido.
 
-A Academia é para leitura e consulta. Não crie exercícios, questionários, formulários de treinamento, notas ou respostas obrigatórias. Mantenha os exemplos resolvidos visíveis sem exigir interação. Use falas sugeridas e situações da loja. Links para o ERP devem identificar o destino e não executar ações nos registros da loja.
+| Objetivo | Como montar | Exemplo na Academia |
+| --- | --- | --- |
+| Executar um procedimento | Apresente finalidade e resultado verificável. Use `steps` para ações curtas, `flow.nodes` para etapas dependentes e `walkthrough` para cliques em ordem. Inclua alertas sobre erros, uma demonstração com dados fictícios e `checklist` para conferência quando fizer sentido. | Registrar a venda do balcão e conferir o pedido agendado. |
+| Entender relacionamentos | Apresente as entidades e use `graph` para ligações que explicam dependências reais. Escreva o efeito de cada ligação de forma que possa ser lido sem clicar. Use um exemplo para situar o mapa. | A venda agendada alimenta as consultas de estoque e logística. |
+| Tomar uma decisão | Descreva a situação, as regras e os limites. Use `flow.decision` para ramos com ações e consequências diferentes. Mostre cenários comentados com `cards` ou `example`. | Atendimento com pagamento confirmado ou ainda pendente. |
+| Comparar conceitos ou regras | Defina cada opção em `table` com cabeçalhos que façam sentido em todas as linhas. Use `cards` para casos que ajudem a reconhecê-las. | Produto simples, com variações ou composto. |
+| Entender a importância de uma prática | Apresente o problema e compare, em `impact`, os encadeamentos com e sem a prática. Indique o que observar e a ação para evitar recorrência. Use `chart` com unidade, valores em texto e zero de referência quando o sinal ou a magnitude explicar o efeito. Use dados conhecidos ou marcados como exemplo. | Divergência de estoque que muda o combinado da entrega. |
+| Conhecer uma interface | Use `hotspots` com uma captura sem dados pessoais para explicar controles em qualquer ordem. Mantenha todas as descrições abaixo da imagem e dê um nome acessível a cada ponto. | Tipo, nome, origem e categoria no cadastro de produtos. |
+| Aprender com um caso | Descreva o contexto em `subtitle`. Apresente em `example.fields` as evidências e a ação indicada, e em `example.result` o desfecho. Mostre o raciocínio antes de apresentar novas alternativas. | Porta de guarda-roupa avariada após a entrega. |
+| Acompanhar o trabalho entre setores | Use `swimlane` para identificar a área, o que ela faz e o que entrega à próxima. Use `timeline` quando a data, o prazo ou o momento forem a informação principal. | Uma mesa passa por Atendimento, Vendas, Estoque e Entrega. |
+
+Uma associação direta cabe em `table` ou `bullets`. Reserve `table.compact` para pares curtos que precisam continuar lado a lado no celular, como parcelas e taxas. Em `walkthrough`, escreva os passos para que a sequência também seja clara em **Ler todos os passos**. Use `quickAnswer` para responder às dúvidas frequentes na página inicial e preservar o acesso à seção com a orientação completa.
+
+A Academia é para leitura e consulta. Apresente a prática como demonstração comentada e as perguntas de revisão como explicações prontas. Todos os exemplos, resultados e listas de conferência devem estar disponíveis sem tarefa, marcação, resposta, pontuação ou envio. Use interações opcionais para navegar por capturas e destacar regiões ou ligações. Mantenha o progresso como marcação voluntária. Links para o ERP devem identificar o destino e apenas abrir a tela correspondente.
 
 ## Manter a Academia ao longo do tempo
 

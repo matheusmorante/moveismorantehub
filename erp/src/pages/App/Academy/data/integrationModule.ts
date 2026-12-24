@@ -1,5 +1,5 @@
 import type { AcademyModule } from '../types';
-import { paymentMachines } from './sharedDiagrams';
+import { paymentMachines } from './sharedLessonContent';
 
 export const integrationModule: AcademyModule = {
   id: 'integracao-cultura',
@@ -22,28 +22,23 @@ export const integrationModule: AcademyModule = {
           badge: 'Nossa história',
           title: 'Como a loja começou em Colombo?',
           subtitle: 'Rosilene Morante fundou a Móveis Morante em 2017, em Colombo, na região metropolitana de Curitiba. No início, trabalhava com móveis usados.',
-          chart: {
-            title: 'Espaço da loja',
-            unit: 'area',
-            values: [
-              { label: 'Em 2017', value: 150 },
-              { label: 'Loja atual', value: 570 },
-            ],
-            caption: 'A loja ganhou 420 m² e ampliou a oferta para móveis novos e salvados.',
-          },
-          paragraphs: ['A proposta da Morante é facilitar a compra de móveis. No atendimento, isso começa por ouvir o cliente e explicar as opções de pagamento, entrega e montagem antes de fechar o pedido.'],
+          paragraphs: [
+            'A loja cresceu de 150 m² para 570 m² e passou a vender também móveis novos e salvados.',
+            'A proposta da Morante é facilitar a compra de móveis. No atendimento, isso começa por ouvir o cliente e explicar as opções de pagamento, entrega e montagem antes de fechar o pedido.',
+          ],
         },
         {
           id: 'int-pl-visita',
           badge: 'Atendimento presencial',
           title: 'Onde fica a loja e que horas abre?',
           quickAnswer: 'Rua Cascavel, 306, Guaraituba, Colombo (PR). De segunda a sexta, das 9h às 18h. Aos sábados, das 9h às 17h.',
-          relations: {
-            root: 'Visita à loja',
-            items: [
-              { icon: 'bi-geo-alt', label: 'Endereço', detail: 'Rua Cascavel, 306, bairro Guaraituba, em Colombo (PR).' },
-              { icon: 'bi-calendar-week', label: 'Segunda a sexta', detail: 'Atendimento ao público das 9h às 18h.' },
-              { icon: 'bi-calendar-event', label: 'Sábado', detail: 'Atendimento ao público das 9h às 17h.' },
+          paragraphs: ['Rua Cascavel, 306, bairro Guaraituba, em Colombo (PR).'],
+          table: {
+            compact: true,
+            columns: ['Dia', 'Horário de atendimento'],
+            rows: [
+              ['Segunda a sexta', 'Das 9h às 18h'],
+              ['Sábado', 'Das 9h às 17h'],
             ],
           },
           callouts: [
@@ -55,13 +50,13 @@ export const integrationModule: AcademyModule = {
           badge: 'Como a equipe trabalha',
           title: 'O que acompanha o móvel até a casa do cliente?',
           subtitle: 'Um cliente escolheu uma mesa com seis cadeiras e pediu que a equipe ligasse antes de sair. Cada área usa uma parte dessa informação.',
-          flow: {
-            title: 'Do atendimento à entrega',
-            nodes: [
-              { id: 'atender', icon: 'bi-chat-dots', label: 'Atendimento', detail: 'Confirma o modelo e os seis lugares.' },
-              { id: 'vender', icon: 'bi-cart', label: 'Vendas', detail: 'Registra os itens, o telefone e o aviso de ligação.', tone: 'primary' },
-              { id: 'separar', icon: 'bi-box-seam', label: 'Estoque', detail: 'Confere a variação e os volumes.' },
-              { id: 'entregar', icon: 'bi-truck', label: 'Entrega', detail: 'Telefona antes de sair e confere o móvel com o cliente.', tone: 'success' },
+          swimlane: {
+            title: 'Responsabilidades do atendimento à entrega',
+            lanes: [
+              { label: 'Atendimento', detail: 'Confirma o modelo e os seis lugares.', handoff: 'Vendas recebe a escolha e o pedido de ligar antes da saída.' },
+              { label: 'Vendas', detail: 'Registra os itens, o telefone e o aviso de ligação.', handoff: 'Estoque usa a variação e a quantidade registradas no pedido.' },
+              { label: 'Estoque', detail: 'Confere a variação e os volumes da unidade separada.', handoff: 'Entrega recebe os volumes conferidos e consulta os avisos do pedido.' },
+              { label: 'Entrega', detail: 'Telefona antes de sair e confere o móvel com o cliente.' },
             ],
           },
           callouts: [
@@ -73,43 +68,67 @@ export const integrationModule: AcademyModule = {
     {
       id: 'int-regras-sistema',
       title: 'Mapa do MoranteHub e histórico dos pedidos',
-      summary: 'Veja o que fica registrado em cada operação e onde consultar essas informações.',
-      durationMinutes: 3,
+      summary: 'Veja onde consultar as rotinas e como o pedido liga cadastro, estoque e entrega.',
+      durationMinutes: 4,
       topic: 'Primeiros passos no ERP',
       slides: [
         {
           id: 'int-rs-2',
-          badge: 'Painel esquerdo',
+          badge: 'Menus do ERP',
           title: 'Onde encontro cada rotina?',
-          relations: {
-            root: 'Menu do ERP',
-            items: [
-              { icon: 'bi-box', label: 'Produtos', detail: 'Cadastros, campanhas, características, categorias e sincronização do catálogo.' },
-              { icon: 'bi-boxes', label: 'Estoque', detail: 'Movimentações, inventário, recebimentos, notas de entrada, compras, fornecedores e etiquetas.' },
-              { icon: 'bi-cart', label: 'Vendas', detail: 'Pedidos, crediário, orçamentos, assistências, devoluções e notas de saída.' },
-              { icon: 'bi-truck', label: 'Logística', detail: 'Agenda e lista de montagem.' },
-              { icon: 'bi-chat-dots', label: 'Central de Atendimento', detail: 'Conversas com clientes pelo WhatsApp.' },
-              { icon: 'bi-wallet2', label: 'Financeiro', detail: 'Movimentações financeiras e contas a pagar e a receber.' },
+          subtitle: 'As opções disponíveis dependem das permissões do seu perfil.',
+          table: {
+            columns: ['Menu do ERP', 'O que encontrar'],
+            rows: [
+              ['Pessoas', 'Clientes, Colaboradores e Necessidades de clientes. Para conferir um telefone, abra Clientes.'],
+              ['Produtos', 'Cadastros, campanhas, características, categorias e sincronização do catálogo.'],
+              ['Vendas', 'Pedidos de venda, Fichas de crediário, Orçamentos, Assistências, Devoluções e NF de saída.'],
+              ['Estoque', 'Movimentações, Inventário, Recebimentos, NF de entrada, Pedidos de compra, Fornecedores e etiquetas.'],
+              ['Logística', 'Agenda para consultar entregas e Lista de montagem para localizar os serviços agendados.'],
+              ['Central de Atendimento', 'Conversas com clientes pelo WhatsApp.'],
+              ['Financeiro', 'Movimentações, Contas a pagar e Contas a receber. Acesso de administrador durante o Beta.'],
             ],
           },
           link: { label: 'Abrir Documentação do Sistema', to: '/system-docs' },
         },
         {
-          id: 'int-rs-1',
-          badge: 'Histórico',
-          title: 'O que acontece ao editar um cadastro?',
-          flow: {
-            title: 'Exemplo de uma venda já feita',
-            nodes: [
-              { id: 'pedido', label: 'Venda registrada', detail: 'O pedido guarda os dados daquele momento.', icon: 'bi-receipt', tone: 'primary' },
-              { id: 'edicao', label: 'Cadastro editado', detail: 'O telefone do cliente muda.', icon: 'bi-pencil' },
-              { id: 'historico', label: 'Histórico preservado', detail: 'O pedido antigo mantém o telefone original.', icon: 'bi-clock-history', tone: 'success' },
+          id: 'int-rs-venda',
+          title: 'Onde a venda produz efeitos no ERP?',
+          subtitle: 'Acompanhe um balcão branco com entrega agendada e veja onde conferir o saldo, a visita e os dados do cliente.',
+          graph: {
+            title: 'Ligações entre o pedido, o estoque e a logística',
+            levels: [
+              [{ id: 'cliente', label: 'Cadastro do cliente' }],
+              [{ id: 'venda', label: 'Venda agendada' }],
+              [{ id: 'estoque', label: 'Estoque' }, { id: 'agenda', label: 'Agenda' }],
+              [{ id: 'entrega', label: 'Entrega' }],
+            ],
+            connections: [
+              { from: 'cliente', to: 'venda', detail: 'O pedido registra os contatos e o endereço usados na operação.' },
+              { from: 'venda', to: 'estoque', detail: 'A finalização do pedido dá baixa no balcão branco cadastrado. A saída pode ser conferida em Movimentações.' },
+              { from: 'venda', to: 'agenda', detail: 'A entrega aparece na data programada. É possível localizar o compromisso pelo código do pedido.' },
+              { from: 'estoque', to: 'entrega', detail: 'A equipe de entrega recebe a unidade e os volumes já conferidos no depósito.' },
+              { from: 'agenda', to: 'entrega', detail: 'A equipe abre o compromisso para consultar o horário, o endereço e os avisos da visita.' },
             ],
           },
-          paragraphs: [
-            'Devoluções, recebimentos e notas também preservam os dados da operação. Cancelamentos e estornos mantêm o registro e recompõem o saldo quando aplicável.',
-            'Cada variação de produto tem identidade e saldo próprios. Antes de conferir o saldo, confira a cor e a medida.',
-          ],
+          link: {
+            label: 'Ver o exemplo completo da venda do balcão',
+            to: '/academia?tema=vendas&topico=ven-passo-a-passo&slide=tour-nova-venda',
+          },
+        },
+        {
+          id: 'int-rs-1',
+          badge: 'Histórico',
+          title: 'Como conferir diferenças entre o pedido e os dados atuais?',
+          subtitle: 'O pedido guarda os dados do momento da venda. Devoluções, recebimentos e notas também preservam os dados de cada operação.',
+          table: {
+            columns: ['O que mudou', 'Onde conferir'],
+            rows: [
+              ['O cliente trocou de telefone', 'Consulte o número atualizado em Pessoas, na opção Clientes. O pedido antigo conserva o contato original.'],
+              ['O saldo do balcão parece diferente', 'Compare a cor e a medida do pedido com a variação em Movimentações. Cada variação tem saldo próprio.'],
+              ['Houve cancelamento ou estorno', 'Consulte a operação original e a reversão em Movimentações. O histórico fica registrado e o saldo é recomposto quando aplicável.'],
+            ],
+          },
         },
       ],
     },
@@ -125,7 +144,7 @@ export const integrationModule: AcademyModule = {
           badge: 'No caixa',
           title: 'Como o cliente vai pagar?',
           subtitle: 'A loja aceita dinheiro e débito. Para Pix e crédito, confira a opção abaixo antes de cobrar.',
-          relations: paymentMachines,
+          table: paymentMachines,
           callouts: [
             { tone: 'script', title: 'Se perguntarem pelos juros', text: '“No Senff, a taxa da administradora é mais alta. Por isso, o pagamento nesse cartão tem juros.”' },
           ],

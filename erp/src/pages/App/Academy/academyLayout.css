@@ -66,6 +66,26 @@
 .academy-player :is(h2,h3) { text-wrap: balance; }
 .academy-slide-body p { text-wrap: pretty; }
 
+@container player (width < 28rem) {
+  .academy-reference[data-compact="true"] { table-layout: auto; }
+  .academy-reference[data-compact="true"] th { width: auto; }
+  .academy-reference[data-compact="true"] :is(th, td) { padding-inline: .5rem; }
+  .academy-reference:not([data-compact="true"]) :is(thead, tbody, tr, th, td) { display: block; }
+  .academy-reference:not([data-compact="true"]) thead tr {
+    display: flex;
+    align-items: center;
+    padding: .625rem .75rem;
+    gap: .75rem;
+  }
+  .academy-reference:not([data-compact="true"]) thead th { width: auto; padding: 0; }
+  .academy-reference:not([data-compact="true"]) thead th + th {
+    padding-left: .75rem;
+    border-left: 1px solid currentColor;
+  }
+  .academy-reference:not([data-compact="true"]) tbody th { padding-bottom: .125rem; }
+  .academy-reference:not([data-compact="true"]) tbody td { padding-top: .125rem; }
+}
+
 @container academy (max-width: 34rem) {
   .academy-updates-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .academy-overview { padding: 1rem; gap: .875rem; }
@@ -103,9 +123,8 @@
   .academy-mark-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .academy-mark-complete { justify-content: center; width: 2.5rem; font-size: 1.125rem; }
 }
-@container player (max-width: 22rem) {
-  .academy-player footer { padding-inline: .625rem; }
-  .academy-player footer button { padding-inline: .55rem; gap: .375rem; font-size: .8125rem; }
+@container player (max-width: 25rem) {
+  .academy-player footer button { width: 100%; justify-content: center; }
 }
 .academy-player:focus-visible, .academy-slide-body:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
 @container player (min-width: 32rem) {

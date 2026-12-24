@@ -1,4 +1,4 @@
-import { damageAtWarehouse } from './sharedDiagrams';
+import { damageAtWarehouse, deliveryPhoto } from './sharedLessonContent';
 import { assemblyListWalkthrough } from './systemWalkthroughs';
 import type { AcademyModule } from '../types';
 
@@ -24,22 +24,32 @@ export const assemblyModule: AcademyModule = {
           badge: 'Logística',
           title: 'Como localizar uma montagem no ERP?',
           walkthrough: assemblyListWalkthrough,
-          paragraphs: ['A lista agrupa os serviços agendados de hoje em diante. Se não encontrar um pedido, limpe a busca e confira se ele já tem uma data definida.'],
+          subtitle: 'Em Logística, abra Lista de montagem. Os serviços de hoje e dos próximos dias aparecem agrupados por data.',
           link: { label: 'Abrir Lista de montagem', to: '/logistics/assembly-list' },
         },
         {
           id: 'mnt-ls-compartilhar',
           badge: 'Agenda do depósito',
-          title: 'Por que uma montagem não aparece no link?',
-          quickAnswer: 'O link do WhatsApp abre a visão do depósito. As montagens externas de pedidos ficam na lista do ERP, em Logística → Lista de montagem.',
-          relations: {
-            root: 'Lista de montagens',
-            items: [
-              { icon: 'bi-display', label: 'Lista de Montagens no ERP', detail: 'Reúne os serviços internos e externos agendados. Abra a data e consulte o pedido para conferir uma visita ao cliente.' },
-              { icon: 'bi-whatsapp', label: 'Montagem no Depósito', detail: 'O botão WhatsApp prepara uma mensagem com o link da lista interna. Nessa tela, use Recarregar lista para consultar as alterações.' },
+          title: 'Por que a montagem aparece no ERP e fica fora do link?',
+          quickAnswer: 'O link do WhatsApp mostra as montagens internas do depósito. Para uma visita à casa do cliente, abra Lista de montagem em Logística e confira a data agendada.',
+          table: {
+            columns: ['Lista de montagens', 'O que você encontra'],
+            rows: [
+              ['Lista de Montagens no ERP', 'Serviços internos e externos agendados de hoje em diante. O botão WhatsApp prepara a mensagem com o link do depósito.'],
+              ['Montagem no Depósito', 'O link mostra os serviços internos a partir de ontem. Use Recarregar lista para consultar alterações recentes.'],
             ],
           },
-          callouts: [{ tone: 'info', title: 'Exemplo', text: 'Um roupeiro será montado na casa do cliente. Se ele aparecer no ERP e ficar fora do link do depósito, confira o local do serviço antes de supor que foi cancelado.' }],
+        },
+        {
+          id: 'mnt-ls-localizar',
+          badge: 'Busca de um pedido',
+          title: 'O roupeiro do cliente sumiu da lista. O que conferir?',
+          steps: [
+            { label: 'Local da montagem', detail: 'Se o roupeiro será montado na casa do cliente, consulte a lista do ERP. É esperado que ele fique fora do link do depósito.' },
+            { label: 'Data combinada', detail: 'Confira o agendamento no pedido. Datas passadas e pedidos que ainda aguardam agendamento ficam fora dos grupos de hoje em diante.' },
+            { label: 'Busca e seção do dia', detail: 'Limpe o campo Buscar e expanda o dia marcado. Tente localizar pelo nome do cliente ou pela descrição do móvel.' },
+          ],
+          callouts: [{ tone: 'warning', title: 'O botão + cria uma montagem de mostruário', text: 'Se o móvel faz parte de uma venda, confira o pedido antes de criar outro registro.' }],
         },
       ],
     },
@@ -54,18 +64,8 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-rf-1',
           badge: 'Registro com foto',
           title: 'Onde registrar o estado do móvel?',
-          flow: {
-            title: 'Registro após a entrega ou a montagem',
-            nodes: [],
-            decision: {
-              question: 'De onde veio o móvel?',
-              branches: [
-                { condition: 'Montado no depósito ou na casa', target: 'Fotografe na casa do cliente', detail: 'Dê atenção especial aos móveis mais caros. A foto tirada antes do transporte não mostra a condição na chegada.', tone: 'primary' },
-                { condition: 'Já estava no mostruário', target: 'A foto é dispensada', detail: 'Convide o cliente a conferir o móvel mesmo assim.', tone: 'success' },
-              ],
-            },
-            caption: 'O registro inclui a hora da foto e ajuda a esclarecer uma reclamação de avaria.',
-          },
+          subtitle: 'O registro inclui o horário e ajuda a esclarecer uma reclamação de avaria. Uma foto no depósito não mostra a condição do móvel depois do transporte.',
+          table: deliveryPhoto,
           callouts: [
             { tone: 'script', title: 'Confira junto com o cliente', text: '“Pode dar uma olhada comigo? Está tudo certo ou faltou regular alguma coisa?”' },
           ],
@@ -83,20 +83,16 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-rp-1',
           badge: 'Regulagem no local',
           title: 'O móvel já está no lugar definitivo?',
-          subtitle: 'O piso pode mudar de um ponto para outro e afetar o alinhamento das portas.',
-          flow: {
-            title: 'Regulagem em casa ou no mostruário',
-            nodes: [],
-            decision: {
-              question: 'O cliente ainda vai mover o móvel?',
-              branches: [
-                { condition: 'Não', target: 'Regule as portas agora', detail: 'Confira a abertura e o alinhamento no local final.', tone: 'success' },
-                { condition: 'Sim', target: 'Explique quando regular', detail: 'Recomende colocar o móvel no lugar definitivo antes do ajuste.', tone: 'warning' },
-              ],
-            },
+          subtitle: 'Pergunte onde o móvel vai ficar. O piso pode mudar de um ponto para outro e afetar o alinhamento das portas.',
+          table: {
+            columns: ['Posição do móvel', 'Como proceder'],
+            rows: [
+              ['No lugar definitivo', 'Regule as portas e confira a abertura e o alinhamento com o cliente.'],
+              ['Ainda vai mudar de lugar', 'Recomende posicionar o móvel no local definitivo antes de regular. Explique que o ajuste pode ser refeito com uma chave Phillips.'],
+            ],
           },
           callouts: [
-            { tone: 'script', title: 'Se o cliente for mudar o móvel de lugar', text: '“Se ele já ficar aqui, eu regulo agora. Se você for mudar de lugar, o piso pode mudar o alinhamento. Dá para regular depois com uma chave Phillips. Tem vídeo no YouTube mostrando como fazer.”' },
+            { tone: 'script', title: 'Se o cliente ainda estiver decidindo', text: '“Se o roupeiro ficar aqui, já posso regular as portas. Se você mudar de lugar depois, o piso pode alterar o alinhamento. Para ver como ajustar, procure no YouTube por ‘regulagem de portas com chave Phillips’.”' },
           ],
         },
       ],
@@ -138,14 +134,12 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-rm-pronto',
           badge: 'Fim do serviço',
           title: 'O que conferir antes de marcar como concluído?',
-          flow: {
-            title: 'Exemplo de um roupeiro de mostruário',
-            nodes: [
-              { id: 'local', icon: 'bi-geo-alt', label: 'Local definitivo', detail: 'Confira onde o móvel vai ficar exposto.' },
-              { id: 'portas', icon: 'bi-door-open', label: 'Portas', detail: 'Regule e confira o alinhamento nesse piso.' },
-              { id: 'status', icon: 'bi-check2-circle', label: 'Registro', detail: 'Em Editar montagem de mostruário, escolha Concluído e Salvar Alterações.', tone: 'success' },
-            ],
-          },
+          subtitle: 'Considere um roupeiro montado para o mostruário.',
+          steps: [
+            { label: 'Confira o local definitivo', detail: 'Veja onde o móvel vai ficar exposto.' },
+            { label: 'Regule as portas', detail: 'Confira o alinhamento nesse piso.' },
+            { label: 'Registre a conclusão', detail: 'Em Editar montagem de mostruário, escolha Concluído e Salvar Alterações.' },
+          ],
           callouts: [{ tone: 'info', title: 'Registro fotográfico', text: 'A foto de entrega é dispensada para o mostruário. A alteração de status aqui se refere apenas à montagem da loja.' }],
         },
       ],

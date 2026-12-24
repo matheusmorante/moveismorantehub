@@ -11,7 +11,7 @@ O treinamento da Móveis Morante fica em `/academia` no ERP. Ao criar ou revisar
 | Tópico | Um `AcademyLesson` em `lessons` | Formas de pagamento, maquininhas e juros do Senff |
 | Seção de leitura | Um `AcademySlide` em `slides` | Como a taxa muda com o parcelamento? |
 
-O leitor mostra todos os tópicos disponíveis do mesmo módulo em uma página, na ordem do sumário. A equipe pode rolar entre seções e tópicos sem precisar marcar nada. A conclusão de cada tópico é manual. Use `inPreparation: true` para um tópico que depende inteiramente de confirmação da loja. Ele fica visível no sumário, fora da sequência de estudo, da busca, da duração e da contagem de progresso.
+O leitor mostra os tópicos disponíveis de cada módulo em uma página, na ordem do sumário. **Próximo tópico** avança sem marcar a conclusão. **Concluir e avançar** registra a conclusão voluntária. Use `inPreparation: true` para um tópico que depende inteiramente de confirmação da loja. Ele fica visível no sumário, fora da sequência de estudo, da busca, da duração e da contagem de progresso.
 
 Cada tema tem um arquivo em `data/`.
 
@@ -22,35 +22,42 @@ Cada tema tem um arquivo em `data/`.
 - `deliveriesModule.ts` — Entregas
 - `assemblyModule.ts` — Montagens
 - `financeFiscalModule.ts` — Financeiro e fiscal (baseado no guia NF-e 55 / NFC-e 65)
-- `sharedDiagrams.ts` — Diagramas compartilhados entre temas, como as opções de maquininha, o prazo de entrega e a avaria no depósito
+- `sharedLessonContent.ts` — Orientações compartilhadas entre temas, como a tabela de maquininhas, o prazo de entrega e o fluxo de avaria no depósito
 - `workedExamples.ts` — Casos resolvidos de venda, cadastro, recebimento e inventário
 - `ruleUpdates.ts` — Avisos de mudanças na operação da loja
 
+## Modelos de aula
+
+Escolha os blocos conforme o que a equipe precisa aprender. Uma aula pode combinar vários modelos. Um procedimento, por exemplo, pode abrir com a visão geral, mostrar os cliques e terminar com um caso resolvido e os itens a conferir.
+
+| Objetivo | Blocos de conteúdo | Aplicação |
+| --- | --- | --- |
+| Procedimento | Contexto, `steps` ou `flow.nodes`, `walkthrough`, alertas, caso demonstrado e `checklist` | As cinco etapas de uma venda |
+| Relacionamentos | `graph` com entidades e explicação de cada ligação, seguido de um exemplo | O pedido liga cadastro, estoque, Agenda e entrega |
+| Decisão | Situação, condições, `flow.decision.branches` e cenários comentados em `cards` ou `example` | Pagamento confirmado ou pendente |
+| Comparação | `table` para critérios e valores exatos, `cards` para exemplos de aplicação | Simples, com variações e composto |
+| Importância de uma prática | `impact` para cadeias de causa e consequência. Acrescente boas práticas e `chart` se a tendência, escala ou direção for relevante | O que acontece quando a contagem tem divergência |
+| Interface | `hotspots` para explicar os controles de uma captura em qualquer ordem, ou `walkthrough` para cliques em sequência | Campos básicos de Produtos |
+| Estudo de caso | Contexto, evidências, ação indicada e `example.result` | Uma porta avariada após a entrega |
+| Processo entre setores | `swimlane` para responsabilidades e transferências, `timeline` para momentos e prazos | Do atendimento à entrega e da data combinada ao fim da visita |
+
 ## Como montar uma seção
 
-Comece com a dúvida ou a ação do funcionário. Divida o texto em `paragraphs` curtos. Reserve `steps` para uma sequência de texto e `bullets` para itens independentes. Use `callouts` para explicar uma exceção, uma consequência ou uma fala sugerida à equipe. Textos, gráficos e exemplos ficam abertos na página.
+Comece com a dúvida ou a ação do funcionário. Use `paragraphs` curtos e `bullets` para itens independentes. Reserve `callouts` para exceções, consequências importantes e falas sugeridas. Para uma correspondência direta, como bandeira e maquininha, use uma tabela com cabeçalhos que façam sentido em todas as linhas. Em telas estreitas a explicação aparece abaixo do rótulo. Use `table.compact: true` apenas para manter pares curtos lado a lado, como horários ou taxas.
 
-| Recurso | Quando usar | Exemplo |
-| --- | --- | --- |
-| `flow.nodes` | Mostrar a ordem das ações | Identificação de um móvel com três volumes |
-| `flow.decision.branches` | Mostrar como cada resposta muda a próxima ação | Recebimento com ou sem nota. Use `nodes: []` para começar pela pergunta |
-| `relations` | Ligar um assunto a opções sem ordem fixa | Bandeiras e maquininhas |
-| `chart` | Comparar valores com unidade e legenda | Taxas do Senff, frete por unidade e ajustes positivos ou negativos no inventário |
-| `checklist` | Mostrar itens de conferência, sem exigir marcações | Preparação da rota de entrega |
-| `example` | Mostrar uma situação, as decisões e o desfecho | Seis caixas, dois guarda-roupas |
-| `quickAnswer` | Responder à dúvida do título direto na tela inicial | Quando o frete é grátis? |
-| `walkthrough` | Ensinar onde clicar em uma sequência de capturas do sistema | Preparar etiquetas pelo recebimento no ERP |
+Verifique rótulos e permissões antes de usar capturas de exemplo em `images/`. Use descrições alternativas e posicione os retângulos de destaque em pixels da imagem original. O modo **Ler todos os passos** usa os mesmos textos do carrossel. Escreva cada orientação de forma que faça sentido sem a imagem. Nos pontos clicáveis, mantenha todas as explicações visíveis e dê nomes aos botões. As capturas de etiquetas vêm do [Guia Prático do Estoque](../../../../../docs/estoque/guia-pratico/imagens/).
 
-Use o carrossel somente em `walkthrough`. Cada passo traz a captura, uma orientação de clique, a descrição da imagem e o retângulo de destaque nas coordenadas originais em pixels. Confira o controle e sua permissão no sistema. Use imagens de exemplo sem dados pessoais em `images/`. As capturas de etiquetas vêm do [Guia Prático do Estoque](../../../../../docs/estoque/guia-pratico/imagens/). O deploy do ERP exclui a pasta `docs/`.
+No grafo, organize uma ou duas entidades por nível e ligue níveis consecutivos com um efeito escrito para cada ligação. Use raias quando a transferência entre equipes precisar ficar explícita. Em uma linha do tempo, use marcos com datas ou momentos da operação.
 
 Os tipos ficam em `types.ts`. Ao incluir um formato, atualize também `AcademySlideBody` e a indexação em `academyCourse.ts`. Os diagramas se adaptam ao espaço disponível na aula. Mantenha rótulos e valores legíveis mesmo sem cor.
 
-O conteúdo é de leitura e consulta, sem exercícios, respostas obrigatórias ou pontuação. Em uma situação resolvida, apresente o contexto em `subtitle`, cada decisão em `example.fields` e a consequência em `example.result`. Os IDs iniciados por `tour-` identificam os quatro casos já existentes.
+A prática fica demonstrada com dados fictícios e a solução aberta desde o início. Use `subtitle` para o contexto, `example.fields` para as evidências e decisões e `example.result` para a consequência. As listas de conferência, os resultados e as explicações ficam disponíveis sem tarefas, respostas, pontuação ou envio. As interações ajudam a localizar informação. Os IDs iniciados por `tour-` identificam os quatro casos originais.
 
 A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada seção disponível. Expandir uma resposta mantém o ponto de leitura. O botão **Ver no tópico**, a busca e o índice **Neste tópico** levam diretamente à seção. A rolagem atualiza o trecho ativo, preservando o parâmetro `slide` dos links anteriores.
 
 ## Referências para manter as aulas
 
+- Modelos didáticos e escolha da apresentação. [Modelos de aulas](https://chatgpt.com/s/t_6b2d4524bc7c8191ac2875daa1283589) · [Formatos para o módulo de cursos](https://chatgpt.com/s/t_6b2d4467dcd48191b634fdd384df2bed).
 - A história e os horários vêm da [apresentação da empresa](../../../../../digital-catalog/src/components/sections/about-section.tsx) e da [página Sobre](../../../../../digital-catalog/src/app/sobre/page.tsx) do catálogo. O horário é de atendimento ao público.
 - Confira as visualizações e ações em [Lista de montagens](../Logistics/AssemblyListPage.tsx), [filtros da lista](../Logistics/assembly-list/assemblyListUtils.ts) e [montagem de mostruário](../Logistics/components/ShowcaseAssemblyModal.tsx).
 - Para consultas financeiras, confira o [menu](../../../components/layout/nav/menus/FinanceNavMenu.tsx), as [permissões](../../utils/auth/permissionConfig.ts) e as telas de [contas a pagar](../Finance/Payables/index.tsx) e [contas a receber](../Finance/Receivables/index.tsx).

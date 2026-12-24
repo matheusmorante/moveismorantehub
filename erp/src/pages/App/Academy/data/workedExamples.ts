@@ -25,14 +25,14 @@ export const customerExample: AcademySlide = {
   id: 'tour-cadastro-cliente',
   badge: 'Exemplo resolvido',
   title: 'Duas pessoas com o mesmo nome',
-  subtitle: 'Ao pesquisar o nome de uma cliente, aparecem dois cadastros. A compra será entregue em casa.',
+  subtitle: 'A busca pelo nome de Ana encontra duas clientes. Ela quer receber a compra em casa e avisa que Pedro também pode atender a equipe.',
   example: {
     fields: [
-      { label: 'Identificação', detail: 'A cliente informa o telefone. O vendedor compara o número com os resultados da busca para identificar o cadastro correto.' },
-      { label: 'Entrega', detail: 'O vendedor confere o nome completo, o CPF ou CNPJ e o endereço. Se Ana informar o número da pessoa que vai receber o móvel, ele adiciona esse número em Contatos, seleciona De terceiro e registra o nome.' },
-      { label: 'Se houver dúvida', detail: 'O vendedor confirma os dados com a cliente antes de vincular o pedido. Usa Novo cliente apenas se ela ainda não tiver cadastro.' },
+      { label: 'Cadastro', detail: 'O vendedor compara o telefone informado por Ana com os dois resultados. Confere nome completo, documento e endereço antes de vincular a venda.' },
+      { label: 'Primeira linha', detail: 'Confirma o número de Ana como Próprio e marca a caixa ao lado.' },
+      { label: 'Segunda linha', detail: 'Usa Novo, mantém De terceiro, digita o telefone de Pedro e preenche o nome dele à direita.' },
     ],
-    result: 'A venda fica associada à pessoa certa. A equipe de entrega consegue ligar para a cliente e localizar o endereço combinado.',
+    result: 'A venda fica no cadastro de Ana, sem criar uma duplicata. A equipe encontra o número dela em Cliente e o outro telefone ao lado do nome de Pedro.',
   },
 };
 

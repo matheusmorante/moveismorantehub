@@ -10,12 +10,13 @@ interface AcademyLessonPlayerProps {
   isCompleted: boolean;
   hasNextLesson: boolean;
   onToggleComplete: () => void;
+  onNext: () => void;
   onCompleteAndNext: () => void;
 }
 
 export function AcademyLessonPlayer({
   lesson, moduleTitle, currentSectionId, onSelectSection, isCompleted, hasNextLesson,
-  onToggleComplete, onCompleteAndNext,
+  onToggleComplete, onNext, onCompleteAndNext,
 }: AcademyLessonPlayerProps) {
   const contents = useRef<HTMLDetailsElement>(null);
   const headingId = `academy-topic-${lesson.id}`;
@@ -84,12 +85,18 @@ export function AcademyLessonPlayer({
           {lesson.slides.map((section) => <AcademySlideBody key={section.id} slide={section} />)}
         </div>
         {!lesson.inPreparation && (
-          <footer className="flex justify-end border-t border-slate-200 px-4 py-3 dark:border-slate-700 sm:px-6">
-            <button type="button" onClick={onCompleteAndNext} aria-describedby={headingId}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
-              {hasNextLesson ? isCompleted ? 'Próximo tópico' : 'Concluir e avançar'
-                : isCompleted ? 'Voltar aos temas' : 'Concluir tópico'}
-              <i className="bi bi-arrow-right" aria-hidden="true" />
+          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700 sm:px-6">
+            {!isCompleted && (
+              <button type="button" onClick={onCompleteAndNext} aria-describedby={headingId}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950">
+                <i className="bi bi-check-circle" aria-hidden="true" />
+                {hasNextLesson ? 'Concluir e avançar' : 'Concluir tópico'}
+              </button>
+            )}
+            <button type="button" onClick={onNext} aria-describedby={headingId}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+              {hasNextLesson ? 'Próximo tópico' : 'Voltar aos temas'}
+              <i className={hasNextLesson ? 'bi bi-arrow-right' : 'bi bi-grid'} aria-hidden="true" />
             </button>
           </footer>
         )}

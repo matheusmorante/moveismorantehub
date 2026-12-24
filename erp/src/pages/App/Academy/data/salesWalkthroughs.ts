@@ -1,4 +1,4 @@
-import type { AcademyWalkthrough } from '../types';
+import type { AcademyHotspotGuide, AcademyWalkthrough } from '../types';
 import customerSelection from '../images/venda-cliente.png';
 import customerName from '../images/cliente-identificacao.png';
 import customerPhone from '../images/cliente-telefone.png';
@@ -92,19 +92,18 @@ const senffImage = {
   alt: 'Pagamento Senff em 3x, com valor de R$ 480,00 e taxa preenchida em R$ 24,48 e 5,10%.',
 };
 
-export const senffPaymentWalkthrough: AcademyWalkthrough = {
+export const senffPaymentGuide: AcademyHotspotGuide = {
   title: 'Onde escolher Senff e conferir a taxa no ERP',
-  steps: [
+  image: senffImage,
+  points: [
     {
-      image: senffImage,
-      highlight: { x: 59, y: 135, width: 690, height: 60 },
-      label: 'Selecione a opção Senff com o número de parcelas',
+      highlight: { x: 620, y: 135, width: 129, height: 60 },
+      label: 'Forma de pagamento',
       detail: 'Em Pagamentos, abra Forma de pagamento e escolha a opção do Senff de 1x a 10x conforme a venda. A imagem mostra 3x.',
     },
     {
-      image: senffImage,
       highlight: { x: 214, y: 205, width: 284, height: 62 },
-      label: 'Confira os campos de taxa preenchidos pelo ERP',
+      label: 'Taxa em reais e em percentual',
       detail: 'Em 3x, a taxa é de 5,10%. Na venda de exemplo de R$ 480,00, o campo Taxa R$ exibe R$ 24,48.',
     },
   ],

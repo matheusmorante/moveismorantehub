@@ -1,5 +1,5 @@
 import type { AcademyModule } from '../types';
-import { deliveryTiming } from './sharedDiagrams';
+import { deliveryPhoto, deliveryTiming } from './sharedLessonContent';
 import { agendaWalkthrough } from './systemWalkthroughs';
 
 export const deliveriesModule: AcademyModule = {
@@ -15,7 +15,7 @@ export const deliveriesModule: AcademyModule = {
       id: 'ent-agenda-sistema',
       title: 'Agenda, prazo e conclusão da entrega',
       summary: 'Localize a visita, combine o dia com o cliente e confira os pagamentos antes de concluir.',
-      durationMinutes: 3,
+      durationMinutes: 4,
       topic: 'Planejamento e registro',
       slides: [
         {
@@ -30,7 +30,7 @@ export const deliveriesModule: AcademyModule = {
           id: 'ent-as-prazo',
           badge: 'Prazo e frete',
           title: 'Como combinar a entrega com o cliente?',
-          flow: deliveryTiming,
+          ...deliveryTiming,
           callouts: [
             { tone: 'info', title: 'Frete grátis', text: 'Em Curitiba e região metropolitana, o frete é R$ 0,00 quando a rota calculada pelo ERP tem menos de 5 km. Confira a distância antes de informar o valor.' },
           ],
@@ -39,16 +39,15 @@ export const deliveriesModule: AcademyModule = {
           id: 'ent-as-local',
           badge: 'Na casa do cliente',
           title: 'Confira o móvel no local da entrega',
-          steps: [
-            { label: 'Regule as portas no lugar definitivo', detail: 'O piso pode mudar o alinhamento. Se o cliente ainda for mover o móvel, explique que pode ajustar depois com uma chave Phillips seguindo um vídeo no YouTube.' },
-            { label: 'Registre a condição do móvel', detail: 'Fotografe na casa do cliente, especialmente os itens mais caros. A foto guarda o horário. Uma imagem feita antes do transporte não mostra como o móvel chegou. A foto é dispensada para peças de mostruário.' },
-            { label: 'Chame o cliente', detail: 'Peça que confira o móvel e indique se faltou algum ajuste.' },
-          ],
+          subtitle: 'Confirme a posição definitiva antes de regular as portas. Convide o cliente a conferir o móvel e veja se falta algum ajuste.',
+          table: deliveryPhoto,
+          link: { label: 'Ver como regular as portas no local definitivo', to: '/academia?tema=montagens&topico=mnt-regulagem-portas&slide=mnt-rp-1' },
         },
         {
           id: 'ent-as-pagamento',
           badge: 'Em atendimento',
           title: 'Quando posso finalizar o atendimento?',
+          quickAnswer: 'Confira cada recebimento. Só conclua quando todos os pagamentos estiverem como Pago. Se faltar a confirmação de um Pix, mantenha o atendimento em aberto.',
           flow: {
             title: 'Conferência do pagamento',
             nodes: [
@@ -66,6 +65,34 @@ export const deliveriesModule: AcademyModule = {
             { tone: 'danger', title: 'Atendimento já concluído', text: 'Para corrigir, comunique o responsável. Não cancele o pedido concluído.' },
           ],
         },
+        {
+          id: 'ent-as-pagamento-parcial',
+          badge: 'Exemplo de cobrança',
+          title: 'Parte da compra já foi paga na loja. Quanto receber na entrega?',
+          subtitle: 'O pedido soma R$ 800,00. O cliente pagou R$ 300,00 na loja e combinou pagar o restante por Pix na entrega.',
+          example: {
+            fields: [
+              { label: 'Na loja', detail: 'Os R$ 300,00 já constam como Pago. O saldo é R$ 800,00 − R$ 300,00 = R$ 500,00.' },
+              { label: 'Na entrega', detail: 'A equipe confere o Pix de R$ 500,00. Enquanto o recebimento estiver sem confirmação, essa parte continua pendente.' },
+              { label: 'Após a confirmação', detail: 'A equipe marca o segundo pagamento como Pago, revisa os dois valores e finaliza o atendimento.' },
+            ],
+            result: 'O cliente paga apenas o saldo de R$ 500,00 na entrega. Os dois pagamentos juntos cobrem os R$ 800,00 do pedido.',
+          },
+        },
+        {
+          id: 'ent-as-cronologia',
+          title: 'Quando cada etapa da entrega acontece?',
+          subtitle: 'Neste exemplo, o cliente compra em 22/12 e combina a entrega para 24/12 às 14h. Ele pediu uma ligação antes de a equipe sair.',
+          timeline: {
+            title: 'Da venda ao fim da visita',
+            steps: [
+              { label: '22/12 · Venda', detail: 'Vendas combina a data com o cliente, registra o aviso e finaliza o pedido agendado.' },
+              { label: '24/12 · Antes da saída', detail: 'A equipe confere o pedido na Agenda e liga para confirmar que haverá alguém no endereço.' },
+              { label: '24/12 · Às 14h', detail: 'No horário combinado, a equipe entrega o móvel e convida o cliente a conferi-lo no local.' },
+              { label: '24/12 · Fim da visita', detail: 'A equipe confere os valores recebidos e finaliza o atendimento quando todos constam como Pago.' },
+            ],
+          },
+        },
       ],
     },
     {
@@ -81,12 +108,10 @@ export const deliveriesModule: AcademyModule = {
           title: 'Leia o papel da entrega antes de sair',
           checklist: [
             { id: 'ent-check-cor', label: 'Os itens e as cores correspondem ao pedido.' },
-            { id: 'ent-check-etiqueta-venda', label: 'Nos pedidos de venda, conferi o nome do cliente e o dia/mês da entrega na etiqueta da peça separada.' },
+            { id: 'ent-check-etiqueta-venda', label: 'O nome do cliente e o dia/mês da entrega na etiqueta conferem com o pedido.' },
+            { id: 'ent-check-contatos', label: 'O endereço e os contatos foram conferidos. Os números próprios aparecem em Cliente e os de terceiros vêm com o nome de quem atende.' },
             { id: 'ent-check-ferramentas', label: 'As ferramentas necessárias estão separadas.' },
-            { id: 'ent-check-avisos', label: 'Li os avisos e separei a maquininha se o pedido exigir.' },
-          ],
-          callouts: [
-            { tone: 'warning', title: '“Ligar antes da entrega”', text: 'Ligue antes de sair para confirmar a presença do cliente. Uma viagem sem ninguém para receber pode atrasar o restante da rota.' },
+            { id: 'ent-check-avisos', label: 'Os avisos de ligação foram lidos e a maquininha está separada se houver cobrança no cartão.' },
           ],
         },
         {
@@ -94,15 +119,14 @@ export const deliveriesModule: AcademyModule = {
           badge: 'Contato com o cliente',
           title: 'Quando ligar para o cliente?',
           quickAnswer: 'Siga os avisos do pedido. Se os dois estiverem marcados, ligue antes de sair e ao chegar. Em apartamento, casa nos fundos ou quitinete, fale com o cliente na chegada.',
-          flow: {
-            title: 'Dois momentos para conferir os avisos',
-            nodes: [
-              { id: 'd1', label: 'Antes de sair', detail: 'Se constar “Ligar antes da entrega”, telefone ainda no depósito.', icon: 'bi-telephone-outbound', tone: 'primary' },
-              { id: 'd2', label: 'Ao chegar', detail: 'Ligue se houver o aviso “Ligar ao chegar” ou se for apartamento, casa nos fundos ou quitinete.', icon: 'bi-house-door', tone: 'success' },
+          table: {
+            columns: ['Momento', 'Quando telefonar'],
+            rows: [
+              ['Antes de sair', 'Se constar “Ligar antes da entrega”, confirme ainda no depósito que haverá alguém para receber.'],
+              ['Ao chegar', 'Ligue se houver o aviso “Ligar ao chegar” ou se for apartamento, casa nos fundos ou quitinete.'],
             ],
-            caption: 'Se os dois avisos estiverem marcados, faça as duas ligações. O aviso vale também para uma casa de família.',
           },
-          paragraphs: ['Fale diretamente com o cliente. Um vizinho pode não conhecer o morador pelo nome e passar uma informação errada.'],
+          subtitle: 'Com os dois avisos marcados, faça as duas ligações, inclusive para uma casa de família. Fale diretamente com o cliente para evitar enganos de identificação com vizinhos.',
         },
         {
           id: 'ent-rc-apartamento',
@@ -113,7 +137,6 @@ export const deliveriesModule: AcademyModule = {
             { tone: 'script', title: 'Ainda no depósito', text: '“Bom dia, aqui é da Móveis Morante. Estamos preparando a saída para a sua entrega. Tem alguém no endereço para receber?”' },
             { tone: 'script', title: 'Na entrada do prédio', text: '“Olá, aqui é da Móveis Morante. Já chegamos à entrada do prédio. Pode nos encontrar aqui para receber o móvel?”' },
           ],
-          paragraphs: ['A primeira ligação confirma a presença de alguém no endereço. A segunda permite que o cliente encontre a equipe na entrada.'],
         },
       ],
     },

@@ -97,10 +97,37 @@ const productVariationsWalkthrough: AcademyWalkthrough = {
 export const productRegistrationLesson: AcademyLesson = {
   id: 'est-cadastro-produto-erp',
   title: 'Como cadastrar um produto no ERP',
-  summary: 'Encontre Novo Produto, preencha os dados do móvel e crie variações por cor ou medida.',
-  durationMinutes: 5,
+  summary: 'Compare os tipos de cadastro, conheça os campos de Produtos e veja como cadastrar o móvel e suas variações.',
+  durationMinutes: 7,
   topic: 'Cadastro de produtos',
   slides: [
+    {
+      id: 'est-cp-tipos',
+      title: 'Que tipo de cadastro representa o móvel?',
+      subtitle: 'Considere as versões do modelo e as peças que formam o que o cliente compra.',
+      cards: {
+        title: 'Uma cadeira, suas versões e o conjunto de jantar',
+        items: [
+          { label: 'Simples', detail: 'O modelo só existe em cinza. Dez cadeiras idênticas continuam sendo dez unidades de um único produto simples.' },
+          { label: 'Com variações', detail: 'O mesmo modelo existe em cinza e branco. Reúna as duas versões no cadastro e confira o saldo de cada cor separadamente.' },
+          { label: 'Composto', detail: 'A loja vende um conjunto de jantar. Na composição, selecione os componentes cadastrados e informe uma mesa e quatro cadeiras.' },
+        ],
+      },
+    },
+    {
+      id: 'est-cp-campos',
+      title: 'Para que servem os campos de Informações básicas?',
+      hotspots: {
+        title: 'Campos do cadastro de produtos',
+        image: productBasicsImage,
+        points: [
+          { label: 'Tipo do produto', detail: 'Indica se o cadastro representa uma versão simples ou uma família com variações.', highlight: { x: 650, y: 35, width: 181, height: 33 } },
+          { label: 'Nome do produto', detail: 'Identifica o móvel na busca e no cadastro. Use um nome que permita reconhecê-lo.', highlight: { x: 20, y: 143, width: 393, height: 40 } },
+          { label: 'Origem do estoque', detail: 'Classifica de onde vem o móvel. A cadeira da imagem é de origem Convencional.', highlight: { x: 444, y: 134, width: 394, height: 42 } },
+          { label: 'Categorias', detail: 'A categoria ajuda a localizar o móvel e define quais características devem ser conferidas.', highlight: { x: 20, y: 245, width: 818, height: 49 } },
+        ],
+      },
+    },
     {
       id: 'est-cp-simples',
       title: 'Cadastre um produto simples',
