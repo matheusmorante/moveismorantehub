@@ -8,6 +8,24 @@ import type { AcademyRuleUpdate } from '../types';
  */
 export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
   {
+    id: '2026-12-24-crediario-etapa-comercial',
+    date: '2026-12-24',
+    title: 'Novas regras da etapa comercial no crediário',
+    areaLabel: 'Vendas',
+    moduleId: 'vendas',
+    lessonId: 'ven-crediario',
+    slideId: 'ven-cr-3',
+    summary: 'A ficha do ERP reúne os mesmos campos do Multicrediário; na financeira, informe os dados de referência do atendente e confira o limite mensal na conclusão.',
+    details: [
+      'Tipo de documento, escolaridade, estado civil, UF de nascimento, UF do documento, UF e situação residencial são selects obrigatórios na ficha.',
+      'Se a natureza da ocupação for Assalariado(a), cargo (select), nome da empresa, tempo de serviço e telefone comercial aparecem e são obrigatórios.',
+      'Se possuir conta corrente (Sim), banco (select) e agência aparecem e são obrigatórios.',
+      'A ficha enviada ao cliente serve para coletar os dados do comprador e preencher o formulário do Multicrediário (exibindo somente os campos obrigatórios e condicionais).',
+      'No Multicrediário, Nome referência e Número / Telefone referência são obrigatórios e devem ser preenchidos com os dados do atendente que está vendendo ao cliente e preenchendo o formulário (não aparecem na ficha do cliente).',
+      'Na última etapa (Conclusão), quando o cadastro é aprovado, o Multicrediário exibe o Limite de Crédito Mensal e o Limite Mensal Disponível, calculados em base mensal sobre o valor bruto (valor da venda + juros).',
+    ],
+  },
+  {
     id: '2026-12-23-contatos-cadastro-cliente',
     date: '2026-12-23',
     title: 'Cadastre os telefones do cliente na mesma lista',

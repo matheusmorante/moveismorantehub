@@ -242,14 +242,17 @@ export const salesModule: AcademyModule = {
     {
       id: 'ven-crediario',
       title: 'Crediário: módulo Fichas de crediário',
-      summary: 'Localize a ficha, copie o link para o cliente e confira os campos necessários.',
-      durationMinutes: 4,
+      summary: 'Localize a ficha, envie o link ao cliente, preencha os dados no Multicrediário e interprete o limite mensal aprovado.',
+      durationMinutes: 5,
       topic: 'Pagamentos e crediário',
       slides: [
         {
           id: 'ven-cr-1',
           badge: 'Acesso no ERP',
           title: 'Onde fica o formulário de crediário',
+          paragraphs: [
+            'A Ficha de crediário do ERP possui os mesmos campos do formulário do Multicrediário e serve para coletar os dados do cliente para que o atendente preencha o cadastro na financeira.',
+          ],
           flow: {
             title: 'Para o cliente preencher pelo celular',
             nodes: [
@@ -262,7 +265,7 @@ export const salesModule: AcademyModule = {
             {
               tone: 'info',
               title: 'Aguardando orientações comerciais',
-              text: 'As regras de aprovação, entrada, limite, juros e o texto exato do que falar ao cliente sobre o crediário ainda serão definidas e adicionadas aqui.',
+              text: 'As regras internas de entrada, taxas de juros e o texto exato do que falar ao cliente sobre o crediário ainda serão definidos e adicionados aqui.',
             },
           ],
           link: { label: 'Abrir Fichas de crediário', to: '/credit-applications' },
@@ -274,12 +277,64 @@ export const salesModule: AcademyModule = {
           relations: {
             root: 'Ficha de crediário',
             items: [
-              { icon: 'bi-person-vcard', label: 'Dados pessoais', detail: 'Informe nome completo, RG, data e UF de nascimento, UF de emissão do RG, nome completo da mãe e sexo. O CPF é opcional e deve ter 11 dígitos quando informado.' },
-              { icon: 'bi-house', label: 'Endereço', detail: 'Preencha o CEP de oito dígitos, rua ou avenida, número, bairro, cidade, UF e complemento.' },
-              { icon: 'bi-telephone', label: 'Contatos', detail: 'Registre os dois telefones e o responsável por cada linha.' },
-              { icon: 'bi-briefcase', label: 'Trabalho, renda e banco', detail: 'Preencha a função ou indique “não se aplica”. Situação empregatícia, empresa, renda, conta corrente, banco e agência são opcionais.' },
+              { icon: 'bi-person-vcard', label: 'Dados pessoais', detail: 'Informe nome completo, tipo de documento, número do documento, UF do documento, data e UF de nascimento, nome completo da mãe, sexo, estado civil e escolaridade (selects obrigatórios).' },
+              { icon: 'bi-house', label: 'Endereço', detail: 'Preencha o CEP de oito dígitos, rua ou avenida, número, bairro, cidade, UF (select), complemento e situação residencial (select).' },
+              { icon: 'bi-briefcase', label: 'Comercial e renda', detail: 'Natureza da ocupação (select: Assalariado(a), Empresário(a), Autônomo(a) ou Aposentado(a)) e valor da renda são obrigatórios. Cargo (select), nome da empresa, tempo de serviço e telefone comercial só aparecem quando Assalariado(a) é selecionado e passam a ser obrigatórios.' },
+              { icon: 'bi-bank', label: 'Dados bancários', detail: 'Selecione obrigatoriamente Sim ou Não em Possui conta corrente?. Banco (select) e agência só aparecem quando Sim é selecionado e passam a ser obrigatórios.' },
             ],
           },
+        },
+        {
+          id: 'ven-cr-3',
+          badge: 'Etapa Comercial · Multicrediário',
+          title: 'Como preencher a etapa comercial no Multicrediário',
+          subtitle: 'Use os dados coletados na ficha do cliente para preencher o formulário do Multicrediário. Além deles, informe os dados obrigatórios de referência do próprio atendente.',
+          relations: {
+            root: 'Etapa comercial (Multicrediário)',
+            items: [
+              { icon: 'bi-person-badge', label: 'Natureza da ocupação', detail: 'Obrigatório (select). Escolha entre Assalariado(a), Empresário(a), Autônomo(a) ou Aposentado(a).' },
+              { icon: 'bi-briefcase', label: 'Cargo', detail: 'Select obrigatório somente quando a natureza da ocupação for Assalariado(a).' },
+              { icon: 'bi-building', label: 'Nome da empresa', detail: 'Obrigatório somente se a natureza da ocupação for Assalariado(a).' },
+              { icon: 'bi-clock-history', label: 'Tempo de serviço', detail: 'Obrigatório somente se a natureza da ocupação for Assalariado(a).' },
+              { icon: 'bi-telephone', label: 'Telefone comercial', detail: 'Obrigatório somente se a natureza da ocupação for Assalariado(a).' },
+              { icon: 'bi-cash-stack', label: 'Valor da renda', detail: 'Obrigatório em qualquer situação.' },
+              { icon: 'bi-bank', label: 'Possui conta corrente?', detail: 'Obrigatório (opções Sim ou Não). Se marcar Sim, Banco (select) e Agência passam a ser obrigatórios.' },
+              { icon: 'bi-person-check', label: 'Nome referência (atendente que está vendendo)', detail: 'Obrigatório e exclusivo do Multicrediário. Informe o nome do atendente que está vendendo ao cliente e preenchendo o formulário.' },
+              { icon: 'bi-telephone-forward', label: 'Número / Telefone referência (atendente que está vendendo)', detail: 'Obrigatório e exclusivo do Multicrediário. Informe o telefone/número do atendente que está realizando a venda e preenchendo o formulário.' },
+            ],
+          },
+          callouts: [
+            {
+              tone: 'info',
+              title: 'O que não vai na ficha do cliente',
+              text: 'A ficha pública existe para coletar os dados do cliente e repassá-los ao Multicrediário. Os campos Nome referência e Número / Telefone referência são do próprio atendente que faz a venda, por isso são preenchidos somente no Multicrediário e não aparecem na ficha do cliente.',
+            },
+          ],
+        },
+        {
+          id: 'ven-cr-4',
+          badge: 'Etapa final · Conclusão da análise',
+          title: 'Como ler o resultado da análise e o limite mensal',
+          quickAnswer: 'A última etapa do Multicrediário é a Conclusão com o resultado da análise. Quando aprovado, mostra o Limite de Crédito Mensal e o Limite Mensal Disponível — valor por mês que já considera o valor bruto (valor da venda + juros).',
+          paragraphs: [
+            'A última etapa do formulário do Multicrediário é apenas a Conclusão, onde a financeira exibe o resultado da análise de crédito.',
+            'Quando o cadastro é aprovado, o sistema retorna o limite em base mensal. Nessa financeira, o limite mensal considera o valor bruto da compra — ou seja, o valor da venda somado aos juros, e não apenas o valor à vista.',
+          ],
+          example: {
+            fields: [
+              { label: 'Retorno na tela de conclusão', detail: 'Cadastro Aprovado com Sucesso.' },
+              { label: 'Limite de Crédito Mensal', detail: 'R$ 2.176,55 (teto mensal total aprovado para o cliente).' },
+              { label: 'Limite Mensal Disponível', detail: 'R$ 2.176,55 (margem mensal disponível no momento).' },
+            ],
+            result: 'O valor mensal da operação — considerando o valor bruto (valor da venda + juros) — precisa caber no Limite Mensal Disponível exibido (R$ 2.176,55 neste exemplo).',
+          },
+          callouts: [
+            {
+              tone: 'success',
+              title: 'Atenção ao valor bruto (venda + juros)',
+              text: 'Sempre verifique o Limite Mensal Disponível considerando o valor da venda já acrescido dos juros (valor bruto), e não somente o valor líquido da mercadoria.',
+            },
+          ],
         },
       ],
     },

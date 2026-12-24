@@ -127,4 +127,19 @@ describe('AcademiaMorantePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar todas como lidas' }));
     expect(screen.getByText('Todas as atualizações foram lidas.')).toBeTruthy();
   });
+
+  it('exibe as regras da etapa comercial e da conclusão do Multicrediário no tópico de crediário', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-crediario']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Como preencher a etapa comercial no Multicrediário' })).toBeTruthy();
+    expect(screen.getByText('Nome referência (atendente que está vendendo)')).toBeTruthy();
+    expect(screen.getByText('Número / Telefone referência (atendente que está vendendo)')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Como ler o resultado da análise e o limite mensal' })).toBeTruthy();
+    expect(screen.getByText(/Cadastro Aprovado com Sucesso/i)).toBeTruthy();
+    expect(screen.getByText(/2\.176,55.*teto mensal/i)).toBeTruthy();
+  });
 });
