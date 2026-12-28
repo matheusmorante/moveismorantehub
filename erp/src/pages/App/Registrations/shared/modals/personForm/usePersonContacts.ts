@@ -34,5 +34,23 @@ export function usePersonContacts(person?: Person | null) {
     setContacts((current) => current.filter((contact, index) => index === 0 || contact.rowId !== rowId));
   };
 
-  return { contacts, resetContacts, addContact, changeContact, removeContact };
+  const moveContact = useCallback((fromIndex: number, toIndex: number) => {
+    setContacts((current) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= current.length ||
+        toIndex >= current.length
+      ) {
+        return current;
+      }
+      const next = [...current];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }, []);
+
+  return { contacts, resetContacts, addContact, changeContact, removeContact, moveContact };
 }

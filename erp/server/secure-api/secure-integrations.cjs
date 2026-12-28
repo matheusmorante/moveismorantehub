@@ -3589,10 +3589,23 @@ async function handleGemini(req, res) {
 }
 
 // api/_lib/secureIntegrations/handlers/googleRoutesHandler.ts
+var SERVER_ROUTE_CACHE_TTL_MS = 15 * 60 * 1e3;
+var MAX_CACHE_ENTRIES = 300;
+var routeCache = /* @__PURE__ */ new Map();
 function validPoint(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const point = value;
   return typeof point.latitude === "number" && Number.isFinite(point.latitude) && point.latitude >= -90 && point.latitude <= 90 && typeof point.longitude === "number" && Number.isFinite(point.longitude) && point.longitude >= -180 && point.longitude <= 180;
+}
+function getCacheKey(origin, destination) {
+  return `${origin.latitude.toFixed(3)},${origin.longitude.toFixed(3)}->${destination.latitude.toFixed(3)},${destination.longitude.toFixed(3)}`;
+}
+function saveRouteCache(key, data) {
+  if (routeCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = routeCache.keys().next().value;
+    if (oldestKey) routeCache.delete(oldestKey);
+  }
+  routeCache.set(key, { data, expiresAt: Date.now() + SERVER_ROUTE_CACHE_TTL_MS });
 }
 async function handleGoogleRoutes(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "M\xE9todo n\xE3o permitido." });
@@ -3610,6 +3623,12 @@ async function handleGoogleRoutes(req, res) {
   if (!validPoint(origin) || !validPoint(destination)) {
     return res.status(400).json({ error: "Coordenadas de rota inv\xE1lidas." });
   }
+  const cacheKey = getCacheKey(origin, destination);
+  const cached = routeCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    res.setHeader("Cache-Control", "private, max-age=600");
+    return res.status(200).json(cached.data);
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 2e4);
   try {
@@ -3624,7 +3643,7 @@ async function handleGoogleRoutes(req, res) {
         origin,
         destination,
         travelMode: "DRIVE",
-        routingPreference: "TRAFFIC_AWARE",
+        routingPreference: "TRAFFIC_UNAWARE",
         computeAlternativeRoutes: false,
         languageCode: "pt-BR",
         units: "METRIC"
@@ -3632,6 +3651,10 @@ async function handleGoogleRoutes(req, res) {
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
+    if (response.ok && Array.isArray(data.routes) && data.routes.length > 0) {
+      saveRouteCache(cacheKey, data);
+      res.setHeader("Cache-Control", "private, max-age=600");
+    }
     return res.status(response.status).json(data);
   } catch {
     return res.status(controller.signal.aborted ? 504 : 502).json({ error: "N\xE3o foi poss\xEDvel calcular a rota." });

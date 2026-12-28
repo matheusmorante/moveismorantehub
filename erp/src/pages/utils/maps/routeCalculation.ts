@@ -16,14 +16,62 @@ export interface RouteResult {
 }
 
 type GoogleRouteResult = { distanceKm: number; durationMinutes: number; geometry: any };
-const routeRequests = new Map<string, Promise<GoogleRouteResult | null>>();
-const routeCache = new Map<string, { result: GoogleRouteResult; timestamp: number }>();
-const ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas de cache em memória
+const ROUTE_CACHE_STORAGE_KEY = 'morante_route_cache_v1';
+const ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas de cache
+const MAX_PERSISTED_ROUTES = 150;
 const ROUTE_REQUEST_TIMEOUT_MS = 15_000;
+
+const loadPersistedRouteCache = (): Map<string, { result: GoogleRouteResult; timestamp: number }> => {
+  const map = new Map<string, { result: GoogleRouteResult; timestamp: number }>();
+  if (typeof window === 'undefined' || !window.localStorage) return map;
+  try {
+    const raw = localStorage.getItem(ROUTE_CACHE_STORAGE_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    if (Array.isArray(parsed)) {
+      parsed.forEach(([key, entry]) => {
+        if (key && entry?.result && typeof entry.timestamp === 'number' && now - entry.timestamp < ROUTE_CACHE_TTL_MS) {
+          map.set(key, entry);
+        }
+      });
+    }
+  } catch {
+    /* ignore corrupted cache */
+  }
+  return map;
+};
+
+const routeRequests = new Map<string, Promise<GoogleRouteResult | null>>();
+const routeCache = loadPersistedRouteCache();
+
+let persistRouteTimer: ReturnType<typeof setTimeout> | null = null;
+const schedulePersistRouteCache = () => {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (persistRouteTimer) clearTimeout(persistRouteTimer);
+  persistRouteTimer = setTimeout(() => {
+    try {
+      const now = Date.now();
+      const entries = Array.from(routeCache.entries())
+        .filter(([, entry]) => now - entry.timestamp < ROUTE_CACHE_TTL_MS)
+        .slice(-MAX_PERSISTED_ROUTES);
+      localStorage.setItem(ROUTE_CACHE_STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+      /* ignore quota errors */
+    }
+  }, 1000);
+};
 
 export const clearRouteCache = () => {
   routeRequests.clear();
   routeCache.clear();
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      localStorage.removeItem(ROUTE_CACHE_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
 };
 
 export const getShippingRouteUrl = (fullAddress: CustomerData['fullAddress'] | any): string => {
@@ -120,6 +168,7 @@ export const calculateRouteViaGoogleMaps = async (
         };
 
         routeCache.set(routeKey, { result: routeResult, timestamp: Date.now() });
+        schedulePersistRouteCache();
         return routeResult;
       }
       throw new Error('Google Routes API não encontrou uma rota dirigível.');

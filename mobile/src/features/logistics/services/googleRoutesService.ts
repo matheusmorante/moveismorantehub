@@ -13,7 +13,7 @@ export interface RouteComputationResult {
 // Cache em memória para evitar chamadas duplicadas da Routes API
 const routesCache = new Map<string, { result: RouteComputationResult; timestamp: number }>();
 const inFlightRoutes = new Map<string, Promise<RouteComputationResult | null>>();
-const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 // O proxy limita o Google a 20 s; inclui margem para sessão e transporte do cliente.
 const REQUEST_TIMEOUT_MS = 30_000;
 

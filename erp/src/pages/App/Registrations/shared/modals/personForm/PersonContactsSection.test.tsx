@@ -9,6 +9,17 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastWarn: vi.fn(),
+  onDragEnd: null as ((result: any) => void) | null,
+}));
+
+vi.mock('@hello-pangea/dnd', () => ({
+  DragDropContext: ({ children, onDragEnd }: any) => {
+    mocks.onDragEnd = onDragEnd;
+    return <div>{children}</div>;
+  },
+  Droppable: ({ children }: any) => children({ innerRef: () => {}, droppableProps: {}, placeholder: null }),
+  Draggable: ({ children }: any) =>
+    children({ innerRef: () => {}, draggableProps: {}, dragHandleProps: {} }, { isDragging: false }),
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -298,5 +309,72 @@ describe('Lista de contatos do cliente', () => {
       additionalContacts: [{ type: 'own', phone: '(41) 98888-7777', name: '' }],
     }));
     expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('contacts');
+  });
+
+  it('destaca o contato principal e permite reordenar pelo botão à esquerda promovendo novo principal', async () => {
+    render(<PersonFormModal isOpen onClose={vi.fn()} collectionName="customers" title="Cliente" />);
+
+    const mainGroup = screen.getByRole('group', { name: 'Contato principal' });
+    const main = within(mainGroup);
+    const singleHandle = main.getByRole('button', { name: 'Arrastar contato principal para ordenar' }) as HTMLButtonElement;
+    const mainPhone = main.getByRole('textbox', { name: 'Telefone principal' });
+    expect(singleHandle.disabled).toBe(true);
+    expect(singleHandle.compareDocumentPosition(mainPhone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mainPhone.className).toContain('font-bold');
+    expect(mainPhone.className).toContain('text-base');
+
+    fireEvent.click(screen.getByRole('button', { name: /Não \(Loja Física\)/i }));
+    fireEvent.change(screen.getByLabelText('Nome Completo *'), { target: { value: 'Marina Costa' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Não Informar' }));
+    fireEvent.change(mainPhone, { target: { value: '41911112222' } });
+    fireEvent.click(main.getByRole('checkbox'));
+    expect((main.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+
+    // Ativa "Não possui?" para confirmar que promover outro contato desativa noPhone
+    fireEvent.click(screen.getByRole('button', { name: 'Não possui?' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Novo' }));
+    const second = within(screen.getByRole('group', { name: 'Contato 2' }));
+    const secondPhone = second.getByRole('textbox', { name: 'Telefone' });
+    const secondHandle = second.getByRole('button', { name: 'Arrastar contato 2 para ordenar' }) as HTMLButtonElement;
+    expect(secondHandle.disabled).toBe(false);
+    expect(secondHandle.compareDocumentPosition(secondPhone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(secondPhone.className).toContain('text-sm');
+    expect(secondPhone.className).not.toContain('font-bold');
+
+    fireEvent.change(secondPhone, { target: { value: '41988887777' } });
+    fireEvent.change(second.getByRole('textbox', { name: 'Nome do contato' }), { target: { value: 'Carla' } });
+
+    // Reordena via DragDropContext onDragEnd (arrastar contato 2 para posição 0)
+    await act(async () => {
+      mocks.onDragEnd?.({
+        draggableId: '1',
+        source: { droppableId: 'customer-contacts', index: 1 },
+        destination: { droppableId: 'customer-contacts', index: 0 },
+      });
+    });
+
+    const newMain = within(screen.getByRole('group', { name: 'Contato principal' }));
+    const newSecond = within(screen.getByRole('group', { name: 'Contato 2' }));
+    const newMainPhone = newMain.getByRole('textbox', { name: 'Telefone principal' }) as HTMLInputElement;
+    expect(newMainPhone.value).toBe('(41) 98888-7777');
+    expect(newMainPhone.disabled).toBe(false);
+    expect((newMain.getByRole('textbox', { name: 'Nome do contato' }) as HTMLInputElement).value).toBe('Carla');
+    expect((newMain.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+
+    // Preenche o contato que foi rebaixado e confirma o novo principal antes de salvar
+    fireEvent.change(newSecond.getByRole('textbox', { name: 'Telefone' }), { target: { value: '41933334444' } });
+    fireEvent.click(newMain.getByRole('checkbox'));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Criar Cliente' }));
+    });
+
+    expect(mocks.save).toHaveBeenCalledWith('customers', expect.objectContaining({
+      phone: '(41) 98888-7777',
+      phoneContactName: 'Carla',
+      noPhone: false,
+      additionalContacts: [{ type: 'own', phone: '(41) 93333-4444', name: '' }],
+    }));
   });
 });

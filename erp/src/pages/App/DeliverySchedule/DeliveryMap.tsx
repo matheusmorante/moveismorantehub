@@ -100,9 +100,6 @@ export default function DeliveryMap({ orders, onOrderClick, onOrderEdit }: Deliv
               : order.customerData?.fullAddress;
 
           if (address?.street && address?.number) {
-            // Respeitar limites do Nominatim (1 req/sec recomendado)
-            await new Promise((r) => setTimeout(r, 600));
-
             const geoRes = await geocodeAddress(address);
             if (geoRes) {
               newGeocoded[order.id] = {

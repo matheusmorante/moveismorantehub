@@ -56,6 +56,7 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
     addContact,
     changeContact,
     removeContact,
+    moveContact,
     handleSubmit,
   } = usePersonForm({
     isOpen,
@@ -183,6 +184,7 @@ const PersonFormModal: React.FC<PersonFormModalProps> = ({
                   removeContact(rowId);
                   form.clearErrors('contacts');
                 }}
+                onMove={moveContact}
               />
             )}
 

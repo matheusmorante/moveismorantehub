@@ -44,7 +44,7 @@ export const usePersonForm = ({
   const [formData, setFormData] = useState<Partial<Person>>(() =>
     createInitialPersonState(collectionName, person, title)
   );
-  const { contacts, resetContacts, addContact, changeContact, removeContact } = usePersonContacts(person);
+  const { contacts, resetContacts, addContact, changeContact, removeContact, moveContact } = usePersonContacts(person);
   const primaryPhone = isCustomer ? contacts[0].phone : formData.phone;
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
   const previousPhoneRef = useRef(normalizePhoneForConfirmation(primaryPhone));
@@ -143,6 +143,27 @@ export const usePersonForm = ({
     clearErrors(['contacts.0', 'phoneConfirmed']);
   };
 
+  const handleMoveContact = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= contacts.length ||
+      toIndex >= contacts.length
+    ) {
+      return;
+    }
+    moveContact(fromIndex, toIndex);
+    if (fromIndex === 0 || toIndex === 0) {
+      if (formData.noPhone) {
+        setFormData((prev) => ({ ...prev, noPhone: false }));
+      }
+      setPhoneConfirmed(false);
+      clearErrors('phoneConfirmed');
+    }
+    clearErrors('contacts');
+  };
+
   const setIsTestArtifact = (enabled: boolean) => {
     if (!canMarkTestArtifact || person || collectionName !== 'customers') return;
     setFormData((prev) => setTestArtifactMode(prev, 'fullAddress', enabled));
@@ -173,6 +194,7 @@ export const usePersonForm = ({
     addContact,
     changeContact,
     removeContact,
+    moveContact: handleMoveContact,
     handleSubmit,
   };
 };

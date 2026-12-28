@@ -87,9 +87,19 @@ export const getGeocodeRequestKey = (address: any): string => {
     .join('|');
 };
 
+export const normalizeGeocodeCacheKey = (query: string): string =>
+  String(query || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
+export const getCachedGeocode = (query: string): GeocodeResponse | undefined => {
+  const normalized = normalizeGeocodeCacheKey(query);
+  if (!normalized) return undefined;
+  return geocodeCache.get(normalized) ?? geocodeCache.get(query.trim());
+};
+
 export const seedGeocodeCache = (query: string, result: GeocodeResponse): void => {
-  if (query && result) {
-    geocodeCache.set(query.trim(), result);
+  const normalized = normalizeGeocodeCacheKey(query);
+  if (normalized && result) {
+    geocodeCache.set(normalized, result);
     schedulePersistGeocodeCache();
   }
 };
@@ -206,9 +216,13 @@ export const geocodeAddressUncached = async (
     state,
   });
 
-  // Verificar se alguma das queries já está em cache
+  // Verificar se placeId ou alguma das queries já está em cache (normalizado e legado)
+  if (placeId) {
+    const cachedByPlaceId = getCachedGeocode(`placeid:${placeId}`);
+    if (cachedByPlaceId) return cachedByPlaceId;
+  }
   for (const query of candidateQueries) {
-    const cached = geocodeCache.get(query);
+    const cached = getCachedGeocode(query);
     if (cached) return cached;
   }
 
@@ -301,9 +315,10 @@ export const geocodeAddressUncached = async (
           isPrecision: isPrimarySuccess,
         };
 
-        // Alimenta o cache com a query primária e com a query de sucesso
-        candidateQueries.forEach((q) => geocodeCache.set(q, result));
-        if (r.formatted_address) geocodeCache.set(r.formatted_address, result);
+        // Alimenta o cache com chaves normalizadas (placeId + query primária + endereço formatado)
+        if (placeId) geocodeCache.set(normalizeGeocodeCacheKey(`placeid:${placeId}`), result);
+        candidateQueries.forEach((q) => geocodeCache.set(normalizeGeocodeCacheKey(q), result));
+        if (r.formatted_address) geocodeCache.set(normalizeGeocodeCacheKey(r.formatted_address), result);
         schedulePersistGeocodeCache();
 
         return result;

@@ -10,10 +10,11 @@ interface FieldProps {
   colors: CustomerFormColors;
   disabled?: boolean;
   required?: boolean;
+  primary?: boolean;
 }
 
 export function CustomerTextField({
-  name, label, colors, disabled, required, format, onEdit, accessibilityLabel, ...inputProps
+  name, label, colors, disabled, required, primary, format, onEdit, accessibilityLabel, ...inputProps
 }: FieldProps & Pick<TextInputProps, 'keyboardType' | 'autoCapitalize' | 'placeholder' | 'maxLength' | 'accessibilityLabel'> & {
   format?: (value: string) => string;
   onEdit?: () => void;
@@ -26,7 +27,7 @@ export function CustomerTextField({
       control={control}
       render={({ field, fieldState }) => (
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.muted }]}>
+          <Text style={[styles.label, primary && styles.primaryLabel, { color: primary ? colors.text : colors.muted }]}>
             {label}{required && <Text style={{ color: colors.error }}> *</Text>}
           </Text>
           <FormTextInput
@@ -41,7 +42,11 @@ export function CustomerTextField({
               onEdit?.();
             }}
             placeholderTextColor={colors.muted}
-            style={[styles.input, { color: colors.text, borderColor: fieldState.invalid ? colors.error : colors.border }]}
+            style={[
+              styles.input,
+              primary && styles.primaryInput,
+              { color: colors.text, borderColor: fieldState.invalid ? colors.error : colors.border },
+            ]}
           />
           {fieldState.error?.message && (
             <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
@@ -55,7 +60,7 @@ export function CustomerTextField({
 }
 
 export function CustomerChoiceField({
-  name, label, colors, disabled, options, required, prefix, onSelect,
+  name, label, colors, disabled, options, required, primary, prefix, onSelect,
 }: FieldProps & {
   options: readonly { value: string; label: string }[];
   prefix?: string;
@@ -69,7 +74,7 @@ export function CustomerChoiceField({
       control={control}
       render={({ field, fieldState }) => (
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.muted }]}>
+          <Text style={[styles.label, primary && styles.primaryLabel, { color: primary ? colors.text : colors.muted }]}>
             {label}{required && <Text style={{ color: colors.error }}> *</Text>}
           </Text>
           <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={prefix ?? label}>
@@ -91,7 +96,9 @@ export function CustomerChoiceField({
                     backgroundColor: checked ? colors.selected : colors.background,
                   }]}
                 >
-                  <Text style={{ color: checked ? colors.blue : colors.text }}>{option.label}</Text>
+                  <Text style={{ color: checked ? colors.blue : colors.text, fontWeight: primary ? '700' : '400' }}>
+                    {option.label}
+                  </Text>
                 </TouchableOpacity>
               );
             })}

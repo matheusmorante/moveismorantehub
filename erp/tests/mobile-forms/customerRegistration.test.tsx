@@ -10,7 +10,43 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
-  View: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  View: ({
+    children,
+    accessibilityRole,
+    accessibilityLabel,
+    accessibilityState,
+    accessibilityActions,
+    onAccessibilityAction,
+    onLayout,
+  }: any) => {
+    const canMoveUp = accessibilityActions?.some((action: any) => action.name === 'moveUp');
+    const canMoveDown = accessibilityActions?.some((action: any) => action.name === 'moveDown');
+    if (onLayout) onLayout({ nativeEvent: { layout: { height: 120 } } });
+    return (
+      <div
+        role={accessibilityRole}
+        aria-label={accessibilityLabel}
+        aria-disabled={accessibilityState?.disabled ? 'true' : undefined}
+        data-can-move-up={canMoveUp ? 'true' : undefined}
+        data-can-move-down={canMoveDown ? 'true' : undefined}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' && canMoveUp) onAccessibilityAction?.({ nativeEvent: { actionName: 'moveUp' } });
+          if (e.key === 'ArrowDown' && canMoveDown) onAccessibilityAction?.({ nativeEvent: { actionName: 'moveDown' } });
+        }}
+      >
+        {children}
+      </div>
+    );
+  },
+  Animated: {
+    View: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+    Value: class {
+      setValue() {}
+    },
+  },
+  PanResponder: {
+    create: () => ({ panHandlers: {} }),
+  },
   Text: ({ children, accessibilityRole }: React.PropsWithChildren<{ accessibilityRole?: string }>) =>
     <span role={accessibilityRole === 'alert' ? 'alert' : undefined}>{children}</span>,
   ScrollView: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
@@ -32,7 +68,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 vi.mock('lucide-react-native', () =>
-  Object.fromEntries(['X', 'UserPlus', 'Plus', 'Check', 'Square', 'Trash2'].map((icon) => [icon, () => null])),
+  Object.fromEntries(['X', 'UserPlus', 'Plus', 'Check', 'Square', 'Trash2', 'GripVertical'].map((icon) => [icon, () => null])),
 );
 
 vi.mock('../../../mobile/src/components/shared/FormTextInput', () => ({
@@ -118,6 +154,49 @@ describe('Cadastro de cliente em Vendas no app', () => {
     });
     expect(customer).not.toHaveProperty('phoneConfirmed');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('permite reordenar contatos pelo botão à esquerda promovendo novo contato principal', async () => {
+    await openForm();
+    const firstHandle = screen.getByRole('button', { name: 'Arrastar contato principal para ordenar' });
+    expect(firstHandle.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Nome completo'), { target: { value: 'Lucas Dias' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Loja física' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Não informar endereço' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sem telefone' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Novo contato' }));
+    const secondHandle = screen.getByRole('button', { name: 'Arrastar contato 2 para ordenar' });
+    expect(secondHandle.getAttribute('aria-disabled')).toBeNull();
+    expect(secondHandle.compareDocumentPosition(screen.getByLabelText('Telefone do contato 2')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Telefone do contato 2'), { target: { value: '41977776666' } });
+    fireEvent.change(screen.getByLabelText('Nome do contato 2'), { target: { value: 'Paula' } });
+
+    fireEvent.keyDown(secondHandle, { key: 'ArrowUp' });
+
+    const newMainPhone = screen.getByLabelText('Telefone principal') as HTMLInputElement;
+    expect(newMainPhone.value).toBe('(41) 97777-6666');
+    expect(newMainPhone.disabled).toBe(false);
+    expect((screen.getByLabelText('Nome do contato 1') as HTMLInputElement).value).toBe('Paula');
+    expect(screen.getByRole('checkbox', { name: 'Confirmar número para contato' }).getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.change(screen.getByLabelText('Telefone do contato 2'), { target: { value: '41944445555' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Confirmar número para contato' }));
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Criar cliente' })); });
+
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    const [customer] = mocks.upsert.mock.calls[0];
+    expect(customer).toMatchObject({
+      phone: '(41) 97777-6666',
+      address: {
+        noPhone: false,
+        phoneContactName: 'Paula',
+        additionalContacts: [{ type: 'own', name: '', phone: '(41) 94444-5555' }],
+      },
+    });
   });
 
   it('repete a mesma gravação se a resposta inicial for incerta', async () => {

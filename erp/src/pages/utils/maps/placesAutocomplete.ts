@@ -3,9 +3,60 @@ import { ApiUsageGuard } from '@/services/apiMonitoring/apiUsageGuard';
 import { ApiUsageTracker } from '@/services/apiMonitoring/apiUsageTracker';
 import { normalizeUf, parseAddressPrediction } from '../addressParsing';
 import { getSettings } from '../settingsService';
-import { geocodeCache } from './addressGeocoding';
+import { seedGeocodeCache } from './addressGeocoding';
 import { loadGoogleMapsApi } from './googleMapsLoader';
 import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
+
+const SUGGESTION_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hora em memória
+const PLACE_DETAILS_STORAGE_KEY = 'morante_place_details_cache_v1';
+const MAX_PLACE_DETAILS_CACHE_ENTRIES = 200;
+
+const suggestionMemoryCache = new Map<string, { results: any[]; timestamp: number }>();
+const suggestionInFlight = new Map<string, Promise<any[]>>();
+const placeDetailsInFlight = new Map<string, Promise<any | null>>();
+let activeSessionToken: any = null;
+
+const loadPersistedPlaceDetailsCache = (): Map<string, any> => {
+  const map = new Map<string, any>();
+  if (typeof window === 'undefined' || !window.localStorage) return map;
+  try {
+    const raw = localStorage.getItem(PLACE_DETAILS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsed.forEach(([k, v]) => {
+          if (k && v && typeof v === 'object') map.set(k, v);
+        });
+      }
+    }
+  } catch {
+    /* ignore corrupted cache */
+  }
+  return map;
+};
+
+const placeDetailsCache = loadPersistedPlaceDetailsCache();
+
+const persistPlaceDetailsCache = () => {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const entries = Array.from(placeDetailsCache.entries()).slice(-MAX_PLACE_DETAILS_CACHE_ENTRIES);
+    localStorage.setItem(PLACE_DETAILS_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    /* ignore quota errors */
+  }
+};
+
+const getOrCreateSessionToken = (google: any) => {
+  if (!activeSessionToken && google?.maps?.places?.AutocompleteSessionToken) {
+    activeSessionToken = new google.maps.places.AutocompleteSessionToken();
+  }
+  return activeSessionToken;
+};
+
+const resetSessionToken = () => {
+  activeSessionToken = null;
+};
 
 const searchAddressSuggestionsRequest = async (
   query: string,
@@ -28,6 +79,11 @@ const searchAddressSuggestionsRequest = async (
 
   const cacheQueryKey = `v6_street_${stateTarget.toLowerCase()}_${cleanQuery.toLowerCase()}_${(city || '').toLowerCase()}`;
 
+  const memCached = suggestionMemoryCache.get(cacheQueryKey);
+  if (memCached && Date.now() - memCached.timestamp < SUGGESTION_CACHE_TTL_MS) {
+    return memCached.results;
+  }
+
   try {
     const { data, error } = await supabase
       .from('address_cache')
@@ -36,6 +92,7 @@ const searchAddressSuggestionsRequest = async (
       .single();
     if (!isActive()) return [];
     if (!error && data && data.results && data.results.length > 0) {
+      suggestionMemoryCache.set(cacheQueryKey, { results: data.results, timestamp: Date.now() });
       ApiUsageTracker.record({
         provider: 'google',
         service: 'google_places',
@@ -84,6 +141,10 @@ const searchAddressSuggestionsRequest = async (
             types: ['address'],
             componentRestrictions: { country: 'br' },
           };
+          const sessionToken = getOrCreateSessionToken(google);
+          if (sessionToken) {
+            reqOpts.sessionToken = sessionToken;
+          }
           if (locationLatLng) {
             reqOpts.location = locationLatLng;
             reqOpts.radius = 60000; // 60 km ao redor da loja
@@ -145,6 +206,7 @@ const searchAddressSuggestionsRequest = async (
           );
 
           if (placesMapped.length > 0) {
+            suggestionMemoryCache.set(cacheQueryKey, { results: placesMapped, timestamp: Date.now() });
             supabase
               .from('address_cache')
               .upsert({
@@ -199,6 +261,11 @@ const fetchPlaceDetailsRequest = async (
   isActive: () => boolean
 ): Promise<any | null> => {
   if (!placeId) return null;
+  const cached = placeDetailsCache.get(placeId);
+  if (cached) {
+    resetSessionToken();
+    return cached;
+  }
   const guard = await ApiUsageGuard.check('google_places');
   if (!isActive()) return null;
   if (!guard.allowed) {
@@ -265,18 +332,18 @@ const fetchPlaceDetailsRequest = async (
       const number = getComponent('street_number') || '';
       const cep = (getComponent('postal_code') || '').replace(/\D/g, '');
 
-      // Alimenta imediatamente o cache de geocodificação para que a chamada no pedido
-      // encontre as coordenadas instantaneamente sem falhar
+      // Alimenta imediatamente o cache normalizado de geocodificação e o cache persistido de detalhes
       const cacheEntries = [
+        `placeid:${placeId}`,
         [street, city, state, 'Brasil'].filter(Boolean).join(', '),
         [street, neighborhood, city, state, 'Brasil'].filter(Boolean).join(', '),
         r.formatted_address,
       ];
       cacheEntries.forEach((key) => {
-        if (key) geocodeCache.set(key, { coords, isPrecision: true });
+        if (key) seedGeocodeCache(key, { coords, isPrecision: true });
       });
 
-      return {
+      const result = {
         formattedAddress: r.formatted_address,
         street,
         number,
@@ -287,6 +354,11 @@ const fetchPlaceDetailsRequest = async (
         coords,
         placeId,
       };
+      placeDetailsCache.set(placeId, result);
+      persistPlaceDetailsCache();
+      resetSessionToken();
+
+      return result;
     }
   } catch (e) {
     if (!isActive()) return null;
@@ -300,25 +372,39 @@ export const searchAddressSuggestions = async (
   city?: string,
   state: string = 'PR'
 ): Promise<any[]> => {
+  const dedupeKey = `${(state || 'PR').trim().toLowerCase()}|${(city || '').trim().toLowerCase()}|${query.trim().toLowerCase()}`;
+  const existing = suggestionInFlight.get(dedupeKey);
+  if (existing) return existing;
+
   let active = true;
-  try {
-    return await withTimeout<any[]>(
-      searchAddressSuggestionsRequest(query, city, state, () => active),
-      15_000, [], 'maps:autocomplete'
-    );
-  } finally {
+  const promise = withTimeout<any[]>(
+    searchAddressSuggestionsRequest(query, city, state, () => active),
+    15_000, [], 'maps:autocomplete'
+  ).finally(() => {
     active = false;
-  }
+    if (suggestionInFlight.get(dedupeKey) === promise) suggestionInFlight.delete(dedupeKey);
+  });
+  suggestionInFlight.set(dedupeKey, promise);
+  return promise;
 };
 
 export const fetchPlaceDetails = async (placeId: string): Promise<any | null> => {
-  let active = true;
-  try {
-    return await withTimeout<any | null>(
-      fetchPlaceDetailsRequest(placeId, () => active),
-      15_000, null, 'maps:place-details'
-    );
-  } finally {
-    active = false;
+  const cached = placeId ? placeDetailsCache.get(placeId) : null;
+  if (cached) {
+    resetSessionToken();
+    return cached;
   }
+  const existing = placeDetailsInFlight.get(placeId);
+  if (existing) return existing;
+
+  let active = true;
+  const promise = withTimeout<any | null>(
+    fetchPlaceDetailsRequest(placeId, () => active),
+    15_000, null, 'maps:place-details'
+  ).finally(() => {
+    active = false;
+    if (placeDetailsInFlight.get(placeId) === promise) placeDetailsInFlight.delete(placeId);
+  });
+  placeDetailsInFlight.set(placeId, promise);
+  return promise;
 };

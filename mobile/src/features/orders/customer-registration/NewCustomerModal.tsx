@@ -58,6 +58,7 @@ export function NewCustomerModal({ dark, onClose }: { dark: boolean; onClose: ()
   const [settingsAttempt, setSettingsAttempt] = useState(0);
   const [saveError, setSaveError] = useState('');
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [draggingContact, setDraggingContact] = useState(false);
   const pendingInsert = useRef<ReturnType<typeof buildCustomerInsert> | null>(null);
   const submitInFlight = useRef(false);
 
@@ -138,7 +139,7 @@ export function NewCustomerModal({ dark, onClose }: { dark: boolean; onClose: ()
             </View>
           ) : (
             <FormProvider {...form}>
-              <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+              <ScrollView scrollEnabled={!draggingContact} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <CustomerChoiceField
                   name="personType" label="Pessoa" options={PERSON_TYPES} colors={colors} disabled={disabled}
                   onSelect={(type) => {
@@ -163,7 +164,7 @@ export function NewCustomerModal({ dark, onClose }: { dark: boolean; onClose: ()
                 )}
                 <CustomerTextField name="rgIe" label={isCompany ? 'Inscrição estadual' : 'RG'} colors={colors} required={labels?.rgIe || ieIndicator === '1'} disabled={disabled} />
                 <CustomerChoiceField name="marketingOrigin" label="Origem do cliente" options={MARKETING_ORIGINS} colors={colors} required disabled={disabled} />
-                <CustomerContactsFields colors={colors} disabled={disabled} />
+                <CustomerContactsFields colors={colors} disabled={disabled} onDragStateChange={setDraggingContact} />
                 <CustomerTextField name="email" label="E-mail" colors={colors} keyboardType="email-address" autoCapitalize="none" required={labels?.email} disabled={disabled} />
                 <View style={styles.toolbar}>
                   <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>Endereço</Text>
