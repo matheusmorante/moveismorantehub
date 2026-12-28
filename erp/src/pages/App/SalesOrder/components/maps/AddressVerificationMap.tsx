@@ -2,7 +2,15 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { getSettings } from '@/pages/utils/settingsService';
-import { geocodeAddress } from '@/pages/utils/maps';
+import {
+  buildGeocodeCandidateQueries,
+  geocodeAddress,
+  getCachedGeocode,
+  normalizeStreetAndNumber,
+  parseCoordinatesFromMapsUrl,
+} from '@/pages/utils/maps';
+
+const VERIFICATION_GEOCODE_DEBOUNCE_MS = 1800;
 
 interface AddressVerificationMapProps {
   address: {
@@ -14,6 +22,9 @@ interface AddressVerificationMapProps {
     cep?: string;
     complement?: string;
     observation?: string;
+    mapsUrl?: string;
+    googleMapsUrl?: string;
+    mapsLink?: string;
     coords?: [number, number];
     placeId?: string;
   };
@@ -25,9 +36,19 @@ const AddressVerificationMap = ({ address, coords: addressCoords, placeId: addre
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const marker = useRef<maplibregl.Marker | null>(null);
+  const lastGeocodedKeyRef = useRef<string>('');
   const { street, number, neighborhood, city, state } = address;
   const directCoords = addressCoords || address.coords;
+  const directLng = Array.isArray(directCoords) ? Number(directCoords[0]) : NaN;
+  const directLat = Array.isArray(directCoords) ? Number(directCoords[1]) : NaN;
+  const hasDirectCoords =
+    Array.isArray(directCoords) &&
+    directCoords.length === 2 &&
+    Number.isFinite(directLng) &&
+    Number.isFinite(directLat) &&
+    (directLng !== 0 || directLat !== 0);
   const placeId = addressPlaceId || address.placeId;
+  const mapsUrl = address.mapsUrl || address.googleMapsUrl || address.mapsLink || '';
 
   const settings = getSettings();
   const originLongitude = settings.storeOriginCoords?.[0] ?? -49.16948;
@@ -41,33 +62,83 @@ const AddressVerificationMap = ({ address, coords: addressCoords, placeId: addre
   const [isPrecision, setIsPrecision] = useState(true);
   const [loading, setLoading] = useState(false);
   const [webGlError, setWebGlError] = useState(false);
-  // Geocodifica para posicionar o marcador. O cálculo de rota/frete ocorre após
-  // selecionar/salvar o endereço do cliente ou por ação explícita no pedido.
+  // Geocodifica para posicionar o marcador. Prioriza coordenadas diretas, URL do Maps e cache local
+  // antes de disparar Geocoding API com debounce amplo para não gastar chamadas a cada dígito do número.
   useEffect(() => {
-    // Se as coordenadas exatas já foram resolvidas pelo autocomplete do Places ou GPS, utiliza diretamente sem chamar Geocoding API
-    if (
-      Array.isArray(directCoords) &&
-      directCoords.length === 2 &&
-      Number.isFinite(directCoords[0]) &&
-      Number.isFinite(directCoords[1]) &&
-      (directCoords[0] !== 0 || directCoords[1] !== 0)
-    ) {
-      setCoords([Number(directCoords[0]), Number(directCoords[1])]);
+    // 1. Coordenadas exatas já resolvidas (autocomplete ou GPS) -> 0 chamadas de API
+    if (hasDirectCoords) {
+      lastGeocodedKeyRef.current = `coords:${directLng},${directLat}`;
+      setCoords([directLng, directLat]);
       setIsPrecision(true);
       setLoading(false);
       return;
     }
 
-    if (!street || !city) {
+    // 2. Link do Google Maps com coordenadas -> extração local, 0 chamadas de API
+    if (mapsUrl) {
+      const parsed = parseCoordinatesFromMapsUrl(mapsUrl);
+      if (parsed) {
+        lastGeocodedKeyRef.current = `url:${parsed.longitude},${parsed.latitude}`;
+        setCoords([parsed.longitude, parsed.latitude]);
+        setIsPrecision(true);
+        setLoading(false);
+        return;
+      }
+    }
+
+    const trimmedStreet = String(street || '').trim();
+    const trimmedCity = String(city || '').trim();
+    const trimmedNumber = String(number || '').trim();
+    const trimmedState = String(state || 'PR').trim();
+
+    if (trimmedStreet.length < 3 || trimmedCity.length < 2) {
+      lastGeocodedKeyRef.current = '';
       setCoords(null);
       setIsPrecision(false);
+      setLoading(false);
       return;
     }
 
+    // 3. Consulta instantânea ao cache local de geocodificação -> 0 chamadas de API
+    const { cleanStreet, cleanNumber } = normalizeStreetAndNumber(trimmedStreet, trimmedNumber);
+    const candidateQueries = buildGeocodeCandidateQueries({
+      cleanStreet,
+      cleanNumber,
+      city: trimmedCity,
+      state: trimmedState,
+    });
+    const cached =
+      (placeId ? getCachedGeocode(`placeid:${placeId}`) : undefined) ||
+      candidateQueries.map((q) => getCachedGeocode(q)).find(Boolean);
+    const lookupKey = `${placeId || ''}|${cleanStreet}|${cleanNumber}|${trimmedCity}|${trimmedState}`.toLowerCase();
+
+    if (cached) {
+      lastGeocodedKeyRef.current = lookupKey;
+      setCoords(cached.coords);
+      setIsPrecision(cached.isPrecision);
+      setLoading(false);
+      return;
+    }
+
+    if (lastGeocodedKeyRef.current === lookupKey) {
+      return;
+    }
+
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      if (cancelled) return;
       setLoading(true);
       try {
-        const geoResult = await geocodeAddress({ street, number, city, state, placeId });
+        const geoResult = await geocodeAddress({
+          street: trimmedStreet,
+          number: trimmedNumber,
+          city: trimmedCity,
+          state: trimmedState,
+          placeId,
+          mapsUrl,
+        });
+        if (cancelled) return;
+        lastGeocodedKeyRef.current = lookupKey;
         if (geoResult) {
           setCoords(geoResult.coords);
           setIsPrecision(geoResult.isPrecision);
@@ -76,14 +147,17 @@ const AddressVerificationMap = ({ address, coords: addressCoords, placeId: addre
           setIsPrecision(false);
         }
       } catch (e) {
-        console.error('Erro na verificação de endereço via Google Maps:', e);
+        if (!cancelled) console.error('Erro na verificação de endereço via Google Maps:', e);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    }, 800);
+    }, VERIFICATION_GEOCODE_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
-  }, [street, number, city, state, directCoords, placeId]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [street, number, city, state, hasDirectCoords, directLng, directLat, placeId, mapsUrl]);
 
   // Map initialization
   useEffect(() => {

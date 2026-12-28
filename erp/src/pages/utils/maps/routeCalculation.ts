@@ -4,8 +4,9 @@ import { ApiUsageTracker } from '@/services/apiMonitoring/apiUsageTracker';
 import { stringifyMapAddress } from '../shared/formatters';
 import { parseCoordinatesFromMapsUrl } from '../mapCoordinates';
 import { getSettings } from '../settingsService';
+import { supabase } from '../supabaseConfig';
 import { geocodeAddress } from './addressGeocoding';
-import { loadGoogleMapsApi } from './googleMapsLoader';
+import { isGoogleQuotaError, loadGoogleMapsApi } from './googleMapsLoader';
 import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
 
 export interface RouteResult {
@@ -15,11 +16,23 @@ export interface RouteResult {
   routeGeoJSON: any; // GeoJSON geometry from Google Maps Directions
 }
 
+export interface CalculateRouteOptions {
+  /** Solicita a geometria/trajeto completo. Desative quando precisar apenas de distância e duração. */
+  includePath?: boolean;
+}
+
 type GoogleRouteResult = { distanceKm: number; durationMinutes: number; geometry: any };
 const ROUTE_CACHE_STORAGE_KEY = 'morante_route_cache_v1';
 const ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas de cache
+const ROUTE_ERROR_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutos por rota que falhou
+const ROUTE_QUOTA_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos em cota/permissão negada
 const MAX_PERSISTED_ROUTES = 150;
 const ROUTE_REQUEST_TIMEOUT_MS = 15_000;
+
+const buildRouteCacheKey = (origin: [number, number], destination: [number, number]): string =>
+  [...origin, ...destination]
+    .map((coordinate) => Number(coordinate).toFixed(3))
+    .join('|');
 
 const loadPersistedRouteCache = (): Map<string, { result: GoogleRouteResult; timestamp: number }> => {
   const map = new Map<string, { result: GoogleRouteResult; timestamp: number }>();
@@ -44,6 +57,8 @@ const loadPersistedRouteCache = (): Map<string, { result: GoogleRouteResult; tim
 
 const routeRequests = new Map<string, Promise<GoogleRouteResult | null>>();
 const routeCache = loadPersistedRouteCache();
+const failedRouteCooldown = new Map<string, number>();
+let routeQuotaBlockedUntil = 0;
 
 let persistRouteTimer: ReturnType<typeof setTimeout> | null = null;
 const schedulePersistRouteCache = () => {
@@ -65,12 +80,104 @@ const schedulePersistRouteCache = () => {
 export const clearRouteCache = () => {
   routeRequests.clear();
   routeCache.clear();
+  failedRouteCooldown.clear();
+  routeQuotaBlockedUntil = 0;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       localStorage.removeItem(ROUTE_CACHE_STORAGE_KEY);
     } catch {
       /* ignore */
     }
+  }
+};
+
+export const getCachedRouteViaGoogleMaps = (
+  origin: [number, number],
+  destination: [number, number],
+  options: CalculateRouteOptions = {}
+): GoogleRouteResult | null => {
+  const routeKey = buildRouteCacheKey(origin, destination);
+  const cached = routeCache.get(routeKey);
+  if (!cached || Date.now() - cached.timestamp >= ROUTE_CACHE_TTL_MS) return null;
+  const includePath = options.includePath !== false;
+  if (includePath && !cached.result.geometry) return null;
+  return cached.result;
+};
+
+const decodePolylineToGeoJsonCoordinates = (encoded: string): [number, number][] => {
+  const coordinates: [number, number][] = [];
+  let index = 0;
+  const len = encoded.length;
+  let lat = 0;
+  let lng = 0;
+  while (index < len) {
+    let b: number;
+    let shift = 0;
+    let result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lat += (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lng += (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+
+    coordinates.push([lng / 1e5, lat / 1e5]);
+  }
+  return coordinates;
+};
+
+const fetchRouteViaServerProxy = async (
+  origin: [number, number],
+  destination: [number, number],
+  includePath: boolean
+): Promise<GoogleRouteResult | null> => {
+  if (typeof fetch !== 'function' || !supabase?.auth?.getSession) return null;
+  try {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (sessionError || !accessToken) return null;
+
+    const response = await fetch('/api/google-routes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        origin: { latitude: origin[1], longitude: origin[0] },
+        destination: { latitude: destination[1], longitude: destination[0] },
+        includePolyline: includePath,
+      }),
+    });
+    if (!response.ok) return null;
+
+    const payload = await response.json().catch(() => null);
+    const route = payload?.routes?.[0];
+    if (!route) return null;
+
+    const distanceMeters = Number(route.distanceMeters);
+    const durationSeconds = route.duration ? parseInt(String(route.duration).replace('s', ''), 10) : NaN;
+    if (!Number.isFinite(distanceMeters) || !Number.isFinite(durationSeconds)) return null;
+
+    const encodedPolyline = route.polyline?.encodedPolyline || '';
+    const coords = includePath && encodedPolyline ? decodePolylineToGeoJsonCoordinates(encodedPolyline) : [];
+
+    return {
+      distanceKm: Number((distanceMeters / 1000).toFixed(1)),
+      durationMinutes: Math.ceil(durationSeconds / 60),
+      geometry: includePath && coords.length > 0 ? { type: 'LineString', coordinates: coords } : null,
+    };
+  } catch {
+    return null;
   }
 };
 
@@ -93,18 +200,31 @@ export const getShippingRouteUrl = (fullAddress: CustomerData['fullAddress'] | a
 export const calculateRouteViaGoogleMaps = async (
   origin: [number, number],
   destination: [number, number],
-  onFailure?: (reason: string) => void
+  onFailure?: (reason: string) => void,
+  options: CalculateRouteOptions = {}
 ): Promise<GoogleRouteResult | null> => {
-  const routeKey = [...origin, ...destination]
-    .map((coordinate) => Number(coordinate).toFixed(4))
-    .join('|');
+  const includePath = options.includePath !== false;
+  const routeKey = buildRouteCacheKey(origin, destination);
 
-  const cached = routeCache.get(routeKey);
-  if (cached && Date.now() - cached.timestamp < ROUTE_CACHE_TTL_MS) {
-    return cached.result;
+  const cached = getCachedRouteViaGoogleMaps(origin, destination, { includePath });
+  if (cached) {
+    return cached;
   }
 
-  const existingRequest = routeRequests.get(routeKey);
+  if (Date.now() < routeQuotaBlockedUntil) {
+    onFailure?.('O cálculo da rota está em pausa temporária após limite ou restrição de permissão da API.');
+    return null;
+  }
+
+  const failedUntil = failedRouteCooldown.get(routeKey);
+  if (failedUntil && Date.now() < failedUntil) {
+    return null;
+  }
+
+  const inFlightKey = `${routeKey}|${includePath ? 'full' : 'summary'}`;
+  const existingRequest =
+    routeRequests.get(inFlightKey) ||
+    (!includePath ? routeRequests.get(`${routeKey}|full`) : undefined);
   if (existingRequest) return existingRequest;
 
   let active = true;
@@ -128,8 +248,11 @@ export const calculateRouteViaGoogleMaps = async (
         origin: { lat: origin[1], lng: origin[0] },
         destination: { lat: destination[1], lng: destination[0] },
         travelMode: 'DRIVING',
+        routingPreference: 'TRAFFIC_UNAWARE',
         region: 'br',
-        fields: ['distanceMeters', 'durationMillis', 'path'],
+        fields: includePath
+          ? ['distanceMeters', 'durationMillis', 'path']
+          : ['distanceMeters', 'durationMillis'],
       };
       const { routes } = await Route.computeRoutes(routeRequest);
       if (!active) return null;
@@ -139,7 +262,11 @@ export const calculateRouteViaGoogleMaps = async (
         const distanceMeters = Number(route.distanceMeters);
         const durationMillis = Number(route.durationMillis);
         const path = Array.isArray(route.path) ? route.path : [];
-        if (!Number.isFinite(distanceMeters) || !Number.isFinite(durationMillis) || !path.length) {
+        if (
+          !Number.isFinite(distanceMeters) ||
+          !Number.isFinite(durationMillis) ||
+          (includePath && !path.length)
+        ) {
           throw new Error('Google Routes API retornou uma rota sem distância, duração ou caminho.');
         }
         const distanceKm = Number((distanceMeters / 1000).toFixed(1));
@@ -155,18 +282,24 @@ export const calculateRouteViaGoogleMaps = async (
           module_source: 'logistics',
         });
 
+        const existingEntry = routeCache.get(routeKey);
+        const geometry = includePath
+          ? {
+              type: 'LineString',
+              coordinates: path.map((point: any) => [
+                typeof point.lng === 'function' ? point.lng() : point.lng,
+                typeof point.lat === 'function' ? point.lat() : point.lat,
+              ]),
+            }
+          : existingEntry?.result.geometry ?? null;
+
         const routeResult: GoogleRouteResult = {
           distanceKm,
           durationMinutes,
-          geometry: {
-            type: 'LineString',
-            coordinates: path.map((point: any) => [
-              typeof point.lng === 'function' ? point.lng() : point.lng,
-              typeof point.lat === 'function' ? point.lat() : point.lat,
-            ]),
-          },
+          geometry,
         };
 
+        failedRouteCooldown.delete(routeKey);
         routeCache.set(routeKey, { result: routeResult, timestamp: Date.now() });
         schedulePersistRouteCache();
         return routeResult;
@@ -174,7 +307,36 @@ export const calculateRouteViaGoogleMaps = async (
       throw new Error('Google Routes API não encontrou uma rota dirigível.');
     } catch (e) {
       if (!active) return null;
-      onFailure?.(`O Google Routes API recusou ou não encontrou uma rota dirigível: ${String(e)}`);
+      const errText = String(e || '');
+      const isPermissionError = /PERMISSION_DENIED|REQUEST_DENIED/i.test(errText);
+
+      // Fallback automático ao proxy autenticado server-side quando o SDK JS do navegador não tiver permissão
+      if (isPermissionError) {
+        const proxyResult = await fetchRouteViaServerProxy(origin, destination, includePath);
+        if (!active) return null;
+        if (proxyResult) {
+          ApiUsageTracker.record({
+            provider: 'google',
+            service: 'google_routes',
+            operation: 'compute_routes_proxy_fallback',
+            units: 1,
+            status: 'SUCCESS',
+            response_time_ms: Date.now() - startTime,
+            module_source: 'logistics',
+          });
+          failedRouteCooldown.delete(routeKey);
+          routeCache.set(routeKey, { result: proxyResult, timestamp: Date.now() });
+          schedulePersistRouteCache();
+          return proxyResult;
+        }
+        routeQuotaBlockedUntil = Date.now() + ROUTE_QUOTA_COOLDOWN_MS;
+      } else if (isGoogleQuotaError(errText)) {
+        routeQuotaBlockedUntil = Date.now() + ROUTE_QUOTA_COOLDOWN_MS;
+      } else {
+        failedRouteCooldown.set(routeKey, Date.now() + ROUTE_ERROR_COOLDOWN_MS);
+      }
+
+      onFailure?.(`O Google Routes API recusou ou não encontrou uma rota dirigível: ${errText}`);
       console.error(
         'Google Routes API error. Verifique se Routes API está habilitada, se a chave permite este domínio e se o faturamento do projeto está ativo:',
         e
@@ -187,7 +349,7 @@ export const calculateRouteViaGoogleMaps = async (
         status: 'ERROR',
         response_time_ms: Date.now() - startTime,
         module_source: 'logistics',
-        error_message: String(e),
+        error_message: errText,
       });
     }
     return null;
@@ -207,11 +369,11 @@ export const calculateRouteViaGoogleMaps = async (
     active = false;
   });
 
-  routeRequests.set(routeKey, request);
+  routeRequests.set(inFlightKey, request);
   try {
     return await request;
   } finally {
-    if (routeRequests.get(routeKey) === request) routeRequests.delete(routeKey);
+    if (routeRequests.get(inFlightKey) === request) routeRequests.delete(inFlightKey);
   }
 };
 

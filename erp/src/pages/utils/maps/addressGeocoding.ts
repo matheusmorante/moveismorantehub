@@ -2,6 +2,7 @@ import CustomerData from '../../types/customerData.type';
 import { ApiUsageGuard } from '@/services/apiMonitoring/apiUsageGuard';
 import { ApiUsageTracker } from '@/services/apiMonitoring/apiUsageTracker';
 import { parseCoordinatesFromMapsUrl } from '../mapCoordinates';
+import { removeAccents } from '../formatting/textUtils';
 import { isGoogleQuotaError, loadGoogleMapsApi } from './googleMapsLoader';
 import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
 
@@ -11,6 +12,10 @@ export interface GeocodeResponse {
 }
 
 const STORAGE_KEY = 'morante_geocode_cache_v2';
+const NEGATIVE_GEOCODE_TTL_MS = 5 * 60 * 1000;
+const QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+const failedGeocodeCache = new Map<string, { timestamp: number; reason: string }>();
+let geocodeQuotaBlockedUntil = 0;
 
 const loadPersistedGeocodeCache = (): Map<string, GeocodeResponse> => {
   const map = new Map<string, GeocodeResponse>();
@@ -88,7 +93,26 @@ export const getGeocodeRequestKey = (address: any): string => {
 };
 
 export const normalizeGeocodeCacheKey = (query: string): string =>
-  String(query || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+  removeAccents(String(query || ''))
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/,\s*brasil\s*$/i, '')
+    .replace(/,\s*brazil\s*$/i, '')
+    .toLocaleLowerCase('pt-BR');
+
+export const clearGeocodeCache = (): void => {
+  geocodeCache.clear();
+  geocodeRequests.clear();
+  failedGeocodeCache.clear();
+  geocodeQuotaBlockedUntil = 0;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+};
 
 export const getCachedGeocode = (query: string): GeocodeResponse | undefined => {
   const normalized = normalizeGeocodeCacheKey(query);
@@ -226,6 +250,23 @@ export const geocodeAddressUncached = async (
     if (cached) return cached;
   }
 
+  // Evitar repetir buscas recentes sem resultado ou sob cooldown de cota
+  if (Date.now() < geocodeQuotaBlockedUntil) {
+    onFailure?.(
+      'A cota diária do Google Maps foi atingida. O pedido pode ser salvo, mas a localização e o cálculo da rota ficarão pendentes até a cota ser renovada.'
+    );
+    return null;
+  }
+  const negativeKey = normalizeGeocodeCacheKey(placeId ? `placeid:${placeId}` : candidateQueries[0] || '');
+  if (negativeKey) {
+    const failedEntry = failedGeocodeCache.get(negativeKey);
+    if (failedEntry && Date.now() - failedEntry.timestamp < NEGATIVE_GEOCODE_TTL_MS) {
+      onFailure?.(failedEntry.reason);
+      return null;
+    }
+    if (failedEntry) failedGeocodeCache.delete(negativeKey);
+  }
+
   let active = true;
   const run = async (): Promise<GeocodeResponse | null> => {
     // Verificar limites operacionais (Usage Guard)
@@ -341,13 +382,16 @@ export const geocodeAddressUncached = async (
     }
 
     if (isGoogleQuotaError(lastGeocodeStatus)) {
+      geocodeQuotaBlockedUntil = Date.now() + QUOTA_COOLDOWN_MS;
       onFailure?.(
         'A cota diária do Google Maps foi atingida. O pedido pode ser salvo, mas a localização e o cálculo da rota ficarão pendentes até a cota ser renovada.'
       );
     } else {
-      onFailure?.(
-        `O Google Maps não localizou o endereço informado${lastGeocodeStatus ? ` (${lastGeocodeStatus})` : ''}. Confira rua, número, cidade e UF.`
-      );
+      const failureReason = `O Google Maps não localizou o endereço informado${lastGeocodeStatus ? ` (${lastGeocodeStatus})` : ''}. Confira rua, número, cidade e UF.`;
+      if (negativeKey && String(lastGeocodeStatus).toUpperCase().includes('ZERO_RESULTS')) {
+        failedGeocodeCache.set(negativeKey, { timestamp: Date.now(), reason: failureReason });
+      }
+      onFailure?.(failureReason);
     }
     return null;
   };

@@ -207,7 +207,7 @@ export const AddressAutocompleteInput: React.FC<Props> = ({
           disabled={disabled}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => {
-            if (suggestions.length > 0) setIsOpen(true); else if (!disabled && value.trim().length >= 3) scheduleSearch(value);
+            if (suggestions.length > 0) setIsOpen(true);
           }}
           onBlur={onBlur}
           placeholder={placeholder}

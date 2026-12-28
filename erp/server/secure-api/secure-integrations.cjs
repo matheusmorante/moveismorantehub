@@ -3589,9 +3589,11 @@ async function handleGemini(req, res) {
 }
 
 // api/_lib/secureIntegrations/handlers/googleRoutesHandler.ts
-var SERVER_ROUTE_CACHE_TTL_MS = 15 * 60 * 1e3;
-var MAX_CACHE_ENTRIES = 300;
+var SERVER_ROUTE_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
+var MAX_CACHE_ENTRIES = 500;
+var ROUTES_SUMMARY_FIELD_MASK = "routes.distanceMeters,routes.duration";
 var routeCache = /* @__PURE__ */ new Map();
+var inFlightRouteRequests = /* @__PURE__ */ new Map();
 function validPoint(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const point = value;
@@ -3600,12 +3602,16 @@ function validPoint(value) {
 function getCacheKey(origin, destination) {
   return `${origin.latitude.toFixed(3)},${origin.longitude.toFixed(3)}->${destination.latitude.toFixed(3)},${destination.longitude.toFixed(3)}`;
 }
-function saveRouteCache(key, data) {
+function saveRouteCache(key, data, hasPolyline) {
+  const existing = routeCache.get(key);
+  if (existing && existing.hasPolyline && !hasPolyline && Date.now() < existing.expiresAt) {
+    return;
+  }
   if (routeCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = routeCache.keys().next().value;
     if (oldestKey) routeCache.delete(oldestKey);
   }
-  routeCache.set(key, { data, expiresAt: Date.now() + SERVER_ROUTE_CACHE_TTL_MS });
+  routeCache.set(key, { data, hasPolyline, expiresAt: Date.now() + SERVER_ROUTE_CACHE_TTL_MS });
 }
 async function handleGoogleRoutes(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "M\xE9todo n\xE3o permitido." });
@@ -3619,48 +3625,79 @@ async function handleGoogleRoutes(req, res) {
   if (!hasErpPermission(context, "viewDeliverySchedule")) {
     return res.status(403).json({ error: "Sem permiss\xE3o para calcular rotas." });
   }
-  const { origin, destination } = req.body || {};
+  const { origin, destination, includePolyline } = req.body || {};
   if (!validPoint(origin) || !validPoint(destination)) {
     return res.status(400).json({ error: "Coordenadas de rota inv\xE1lidas." });
   }
+  const wantPolyline = includePolyline !== false;
   const cacheKey = getCacheKey(origin, destination);
   const cached = routeCache.get(cacheKey);
-  if (cached && Date.now() < cached.expiresAt) {
-    res.setHeader("Cache-Control", "private, max-age=600");
+  if (cached && Date.now() < cached.expiresAt && (!wantPolyline || cached.hasPolyline)) {
+    res.setHeader("Cache-Control", "private, max-age=3600");
     return res.status(200).json(cached.data);
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2e4);
-  try {
-    const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": ROUTES_FIELD_MASK
-      },
-      body: JSON.stringify({
-        origin,
-        destination,
-        travelMode: "DRIVE",
-        routingPreference: "TRAFFIC_UNAWARE",
-        computeAlternativeRoutes: false,
-        languageCode: "pt-BR",
-        units: "METRIC"
-      }),
-      signal: controller.signal
-    });
-    const data = await response.json().catch(() => ({}));
-    if (response.ok && Array.isArray(data.routes) && data.routes.length > 0) {
-      saveRouteCache(cacheKey, data);
-      res.setHeader("Cache-Control", "private, max-age=600");
-    }
-    return res.status(response.status).json(data);
-  } catch {
-    return res.status(controller.signal.aborted ? 504 : 502).json({ error: "N\xE3o foi poss\xEDvel calcular a rota." });
-  } finally {
-    clearTimeout(timeout);
+  const inFlightKey = `${cacheKey}|${wantPolyline ? "full" : "summary"}`;
+  let pending = inFlightRouteRequests.get(inFlightKey);
+  if (!pending && !wantPolyline) {
+    pending = inFlightRouteRequests.get(`${cacheKey}|full`);
   }
+  if (!pending) {
+    pending = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2e4);
+      try {
+        const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask": wantPolyline ? ROUTES_FIELD_MASK : ROUTES_SUMMARY_FIELD_MASK
+          },
+          body: JSON.stringify({
+            origin: {
+              location: {
+                latLng: { latitude: origin.latitude, longitude: origin.longitude }
+              }
+            },
+            destination: {
+              location: {
+                latLng: { latitude: destination.latitude, longitude: destination.longitude }
+              }
+            },
+            travelMode: "DRIVE",
+            routingPreference: "TRAFFIC_UNAWARE",
+            computeAlternativeRoutes: false,
+            languageCode: "pt-BR",
+            units: "METRIC"
+          }),
+          signal: controller.signal
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && Array.isArray(data.routes) && data.routes.length > 0) {
+          saveRouteCache(cacheKey, data, wantPolyline);
+        }
+        return { status: response.status, data };
+      } catch {
+        return {
+          status: controller.signal.aborted ? 504 : 502,
+          data: { error: "N\xE3o foi poss\xEDvel calcular a rota." }
+        };
+      } finally {
+        clearTimeout(timeout);
+      }
+    })();
+    inFlightRouteRequests.set(inFlightKey, pending);
+    pending.finally(() => {
+      if (inFlightRouteRequests.get(inFlightKey) === pending) {
+        inFlightRouteRequests.delete(inFlightKey);
+      }
+    });
+  }
+  const result = await pending;
+  if (result.status === 200) {
+    res.setHeader("Cache-Control", "private, max-age=3600");
+  }
+  return res.status(result.status).json(result.data);
 }
 
 // api/_lib/secureIntegrations/handler.ts

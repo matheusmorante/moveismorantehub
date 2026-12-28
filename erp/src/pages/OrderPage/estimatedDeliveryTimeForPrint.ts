@@ -161,7 +161,7 @@ export const resolveMissingDeliveryDurationForPrint = async (order: Order): Prom
   if (durationMinutes === undefined) {
     const destination = await resolveDestinationCoordinates(operation.address);
     if (!destination) return order;
-    const route = await calculateRouteViaGoogleMaps(origin, destination);
+    const route = await calculateRouteViaGoogleMaps(origin, destination, undefined, { includePath: false });
     const resolved = Number(route?.durationMinutes);
     if (!Number.isFinite(resolved) || resolved <= 0) return order;
     durationMinutes = Math.ceil(resolved);

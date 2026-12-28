@@ -117,4 +117,10 @@ describe('consultas e seleção do autocomplete compartilhado', () => {
     expect(updated.coords).toBeUndefined();
     expect(updated.placeId).toBe('');
   });
+  it('não dispara nova busca paga ao focar um logradouro já preenchido sem digitação', async () => {
+    render(<Owner initial={{ street: 'Rua Já Cadastrada', placeId: 'pl-existing' }} />);
+    fireEvent.focus(screen.getByPlaceholderText(/Rua das Flores/));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(mocks.search).not.toHaveBeenCalled();
+  });
 });

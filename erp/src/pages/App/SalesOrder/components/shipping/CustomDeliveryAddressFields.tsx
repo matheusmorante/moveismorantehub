@@ -282,6 +282,7 @@ export const CustomDeliveryAddressFields: React.FC<CustomDeliveryAddressFieldsPr
             neighborhood: shipping.deliveryAddress?.neighborhood || '',
             city: shipping.deliveryAddress?.city || '',
             state: shipping.deliveryAddress?.state || '',
+            mapsUrl: shipping.deliveryAddress?.mapsUrl || '',
           }}
           coords={shipping.deliveryAddress?.coords || shipping.destinationCoords}
           placeId={shipping.deliveryAddress?.placeId}

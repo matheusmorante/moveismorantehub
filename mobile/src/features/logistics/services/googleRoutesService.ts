@@ -10,12 +10,101 @@ export interface RouteComputationResult {
   coordinates: { latitude: number; longitude: number }[];
 }
 
-// Cache em memória para evitar chamadas duplicadas da Routes API
-const routesCache = new Map<string, { result: RouteComputationResult; timestamp: number }>();
-const inFlightRoutes = new Map<string, Promise<RouteComputationResult | null>>();
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
+// Cache em memória + persistência opcional em AsyncStorage para sobreviver a reinícios do app
+const ROUTE_STORAGE_KEY = '@morante_google_routes_cache_v1';
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas (rotas TRAFFIC_UNAWARE são estáticas)
+const ERROR_COOLDOWN_MS = 60 * 1000; // 1 minuto de cooldown por rota em erro
+const MAX_PERSISTED_ROUTES = 100;
 // O proxy limita o Google a 20 s; inclui margem para sessão e transporte do cliente.
 const REQUEST_TIMEOUT_MS = 30_000;
+
+const routesCache = new Map<string, { result: RouteComputationResult; timestamp: number }>();
+const inFlightRoutes = new Map<string, Promise<RouteComputationResult | null>>();
+const failedRoutesCooldown = new Map<string, number>();
+
+type StorageLike = {
+  getItem: (key: string) => Promise<string | null>;
+  setItem: (key: string, value: string) => Promise<void>;
+};
+
+let storageHydrated = false;
+let storageHydrationPromise: Promise<void> | null = null;
+let cachedStorage: StorageLike | null | undefined;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function resolveStorage(): Promise<StorageLike | null> {
+  if (cachedStorage !== undefined) return cachedStorage;
+  try {
+    const mod = await import('@react-native-async-storage/async-storage');
+    const candidate = (mod?.default ?? mod) as Partial<StorageLike> | undefined;
+    if (candidate && typeof candidate.getItem === 'function' && typeof candidate.setItem === 'function') {
+      cachedStorage = candidate as StorageLike;
+      return cachedStorage;
+    }
+  } catch {
+    /* ambiente web/testes sem AsyncStorage nativo */
+  }
+  cachedStorage = null;
+  return null;
+}
+
+async function ensureStorageHydrated(): Promise<void> {
+  if (storageHydrated) return;
+  if (!storageHydrationPromise) {
+    storageHydrationPromise = (async () => {
+      const storage = await resolveStorage();
+      if (!storage) {
+        storageHydrated = true;
+        return;
+      }
+      try {
+        const raw = await storage.getItem(ROUTE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const now = Date.now();
+          if (Array.isArray(parsed)) {
+            for (const entry of parsed) {
+              if (
+                Array.isArray(entry) &&
+                typeof entry[0] === 'string' &&
+                entry[1]?.result &&
+                typeof entry[1]?.timestamp === 'number' &&
+                now - entry[1].timestamp < CACHE_TTL_MS &&
+                !routesCache.has(entry[0])
+              ) {
+                routesCache.set(entry[0], entry[1]);
+              }
+            }
+          }
+        }
+      } catch {
+        /* ignore corrupted persisted cache */
+      } finally {
+        storageHydrated = true;
+      }
+    })();
+  }
+  await storageHydrationPromise;
+}
+
+function schedulePersistRoutesCache(): void {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    void (async () => {
+      const storage = await resolveStorage();
+      if (!storage) return;
+      try {
+        const now = Date.now();
+        const entries = Array.from(routesCache.entries())
+          .filter(([, entry]) => now - entry.timestamp < CACHE_TTL_MS)
+          .slice(-MAX_PERSISTED_ROUTES);
+        await storage.setItem(ROUTE_STORAGE_KEY, JSON.stringify(entries));
+      } catch {
+        /* ignore storage quota errors */
+      }
+    })();
+  }, 1500);
+}
 
 /**
  * Decodifica uma encoded polyline do Google Maps em uma lista de coordenadas { latitude, longitude }
@@ -65,21 +154,19 @@ export async function computeRoute(
   origin: { latitude: number; longitude: number },
   destination: { latitude: number; longitude: number }
 ): Promise<RouteComputationResult | null> {
-  // Arredonda coordenadas para ~100m para chave de cache
+  await ensureStorageHydrated();
+
+  // Arredonda coordenadas para ~110m para chave de cache compartilhada com o backend
   const cacheKey = `${origin.latitude.toFixed(3)},${origin.longitude.toFixed(3)}->${destination.latitude.toFixed(3)},${destination.longitude.toFixed(3)}`;
   const cached = routesCache.get(cacheKey);
 
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-    void MobileApiUsageTracker.record({
-      provider: 'google',
-      service: 'google_routes',
-      operation: 'compute_routes_v2',
-      units: 1,
-      status: 'SUCCESS',
-      cache_hit: true,
-      module_source: 'mobile_map_navigation',
-    });
     return cached.result;
+  }
+
+  const blockedUntil = failedRoutesCooldown.get(cacheKey);
+  if (blockedUntil && Date.now() < blockedUntil) {
+    return null;
   }
 
   const pending = inFlightRoutes.get(cacheKey);
@@ -128,6 +215,7 @@ async function requestRoute(
 
     if (!response.ok) {
       const errText = await response.text();
+      failedRoutesCooldown.set(cacheKey, Date.now() + ERROR_COOLDOWN_MS);
       console.warn('[RoutesService] Erro da API Google Routes:', response.status, errText);
       void MobileApiUsageTracker.record({
         provider: 'google',
@@ -145,6 +233,7 @@ async function requestRoute(
 
     const data = await response.json();
     if (!data.routes || data.routes.length === 0) {
+      failedRoutesCooldown.set(cacheKey, Date.now() + ERROR_COOLDOWN_MS);
       return null;
     }
 
@@ -163,7 +252,9 @@ async function requestRoute(
       coordinates,
     };
 
+    failedRoutesCooldown.delete(cacheKey);
     routesCache.set(cacheKey, { result, timestamp: Date.now() });
+    schedulePersistRoutesCache();
 
     void MobileApiUsageTracker.record({
       provider: 'google',
@@ -178,6 +269,7 @@ async function requestRoute(
 
     return result;
   } catch (error) {
+    failedRoutesCooldown.set(cacheKey, Date.now() + ERROR_COOLDOWN_MS);
     console.warn('[RoutesService] Falha na requisição computeRoutes:', error);
     void MobileApiUsageTracker.record({
       provider: 'google',

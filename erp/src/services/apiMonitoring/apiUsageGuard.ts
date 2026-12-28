@@ -12,7 +12,8 @@ interface CircuitBreakerTracker {
 
 const circuitBreakers: Record<string, CircuitBreakerTracker> = {};
 const checkCache: Record<string, { result: GuardCheckResult; cachedAt: number }> = {};
-const CACHE_TTL_MS = 30000; // 30 segundos para validação rápida sem sobrecarregar
+const inFlightChecks = new Map<string, Promise<GuardCheckResult>>();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos para evitar consultas repetidas ao Supabase; circuit breaker segue em tempo real
 
 export class ApiUsageGuard {
   /**
@@ -72,98 +73,112 @@ export class ApiUsageGuard {
     // Registrar timestamp desta verificação
     cb.timestamps.push(now);
 
-    // 2. Verificar cache recente de checagem de cota
+    // 2. Verificar cache recente ou consulta simultânea em andamento
     const cached = checkCache[serviceId];
     if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
       return cached.result;
     }
 
-    // 3. Avaliar limites mensais configurados
-    if (!config.enabled) {
-      const res: GuardCheckResult = {
-        allowed: false,
-        status: 'BLOCKED',
-        reason: `A integração ${config.service_name} está desativada nas configurações administrativas.`,
-      };
-      checkCache[serviceId] = { result: res, cachedAt: now };
-      return res;
+    const pending = inFlightChecks.get(serviceId);
+    if (pending) {
+      return pending;
     }
 
-    const env = ApiUsageTracker.getCurrentEnvironment();
+    const checkPromise = (async (): Promise<GuardCheckResult> => {
+      // 3. Avaliar limites mensais configurados
+      if (!config.enabled) {
+        const res: GuardCheckResult = {
+          allowed: false,
+          status: 'BLOCKED',
+          reason: `A integração ${config.service_name} está desativada nas configurações administrativas.`,
+        };
+        checkCache[serviceId] = { result: res, cachedAt: now };
+        return res;
+      }
 
-    // O guarda local é apenas pré-validação. A cota autoritativa é verificada
-    // pelo proxy de servidor, que reserva e registra custos com service role.
-    const currentUsage = await ApiUsageTracker.getCurrentMonthUsage(serviceId, env);
-    const limit = config.monthly_limit || 10000;
-    const usagePercent = limit > 0 ? (currentUsage / limit) * 100 : 0;
+      const env = ApiUsageTracker.getCurrentEnvironment();
 
-    let result: GuardCheckResult = {
-      allowed: true,
-      status: 'ALLOW',
-      usagePercent: Number(usagePercent.toFixed(1)),
-    };
+      // O guarda local é apenas pré-validação. A cota autoritativa é verificada
+      // pelo proxy de servidor, que reserva e registra custos com service role.
+      const currentUsage = await ApiUsageTracker.getCurrentMonthUsage(serviceId, env);
+      const limit = config.monthly_limit || 10000;
+      const usagePercent = limit > 0 ? (currentUsage / limit) * 100 : 0;
 
-    // Trava financeira de orçamento mensal para serviços de IA.
-    if (config.max_monthly_budget_brl && config.max_monthly_budget_brl > 0) {
-      const estimatedCostBrl = currentUsage * (config.price_per_unit || 0.01);
-      if (estimatedCostBrl >= config.max_monthly_budget_brl * (config.hard_limit / 100)) {
-        if (config.block_on_hard_limit) {
-          const res: GuardCheckResult = {
+      let result: GuardCheckResult = {
+        allowed: true,
+        status: 'ALLOW',
+        usagePercent: Number(usagePercent.toFixed(1)),
+      };
+
+      // Trava financeira de orçamento mensal para serviços de IA.
+      if (config.max_monthly_budget_brl && config.max_monthly_budget_brl > 0) {
+        const estimatedCostBrl = currentUsage * (config.price_per_unit || 0.01);
+        if (estimatedCostBrl >= config.max_monthly_budget_brl * (config.hard_limit / 100)) {
+          if (config.block_on_hard_limit) {
+            const res: GuardCheckResult = {
+              allowed: false,
+              status: 'BLOCKED',
+              usagePercent: Number(usagePercent.toFixed(1)),
+              reason: `Trava de Cota e Economia Ativada: O consumo acumulado da IA (${config.service_name}) atingiu o teto limite financeiro de R$ ${config.max_monthly_budget_brl.toFixed(2)}/mês. Novas chamadas foram bloqueadas para evitar custos.`,
+            };
+            checkCache[serviceId] = { result: res, cachedAt: now };
+            return res;
+          }
+        }
+      }
+
+      // Regra de Hard Limit por Requisições
+      if (usagePercent >= config.hard_limit) {
+        if (config.criticality === 'CRITICAL') {
+          // Serviços críticos (ex: SEFAZ fiscal) NUNCA são bloqueados
+          result = {
+            allowed: true,
+            status: 'CRITICAL',
+            usagePercent: Number(usagePercent.toFixed(1)),
+            reason: `Atenção máxima: ${config.service_name} atingiu ${usagePercent.toFixed(1)}% do limite. Permitido por ser serviço fiscal crítico.`,
+          };
+        } else if (config.block_on_hard_limit) {
+          // Bloqueio preventivo para evitar cobrança
+          result = {
             allowed: false,
             status: 'BLOCKED',
             usagePercent: Number(usagePercent.toFixed(1)),
-            reason: `Trava de Cota e Economia Ativada: O consumo acumulado da IA (${config.service_name}) atingiu o teto limite financeiro de R$ ${config.max_monthly_budget_brl.toFixed(2)}/mês. Novas chamadas foram bloqueadas para evitar custos.`,
+            reason: `Limite de segurança atingido (${usagePercent.toFixed(1)}% de ${limit} chamadas). Chamadas bloqueadas para evitar custos.`,
           };
-          checkCache[serviceId] = { result: res, cachedAt: now };
-          return res;
+        } else {
+          result = {
+            allowed: true,
+            status: 'CRITICAL',
+            usagePercent: Number(usagePercent.toFixed(1)),
+            reason: `Consumo crítico (${usagePercent.toFixed(1)}%).`,
+          };
         }
-      }
-    }
-
-    // Regra de Hard Limit por Requisições
-    if (usagePercent >= config.hard_limit) {
-      if (config.criticality === 'CRITICAL') {
-        // Serviços críticos (ex: SEFAZ fiscal) NUNCA são bloqueados
+      } else if (usagePercent >= config.critical_threshold) {
         result = {
           allowed: true,
           status: 'CRITICAL',
           usagePercent: Number(usagePercent.toFixed(1)),
-          reason: `Atenção máxima: ${config.service_name} atingiu ${usagePercent.toFixed(1)}% do limite. Permitido por ser serviço fiscal crítico.`,
+          reason: `Consumo atingiu nível crítico de ${usagePercent.toFixed(1)}%.`,
         };
-      } else if (config.block_on_hard_limit) {
-        // Bloqueio preventivo para evitar cobrança
-        result = {
-          allowed: false,
-          status: 'BLOCKED',
-          usagePercent: Number(usagePercent.toFixed(1)),
-          reason: `Limite de segurança atingido (${usagePercent.toFixed(1)}% de ${limit} chamadas). Chamadas bloqueadas para evitar custos.`,
-        };
-      } else {
+      } else if (usagePercent >= config.warning_threshold) {
         result = {
           allowed: true,
-          status: 'CRITICAL',
+          status: 'WARNING',
           usagePercent: Number(usagePercent.toFixed(1)),
-          reason: `Consumo crítico (${usagePercent.toFixed(1)}%).`,
+          reason: `Consumo em nível de atenção (${usagePercent.toFixed(1)}%).`,
         };
       }
-    } else if (usagePercent >= config.critical_threshold) {
-      result = {
-        allowed: true,
-        status: 'CRITICAL',
-        usagePercent: Number(usagePercent.toFixed(1)),
-        reason: `Consumo atingiu nível crítico de ${usagePercent.toFixed(1)}%.`,
-      };
-    } else if (usagePercent >= config.warning_threshold) {
-      result = {
-        allowed: true,
-        status: 'WARNING',
-        usagePercent: Number(usagePercent.toFixed(1)),
-        reason: `Consumo em nível de atenção (${usagePercent.toFixed(1)}%).`,
-      };
-    }
 
-    checkCache[serviceId] = { result, cachedAt: now };
-    return result;
+      checkCache[serviceId] = { result, cachedAt: now };
+      return result;
+    })();
+
+    inFlightChecks.set(serviceId, checkPromise);
+    try {
+      return await checkPromise;
+    } finally {
+      if (inFlightChecks.get(serviceId) === checkPromise) inFlightChecks.delete(serviceId);
+    }
   }
 
   private static getCircuitBreaker(serviceId: string): CircuitBreakerTracker {
@@ -182,8 +197,10 @@ export class ApiUsageGuard {
   public static clearCache(serviceId?: string) {
     if (serviceId) {
       delete checkCache[serviceId];
+      inFlightChecks.delete(serviceId);
     } else {
       Object.keys(checkCache).forEach((k) => delete checkCache[k]);
+      inFlightChecks.clear();
     }
   }
 }

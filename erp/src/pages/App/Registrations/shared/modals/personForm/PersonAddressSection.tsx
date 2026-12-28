@@ -258,6 +258,7 @@ export const PersonAddressSection: React.FC<PersonAddressSectionProps> = ({
               neighborhood: formData.fullAddress?.neighborhood || '',
               city: formData.fullAddress?.city || '',
               state: formData.fullAddress?.state || '',
+              mapsUrl: formData.fullAddress?.mapsUrl || '',
             }}
             coords={formData.fullAddress?.coords}
             placeId={formData.fullAddress?.placeId}

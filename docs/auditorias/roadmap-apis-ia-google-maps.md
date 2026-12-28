@@ -164,3 +164,36 @@ Estado inicial: amplo trabalho preexistente em ERP, mobile, API, fiscal, estoque
 - IA-06 permanece parcial no proxy e demais diagnósticos. IA-01 gravações do resumo/reserva, IA-03 contrato remoto e IA-04 Files continuam abertos. As gravações sequenciais do resumo ainda exigem preservar ordenação e deduplicação diante de conclusões tardias; não foi aplicado timeout simples que permita GENERATING tardio sobrescrever READY. Sem decisão de produto indispensável identificada, retomar esses caminhos na continuidade.
 
 Revisão exclusivamente estática do diff, caller de runtime, catch/fallback e finally da UI. Pendentes validações dinâmicas com JSON inválido contendo dados fictícios sensíveis, rejeição do gateway, ambos os temas de fallback, sucesso e liberação de loading. Nenhum teste adicionado/executado, typecheck, build, navegador, chamada real, produção, credencial, commit, deploy ou OTA. Nenhuma mudança fiscal, banco, formulário, dependência ou operação do estoquista; guia dispensado. Sem prova dinâmica, economia ou cobertura global.
+
+## Registro da execução de 28/12/2026
+
+Baseado em telemetria real de `api_usage_daily` e `api_usage_logs` (últimos 30 dias em produção: 183 chamadas `google_places` [129 autocomplete + 54 place_details], 79 `google_routes` [4 erros `PERMISSION_DENIED` em rajada], 73 `google_geocoding`; 0 cache hits registrados).
+
+### Otimizações implementadas (ERP, backend dev/prod e mobile)
+- **Google Places (`erp/src/pages/utils/maps/placesAutocomplete.ts` e `erp/src/components/shared/controls/AddressAutocompleteInput.tsx`)**:
+  - Removidas leituras/escritas 404 na tabela inexistente `public.address_cache` (eliminando 2 chamadas HTTP 404 ao Supabase por pesquisa de rua).
+  - Persistido cache de sugestões em `localStorage` (`morante_address_suggestions_cache_v1`, TTL 24h, máx. 200 entradas, chaves sem acentos) e cache negativo de 5 min para `ZERO_RESULTS` + cooldown de cota.
+  - Elevado tamanho mínimo de consulta no serviço para 3 caracteres úteis (alinhado à Seção 19 de `AGENTS.md`).
+  - Fechamento correto da sessão `AutocompleteSessionToken` via `PlacesService.getDetails` com `fields: ['address_components', 'formatted_address', 'geometry']` (Essentials/Basic Data) e fallback para `Geocoder`, evitando cobrança avulsa por tecla (`Autocomplete Per Request`) + `Geocoding` separado.
+  - Corrigido o seeding de `geocodeCache` ao selecionar endereço (removido sufixo `, Brasil` divergente de `buildGeocodeCandidateQueries`), permitindo cache hit imediato no Geocoding após seleção no Autocomplete.
+  - Removido disparo automático de `scheduleSearch(value)` no `onFocus` de `AddressAutocompleteInput` quando o campo já estava preenchido/selecionado.
+- **Google Geocoding (`erp/src/pages/utils/maps/addressGeocoding.ts`, `AddressVerificationMap.tsx`, `PersonAddressSection.tsx`, `CustomDeliveryAddressFields.tsx`)**:
+  - Normalização de chave de cache sem acentos e sem sufixo `, brasil`/`, brazil`; adicionado cache negativo de 5 min para `ZERO_RESULTS` e cooldown de 5 min em erro de cota.
+  - `PersonAddressSection` e `CustomDeliveryAddressFields` agora passam `mapsUrl` ao `AddressVerificationMap`, permitindo extração local de coordenadas sem chamar Geocoding API.
+  - `AddressVerificationMap` consulta cache local imediatamente antes do timer, exige mínimo de 3 caracteres na rua / 2 na cidade, cancela efeitos obsoletos, deduplica pela chave estável e aumenta o debounce de 800 ms para 1.800 ms (eliminando rajadas de 3–4 geocodes enquanto o operador digita o número da casa).
+- **Google Routes (`erp/src/pages/utils/maps/routeCalculation.ts`, `DeliveryMap.tsx`, `estimatedDeliveryTimeForPrint.ts`, `erp/api/_lib/secureIntegrations/handlers/googleRoutesHandler.ts`, `erp/server/secure-api/secure-integrations.cjs`, `mobile/src/features/logistics/services/googleRoutesService.ts`, `mobile/src/features/logistics/hooks/useRoutesApi.ts`)**:
+  - Adicionado `routingPreference: 'TRAFFIC_UNAWARE'` explícito no ERP (garantindo tier Essentials) e arredondamento de chave para 3 casas decimais (~110 m), alinhado ao backend e ao mobile.
+  - Adicionada opção `includePath: false` para omitir geometria (`path`/`polyline`) em `DeliveryMap` e `estimatedDeliveryTimeForPrint`.
+  - Removido loop automático em `DeliveryMap` que consultava a Routes API para todos os marcadores sem estimativa ao abrir o mapa; agora hidrata gratuitamente do cache local e calcula sob demanda somente ao clicar em um marcador sem distância/duração.
+  - Corrigido o payload upstream de `handleGoogleRoutes` (`origin`/`destination` no formato `Waypoint` `{ location: { latLng: { latitude, longitude } } }`), adicionado cache server-side de 6 horas, deduplicação in-flight, suporte a `includePolyline: false` e recompilação de `erp/server/secure-api/secure-integrations.cjs` (dev + prod).
+  - Adicionado fallback automático para `/api/google-routes` no ERP quando o SDK do navegador retorna `PERMISSION_DENIED` + cooldown de erro/cota.
+  - No mobile (`googleRoutesService.ts` e `useRoutesApi.ts`): persistência do cache de rotas em `AsyncStorage` (TTL 6h, máx. 100 rotas), cooldown de 60 s por chave em falhas de rede, remoção de gravação no Supabase em cache hit local e intervalo mínimo entre reconsultas ao mesmo destino ampliado para 2 min.
+- **CEP e Guarda de Cota (`erp/src/pages/utils/maps/cepService.ts`, `erp/src/services/apiMonitoring/apiUsageGuard.ts`)**:
+  - Cache persistido de 7 dias em `localStorage`, deduplicação in-flight, validação de 8 dígitos e timeout de 8 s em `getAddressByCep`.
+  - Cache de verificação mensal do `ApiUsageGuard` ampliado de 30 s para 5 min com deduplicação in-flight, reduzindo consultas repetidas em `api_usage_daily` no Supabase (mantendo o circuit breaker em memória em tempo real).
+
+### Planos e ideias pendentes para próximas rodadas
+- **Cache compartilhado entre dispositivos (opcional, se volume mensal crescer):** criar tabela/cache compartilhado no backend ou Edge para rotas (`origin->destination`) e geocoding, reduzindo chamadas entre operadores diferentes no mesmo dia.
+- **Google Maps JS key / PERMISSION_DENIED no navegador:** conferir no Google Cloud Console se a chave `VITE_GOOGLE_MAPS_API_KEY` tem a **Routes API** habilitada e restrição de referer compatível (o fallback server-side já mitiga o erro em runtime).
+- **Paridade de revisão IA (`IA-01`, `IA-03`, `IA-04`, `IA-06`):** seguir os itens abertos já listados nas seções anteriores deste roadmap.
+- **Publicação OTA do app mobile:** pendente de solicitação explícita do usuário para distribuir as melhorias de `mobile/` aos dispositivos.

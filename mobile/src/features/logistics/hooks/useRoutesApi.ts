@@ -48,7 +48,7 @@ export function useRoutesApi({ origin, destination, enabled = true }: Props) {
 
     const sameDestination = lastFetchedRef.current.destKey === destinationKey;
     const elapsedSinceLastFetch = Date.now() - lastFetchedRef.current.timestamp;
-    const minIntervalMs = 60_000;
+    const minIntervalMs = 120_000;
     const delayMs = sameDestination && elapsedSinceLastFetch < minIntervalMs
       ? minIntervalMs - elapsedSinceLastFetch
       : 1_500;

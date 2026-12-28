@@ -4,8 +4,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import Order from '@/pages/types/order.type';
 import { getSettings } from '@/pages/utils/settingsService';
 import {
-  getNeighborhoodCoords,
   geocodeAddress,
+  getCachedRouteViaGoogleMaps,
   calculateRouteViaGoogleMaps,
 } from '@/pages/utils/maps';
 
@@ -160,44 +160,48 @@ export default function DeliveryMap({ orders, onOrderClick, onOrderEdit }: Deliv
       .filter(Boolean) as RoutePoint[];
   }, [orders, geocodedPoints, routeInfo]);
 
-  // Fetch routing info from Google Maps
+  // Hidrata distância/duração apenas do cache local (0 chamadas pagas ao abrir o mapa).
+  // Rotas ausentes são calculadas sob demanda apenas quando o usuário clica no marcador.
   useEffect(() => {
-    const fetchAllRoutes = async () => {
-      const newInfo: Record<string, { distance: string; duration: string }> = {};
-      const toFetch = points.filter((p) => {
-        if (p.distance && p.duration) return false;
-        if (routeInfo[p.id]) return false;
-        if (failedRoutes.current.has(p.id)) return false;
-        return true;
-      });
-      if (toFetch.length === 0) return;
-
-      for (const p of toFetch) {
-        try {
-          const route = await calculateRouteViaGoogleMaps(storeOrigin, [p.lng, p.lat]);
-          if (route) {
-            newInfo[p.id!] = {
-              distance: `${route.distanceKm.toFixed(1)} km`,
-              duration: `${route.durationMinutes} min`,
-            };
-          } else {
-            failedRoutes.current.add(p.id!);
-          }
-        } catch (e) {
-          failedRoutes.current.add(p.id!);
-          console.warn(`Erro ao calcular rota via Google Maps para ${p.id}:`, e);
-        }
+    const cachedUpdates: Record<string, { distance: string; duration: string }> = {};
+    for (const p of points) {
+      if ((p.distance && p.duration) || routeInfo[p.id]) continue;
+      const cached = getCachedRouteViaGoogleMaps(storeOrigin, [p.lng, p.lat], { includePath: false });
+      if (cached) {
+        cachedUpdates[p.id] = {
+          distance: `${cached.distanceKm.toFixed(1)} km`,
+          duration: `${cached.durationMinutes} min`,
+        };
       }
-      if (Object.keys(newInfo).length > 0) {
-        setRouteInfo((prev) => ({ ...prev, ...newInfo }));
-      }
-    };
-
-    if (points.length > 0) {
-      fetchAllRoutes();
+    }
+    if (Object.keys(cachedUpdates).length > 0) {
+      setRouteInfo((prev) => ({ ...prev, ...cachedUpdates }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, storeOrigin[0], storeOrigin[1]]);
+
+  const requestRouteOnDemand = async (p: RoutePoint) => {
+    if ((p.distance && p.duration) || routeInfo[p.id] || failedRoutes.current.has(p.id)) return;
+    try {
+      const route = await calculateRouteViaGoogleMaps(storeOrigin, [p.lng, p.lat], undefined, {
+        includePath: false,
+      });
+      if (route) {
+        setRouteInfo((prev) => ({
+          ...prev,
+          [p.id]: {
+            distance: `${route.distanceKm.toFixed(1)} km`,
+            duration: `${route.durationMinutes} min`,
+          },
+        }));
+      } else {
+        failedRoutes.current.add(p.id);
+      }
+    } catch (e) {
+      failedRoutes.current.add(p.id);
+      console.warn(`Erro ao calcular rota via Google Maps para ${p.id}:`, e);
+    }
+  };
 
   useEffect(() => {
     if (!mapContainer.current) return;
@@ -386,6 +390,12 @@ export default function DeliveryMap({ orders, onOrderClick, onOrderEdit }: Deliv
                     }
                 </div>
             `;
+
+      if (!info && !failedRoutes.current.has(p.id)) {
+        el.addEventListener('click', () => {
+          void requestRouteOnDemand(p);
+        });
+      }
 
       const m = new maplibregl.Marker({ element: el })
         .setLngLat([p.lng, p.lat])

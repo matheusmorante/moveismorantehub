@@ -14,13 +14,26 @@ vi.mock('@/services/apiMonitoring/apiUsageTracker', () => ({
   ApiUsageTracker: { record: usageRecord },
 }));
 
-import { autoCalculateRouteDistance, searchAddressSuggestions, clearRouteCache } from '../maps';
+import {
+  autoCalculateRouteDistance,
+  calculateRouteViaGoogleMaps,
+  searchAddressSuggestions,
+  fetchPlaceDetails,
+  geocodeAddress,
+  getAddressByCep,
+  clearRouteCache,
+  clearPlacesCache,
+  clearGeocodeCache,
+} from '../maps';
 import { calculateFreightByDistance } from '../shippingPricing';
 
 describe('fluxo de endereço e logística com Google Maps', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VITE_GOOGLE_MAPS_API_KEY', 'test-google-maps-key');
     clearRouteCache();
+    clearPlacesCache();
+    clearGeocodeCache();
     getSettings.mockReturnValue({
       googleMapsApiKey: 'test-google-maps-key',
       storeOriginCoords: [-49.17, -25.35],
@@ -319,22 +332,17 @@ describe('fluxo de endereço e logística com Google Maps', () => {
     expect(geocodeCalled).toBe(false);
   });
 
-  it('recupera com sucesso via fallback sem bairro quando a query com bairro informal falha', async () => {
+  it('busca a rua pelo endereço principal sem incluir bairro informal na consulta', async () => {
     const executedQueries: string[] = [];
     const maps = {
       places: {},
       Geocoder: class {
         geocode(req: any, callback: (results: unknown[], status: string) => void) {
           executedQueries.push(req.address);
-          // Simula falha na query que contém o bairro informal "Loteamento Não Oficial"
-          if (req.address.includes('Loteamento Não Oficial')) {
-            callback([], 'ZERO_RESULTS');
-          } else {
-            callback(
-              [{ geometry: { location: { lng: () => -49.21, lat: () => -25.38 } } }],
-              'OK'
-            );
-          }
+          callback(
+            [{ geometry: { location: { lng: () => -49.21, lat: () => -25.38 } } }],
+            'OK'
+          );
         }
       },
       importLibrary: vi.fn(async () => ({
@@ -368,9 +376,9 @@ describe('fluxo de endereço e logística com Google Maps', () => {
 
     expect(result).not.toBeNull();
     expect(result?.distanceKm).toBe(7.5);
-    expect(executedQueries.length).toBeGreaterThan(1);
-    expect(executedQueries[0]).toContain('Loteamento Não Oficial');
-    expect(executedQueries.some((q) => !q.includes('Loteamento Não Oficial') && q.includes('45'))).toBe(true);
+    expect(executedQueries).toHaveLength(1);
+    expect(executedQueries[0]).not.toContain('Loteamento Não Oficial');
+    expect(executedQueries[0]).toContain('45');
   });
 
   it('normaliza o logradouro para não duplicar o número quando já contido no nome da via', async () => {
@@ -475,5 +483,128 @@ describe('fluxo de endereço e logística com Google Maps', () => {
     expect(secondResult).not.toBeNull();
     expect(secondResult?.distanceKm).toBe(10);
     expect(computeRoutesCalls).toBe(1);
+  });
+
+  it('fecha sessão do autocomplete via PlacesService.getDetails com campos mínimos e alimenta o cache de geocodificação sem ", Brasil"', async () => {
+    const receivedTokens: unknown[] = [];
+    const receivedDetailRequests: any[] = [];
+    let geocodeCalls = 0;
+
+    class MockSessionToken {
+      id = Math.random();
+    }
+
+    const maps = {
+      Geocoder: class {
+        geocode() {
+          geocodeCalls += 1;
+        }
+      },
+      importLibrary: vi.fn(async () => ({ Route: { computeRoutes: vi.fn() } })),
+      LatLng: class {
+        constructor(_lat: number, _lng: number) {}
+      },
+      places: {
+        PlacesServiceStatus: { OK: 'OK' },
+        AutocompleteSessionToken: MockSessionToken,
+        AutocompleteService: class {
+          getPlacePredictions(req: any, cb: (items: unknown[], status: string) => void) {
+            receivedTokens.push(req.sessionToken);
+            cb(
+              [{ description: 'Rua São José, Colombo - PR', place_id: 'place-session-1', types: ['route'] }],
+              'OK'
+            );
+          }
+        },
+        PlacesService: class {
+          getDetails(req: any, cb: (place: unknown, status: string) => void) {
+            receivedDetailRequests.push(req);
+            cb(
+              {
+                formatted_address: 'Rua São José, 50 - Centro, Colombo - PR, 83400-000, Brasil',
+                geometry: { location: { lng: () => -49.18, lat: () => -25.33 } },
+                address_components: [
+                  { long_name: 'Rua São José', short_name: 'R. São José', types: ['route'] },
+                  { long_name: '50', short_name: '50', types: ['street_number'] },
+                  { long_name: 'Centro', short_name: 'Centro', types: ['sublocality_level_1'] },
+                  { long_name: 'Colombo', short_name: 'Colombo', types: ['administrative_area_level_2'] },
+                  { long_name: 'Paraná', short_name: 'PR', types: ['administrative_area_level_1'] },
+                  { long_name: '83400-000', short_name: '83400-000', types: ['postal_code'] },
+                ],
+              },
+              'OK'
+            );
+          }
+        },
+      },
+    };
+    (globalThis as any).window = { google: { maps } };
+    (globalThis as any).document = { createElement: () => ({}) };
+
+    await searchAddressSuggestions('Rua São José', 'Colombo', 'PR');
+    // Não deve consultar tabela inexistente address_cache no Supabase
+    expect(supabaseFrom).not.toHaveBeenCalled();
+
+    const details = await fetchPlaceDetails('place-session-1');
+    expect(details?.coords).toEqual([-49.18, -25.33]);
+    expect(receivedDetailRequests).toHaveLength(1);
+    expect(receivedDetailRequests[0].sessionToken).toBe(receivedTokens[0]);
+    expect(receivedDetailRequests[0].fields).toEqual(['address_components', 'formatted_address', 'geometry']);
+
+    // Geocodificar o mesmo endereço logo em seguida deve acertar o cache sem chamar Geocoder!
+    const geoResult = await geocodeAddress({
+      street: 'Rua Sao Jose',
+      number: '50',
+      city: 'Colombo',
+      state: 'PR',
+    });
+    expect(geoResult?.coords).toEqual([-49.18, -25.33]);
+    expect(geocodeCalls).toBe(0);
+
+    delete (globalThis as any).document;
+  });
+
+  it('usa TRAFFIC_UNAWARE e omite path quando includePath=false', async () => {
+    const capturedRequests: any[] = [];
+    const maps = {
+      places: {},
+      Geocoder: class {},
+      importLibrary: vi.fn(async () => ({
+        Route: {
+          computeRoutes: vi.fn(async (req: any) => {
+            capturedRequests.push(req);
+            return { routes: [{ distanceMeters: 4300, durationMillis: 480000 }] };
+          }),
+        },
+      })),
+    };
+    (globalThis as any).window = { google: { maps } };
+
+    const result = await calculateRouteViaGoogleMaps([-49.17, -25.35], [-49.21, -25.37], undefined, {
+      includePath: false,
+    });
+
+    expect(result).toEqual({ distanceKm: 4.3, durationMinutes: 8, geometry: null });
+    expect(capturedRequests[0]).toMatchObject({
+      travelMode: 'DRIVING',
+      routingPreference: 'TRAFFIC_UNAWARE',
+      fields: ['distanceMeters', 'durationMillis'],
+    });
+  });
+
+  it('armazena consulta de CEP em cache e evita requisições duplicadas à BrasilAPI', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ cep: '83401000', street: 'Rua Teste', neighborhood: 'Centro', city: 'Colombo', state: 'PR' }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = await getAddressByCep('83401-000');
+    const second = await getAddressByCep('83401000');
+
+    expect(first.street).toBe('Rua Teste');
+    expect(second.street).toBe('Rua Teste');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });

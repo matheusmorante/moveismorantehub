@@ -7,7 +7,9 @@ export {
   geocodeCache,
   geocodeRequests,
   getGeocodeRequestKey,
+  getCachedGeocode,
   seedGeocodeCache,
+  clearGeocodeCache,
   normalizeStreetAndNumber,
   buildGeocodeCandidateQueries,
   geocodeAddressUncached,
@@ -17,12 +19,18 @@ export {
 
 export {
   getShippingRouteUrl,
+  getCachedRouteViaGoogleMaps,
   calculateRouteViaGoogleMaps,
   autoCalculateRouteDistance,
   clearRouteCache,
+  type CalculateRouteOptions,
   type RouteResult,
 } from './routeCalculation';
 
-export { searchAddressSuggestions, fetchPlaceDetails } from './placesAutocomplete';
+export {
+  searchAddressSuggestions,
+  fetchPlaceDetails,
+  clearPlacesCache,
+} from './placesAutocomplete';
 
 export { getAddressByCep } from './cepService';
