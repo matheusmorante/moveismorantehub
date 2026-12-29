@@ -308,7 +308,7 @@ RESPOSTA NO FORMATO JSON:
   ),
   whatsappTemplates: {
     reviewRequest:
-      '*Olá {{customerName}}!* 👋\n\nFicamos muito felizes com sua compra na Móveis Morante! \n\nPoderia nos ajudar avaliando nosso atendimento no Google? Leva menos de 1 minuto e nos ajuda muito: \n\n{{reviewUrl}}\n\nMuito obrigado!',
+      'Olá! Como foi sua última compra aqui na Móveis Morante?\n\nPoderia avaliar sua experiência e nosso atendimento? É rapidinho e nos ajuda muito! Clique aqui:\n{{reviewUrl}}',
     orderConfirmation: DEFAULT_ORDER_CONFIRMATION_TEMPLATE,
     deliveryInfo:
       '____________________\n\n*Nova venda para {{customerName}}* 📦\n\n*Vendedor:* {{seller}}\n\n{{operations}}\n\n📞 *Contato:*\n{{phone}}\n\n💰 *Total:* R$ {{totalValue}}\n\n💳 *Pagamento:*\n{{payments}}\n\n📍 *Link da localização exata:*\n{{routeUrl}}',
