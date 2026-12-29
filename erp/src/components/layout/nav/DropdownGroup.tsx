@@ -112,7 +112,7 @@ export const DropdownGroup: React.FC<DropdownGroupProps> = ({
         className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
         style={{ visibility: isExpanded ? 'visible' : 'hidden' }}
       >
-        <div className="min-h-0 overflow-hidden border-l border-slate-600 ml-2 pl-2">
+        <div className="min-h-0 overflow-hidden ml-2 pl-2">
           {children}
         </div>
       </div>

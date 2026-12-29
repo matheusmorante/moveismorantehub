@@ -144,7 +144,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
           closeOnNavigation: collapsed,
         }}
       >
-        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 py-3">
+        <nav className="scrollbar-none min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 py-3">
           {permissions.canViewDashboard && (
             <SidebarNavTooltip label="Dashboard" collapsed={collapsed}>
               <SidebarShortcut to="/" label="Dashboard" icon="bi-grid-fill" collapsed={collapsed} active={location.pathname === '/'} />

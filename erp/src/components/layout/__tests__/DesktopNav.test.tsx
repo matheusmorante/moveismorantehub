@@ -151,6 +151,11 @@ describe('DesktopNav Component', () => {
     expect(screen.getByText('Compras')).toBeTruthy();
     expect(screen.getByText('Etiquetas')).toBeTruthy();
     expect(screen.getByText('Ajuda')).toBeTruthy();
+
+    const nav = screen.getByRole('navigation');
+    expect(nav.className).toContain('overflow-y-auto');
+    expect(nav.className).toContain('scrollbar-none');
+    expect(nav.querySelector('.border-l')).toBeNull();
   });
 
   it('chama setActiveMenu ao clicar no botão do menu', () => {

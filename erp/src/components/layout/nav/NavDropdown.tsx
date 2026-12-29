@@ -150,7 +150,7 @@ export const NavDropdown: React.FC<NavDropdownProps> = ({
         <div
           id={menuKey + '-submenu'}
           className={sidebar
-            ? 'mt-1 ml-3 flex flex-col gap-1 border-l border-slate-600 py-1 pl-3 pr-1 animate-slide-up'
+            ? 'mt-1 ml-3 flex flex-col gap-1 py-1 pl-3 pr-1 animate-slide-up'
             : dropdownClass}
         >
           {submenuContent}
@@ -160,7 +160,7 @@ export const NavDropdown: React.FC<NavDropdownProps> = ({
         <div
           ref={popoverRef}
           id={menuKey + '-submenu'}
-          className="fixed z-[100001] flex flex-col gap-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-600 bg-slate-800 p-2 shadow-2xl animate-slide-up"
+          className="scrollbar-none fixed z-[100001] flex flex-col gap-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-600 bg-slate-800 p-2 shadow-2xl animate-slide-up"
           style={{
             top: popoverPosition.top,
             left: popoverPosition.left,
