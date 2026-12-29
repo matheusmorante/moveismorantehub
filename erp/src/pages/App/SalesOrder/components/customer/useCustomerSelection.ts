@@ -2,25 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import CustomerData from '@/pages/types/customerData.type';
 import Person from '@/pages/types/person.type';
 import { fetchPersonById, getRecentPeople, searchPeople } from '@/pages/utils/personService';
-import { toTitleCase } from '@/pages/utils/shared/formatters';
 import { getTestArtifactContext } from '../../../../../../../shared-utils/testing/testArtifactContext';
 import { getCustomerPhoneContactName } from '../../../../../../../shared-utils/people/customerContacts';
-import { FINAL_CONSUMER_NAME, isFinalConsumerSelection } from './customerSelectionRules';
+import {
+  EMPTY_CUSTOMER_ADDRESS,
+  FINAL_CONSUMER_NAME,
+  isFinalConsumerSelection,
+  mapPersonToCustomerData,
+} from './customerSelectionRules';
 import {
   canSearchCustomerAutocomplete,
   getCustomerSearchQuery,
   matchesCustomerSearch,
 } from '@/pages/utils/customerSearch';
 
-export const EMPTY_ADDRESS = {
-  cep: '',
-  street: '',
-  number: '',
-  complement: '',
-  neighborhood: '',
-  city: '',
-  observation: '',
-};
+export const EMPTY_ADDRESS = EMPTY_CUSTOMER_ADDRESS;
 
 export { FINAL_CONSUMER_NAME } from './customerSelectionRules';
 
@@ -215,21 +211,9 @@ export function useCustomerSelection({
   };
 
   const selectCustomer = (customer: Person) => {
-    const formattedName = toTitleCase(customer.fullName || customer.tradeName || '');
-    const legacyNoAddress = Boolean(
-      (customer.fullAddress as unknown as { noAddress?: boolean } | undefined)?.noAddress
-    );
-    setCustomerData({
-      id: customer.id,
-      fullName: formattedName,
-      phone: customer.phone || '',
-      phoneContactName: customer.phoneContactName,
-      noPhone: customer.noPhone || false,
-      noAddress: customer.noAddress || legacyNoAddress,
-      fullAddress: customer.fullAddress || EMPTY_ADDRESS,
-      additionalContacts: customer.additionalContacts || [],
-    });
-    setSearchTerm(formattedName);
+    const mapped = mapPersonToCustomerData(customer);
+    setCustomerData(mapped);
+    setSearchTerm(mapped.fullName);
     setShouldDebounceSearch(false);
     if (customer.marketingOrigin) setMarketingOrigin?.(customer.marketingOrigin);
     setIsOpen(false);

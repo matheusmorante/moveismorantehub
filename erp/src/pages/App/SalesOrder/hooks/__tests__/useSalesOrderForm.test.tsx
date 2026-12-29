@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Order from '@/pages/types/order.type';
 import { assertValidMutationScheduling } from '@/pages/utils/orderMutation/orderUpdateSchema';
-const mocks = vi.hoisted(() => ({ save: vi.fn(), update: vi.fn(), ensure: vi.fn(), generate: vi.fn(), route: vi.fn(), error: vi.fn(), success: vi.fn(), warn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), update: vi.fn(), ensure: vi.fn(), generate: vi.fn(), route: vi.fn(), fetchPersonById: vi.fn(), error: vi.fn(), success: vi.fn(), warn: vi.fn() }));
 vi.mock('@/pages/utils/orderHistoryService', async () => ({
   saveOrder: mocks.save,
   updateOrder: mocks.update,
@@ -12,6 +12,7 @@ vi.mock('@/pages/utils/orderHistoryService', async () => ({
 }));
 vi.mock('@/pages/utils/settingsService', () => ({ getSettings: () => ({ requiredFields: {} }) }));
 vi.mock('react-toastify', () => ({ toast: { error: mocks.error, success: mocks.success, warn: mocks.warn } }));
+vi.mock('@/pages/utils/personService', () => ({ fetchPersonById: mocks.fetchPersonById }));
 vi.mock('@/pages/utils/maps', () => ({ autoCalculateRouteDistance: mocks.route }));
 vi.mock('@/pages/utils/shippingPricing', () => ({ calculateFreightByDistance: (distance: number) => distance * 10 }));
 vi.mock('../items-pricing/useOrderProductSelection', () => ({ useOrderProductSelection: () => ({ handleSelectProduct: vi.fn(), handleItemChange: vi.fn() }) }));

@@ -36,6 +36,7 @@ interface Props {
   routeUrl?: string;
   isCalculatingDistance?: boolean;
   onAutoCalculateDistance?: (customAddress?: unknown, options?: DistanceCalculationOptions) => Promise<void>;
+  onRefreshCustomerData?: () => Promise<CustomerData | null>;
   sessionMemoryRef?: React.MutableRefObject<SchedulingSessionMemory | null>;
   isNewSale?: boolean;
   isSale?: boolean;
@@ -43,7 +44,7 @@ interface Props {
 
 export const OrderAppointments: React.FC<Props> = ({
   shipping, setShipping, items, customerData, errors, routeUrl, isCalculatingDistance, onAutoCalculateDistance,
-  sessionMemoryRef, isNewSale = false, isSale = false,
+  onRefreshCustomerData, sessionMemoryRef, isNewSale = false, isSale = false,
 }) => {
   const [isNewSaleFlow] = useState(isNewSale);
   const [activeAppointmentModal, setActiveAppointmentModal] = useState<{
@@ -204,12 +205,14 @@ export const OrderAppointments: React.FC<Props> = ({
     appointmentId: string,
     address?: FullAddress,
     silentSuccess = true,
+    applyToCustomerOperations = false,
   ) => {
     if (!onAutoCalculateDistance || !hasRoutableAddress(address)) return;
     void onAutoCalculateDistance(address, {
       silentSuccess,
       onCalculated: (route, freight) => updateAppointments((current) => current.map((entry) =>
-        entry.id === appointmentId
+        entry.id === appointmentId ||
+        (applyToCustomerOperations && entry.deliveryMethod === 'delivery' && entry.useCustomerAddress !== false)
           ? {
               ...entry,
               distance: route.distanceKm,
@@ -423,6 +426,7 @@ export const OrderAppointments: React.FC<Props> = ({
           }}
           updateAppointments={updateAppointments}
           autoCalculateAppointmentDistance={autoCalculateAppointmentDistance}
+          onRefreshCustomerData={onRefreshCustomerData}
         />
       )}
     </section>

@@ -16,6 +16,13 @@ import { useOrderDistanceCalculator } from '../customer-shipping/useOrderDistanc
 import { useOrderProductSelection } from '../items-pricing/useOrderProductSelection';
 import { useOrderItemHandlingByDeliveryMethod } from '../customer-shipping/useOrderItemHandlingByDeliveryMethod';
 import { useOrderAutoSave } from '../drafts/useOrderAutoSave';
+import { fetchPersonById } from '@/pages/utils/personService';
+import { withTimeout } from '../../../../../../../shared-utils/core/withTimeout';
+import { mapPersonToCustomerData } from '../../components/customer/customerSelectionRules';
+import {
+  clearRouteFromCustomerDeliveryShipping,
+  detectCustomerLinkingChange,
+} from '../customer-shipping/customerAddressRules';
 import { useOrderCustomerSelection } from '../customer-shipping/useOrderCustomerSelection';
 import { useOrderFormStepNavigation } from './useOrderFormStepNavigation';
 import { canCustomerAccessLogistics } from '../../components/customer/customerSelectionRules';
@@ -130,6 +137,36 @@ export const useSalesOrderForm = (
     setErrors,
     handleAutoCalculateDistance,
   });
+
+  const refreshCustomerData = useCallback(async () => {
+    const currentCustomer = latestState.current?.customerData;
+    const customerId = currentCustomer?.id;
+    if (!customerId) return null;
+    try {
+      const fresh = await withTimeout(
+        fetchPersonById(customerId, { bypassCache: true }),
+        10_000,
+        null,
+        'pedido:atualizar-cliente',
+      );
+      if (!fresh || !fresh.active || fresh.deleted) return null;
+      if (latestState.current?.customerData?.id !== customerId) return null;
+      const refreshed = mapPersonToCustomerData(fresh);
+      const { addressChanged, noAddressChanged } = detectCustomerLinkingChange({
+        nextCustomer: refreshed,
+        currentCustomer,
+      });
+      if (JSON.stringify(refreshed) !== JSON.stringify(currentCustomer)) {
+        setCustomerData(refreshed);
+      }
+      if (addressChanged || noAddressChanged) {
+        setShipping((previous) => clearRouteFromCustomerDeliveryShipping(previous));
+      }
+      return refreshed;
+    } catch {
+      return null;
+    }
+  }, [setCustomerData, setShipping]);
 
   const { handleSelectProduct, handleItemChange } = useOrderProductSelection(items, setItems);
 
@@ -406,6 +443,7 @@ export const useSalesOrderForm = (
     setDeliveryMethod,
     setPayments,
     handleCustomerDataChange,
+    refreshCustomerData,
     setObservation,
     handleItemChange,
     handleSelectProduct,

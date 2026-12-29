@@ -1,5 +1,121 @@
 import FullAddress from '@/pages/types/fullAddress.type';
 import CustomerData from '@/pages/types/customerData.type';
+import type Shipping from '@/pages/types/Shipping.type';
+import type { RouteResult } from '@/pages/utils/maps';
+import {
+  getOperationsFreightTotal,
+  getPrimaryOperationDistance,
+} from '../../ShippingComponents/operationFreight';
+
+const isCustomerDeliveryOperation = (
+  appointment: NonNullable<Shipping['scheduling']['appointments']>[number],
+  defaultDeliveryMethod: Shipping['deliveryMethod'],
+): boolean =>
+  (appointment.deliveryMethod || defaultDeliveryMethod) === 'delivery' &&
+  appointment.useCustomerAddress !== false;
+
+export function hasCustomerDeliveryOperation(shipping: Shipping): boolean {
+  const appointments = shipping.scheduling.appointments;
+  if (!appointments?.length) return false;
+  return appointments.some((appointment) =>
+    isCustomerDeliveryOperation(appointment, shipping.deliveryMethod),
+  );
+}
+
+/** Limpa distância e rota cacheadas das entregas que dependem do endereço do cliente. */
+export function clearRouteFromCustomerDeliveryShipping(shipping: Shipping): Shipping {
+  const appointments = shipping.scheduling.appointments;
+  const hasAppointments = Boolean(appointments?.length);
+  const nextAppointments = hasAppointments
+    ? appointments!.map((appointment) =>
+        isCustomerDeliveryOperation(appointment, shipping.deliveryMethod)
+          ? {
+              ...appointment,
+              distance: undefined,
+              durationMinutes: undefined,
+              destinationCoords: undefined,
+              routeGeoJSON: undefined,
+            }
+          : appointment,
+      )
+    : undefined;
+  const shouldClearOrderRoute = hasAppointments
+    ? appointments!.some((appointment) =>
+        isCustomerDeliveryOperation(appointment, shipping.deliveryMethod),
+      )
+    : shipping.deliveryMethod === 'delivery' && shipping.useCustomerAddress !== false;
+
+  if (!shouldClearOrderRoute) return shipping;
+
+  return {
+    ...shipping,
+    distance: hasAppointments && nextAppointments
+      ? getPrimaryOperationDistance(nextAppointments, shipping.deliveryMethod)
+      : undefined,
+    durationMinutes: undefined,
+    destinationCoords: undefined,
+    routeGeoJSON: undefined,
+    ...(hasAppointments && nextAppointments
+      ? {
+          scheduling: {
+            ...shipping.scheduling,
+            appointments: nextAppointments,
+          },
+        }
+      : {}),
+  };
+}
+
+/** Aplica a rota e o frete calculados em todas as entregas que usam o endereço do cliente. */
+export function applyRouteToCustomerDeliveryShipping(
+  shipping: Shipping,
+  route: RouteResult,
+  freight: number,
+): Shipping {
+  const appointments = shipping.scheduling.appointments;
+  if (!appointments?.length) {
+    return shipping.deliveryMethod === 'delivery' && shipping.useCustomerAddress !== false
+      ? {
+          ...shipping,
+          distance: route.distanceKm,
+          value: freight,
+          autoCalculateValue: true,
+          durationMinutes: route.durationMinutes,
+          destinationCoords: route.destinationCoords,
+          routeGeoJSON: route.routeGeoJSON,
+        }
+      : shipping;
+  }
+
+  let updatedAny = false;
+  const nextAppointments = appointments.map((appointment) => {
+    if (!isCustomerDeliveryOperation(appointment, shipping.deliveryMethod)) {
+      return appointment;
+    }
+    updatedAny = true;
+    return {
+      ...appointment,
+      distance: route.distanceKm,
+      freightValue: freight,
+      durationMinutes: route.durationMinutes,
+      destinationCoords: route.destinationCoords,
+      routeGeoJSON: route.routeGeoJSON,
+    };
+  });
+
+  if (!updatedAny) return shipping;
+
+  return {
+    ...shipping,
+    value: getOperationsFreightTotal(nextAppointments, shipping.deliveryMethod),
+    distance: getPrimaryOperationDistance(nextAppointments, shipping.deliveryMethod),
+    autoCalculateValue: true,
+    scheduling: {
+      ...shipping.scheduling,
+      appointments: nextAppointments,
+    },
+  };
+}
 
 /**
  * Verifica se um endereço possui dados mínimos preenchidos (rua, cidade, cep ou bairro).

@@ -1,7 +1,9 @@
-import React from 'react';
-import { expect, it } from 'vitest';
+import React, { useState } from 'react';
+import { expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type Shipping from '@/pages/types/Shipping.type';
+import type CustomerData from '@/pages/types/customerData.type';
+import { OrderAppointments } from '../OrderAppointments';
 import type { OrderAppointmentsTestContext } from './orderAppointmentsTestContext';
 
 export function registerOrderAppointmentsScheduleAndAddressCases({
@@ -146,5 +148,74 @@ export function registerOrderAppointmentsScheduleAndAddressCases({
 
     fireEvent.click(screen.getByRole('radio', { name: 'Retirada' }));
     expect(screen.queryByText('Frete')).toBeNull();
+  });
+
+  it('atualiza o endereço do cliente e recalcula a rota ao voltar de outro endereço para o endereço do cliente', async () => {
+    const initialCustomer: CustomerData = {
+      id: 'cliente-1',
+      fullName: 'Ana Teste',
+      phone: '41999998888',
+      noAddress: false,
+      fullAddress: {
+        street: 'Rua Antiga',
+        number: '10',
+        neighborhood: 'Centro',
+        city: 'Curitiba',
+        state: 'PR',
+        cep: '80000-000',
+        complement: '',
+        observation: '',
+      },
+    };
+    const updatedCustomer: CustomerData = {
+      ...initialCustomer,
+      fullAddress: {
+        ...initialCustomer.fullAddress,
+        street: 'Rua Nova Atualizada',
+        number: '250',
+      },
+    };
+    const onAutoCalculateDistance = vi.fn(async () => {});
+    const onRefreshCustomerData = vi.fn<() => Promise<CustomerData | null>>();
+
+    function CustomerRefreshHarness() {
+      const [shipping, setShipping] = useState(initial);
+      const [customerData, setCustomerData] = useState(initialCustomer);
+      onRefreshCustomerData.mockImplementation(async () => {
+        setCustomerData(updatedCustomer);
+        return updatedCustomer;
+      });
+      return (
+        <OrderAppointments
+          shipping={shipping}
+          setShipping={setShipping}
+          items={[
+            { orderItemId: 'line-1', description: 'Mesa', quantity: 1 },
+          ] as any}
+          customerData={customerData}
+          errors={{}}
+          onAutoCalculateDistance={onAutoCalculateDistance}
+          onRefreshCustomerData={onRefreshCustomerData}
+        />
+      );
+    }
+
+    render(<CustomerRefreshHarness />);
+    openOperation(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Avançar para Itens' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Avançar para Endereço e frete' }));
+    expect(screen.getByText(/Rua Antiga, 10/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Usar endereço diferente' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Usar o mesmo endereço do cliente' }));
+
+    await waitFor(() => {
+      expect(onRefreshCustomerData).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Rua Nova Atualizada, 250/)).toBeTruthy();
+      expect(onAutoCalculateDistance).toHaveBeenCalledWith(
+        expect.objectContaining({ street: 'Rua Nova Atualizada', number: '250' }),
+        expect.objectContaining({ silentSuccess: true }),
+      );
+    });
   });
 }

@@ -173,16 +173,21 @@ export const searchInventoryAuditEmployees = async (
     .slice(0, 5);
 };
 
-export const fetchPersonById = (id: string): Promise<Person | null> => {
+export const fetchPersonById = (
+  id: string,
+  options: { bypassCache?: boolean } = {},
+): Promise<Person | null> => {
   if (!id) return Promise.resolve(null);
 
-  const preloaded = getPreloadedPerson(id);
-  if (preloaded) {
-    return Promise.resolve(preloaded);
-  }
+  if (!options.bypassCache) {
+    const preloaded = getPreloadedPerson(id);
+    if (preloaded) {
+      return Promise.resolve(preloaded);
+    }
 
-  const existingRequest = personByIdRequests.get(id);
-  if (existingRequest) return existingRequest;
+    const existingRequest = personByIdRequests.get(id);
+    if (existingRequest) return existingRequest;
+  }
 
   const request = (async () => {
     try {
@@ -193,18 +198,22 @@ export const fetchPersonById = (id: string): Promise<Person | null> => {
         .maybeSingle();
 
       if (error || !data) return null;
-      return mapFromDB(data);
+      const mapped = mapFromDB(data);
+      setPreloadedPerson(id, mapped);
+      return mapped;
     } catch (e) {
       console.error('Erro ao buscar pessoa por ID em personService:', e);
       return null;
     }
   })();
 
-  personByIdRequests.set(id, request);
+  if (!options.bypassCache) {
+    personByIdRequests.set(id, request);
 
-  void request.finally(() => {
-    if (personByIdRequests.get(id) === request) personByIdRequests.delete(id);
-  });
+    void request.finally(() => {
+      if (personByIdRequests.get(id) === request) personByIdRequests.delete(id);
+    });
+  }
 
   return request;
 };

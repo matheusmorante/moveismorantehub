@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type React from 'react';
 import type Shipping from '@/pages/types/Shipping.type';
 import type Item from '@/pages/types/items.type';
@@ -40,7 +41,9 @@ export interface UseOrderAppointmentModalParams {
     appointmentId: string,
     address?: FullAddress,
     silentSuccess?: boolean,
+    applyToCustomerOperations?: boolean,
   ) => void;
+  onRefreshCustomerData?: () => Promise<CustomerData | null>;
 }
 
 export function formatScheduleTime(scheduling: Schedule): string {
@@ -79,7 +82,12 @@ export function useOrderAppointmentModalActions({
   onClearMemory,
   updateAppointments,
   autoCalculateAppointmentDistance,
+  onRefreshCustomerData,
 }: UseOrderAppointmentModalParams) {
+  const refreshRequestRef = useRef(0);
+  useEffect(() => () => {
+    refreshRequestRef.current += 1;
+  }, []);
   const prefix = `shipping_appointment_${appointment.id}_`;
   const isPickup =
     appointment.deliveryMethod === 'pickup' ||
@@ -254,6 +262,7 @@ export function useOrderAppointmentModalActions({
   };
 
   const handleSelectDeliveryMethod = (method: 'delivery' | 'pickup') => {
+    if (method === 'pickup') refreshRequestRef.current += 1;
     onClearMemory();
     const selectedAddress =
       appointment.useCustomerAddress === false
@@ -306,9 +315,7 @@ export function useOrderAppointmentModalActions({
   };
 
   const handleUseCustomerAddress = (useCustomerAddress: boolean) => {
-    const selectedAddress = useCustomerAddress
-      ? customerData?.fullAddress
-      : appointment.deliveryAddress;
+    const requestId = ++refreshRequestRef.current;
     updateCurrentAppointment(
       (entry) => ({
         ...entry,
@@ -320,10 +327,40 @@ export function useOrderAppointmentModalActions({
       }),
       { clearRoute: true },
     );
-    autoCalculateAppointmentDistance(appointment.id, selectedAddress);
+    if (!useCustomerAddress) {
+      autoCalculateAppointmentDistance(appointment.id, appointment.deliveryAddress);
+      return;
+    }
+    if (onRefreshCustomerData && customerData?.id) {
+      void onRefreshCustomerData()
+        .then((refreshed) => {
+          if (refreshRequestRef.current !== requestId) return;
+          const nextAddress = refreshed ? refreshed.fullAddress : customerData?.fullAddress;
+          const nextNoAddress = refreshed ? Boolean(refreshed.noAddress) : Boolean(customerData?.noAddress);
+          if (!nextNoAddress) {
+            autoCalculateAppointmentDistance(
+              appointment.id,
+              nextAddress,
+              true,
+              Boolean(refreshed),
+            );
+          }
+        })
+        .catch(() => {
+          if (refreshRequestRef.current !== requestId) return;
+          if (!customerData?.noAddress) {
+            autoCalculateAppointmentDistance(appointment.id, customerData?.fullAddress);
+          }
+        });
+      return;
+    }
+    if (!customerData?.noAddress) {
+      autoCalculateAppointmentDistance(appointment.id, customerData?.fullAddress);
+    }
   };
 
   const handleSaveAddress = (deliveryAddress: FullAddress) => {
+    refreshRequestRef.current += 1;
     updateCurrentAppointment(
       (entry) => ({
         ...entry,

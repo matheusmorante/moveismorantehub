@@ -18,6 +18,7 @@ interface Props {
   customerData: CustomerData;
   isCalculatingDistance?: boolean;
   onAutoCalculateDistance?: (customAddress?: unknown, options?: DistanceCalculationOptions) => Promise<void>;
+  onRefreshCustomerData?: () => Promise<CustomerData | null>;
   errors: ValidationErrors;
   orderType?: string;
   schedulingSessionRef?: React.MutableRefObject<SchedulingSessionMemory | null>;
@@ -31,6 +32,7 @@ const ShippingData = ({
   customerData,
   isCalculatingDistance,
   onAutoCalculateDistance,
+  onRefreshCustomerData,
   errors,
   orderType,
   schedulingSessionRef,
@@ -140,9 +142,30 @@ const ShippingData = ({
                         type="checkbox"
                         className="sr-only peer"
                         checked={shipping.useCustomerAddress !== false}
-                        onChange={(e) =>
-                          setShipping((prev) => ({ ...prev, useCustomerAddress: e.target.checked }))
-                        }
+                        onChange={(e) => {
+                          const nextUseCustomerAddress = e.target.checked;
+                          setShipping((prev) => ({
+                            ...prev,
+                            useCustomerAddress: nextUseCustomerAddress,
+                            ...(nextUseCustomerAddress
+                              ? {
+                                  distance: undefined,
+                                  durationMinutes: undefined,
+                                  destinationCoords: undefined,
+                                  routeGeoJSON: undefined,
+                                }
+                              : {}),
+                          }));
+                          if (nextUseCustomerAddress && onRefreshCustomerData && customerData.id) {
+                            void onRefreshCustomerData().then((refreshed) => {
+                              const nextAddr = refreshed ? refreshed.fullAddress : customerData.fullAddress;
+                              const nextNoAddr = refreshed ? Boolean(refreshed.noAddress) : Boolean(customerData.noAddress);
+                              if (!nextNoAddr && onAutoCalculateDistance) {
+                                void onAutoCalculateDistance(nextAddr, { silentSuccess: true });
+                              }
+                            });
+                          }
+                        }}
                       />
                       <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-blue-600"></div>
                     </div>
@@ -186,6 +209,7 @@ const ShippingData = ({
             routeUrl={route}
             isCalculatingDistance={isCalculatingDistance}
             onAutoCalculateDistance={onAutoCalculateDistance}
+            onRefreshCustomerData={onRefreshCustomerData}
             sessionMemoryRef={schedulingSessionRef}
             isNewSale={isNewSale}
             isSale={orderType === 'sale'}

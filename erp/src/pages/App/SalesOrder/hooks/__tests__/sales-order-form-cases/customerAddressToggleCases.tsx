@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type Order from '@/pages/types/order.type';
 import { assertValidMutationScheduling } from '@/pages/utils/orderMutation/orderUpdateSchema';
@@ -448,5 +448,155 @@ export function registerCustomerAddressToggleCases({
         }),
       }),
     );
+  });
+
+  it('recalcula distância, frete e rota das operações que usam endereço do cliente ao editar o cliente no formulário da venda', async () => {
+    mocks.route.mockResolvedValueOnce({
+      distanceKm: 7.5,
+      durationMinutes: 16,
+      destinationCoords: [-49.27, -25.42],
+      routeGeoJSON: { type: 'LineString', coordinates: [[-49.2, -25.4], [-49.27, -25.42]] },
+    });
+
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => {
+      result.current.actions.loadOrderForEditing({
+        ...valid(),
+        customerData: customerWithAddress,
+        shipping: {
+          ...valid().shipping,
+          deliveryMethod: 'delivery',
+          noAddress: false,
+          useCustomerAddress: true,
+          value: 80,
+          distance: 12,
+          destinationCoords: [-25.4, -49.2],
+          scheduling: {
+            date: '2026-11-18',
+            time: '09:00',
+            startTime: '09:00',
+            type: 'fixed',
+            appointments: [
+              {
+                id: 'op-cliente',
+                deliveryMethod: 'delivery',
+                itemIds: ['item-1'],
+                useCustomerAddress: true,
+                distance: 12,
+                freightValue: 30,
+                destinationCoords: [-25.4, -49.2],
+                scheduling: { date: '2026-11-18', time: '09:00', startTime: '09:00', type: 'fixed' },
+              },
+              {
+                id: 'op-outro',
+                deliveryMethod: 'delivery',
+                itemIds: ['item-2'],
+                useCustomerAddress: false,
+                deliveryAddress: {
+                  street: 'Rua Alternativa',
+                  number: '50',
+                  neighborhood: 'Batel',
+                  city: 'Curitiba',
+                  cep: '80000-000',
+                  complement: '',
+                  observation: '',
+                },
+                distance: 5,
+                freightValue: 50,
+                destinationCoords: [-25.5, -49.3],
+                scheduling: { date: '2026-11-18', time: '10:00', startTime: '10:00', type: 'fixed' },
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    act(() => {
+      result.current.actions.setCustomerData({
+        ...customerWithAddress,
+        fullAddress: {
+          ...customerWithAddress.fullAddress,
+          street: 'Rua Atualizada no Modal',
+          number: '999',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.route).toHaveBeenCalledWith(
+        expect.objectContaining({ street: 'Rua Atualizada no Modal', number: '999' }),
+        expect.any(Function),
+      );
+      const appointments = result.current.state.shipping.scheduling.appointments!;
+      expect(appointments[0]).toMatchObject({
+        distance: 7.5,
+        freightValue: 75,
+        durationMinutes: 16,
+        destinationCoords: [-49.27, -25.42],
+      });
+      expect(appointments[1]).toMatchObject({
+        distance: 5,
+        freightValue: 50,
+        destinationCoords: [-25.5, -49.3],
+      });
+      expect(result.current.state.shipping.value).toBe(125);
+    });
+  });
+
+  it('refreshCustomerData busca o cliente atualizado sem cache e limpa rotas antigas quando o endereço mudou', async () => {
+    mocks.fetchPersonById.mockResolvedValueOnce({
+      ...customerWithAddress,
+      active: true,
+      deleted: false,
+      fullAddress: {
+        ...customerWithAddress.fullAddress,
+        street: 'Avenida Nova do Banco',
+        number: '321',
+      },
+    });
+
+    const { result } = renderHook(() => useSalesOrderForm());
+    act(() => {
+      result.current.actions.loadOrderForEditing({
+        ...valid(),
+        customerData: customerWithAddress,
+        shipping: {
+          ...valid().shipping,
+          deliveryMethod: 'delivery',
+          noAddress: false,
+          useCustomerAddress: true,
+          scheduling: {
+            date: '2026-11-18',
+            time: '09:00',
+            startTime: '09:00',
+            type: 'fixed',
+            appointments: [
+              {
+                id: 'op-cliente',
+                deliveryMethod: 'delivery',
+                itemIds: ['item-1'],
+                useCustomerAddress: true,
+                distance: 12,
+                freightValue: 30,
+                destinationCoords: [-25.4, -49.2],
+                scheduling: { date: '2026-11-18', time: '09:00', startTime: '09:00', type: 'fixed' },
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    let refreshed: any;
+    await act(async () => {
+      refreshed = await result.current.actions.refreshCustomerData();
+    });
+
+    expect(mocks.fetchPersonById).toHaveBeenCalledWith(customerWithAddress.id, { bypassCache: true });
+    expect(refreshed?.fullAddress.street).toBe('Avenida Nova do Banco');
+    expect(result.current.state.customerData.fullAddress.street).toBe('Avenida Nova do Banco');
+    expect(result.current.state.shipping.scheduling.appointments?.[0].distance).toBeUndefined();
+    expect(result.current.state.shipping.scheduling.appointments?.[0].destinationCoords).toBeUndefined();
   });
 }

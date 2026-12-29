@@ -2,6 +2,7 @@ import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type Order from '@/pages/types/order.type';
 import type Item from '@/pages/types/items.type';
+import type CustomerData from '@/pages/types/customerData.type';
 import type Shipping from '@/pages/types/Shipping.type';
 import type { Payment } from '@/pages/types/payments.type';
 import { validateOrder, type ValidationErrors } from '@/pages/utils/sales/validations';
@@ -18,6 +19,7 @@ interface UseSalesOrderFormActionsParams {
   setDeliveryMethod: (method: 'delivery' | 'pickup') => void;
   setPayments: React.Dispatch<React.SetStateAction<any[]>>;
   handleCustomerDataChange: (...args: any[]) => void;
+  refreshCustomerData: () => Promise<CustomerData | null>;
   setObservation: React.Dispatch<React.SetStateAction<string>>;
   handleItemChange: (...args: any[]) => void;
   handleSelectProduct: (...args: any[]) => void;
@@ -47,6 +49,7 @@ export function useSalesOrderFormActions({
   setDeliveryMethod,
   setPayments,
   handleCustomerDataChange,
+  refreshCustomerData,
   setObservation,
   handleItemChange,
   handleSelectProduct,
@@ -190,6 +193,7 @@ export function useSalesOrderFormActions({
         handleCustomerDataChange(...args);
         clearValidationErrors((key) => key.startsWith('customer_') || key === 'customer');
       },
+      refreshCustomerData,
       setObservation,
       handleItemChange: (...args: any[]) => {
         handleItemChange(...args);
@@ -245,6 +249,7 @@ export function useSalesOrderFormActions({
       setDeliveryMethod,
       setOrderPayments,
       handleCustomerDataChange,
+      refreshCustomerData,
       setOrderDate,
       setErrors,
       setObservation,

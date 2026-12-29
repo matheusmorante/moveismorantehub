@@ -53,7 +53,9 @@ export interface OrderAppointmentModalProps {
     appointmentId: string,
     address?: FullAddress,
     silentSuccess?: boolean,
+    applyToCustomerOperations?: boolean,
   ) => void;
+  onRefreshCustomerData?: () => Promise<CustomerData | null>;
 }
 
 export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
@@ -77,6 +79,7 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
   onClearMemory,
   updateAppointments,
   autoCalculateAppointmentDistance,
+  onRefreshCustomerData,
 }) => {
   const modal = useOrderAppointmentModalActions({
     appointment,
@@ -94,6 +97,7 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
     onClearMemory,
     updateAppointments,
     autoCalculateAppointmentDistance,
+    onRefreshCustomerData,
   });
 
   return createPortal(

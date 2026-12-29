@@ -73,6 +73,7 @@ export const LogisticsStepSection: React.FC<LogisticsStepSectionProps> = ({
             );
             return actions.handleAutoCalculateDistance(targetAddr, options);
           }}
+          onRefreshCustomerData={actions.refreshCustomerData}
           errors={state.errors}
           orderType={state.currentOrder.orderType}
           schedulingSessionRef={state.schedulingSessionRef}

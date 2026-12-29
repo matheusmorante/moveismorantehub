@@ -2,11 +2,17 @@ import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type CustomerData from '@/pages/types/customerData.type';
 import type Shipping from '@/pages/types/Shipping.type';
+import type { RouteResult } from '@/pages/utils/maps';
 import type { ValidationErrors } from '@/pages/utils/sales/validations';
 import {
+  applyRouteToCustomerDeliveryShipping,
+  clearRouteFromCustomerDeliveryShipping,
   computeCustomerAutoUseCustomerAddress,
   detectCustomerLinkingChange,
+  hasCustomerDeliveryOperation,
+  isCustomerNoAddress,
 } from './customerAddressRules';
+import type { DistanceCalculationOptions } from './useOrderDistanceCalculator';
 
 interface UseOrderCustomerSelectionParams {
   customerData: CustomerData;
@@ -16,7 +22,7 @@ interface UseOrderCustomerSelectionParams {
   setErrors: Dispatch<SetStateAction<ValidationErrors>>;
   handleAutoCalculateDistance: (
     customAddress?: unknown,
-    options?: { silentSuccess?: boolean }
+    options?: DistanceCalculationOptions,
   ) => Promise<void>;
 }
 
@@ -31,24 +37,35 @@ export function useOrderCustomerSelection({
   return useCallback(
     (value: SetStateAction<CustomerData>) => {
       const nextCustomer = typeof value === 'function' ? value(customerData) : value;
-      const { isCustomerLinked, isLinkingCustomer, addressChanged, customerChanged } =
+      const { isCustomerLinked, isLinkingCustomer, addressChanged, customerChanged, noAddressChanged } =
         detectCustomerLinkingChange({
           nextCustomer,
           currentCustomer: customerData,
         });
       setCustomerData(nextCustomer);
 
+      const shouldRefreshShipping = customerChanged || addressChanged || noAddressChanged;
       let nextUseCustomerAddress = shipping.useCustomerAddress;
       if (isLinkingCustomer && isCustomerLinked) {
         nextUseCustomerAddress = computeCustomerAutoUseCustomerAddress(nextCustomer);
-        setShipping((previous) => ({
-          ...previous,
-          useCustomerAddress: nextUseCustomerAddress,
-          noAddress:
-            previous.deliveryMethod === 'delivery' && nextUseCustomerAddress
-              ? false
-              : previous.noAddress,
-        }));
+      }
+
+      if ((isLinkingCustomer && isCustomerLinked) || shouldRefreshShipping) {
+        setShipping((previous) => {
+          const updated = isLinkingCustomer && isCustomerLinked
+            ? {
+                ...previous,
+                useCustomerAddress: nextUseCustomerAddress,
+                noAddress:
+                  previous.deliveryMethod === 'delivery' && nextUseCustomerAddress
+                    ? false
+                    : previous.noAddress,
+              }
+            : previous;
+          return shouldRefreshShipping
+            ? clearRouteFromCustomerDeliveryShipping(updated)
+            : updated;
+        });
       }
 
       const address = nextCustomer.fullAddress;
@@ -58,17 +75,34 @@ export function useOrderCustomerSelection({
           address?.googleMapsUrl?.trim() ||
           address?.mapsLink?.trim() ||
           (Array.isArray(address?.coords) && address.coords.length === 2) ||
-          address?.placeId?.trim()
+          address?.placeId?.trim(),
       );
       const routeAddress = hasLocation ? address : null;
+      const hasOpCustomerDelivery = hasCustomerDeliveryOperation(shipping);
+      const hasOrderCustomerDelivery =
+        !shipping.scheduling.appointments?.length &&
+        shipping.deliveryMethod === 'delivery' &&
+        nextUseCustomerAddress !== false;
+
       if (
-        (customerChanged || addressChanged) &&
+        shouldRefreshShipping &&
         nextCustomer.id &&
         routeAddress &&
-        shipping.deliveryMethod === 'delivery' &&
-        nextUseCustomerAddress !== false
+        !isCustomerNoAddress(nextCustomer) &&
+        (hasOpCustomerDelivery || hasOrderCustomerDelivery)
       ) {
-        void handleAutoCalculateDistance(routeAddress, { silentSuccess: true });
+        void handleAutoCalculateDistance(routeAddress, {
+          silentSuccess: true,
+          ...(hasOpCustomerDelivery
+            ? {
+                onCalculated: (route: RouteResult, freight: number) => {
+                  setShipping((previous) =>
+                    applyRouteToCustomerDeliveryShipping(previous, route, freight),
+                  );
+                },
+              }
+            : {}),
+        });
       }
       setErrors((previous) => {
         const next = { ...previous };
@@ -85,6 +119,6 @@ export function useOrderCustomerSelection({
       setErrors,
       setShipping,
       shipping,
-    ]
+    ],
   );
 }

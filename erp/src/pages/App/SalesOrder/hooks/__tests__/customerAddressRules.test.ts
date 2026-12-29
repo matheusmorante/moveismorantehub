@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applyRouteToCustomerDeliveryShipping,
+  clearRouteFromCustomerDeliveryShipping,
   hasInformedAddress,
   isCustomerNoAddress,
   computeCustomerAutoUseCustomerAddress,
@@ -7,6 +9,8 @@ import {
   detectCustomerLinkingChange,
 } from '../customer-shipping/customerAddressRules';
 import CustomerData from '@/pages/types/customerData.type';
+import type Shipping from '@/pages/types/Shipping.type';
+import type { RouteResult } from '@/pages/utils/maps';
 
 describe('customerAddressRules', () => {
   describe('hasInformedAddress', () => {
@@ -153,6 +157,100 @@ describe('customerAddressRules', () => {
       expect(result.addressChanged).toBe(false);
       expect(result.noAddressChanged).toBe(false);
       expect(result.isLinkingCustomer).toBe(false);
+    });
+  });
+
+  describe('sincronização das rotas nas operações ao alterar endereço do cliente', () => {
+    const baseShipping: Shipping = {
+      value: 75,
+      distance: 10,
+      durationMinutes: 20,
+      destinationCoords: [-25.4, -49.2],
+      deliveryMethod: 'delivery',
+      orderType: 'sale',
+      scheduling: {
+        date: '2026-11-18',
+        time: '09:00',
+        startTime: '09:00',
+        type: 'fixed',
+        appointments: [
+          {
+            id: 'op-customer',
+            deliveryMethod: 'delivery',
+            itemIds: ['item-1'],
+            useCustomerAddress: true,
+            distance: 10,
+            freightValue: 30,
+            durationMinutes: 20,
+            destinationCoords: [-25.4, -49.2],
+            scheduling: { date: '2026-11-18', time: '09:00', startTime: '09:00', type: 'fixed' },
+          },
+          {
+            id: 'op-custom',
+            deliveryMethod: 'delivery',
+            itemIds: ['item-2'],
+            useCustomerAddress: false,
+            deliveryAddress: {
+              street: 'Rua Alternativa',
+              number: '50',
+              neighborhood: 'Batel',
+              city: 'Curitiba',
+              cep: '80000-000',
+              complement: '',
+              observation: '',
+            },
+            distance: 15,
+            freightValue: 45,
+            durationMinutes: 25,
+            destinationCoords: [-25.5, -49.3],
+            scheduling: { date: '2026-11-18', time: '10:00', startTime: '10:00', type: 'fixed' },
+          },
+          {
+            id: 'op-pickup',
+            deliveryMethod: 'pickup',
+            itemIds: ['item-3'],
+            useCustomerAddress: true,
+            freightValue: 0,
+            scheduling: { date: '2026-11-18', time: '11:00', startTime: '11:00', type: 'fixed' },
+          },
+        ],
+      },
+    };
+
+    it('limpa rota e distância apenas nas entregas que usam o endereço do cliente', () => {
+      const updated = clearRouteFromCustomerDeliveryShipping(baseShipping);
+      const appointments = updated.scheduling.appointments!;
+
+      expect(appointments[0].distance).toBeUndefined();
+      expect(appointments[0].durationMinutes).toBeUndefined();
+      expect(appointments[0].destinationCoords).toBeUndefined();
+      expect(appointments[1]).toMatchObject({ distance: 15, freightValue: 45, destinationCoords: [-25.5, -49.3] });
+      expect(updated.distance).toBe(15);
+      expect(updated.destinationCoords).toBeUndefined();
+    });
+
+    it('aplica a nova rota e recalcula frete/distância preservando operações com endereço diferente', () => {
+      const newRoute: RouteResult = {
+        distanceKm: 6,
+        durationMinutes: 14,
+        destinationCoords: [-25.41, -49.26],
+        routeGeoJSON: { type: 'LineString', coordinates: [] },
+      };
+
+      const updated = applyRouteToCustomerDeliveryShipping(baseShipping, newRoute, 22);
+      const appointments = updated.scheduling.appointments!;
+
+      expect(appointments[0]).toMatchObject({
+        distance: 6,
+        freightValue: 22,
+        durationMinutes: 14,
+        destinationCoords: [-25.41, -49.26],
+      });
+      expect(appointments[1]).toMatchObject({ distance: 15, freightValue: 45, destinationCoords: [-25.5, -49.3] });
+      expect(appointments[2].freightValue).toBe(0);
+      expect(updated.value).toBe(67);
+      expect(updated.distance).toBe(6);
+      expect(updated.autoCalculateValue).toBe(true);
     });
   });
 });
