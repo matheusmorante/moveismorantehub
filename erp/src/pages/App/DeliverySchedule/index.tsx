@@ -16,6 +16,7 @@ const DeliverySchedule = () => {
     selectedOrder,
     openOrderDetails,
     closeOrderDetails,
+    handleMarkOrderFulfilled,
     handleShare,
     pendingOrders,
   } = useDeliverySchedule();
@@ -100,6 +101,7 @@ const DeliverySchedule = () => {
         <ScheduleCardView
           schedule={schedule}
           onOrderClick={openOrderDetails}
+          onMarkFulfilled={isStandalone ? undefined : handleMarkOrderFulfilled}
           isReadOnly={isStandalone}
           hasInitialScrolled={hasInitialScrolledCard}
           pendingOrders={pendingOrders}
