@@ -6,6 +6,7 @@
 
 ## Referências atuais
 
+- [Otimização de chamadas OpenAI compartilhadas pelo gateway e vinculação de NF-e de entrada — 28/12](historico-correcoes-2026-12-28.md#otimização-de-chamadas-openai-compartilhadas-pelo-gateway-e-vinculação-de-nf-e-de-entrada). Elimina loop N+1 de embeddings na NF-e de entrada via lote único, adiciona cache server-side/local de embeddings, `prompt_cache_key`, cache curto determinístico (mantendo classificação fiscal fora do cache e com `max_output_tokens: 2048`) e `withTimeout` fail-closed em `AiQuotaManager`; nenhuma regra tributária, XML, SEFAZ ou proibição de CC-e alterada.
 - [Rolagem por toque na aba Itens da NF de entrada no app — 23/12](historico-correcoes-2026-12-23.md#rolagem-por-toque-na-aba-itens-da-nf-de-entrada-no-app). O toque de fechar fica restrito ao fundo da modal para liberar a rolagem vertical do conteúdo em toda a largura; o fluxo de itens e o ERP permanecem inalterados.
 - [Pagamento Senff no formulário de vendas — 19/12](historico-correcoes-2026-12-19.md#pagamento-senff-no-formulário-de-vendas). Inclui as taxas informadas de 1x a 10x, preserva a classificação fiscal como crédito e registra a limitação de edição no app durante a entrega.
 - [Contatos dos clientes na lista de pedidos — 19/12](historico-correcoes-2026-12-19.md#contatos-dos-clientes-na-lista-de-pedidos). Mantém origem e dados congelados e consulta contatos quando faltam no pedido.

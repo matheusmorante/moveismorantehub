@@ -14,7 +14,137 @@ import { buildOpenAiPayload } from './core/openAiPayloadBuilder';
 import { calculateOpenAiCost } from './core/openAiCostCalculator';
 import { AiGatewayUsageLogger } from './core/aiGatewayUsageLogger';
 
+const EMBEDDING_CACHE_STORAGE_KEY = 'morante_openai_embeddings_cache_v1';
+const EMBEDDING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_MEMORY_EMBEDDINGS = 500;
+const MAX_PERSISTED_EMBEDDINGS = 40;
+const EMBEDDING_BATCH_CHUNK_SIZE = 64;
+const MAX_RESPONSE_CACHE_ENTRIES = 100;
+
+/**
+ * Operações determinísticas ou de extração estruturada elegíveis a cache curto em memória.
+ * Operações criativas (descrições livres), fiscais e geração de imagens ficam fora deste cache.
+ */
+const CACHEABLE_TEXT_OPERATIONS_TTL_MS: Record<string, number> = {
+  catalog_extract_color: 30 * 60 * 1000,
+  catalog_combo_name: 30 * 60 * 1000,
+  catalog_marketplace_title: 15 * 60 * 1000,
+  catalog_suggest_prices: 15 * 60 * 1000,
+  catalog_extract_technical_specs: 15 * 60 * 1000,
+  inbound_single_suggestion: 30 * 60 * 1000,
+  inbound_batch_suggestions: 30 * 60 * 1000,
+  parse_receipt_ai: 15 * 60 * 1000,
+};
+
+interface CachedEmbeddingEntry {
+  embedding: number[];
+  timestamp: number;
+}
+
+interface CachedResponseEntry {
+  data: unknown;
+  modelUsed: string;
+  expiresAt: number;
+}
+
+const normalizeEmbeddingKey = (text: string): string =>
+  (text || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
+const loadPersistedEmbeddingCache = (): Map<string, CachedEmbeddingEntry> => {
+  const map = new Map<string, CachedEmbeddingEntry>();
+  if (typeof window === 'undefined' || !window.localStorage) return map;
+  try {
+    const raw = window.localStorage.getItem(EMBEDDING_CACHE_STORAGE_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    if (Array.isArray(parsed)) {
+      parsed.forEach(([key, entry]: [unknown, any]) => {
+        if (
+          typeof key === 'string' &&
+          Array.isArray(entry?.embedding) &&
+          entry.embedding.length > 0 &&
+          typeof entry?.timestamp === 'number' &&
+          now - entry.timestamp < EMBEDDING_CACHE_TTL_MS
+        ) {
+          map.set(key, { embedding: entry.embedding, timestamp: entry.timestamp });
+        }
+      });
+    }
+  } catch {
+    /* ignore corrupted cache */
+  }
+  return map;
+};
+
+const embeddingCache = loadPersistedEmbeddingCache();
+const deterministicResponseCache = new Map<string, CachedResponseEntry>();
+let persistEmbeddingTimer: ReturnType<typeof setTimeout> | null = null;
+
+const schedulePersistEmbeddingCache = (): void => {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (persistEmbeddingTimer) clearTimeout(persistEmbeddingTimer);
+  persistEmbeddingTimer = setTimeout(() => {
+    try {
+      const now = Date.now();
+      const entries = Array.from(embeddingCache.entries())
+        .filter(([, entry]) => now - entry.timestamp < EMBEDDING_CACHE_TTL_MS)
+        .slice(-MAX_PERSISTED_EMBEDDINGS);
+      window.localStorage.setItem(EMBEDDING_CACHE_STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+      /* ignore quota errors */
+    }
+  }, 1000);
+};
+
+const getCachedEmbedding = (key: string): number[] | null => {
+  const entry = embeddingCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= EMBEDDING_CACHE_TTL_MS) {
+    embeddingCache.delete(key);
+    return null;
+  }
+  return entry.embedding;
+};
+
+const setCachedEmbedding = (key: string, embedding: number[]): void => {
+  if (!embeddingCache.has(key) && embeddingCache.size >= MAX_MEMORY_EMBEDDINGS) {
+    const oldestKey = embeddingCache.keys().next().value;
+    if (oldestKey) embeddingCache.delete(oldestKey);
+  }
+  embeddingCache.set(key, { embedding, timestamp: Date.now() });
+  schedulePersistEmbeddingCache();
+};
+
+const setCachedResponse = (hash: string, data: unknown, modelUsed: string, ttlMs: number): void => {
+  if (!deterministicResponseCache.has(hash) && deterministicResponseCache.size >= MAX_RESPONSE_CACHE_ENTRIES) {
+    const oldestKey = deterministicResponseCache.keys().next().value;
+    if (oldestKey) deterministicResponseCache.delete(oldestKey);
+  }
+  deterministicResponseCache.set(hash, {
+    data,
+    modelUsed,
+    expiresAt: Date.now() + ttlMs,
+  });
+};
+
 export class AiGateway {
+  public static clearCaches(): void {
+    embeddingCache.clear();
+    deterministicResponseCache.clear();
+    if (persistEmbeddingTimer) {
+      clearTimeout(persistEmbeddingTimer);
+      persistEmbeddingTimer = null;
+    }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.removeItem(EMBEDDING_CACHE_STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   /**
    * Ponto de entrada para geração de texto com GPT-6 Luna.
    * Usado para descrições, categorias, títulos, atributos e extrações leves.
@@ -48,7 +178,22 @@ export class AiGateway {
     text: string,
     moduleSource = 'general'
   ): Promise<AiResponse<number[]>> {
-    return this.execute<number[]>({
+    const startTime = Date.now();
+    const key = normalizeEmbeddingKey(text);
+    if (key) {
+      const cached = getCachedEmbedding(key);
+      if (cached) {
+        return {
+          success: true,
+          data: cached,
+          category: 'TEXT',
+          modelUsed: AI_MODELS.EMBEDDING,
+          executionTimeMs: Date.now() - startTime,
+        };
+      }
+    }
+
+    const res = await this.execute<number[]>({
       operation: 'generate_embedding',
       payload: text,
       category: 'TEXT',
@@ -56,6 +201,98 @@ export class AiGateway {
       model: AI_MODELS.EMBEDDING,
       moduleSource,
     });
+    if (res.success && key && Array.isArray(res.data) && res.data.length > 0) {
+      setCachedEmbedding(key, res.data);
+    }
+    return res;
+  }
+
+  /**
+   * Gera múltiplos embeddings em lote (1 chamada por chunk de até 64 textos),
+   * reaproveitando cache local e deduplicando textos repetidos.
+   */
+  public static async requestEmbeddingsBatch(
+    texts: string[],
+    moduleSource = 'general'
+  ): Promise<AiResponse<number[][]>> {
+    const startTime = Date.now();
+    if (!Array.isArray(texts) || texts.length === 0) {
+      return {
+        success: true,
+        data: [],
+        category: 'TEXT',
+        modelUsed: AI_MODELS.EMBEDDING,
+        executionTimeMs: 0,
+      };
+    }
+
+    const resolved: Array<number[] | null> = new Array(texts.length).fill(null);
+    const missingUniqueKeys: string[] = [];
+    const missingUniqueTexts: string[] = [];
+    const keyToIndices = new Map<string, number[]>();
+
+    texts.forEach((rawText, index) => {
+      const key = normalizeEmbeddingKey(rawText);
+      if (!key) {
+        resolved[index] = [];
+        return;
+      }
+      const cached = getCachedEmbedding(key);
+      if (cached) {
+        resolved[index] = cached;
+        return;
+      }
+      const existing = keyToIndices.get(key);
+      if (existing) {
+        existing.push(index);
+      } else {
+        keyToIndices.set(key, [index]);
+        missingUniqueKeys.push(key);
+        missingUniqueTexts.push(rawText.trim());
+      }
+    });
+
+    for (let offset = 0; offset < missingUniqueTexts.length; offset += EMBEDDING_BATCH_CHUNK_SIZE) {
+      const chunkTexts = missingUniqueTexts.slice(offset, offset + EMBEDDING_BATCH_CHUNK_SIZE);
+      const chunkKeys = missingUniqueKeys.slice(offset, offset + EMBEDDING_BATCH_CHUNK_SIZE);
+      const chunkRes = await this.execute<number[][]>({
+        operation: 'generate_embeddings_batch',
+        payload: chunkTexts,
+        category: 'TEXT',
+        tier: 'embedding',
+        model: AI_MODELS.EMBEDDING,
+        moduleSource,
+      });
+
+      if (!chunkRes.success || !Array.isArray(chunkRes.data) || chunkRes.data.length !== chunkTexts.length) {
+        return {
+          success: false,
+          errorCode: chunkRes.errorCode || 'AI_SERVICE_ERROR',
+          errorMessage: chunkRes.errorMessage || 'Falha ao gerar lote de embeddings.',
+          userFriendlyMessage:
+            chunkRes.userFriendlyMessage || 'Não foi possível gerar os embeddings em lote.',
+          category: 'TEXT',
+          modelUsed: chunkRes.modelUsed || AI_MODELS.EMBEDDING,
+        };
+      }
+
+      chunkRes.data.forEach((embedding, idx) => {
+        const key = chunkKeys[idx];
+        if (!key || !Array.isArray(embedding) || embedding.length === 0) return;
+        setCachedEmbedding(key, embedding);
+        (keyToIndices.get(key) || []).forEach((origIndex) => {
+          resolved[origIndex] = embedding;
+        });
+      });
+    }
+
+    return {
+      success: true,
+      data: resolved.map((vec) => vec || []),
+      category: 'TEXT',
+      modelUsed: AI_MODELS.EMBEDDING,
+      executionTimeMs: Date.now() - startTime,
+    };
   }
 
   /**
@@ -100,7 +337,25 @@ export class AiGateway {
       userOrSource: options.userOrSource,
       moduleSource: options.moduleSource,
     });
+    const cacheTtlMs =
+      category === 'TEXT' ? CACHEABLE_TEXT_OPERATIONS_TTL_MS[operation] : undefined;
     if (!bypassDeduplication) {
+      if (cacheTtlMs) {
+        const cached = deterministicResponseCache.get(hash);
+        if (cached && cached.expiresAt > Date.now()) {
+          return {
+            success: true,
+            data: cached.data as T,
+            category,
+            modelUsed: cached.modelUsed,
+            executionTimeMs: Date.now() - startTime,
+          };
+        }
+        if (cached) {
+          deterministicResponseCache.delete(hash);
+        }
+      }
+
       const inFlight = AiDeduplicator.getInFlightRequest<AiResponse<T>>(hash);
       if (inFlight) {
         return inFlight;
@@ -173,6 +428,10 @@ export class AiGateway {
           options.tools,
           quota.requestId
         );
+
+        if (cacheTtlMs && rawResult !== undefined) {
+          setCachedResponse(hash, rawResult, effectiveModel, cacheTtlMs);
+        }
 
         AiCircuitBreaker.recordSuccess(category);
         clearModelAiQuotaAlert(effectiveModel);
@@ -274,16 +533,19 @@ export class AiGateway {
       );
       if (json === expired) throw new Error('A consulta OpenAI excedeu o tempo de espera.');
       const durationMs = Date.now() - startFetch;
-      const parsed = parseOpenAiResponse(json, category, kind) as T;
+      const expectEmbeddingBatch = kind === 'embeddings' && Array.isArray(payload);
+      const parsed = parseOpenAiResponse(json, category, kind, expectEmbeddingBatch) as T;
       const respSize =
         typeof parsed === 'string' ? parsed.length : JSON.stringify(parsed || {}).length;
       AiLatencyTracker.endCall(callId, true, respSize);
 
+      const isServerCacheHit = Boolean(json?.cached);
       const { units, costEstimated } = calculateOpenAiCost(
         category,
         kind,
         payload,
-        json?.usage
+        json?.usage,
+        isServerCacheHit
       );
 
       AiGatewayUsageLogger.logSuccess({
@@ -296,6 +558,7 @@ export class AiGateway {
         moduleSource: resolvedModule,
         durationMs,
         preAllocRequestId,
+        cacheHit: isServerCacheHit,
       });
 
       return parsed;

@@ -105,6 +105,9 @@ export async function executeOpenAiTurnLoop(
       input,
       max_output_tokens: 2048,
       reasoning: { effort: 'low' },
+      prompt_cache_key: greetingOnly
+        ? 'morante:whatsapp_ai_agent:greeting:v1'
+        : 'morante:whatsapp_ai_agent:tools:v1',
     };
 
     if (openAiTools && openAiTools.length > 0) {

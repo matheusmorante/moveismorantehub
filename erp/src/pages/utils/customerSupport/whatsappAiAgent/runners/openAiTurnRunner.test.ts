@@ -38,6 +38,7 @@ describe('loop de ferramentas OpenAI do atendimento', () => {
     await executeOpenAiTurnLoop(options);
 
     const requestBody = JSON.parse(String(fetchOpenAi.mock.calls[0][1]?.body));
+    expect(requestBody.prompt_cache_key).toBe('morante:whatsapp_ai_agent:tools:v1');
     expect(requestBody.tools).toHaveLength(whatsappAgentToolDeclarations.length);
     for (const tool of requestBody.tools) {
       expect(tool.strict).toBe(true);
@@ -78,6 +79,7 @@ describe('loop de ferramentas OpenAI do atendimento', () => {
     expect(result.text).toContain('Você ainda quer ajuda');
     expect(executeSafeTool).not.toHaveBeenCalled();
     const requestBody = JSON.parse(String(fetchOpenAi.mock.calls[0][1]?.body));
+    expect(requestBody.prompt_cache_key).toBe('morante:whatsapp_ai_agent:greeting:v1');
     expect(requestBody.tools).toBeUndefined();
   });
 

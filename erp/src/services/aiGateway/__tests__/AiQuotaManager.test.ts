@@ -12,6 +12,7 @@ vi.mock('../../../pages/utils/supabaseConfig', () => ({
     from: vi.fn(() => ({
       select: vi.fn((_cols: any, opts?: any) => {
         const buildChain = (filters: any) => ({
+          in: vi.fn((col: string, val: any) => buildChain({ ...filters, [col]: val })),
           eq: vi.fn((col: string, val: any) => buildChain({ ...filters, [col]: val })),
           gte: vi.fn((_col: string, val: string) => {
             if (mockError) {
@@ -143,7 +144,7 @@ describe('AiQuotaManager - Cota de Preenchimento de Características (2 req/min,
     expect(mockInsertFn).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
-          provider: 'gemini',
+          provider: 'openai',
           operation: 'catalog_extract_technical_specs',
           module_source: 'characteristics_ai',
         }),

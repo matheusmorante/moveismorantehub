@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rankAndScoreCandidates } from '../inboundHybridProductScorer';
+import { clearInboundEmbeddingCache } from '../inboundEmbeddingService';
 import { extractProductFeatures, computeFeatureMatchScore } from '../inboundTextSimilarity';
+import { AiGateway } from '@/services/aiGateway/AiGateway';
 import type { SupplierProductSummary } from '../inboundSupplierProductContext';
 import type { InboundInvoiceItem } from '../inboundNfeTypes';
 
@@ -39,6 +41,12 @@ describe('inboundTextSimilarity', () => {
 });
 
 describe('inboundHybridProductScorer', () => {
+  beforeEach(() => {
+    clearInboundEmbeddingCache();
+    AiGateway.clearCaches();
+    vi.restoreAllMocks();
+  });
+
   const sampleProducts: SupplierProductSummary[] = [
     {
       id: 'prod-athenas-branco',
@@ -114,5 +122,40 @@ describe('inboundHybridProductScorer', () => {
     expect(result.topCandidate?.productId).toBe('prod-athenas-branco');
     expect(result.topCandidate?.variationId).toBe('var-branco');
     expect(result.topCandidate?.confidence).toBeGreaterThanOrEqual(80);
+  });
+
+  it('resolve embeddings em uma única chamada em lote em vez de loop N+1 quando enableEmbeddings está ativo', async () => {
+    const singleSpy = vi.spyOn(AiGateway, 'requestEmbedding');
+    const batchSpy = vi.spyOn(AiGateway, 'requestEmbeddingsBatch').mockResolvedValue({
+      success: true,
+      data: [
+        [1, 0], // nfDesc
+        [0.98, 0.02], // var-branco
+        [0.2, 0.9], // var-freijo
+        [0.1, 0.99], // prod-madrid
+      ],
+      category: 'TEXT',
+      modelUsed: 'text-embedding-3-small',
+    });
+
+    const item: InboundInvoiceItem = {
+      itemNumber: 1,
+      productCode: 'MOV-9999',
+      productDescription: 'ARMARIO QUARTO BRANCO',
+      quantity: 1,
+      unitCost: 500,
+      totalCost: 500,
+      ncm: '94035000',
+      cfop: '5102',
+      unit: 'UN',
+    };
+
+    const result = await rankAndScoreCandidates(item, sampleProducts, { enableEmbeddings: true });
+
+    expect(singleSpy).not.toHaveBeenCalled();
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(batchSpy.mock.calls[0][0]).toHaveLength(4);
+    expect(result.topCandidate?.variationId).toBe('var-branco');
+    expect(result.topCandidate?.matches.some((m) => m.includes('Similaridade semântica'))).toBe(true);
   });
 });

@@ -192,6 +192,25 @@ Baseado em telemetria real de `api_usage_daily` e `api_usage_logs` (últimos 30 
   - Cache persistido de 7 dias em `localStorage`, deduplicação in-flight, validação de 8 dígitos e timeout de 8 s em `getAddressByCep`.
   - Cache de verificação mensal do `ApiUsageGuard` ampliado de 30 s para 5 min com deduplicação in-flight, reduzindo consultas repetidas em `api_usage_daily` no Supabase (mantendo o circuit breaker em memória em tempo real).
 
+### Rodada 2 — OpenAI, embeddings em lote, prompt caching, visão, `IA-01` e proxy sticky de rotas (28/12/2026)
+- **Proxy OpenAI server-side (`erp/api/_lib/secureIntegrations/handlers/openAiHandler.ts` + bundle `erp/server/secure-api/secure-integrations.cjs`)**:
+  - Liberado `prompt_cache_key` validado (`/^[a-z0-9_.:-]{1,128}$/i`) na Responses API para ativar desconto de cache de prompt da OpenAI (`cached_tokens`).
+  - Adicionado cache server-side de embeddings (TTL 24h, até 500 textos normalizados, lote máx. 128) com deduplicação intra-lote e resolução parcial: acertos 100% em cache retornam antes de `checkAiQuotaOrReject` (zero chamadas à OpenAI e zero consultas de cota no Supabase); acertos parciais enviam à OpenAI apenas os textos inéditos.
+- **AiGateway, Payload, Parser, Custo e Cota (`erp/src/services/aiGateway/AiGateway.ts`, `openAiPayloadBuilder.ts`, `parseOpenAiResponse.ts`, `openAiCostCalculator.ts`, `aiGatewayUsageLogger.ts`, `AiQuotaManager.ts`)**:
+  - Criado `AiGateway.requestEmbeddingsBatch` (chunks de até 64 textos, deduplicação e cache local em RAM até 500 entradas + `localStorage` limitado a 40 entradas por 24h), compartilhado por `requestEmbedding`.
+  - Adicionado cache determinístico curto em memória (15–30 min, máx. 100 entradas, ignorado com `bypassDeduplication: true`) antes da reserva de cota para extrações estruturadas (`catalog_extract_color`, `catalog_combo_name`, `catalog_marketplace_title`, `catalog_suggest_prices`, `catalog_extract_technical_specs`, `inbound_single_suggestion`, `inbound_batch_suggestions`, `parse_receipt_ai`); gerações criativas, classificação fiscal e imagens permanecem fora deste cache.
+  - Dimensionado `max_output_tokens` por operação compacta sem `thinkingBudget` (preservando `2048` em chamadas com `reasoning`) e adicionado `prompt_cache_key` estável por operação/modelo.
+  - Fechada a pendência `IA-01` na reserva de cota de `AiQuotaManager`: contagens, consulta mensal e pré-alocação protegidas por `withTimeout(..., 10_000)` mantendo bloqueio fail-closed em caso de timeout.
+- **Eliminação de loop N+1 de embeddings na NF-e de entrada (`inboundEmbeddingService.ts`, `inboundHybridProductScorer.ts`)**:
+  - `rankAndScoreCandidates(..., { enableEmbeddings: true })` agora pré-carrega a descrição da NF e todos os candidatos únicos em **uma única chamada em lote** (`getOrComputeEmbeddingsBatch`) antes do laço de pontuação.
+- **Compressão de imagens de visão (`aiProductCharacteristicsService.ts`)**:
+  - `convertImageUrlsToInlineData` agora redimensiona imagens grandes no cliente para no máximo 1024px (JPEG qualidade 0,78, fallback transparente para o blob original), reduzindo payload e tokens de visão.
+- **Prompt caching no agente WhatsApp (`openAiTurnRunner.ts` + bundles `erp/server/customer-support/*.cjs`)**:
+  - Adicionado `prompt_cache_key` estável distinguindo saudação (`morante:whatsapp_ai_agent:greeting:v1`) e fluxo com ferramentas (`morante:whatsapp_ai_agent:tools:v1`).
+- **Preferência temporária pelo proxy `/api/google-routes` (`routeCalculation.ts`)**:
+  - Quando o SDK JS do navegador retorna `PERMISSION_DENIED` e o fallback `/api/google-routes` tem sucesso, o cliente memoriza a preferência pelo proxy por 1 hora (limpa em `clearRouteCache()`), evitando repetir erros `PERMISSION_DENIED` no SDK a cada novo destino e aproveitando o cache server-side de 6h diretamente.
+- **Validação e documentação fiscal:** `npm run build:support` OK; Vitest 8/8 suítes (93/93 testes) + 2 cenários de `prompt_cache_key` no `openAiTurnRunner` aprovados; impacto compartilhado documentado em `docs/fiscal/historico-correcoes-2026-12-28.md` e linkado em `docs/fiscal/README.md`.
+
 ### Planos e ideias pendentes para próximas rodadas
 - **Cache compartilhado entre dispositivos (opcional, se volume mensal crescer):** criar tabela/cache compartilhado no backend ou Edge para rotas (`origin->destination`) e geocoding, reduzindo chamadas entre operadores diferentes no mesmo dia.
 - **Google Maps JS key / PERMISSION_DENIED no navegador:** conferir no Google Cloud Console se a chave `VITE_GOOGLE_MAPS_API_KEY` tem a **Routes API** habilitada e restrição de referer compatível (o fallback server-side já mitiga o erro em runtime).

@@ -26,6 +26,7 @@ const ROUTE_CACHE_STORAGE_KEY = 'morante_route_cache_v1';
 const ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas de cache
 const ROUTE_ERROR_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutos por rota que falhou
 const ROUTE_QUOTA_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos em cota/permissão negada
+const ROUTE_SERVER_PROXY_STICKY_MS = 60 * 60 * 1000; // 1 hora usando proxy server-side após PERMISSION_DENIED no SDK
 const MAX_PERSISTED_ROUTES = 150;
 const ROUTE_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -59,6 +60,7 @@ const routeRequests = new Map<string, Promise<GoogleRouteResult | null>>();
 const routeCache = loadPersistedRouteCache();
 const failedRouteCooldown = new Map<string, number>();
 let routeQuotaBlockedUntil = 0;
+let preferServerRoutesProxyUntil = 0;
 
 let persistRouteTimer: ReturnType<typeof setTimeout> | null = null;
 const schedulePersistRouteCache = () => {
@@ -82,6 +84,7 @@ export const clearRouteCache = () => {
   routeCache.clear();
   failedRouteCooldown.clear();
   routeQuotaBlockedUntil = 0;
+  preferServerRoutesProxyUntil = 0;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       localStorage.removeItem(ROUTE_CACHE_STORAGE_KEY);
@@ -238,6 +241,27 @@ export const calculateRouteViaGoogleMaps = async (
     }
 
     const startTime = Date.now();
+    if (Date.now() < preferServerRoutesProxyUntil) {
+      const proxyResult = await fetchRouteViaServerProxy(origin, destination, includePath);
+      if (!active) return null;
+      if (proxyResult) {
+        ApiUsageTracker.record({
+          provider: 'google',
+          service: 'google_routes',
+          operation: 'compute_routes_proxy',
+          units: 1,
+          status: 'SUCCESS',
+          response_time_ms: Date.now() - startTime,
+          module_source: 'logistics',
+        });
+        failedRouteCooldown.delete(routeKey);
+        routeCache.set(routeKey, { result: proxyResult, timestamp: Date.now() });
+        schedulePersistRouteCache();
+        return proxyResult;
+      }
+      preferServerRoutesProxyUntil = 0;
+    }
+
     try {
       await loadGoogleMapsApi();
       if (!active) return null;
@@ -315,6 +339,7 @@ export const calculateRouteViaGoogleMaps = async (
         const proxyResult = await fetchRouteViaServerProxy(origin, destination, includePath);
         if (!active) return null;
         if (proxyResult) {
+          preferServerRoutesProxyUntil = Date.now() + ROUTE_SERVER_PROXY_STICKY_MS;
           ApiUsageTracker.record({
             provider: 'google',
             service: 'google_routes',

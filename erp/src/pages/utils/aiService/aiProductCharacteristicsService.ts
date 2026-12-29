@@ -14,8 +14,101 @@ import {
 
 export { buildCharacteristicsPrompt, buildDescriptiveTextPrompt };
 
+const AI_VISION_MAX_DIMENSION = 1024;
+const AI_VISION_JPEG_QUALITY = 0.78;
+const AI_VISION_REENCODE_MIN_BYTES = 220_000;
+
+function readBlobAsBase64(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const data = result.split(',')[1] || '';
+      resolve(data);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Redimensiona imagens grandes no cliente (máx. 1024px em JPEG) para reduzir
+ * consumo de tokens de visão e tamanho do payload enviado à OpenAI.
+ */
+async function optimizeImageBlobForAi(
+  blob: Blob
+): Promise<{ mimeType: string; data: string } | null> {
+  const rawBase64 = await readBlobAsBase64(blob);
+  if (!rawBase64) return null;
+
+  const fallback = {
+    mimeType: blob.type || 'image/jpeg',
+    data: rawBase64,
+  };
+
+  if (
+    typeof document === 'undefined' ||
+    typeof Image === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function' ||
+    (blob.type && !blob.type.startsWith('image/'))
+  ) {
+    return fallback;
+  }
+
+  let objectUrl: string | null = null;
+  try {
+    objectUrl = URL.createObjectURL(blob);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = reject;
+      element.src = objectUrl!;
+    });
+
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const maxSide = Math.max(width, height);
+    if (!width || !height) return fallback;
+    if (maxSide <= AI_VISION_MAX_DIMENSION && blob.size <= AI_VISION_REENCODE_MIN_BYTES) {
+      return fallback;
+    }
+
+    const scale = maxSide > AI_VISION_MAX_DIMENSION ? AI_VISION_MAX_DIMENSION / maxSide : 1;
+    const targetWidth = Math.max(1, Math.round(width * scale));
+    const targetHeight = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return fallback;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', AI_VISION_JPEG_QUALITY);
+    const compressedBase64 = dataUrl.split(',')[1] || '';
+    if (compressedBase64 && (scale < 1 || compressedBase64.length < rawBase64.length)) {
+      return {
+        mimeType: 'image/jpeg',
+        data: compressedBase64,
+      };
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  } finally {
+    if (objectUrl && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+}
+
 /**
  * Utilitário para converter URLs de imagens em inlineData (Base64) com timeout seguro
+ * e redução de resolução para economia de tokens de visão.
  */
 export async function convertImageUrlsToInlineData(
   urls: string[],
@@ -36,25 +129,9 @@ export async function convertImageUrlsToInlineData(
 
         if (!res.ok) return null;
         const blob = await res.blob();
-
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const result = String(reader.result || '');
-            const data = result.split(',')[1] || '';
-            resolve(data);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-
-        if (!base64) return null;
-        return {
-          inlineData: {
-            mimeType: blob.type || 'image/jpeg',
-            data: base64,
-          },
-        };
+        const inlineData = await optimizeImageBlobForAi(blob);
+        if (!inlineData) return null;
+        return { inlineData };
       } catch {
         return null;
       }

@@ -11,6 +11,7 @@ export interface LogSuccessOptions {
   moduleSource: string;
   durationMs: number;
   preAllocRequestId?: string;
+  cacheHit?: boolean;
 }
 
 export interface LogFailureOptions {
@@ -40,6 +41,7 @@ export class AiGatewayUsageLogger {
       moduleSource,
       durationMs,
       preAllocRequestId,
+      cacheHit,
     } = options;
 
     if (preAllocRequestId) {
@@ -53,6 +55,7 @@ export class AiGatewayUsageLogger {
           http_status: responseHttpStatus ?? 200,
           cost_estimated: costEstimated,
           response_time_ms: durationMs,
+          cache_hit: Boolean(cacheHit),
         })
         .eq('request_id', preAllocRequestId);
     } else {
@@ -66,6 +69,7 @@ export class AiGatewayUsageLogger {
         module_source: moduleSource,
         response_time_ms: durationMs,
         cost_estimated: costEstimated,
+        cache_hit: Boolean(cacheHit),
       });
     }
   }

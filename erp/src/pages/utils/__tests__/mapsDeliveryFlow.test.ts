@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getSettings, usageCheck, usageRecord, supabaseFrom } = vi.hoisted(() => ({
+const { getSettings, usageCheck, usageRecord, supabaseFrom, supabaseGetSession } = vi.hoisted(() => ({
   getSettings: vi.fn(),
   usageCheck: vi.fn(),
   usageRecord: vi.fn(),
   supabaseFrom: vi.fn(),
+  supabaseGetSession: vi.fn(),
 }));
 
 vi.mock('../settingsService', () => ({ getSettings }));
-vi.mock('../supabaseConfig', () => ({ supabase: { from: supabaseFrom } }));
+vi.mock('../supabaseConfig', () => ({
+  supabase: { from: supabaseFrom, auth: { getSession: supabaseGetSession } },
+}));
 vi.mock('@/services/apiMonitoring/apiUsageGuard', () => ({ ApiUsageGuard: { check: usageCheck } }));
 vi.mock('@/services/apiMonitoring/apiUsageTracker', () => ({
   ApiUsageTracker: { record: usageRecord },
@@ -605,6 +608,45 @@ describe('fluxo de endereço e logística com Google Maps', () => {
     expect(first.street).toBe('Rua Teste');
     expect(second.street).toBe('Rua Teste');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('memoriza preferência pelo proxy /api/google-routes após PERMISSION_DENIED no SDK JS', async () => {
+    supabaseGetSession.mockResolvedValue({
+      data: { session: { access_token: 'test-token' } },
+      error: null,
+    });
+    const computeRoutesMock = vi.fn().mockRejectedValue(new Error('PERMISSION_DENIED'));
+    const maps = {
+      places: {},
+      Geocoder: class {},
+      importLibrary: vi.fn(async () => ({ Route: { computeRoutes: computeRoutesMock } })),
+    };
+    (globalThis as any).window = { google: { maps } };
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        routes: [{ distanceMeters: 5200, duration: '600s' }],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1) Primeiro destino: tenta SDK, recebe PERMISSION_DENIED e usa proxy com sucesso
+    const first = await calculateRouteViaGoogleMaps([-49.17, -25.35], [-49.21, -25.37], undefined, {
+      includePath: false,
+    });
+    expect(first).toEqual({ distanceKm: 5.2, durationMinutes: 10, geometry: null });
+    expect(computeRoutesMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2) Segundo destino diferente: vai direto ao proxy sem repetir erro PERMISSION_DENIED no SDK
+    const second = await calculateRouteViaGoogleMaps([-49.17, -25.35], [-49.25, -25.41], undefined, {
+      includePath: false,
+    });
+    expect(second).toEqual({ distanceKm: 5.2, durationMinutes: 10, geometry: null });
+    expect(computeRoutesMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
 });

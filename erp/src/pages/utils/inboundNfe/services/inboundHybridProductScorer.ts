@@ -6,7 +6,11 @@ import {
   computeFeatureMatchScore,
   normalize,
 } from '../utils/inboundTextSimilarity';
-import { cosineSimilarity, getOrComputeEmbedding } from './inboundEmbeddingService';
+import {
+  cosineSimilarity,
+  getOrComputeEmbeddingsBatch,
+  normalizeEmbeddingText,
+} from './inboundEmbeddingService';
 
 export interface ScoredCandidate {
   candidate: InboundProductCandidate;
@@ -33,14 +37,7 @@ export async function rankAndScoreCandidates(
   const nfCode = normalize(item.productCode || '');
   const nfFeatures = extractProductFeatures(nfDesc);
 
-  let nfEmbedding: number[] | null = null;
-  if (options?.enableEmbeddings) {
-    nfEmbedding = await getOrComputeEmbedding(nfDesc);
-  }
-
-  const scoredEntries: ScoredCandidate[] = [];
-
-  for (const product of products) {
+  const flatCandidates = products.flatMap((product) => {
     const candidatesToEvaluate =
       product.variations.length > 0
         ? product.variations.map((v) => ({
@@ -50,60 +47,78 @@ export async function rankAndScoreCandidates(
           }))
         : [{ variationId: undefined, name: product.name, attributes: {} }];
 
-    for (const v of candidatesToEvaluate) {
-      const targetName = v.name || product.name;
-      const targetNorm = normalize(targetName);
-      const targetFeatures = extractProductFeatures(targetName);
+    return candidatesToEvaluate.map((v) => ({
+      productId: product.id,
+      variationId: v.variationId,
+      targetName: v.name || product.name,
+    }));
+  });
 
-      // 1. Código exato do fornecedor (prioridade máxima)
-      const isSupplierCodeMatch = Boolean(nfCode && targetNorm.includes(nfCode));
+  let embeddingsMap: Map<string, number[]> | null = null;
+  let nfEmbedding: number[] | null = null;
+  if (options?.enableEmbeddings) {
+    embeddingsMap = await getOrComputeEmbeddingsBatch([
+      nfDesc,
+      ...flatCandidates.map((entry) => entry.targetName),
+    ]);
+    nfEmbedding = embeddingsMap.get(normalizeEmbeddingText(nfDesc)) || null;
+  }
 
-      // 2. Pontuação de atributos e similaridade de nome
-      const {
-        score: featScore,
-        matches,
-        divergences,
-      } = computeFeatureMatchScore(nfFeatures, targetFeatures);
+  const scoredEntries: ScoredCandidate[] = [];
 
-      // 3. Similaridade vetorial com embeddings OpenAI
-      let embeddingBonus = 0;
-      if (nfEmbedding) {
-        const prodEmbedding = await getOrComputeEmbedding(targetName);
-        if (prodEmbedding) {
-          const sim = cosineSimilarity(nfEmbedding, prodEmbedding);
-          if (sim > 0.7) {
-            embeddingBonus = Math.round((sim - 0.7) * 100); // Até 30 pontos extras
-            matches.push(`Similaridade semântica de embedding: ${(sim * 100).toFixed(0)}%`);
-          }
+  for (const entry of flatCandidates) {
+    const { productId, variationId, targetName } = entry;
+    const targetNorm = normalize(targetName);
+    const targetFeatures = extractProductFeatures(targetName);
+
+    // 1. Código exato do fornecedor (prioridade máxima)
+    const isSupplierCodeMatch = Boolean(nfCode && targetNorm.includes(nfCode));
+
+    // 2. Pontuação de atributos e similaridade de nome
+    const {
+      score: featScore,
+      matches,
+      divergences,
+    } = computeFeatureMatchScore(nfFeatures, targetFeatures);
+
+    // 3. Similaridade vetorial com embeddings OpenAI (pré-carregados em lote)
+    let embeddingBonus = 0;
+    if (nfEmbedding && embeddingsMap) {
+      const prodEmbedding = embeddingsMap.get(normalizeEmbeddingText(targetName));
+      if (prodEmbedding) {
+        const sim = cosineSimilarity(nfEmbedding, prodEmbedding);
+        if (sim > 0.7) {
+          embeddingBonus = Math.round((sim - 0.7) * 100); // Até 30 pontos extras
+          matches.push(`Similaridade semântica de embedding: ${(sim * 100).toFixed(0)}%`);
         }
       }
-
-      // Cálculo da pontuação total e confiança
-      let totalScore = featScore + embeddingBonus;
-      if (isSupplierCodeMatch) totalScore += 1000;
-
-      // Normalizar para confiança de 60 a 99
-      let confidence = Math.min(99, Math.max(60, Math.round(55 + totalScore / 1.5)));
-      if (isSupplierCodeMatch) confidence = 99;
-
-      const reason = isSupplierCodeMatch
-        ? `Código do fornecedor (${item.productCode}) coincidente no cadastro.`
-        : matches.slice(0, 3).join('; ') || 'Compatibilidade por termos do produto.';
-
-      scoredEntries.push({
-        candidate: {
-          productId: product.id,
-          variationId: v.variationId,
-          displayName: targetName,
-          confidence,
-          reason,
-          matches,
-          divergences,
-        },
-        totalScore,
-        isSupplierCodeMatch,
-      });
     }
+
+    // Cálculo da pontuação total e confiança
+    let totalScore = featScore + embeddingBonus;
+    if (isSupplierCodeMatch) totalScore += 1000;
+
+    // Normalizar para confiança de 60 a 99
+    let confidence = Math.min(99, Math.max(60, Math.round(55 + totalScore / 1.5)));
+    if (isSupplierCodeMatch) confidence = 99;
+
+    const reason = isSupplierCodeMatch
+      ? `Código do fornecedor (${item.productCode}) coincidente no cadastro.`
+      : matches.slice(0, 3).join('; ') || 'Compatibilidade por termos do produto.';
+
+    scoredEntries.push({
+      candidate: {
+        productId,
+        variationId,
+        displayName: targetName,
+        confidence,
+        reason,
+        matches,
+        divergences,
+      },
+      totalScore,
+      isSupplierCodeMatch,
+    });
   }
 
   // Ordenar por score decrescente

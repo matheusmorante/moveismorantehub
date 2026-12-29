@@ -1,6 +1,10 @@
 import { supabase } from '../../../pages/utils/supabaseConfig';
+import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
 import { AiCategory, AiErrorCode } from '../types/aiGatewayTypes';
 import { AI_LIMITS, CHARACTERISTICS_AI_LIMITS } from '../config/aiLimitsConfig';
+
+const QUOTA_QUERY_TIMEOUT_MS = 10_000;
+const QUOTA_TIMEOUT_SENTINEL = Symbol('ai_quota_timeout');
 
 export interface QuotaReserveResult {
   allowed: boolean;
@@ -79,7 +83,16 @@ export class AiQuotaManager {
     }
 
     query = query.eq('status', 'SUCCESS').gte('created_at', options.since);
-    const { count, error } = await query;
+    const result = await withTimeout<any>(
+      Promise.resolve(query),
+      QUOTA_QUERY_TIMEOUT_MS,
+      QUOTA_TIMEOUT_SENTINEL,
+      'aiQuota:countUsage'
+    );
+    if (result === QUOTA_TIMEOUT_SENTINEL) {
+      return { count: 0, error: { message: 'Tempo limite excedido ao consultar cota de IA.' } };
+    }
+    const { count, error } = result as any;
     return { count: count || 0, error };
   }
 
@@ -211,13 +224,31 @@ export class AiQuotaManager {
 
       // 4. Validação de Limite Mensal em Reais (ex: R$ 30,00/mês para IMAGE)
       if (categoryConfig.monthlyBudgetBRL !== undefined || categoryConfig.perMonth !== undefined) {
-        const { data: monthLogs, error: monthError } = await supabase
+        const monthQuery = supabase
           .from('api_usage_logs')
           .select('cost_estimated')
           .in('provider', ['gemini', 'openai'])
           .eq('module_source', category)
           .eq('status', 'SUCCESS')
           .gte('created_at', startOfMonth);
+        const monthRes = await withTimeout<any>(
+          Promise.resolve(monthQuery),
+          QUOTA_QUERY_TIMEOUT_MS,
+          QUOTA_TIMEOUT_SENTINEL,
+          'aiQuota:monthlyUsage'
+        );
+        if (monthRes === QUOTA_TIMEOUT_SENTINEL) {
+          return {
+            allowed: false,
+            errorCode: 'AI_FAIL_CLOSED_BLOCKED',
+            errorMessage:
+              'FAIL CLOSED: Tempo limite excedido ao verificar cota mensal. Requisição bloqueada preventivamente.',
+          };
+        }
+        const { data: monthLogs, error: monthError } = monthRes as {
+          data: Array<{ cost_estimated?: number | null }> | null;
+          error: any;
+        };
 
         if (monthError) {
           console.error('[AiQuotaManager] FAIL CLOSED: Erro ao consultar cota mensal:', monthError.message);
@@ -415,22 +446,34 @@ export class AiQuotaManager {
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     const requestId = `${params.prefix}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
 
-    const { error } = await supabase.from('api_usage_logs').insert([
-      {
-        provider: 'openai',
-        service: params.service,
-        operation: params.operation,
-        units: 1,
-        status: 'SUCCESS',
-        http_status: 200,
-        module_source: params.moduleSource,
-        cost_estimated: params.costEstimated,
-        environment: isDev ? 'development' : 'production',
-        request_id: requestId,
-        created_at: new Date().toISOString(),
-      },
-    ]);
+    const insertRes = await withTimeout<any>(
+      Promise.resolve(
+        supabase.from('api_usage_logs').insert([
+          {
+            provider: 'openai',
+            service: params.service,
+            operation: params.operation,
+            units: 1,
+            status: 'SUCCESS',
+            http_status: 200,
+            module_source: params.moduleSource,
+            cost_estimated: params.costEstimated,
+            environment: isDev ? 'development' : 'production',
+            request_id: requestId,
+            created_at: new Date().toISOString(),
+          },
+        ])
+      ),
+      QUOTA_QUERY_TIMEOUT_MS,
+      QUOTA_TIMEOUT_SENTINEL,
+      'aiQuota:recordPreAllocation'
+    );
 
+    if (insertRes === QUOTA_TIMEOUT_SENTINEL) {
+      throw new Error('Tempo limite excedido ao reservar cota de IA no banco.');
+    }
+
+    const { error } = insertRes as any;
     if (error) {
       throw new Error(`Falha ao reservar cota de IA no banco: ${error.message}`);
     }

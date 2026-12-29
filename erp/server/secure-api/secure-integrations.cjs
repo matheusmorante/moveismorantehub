@@ -3446,6 +3446,76 @@ function parseOpenAiAgentResponse(response) {
 }
 
 // api/_lib/secureIntegrations/handlers/openAiHandler.ts
+var EMBEDDING_CACHE_TTL_MS = 24 * 60 * 60 * 1e3;
+var EMBEDDING_CACHE_MAX_ENTRIES = 500;
+var MAX_EMBEDDING_BATCH_SIZE = 128;
+var ALLOWED_RESPONSES_KEYS = /* @__PURE__ */ new Set([
+  "model",
+  "input",
+  "instructions",
+  "tools",
+  "tool_choice",
+  "text",
+  "reasoning",
+  "max_output_tokens",
+  "temperature",
+  "prompt_cache_key"
+]);
+var embeddingServerCache = /* @__PURE__ */ new Map();
+function normalizeEmbeddingKey(model, text) {
+  return `${model}::${text.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR")}`;
+}
+function getCachedEmbedding(key, now) {
+  const entry = embeddingServerCache.get(key);
+  if (!entry) return null;
+  if (now - entry.timestamp >= EMBEDDING_CACHE_TTL_MS) {
+    embeddingServerCache.delete(key);
+    return null;
+  }
+  return entry.embedding;
+}
+function setCachedEmbedding(key, embedding, now) {
+  if (!embeddingServerCache.has(key) && embeddingServerCache.size >= EMBEDDING_CACHE_MAX_ENTRIES) {
+    const oldestKey = embeddingServerCache.keys().next().value;
+    if (oldestKey) embeddingServerCache.delete(oldestKey);
+  }
+  embeddingServerCache.set(key, { embedding, timestamp: now });
+}
+function planEmbeddingBatch(model, input) {
+  const isSingleInput = typeof input === "string";
+  const rawInputs = isSingleInput ? [input] : input;
+  if (rawInputs.length === 0 || rawInputs.length > MAX_EMBEDDING_BATCH_SIZE) return null;
+  if (rawInputs.some((item) => typeof item !== "string" || !item.trim())) return null;
+  const now = Date.now();
+  const resolved = new Array(rawInputs.length).fill(null);
+  const missingUniqueKeys = [];
+  const missingUniqueTexts = [];
+  const keyToOriginalIndices = /* @__PURE__ */ new Map();
+  rawInputs.forEach((rawText, index) => {
+    const key = normalizeEmbeddingKey(model, rawText);
+    const cached = getCachedEmbedding(key, now);
+    if (cached) {
+      resolved[index] = cached;
+      return;
+    }
+    const existingIndices = keyToOriginalIndices.get(key);
+    if (existingIndices) {
+      existingIndices.push(index);
+    } else {
+      keyToOriginalIndices.set(key, [index]);
+      missingUniqueKeys.push(key);
+      missingUniqueTexts.push(rawText.trim());
+    }
+  });
+  return {
+    isSingleInput,
+    rawInputs,
+    resolved,
+    missingUniqueKeys,
+    missingUniqueTexts,
+    keyToOriginalIndices
+  };
+}
 async function handleOpenAi(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "M\xE9todo n\xE3o permitido." });
   const openAiApiKey = process.env.OPENAI_API_KEY?.trim();
@@ -3487,10 +3557,35 @@ async function handleOpenAi(req, res) {
   if (isChatCompletions && !Array.isArray(requestBody.messages)) {
     return res.status(400).json({ error: "Mensagens inv\xE1lidas para a OpenAI." });
   }
-  if (isResponses && Object.keys(requestBody).some(
-    (key) => !["model", "input", "instructions", "tools", "tool_choice", "text", "reasoning", "max_output_tokens", "temperature"].includes(key)
-  )) {
+  if (isResponses && Object.keys(requestBody).some((key) => !ALLOWED_RESPONSES_KEYS.has(key))) {
     return res.status(400).json({ error: "Campo n\xE3o permitido na solicita\xE7\xE3o OpenAI." });
+  }
+  if (isResponses && requestBody.prompt_cache_key !== void 0 && (typeof requestBody.prompt_cache_key !== "string" || !/^[a-z0-9_.:-]{1,128}$/i.test(requestBody.prompt_cache_key))) {
+    return res.status(400).json({ error: "Chave de cache de prompt inv\xE1lida." });
+  }
+  let embeddingPlan = null;
+  if (isEmbeddings) {
+    embeddingPlan = planEmbeddingBatch(model, requestBody.input);
+    if (!embeddingPlan) {
+      return res.status(400).json({ error: "Entrada de embedding inv\xE1lida." });
+    }
+    if (embeddingPlan.missingUniqueTexts.length === 0) {
+      return res.status(200).json({
+        object: "list",
+        data: embeddingPlan.resolved.map((embedding, index) => ({
+          object: "embedding",
+          index,
+          embedding
+        })),
+        model,
+        usage: { prompt_tokens: 0, total_tokens: 0 },
+        cached: true
+      });
+    }
+    requestBody = {
+      model,
+      input: embeddingPlan.isSingleInput && embeddingPlan.missingUniqueTexts.length === 1 ? embeddingPlan.missingUniqueTexts[0] : embeddingPlan.missingUniqueTexts
+    };
   }
   const moduleSource = typeof body.moduleSource === "string" && /^[a-z0-9_.:-]{1,80}$/i.test(body.moduleSource) ? body.moduleSource : "openai_proxy";
   const isSupportSimulator = moduleSource === "whatsapp_ai_simulator" && isResponses;
@@ -3501,7 +3596,7 @@ async function handleOpenAi(req, res) {
   const estimatedTokens = isSupportSimulator ? Math.max(
     3072,
     Math.ceil(bodySize(requestBody) / 3) + Number(requestBody.max_output_tokens || 2048)
-  ) : isEmbeddings ? 1e3 : 1500;
+  ) : isEmbeddings ? Math.max(100, Math.min(2e4, Math.ceil(bodySize(requestBody) / 3))) : 1500;
   const quota = await checkAiQuotaOrReject(
     context.userDb,
     "openai",
@@ -3560,6 +3655,33 @@ async function handleOpenAi(req, res) {
       return res.status(502).json({
         error: "A resposta foi gerada, mas o registro de consumo n\xE3o foi confirmado. Confira o hist\xF3rico antes de repetir."
       });
+    }
+    if (isEmbeddings && embeddingPlan && response.ok && Array.isArray(data?.data)) {
+      const now = Date.now();
+      const returnedRows = [...data.data].sort(
+        (a, b) => Number(a?.index ?? 0) - Number(b?.index ?? 0)
+      );
+      returnedRows.forEach((row, idx) => {
+        const key = embeddingPlan.missingUniqueKeys[idx];
+        if (!key || !Array.isArray(row?.embedding)) return;
+        setCachedEmbedding(key, row.embedding, now);
+        const targetIndices = embeddingPlan.keyToOriginalIndices.get(key) || [];
+        targetIndices.forEach((origIndex) => {
+          embeddingPlan.resolved[origIndex] = row.embedding;
+        });
+      });
+      if (embeddingPlan.resolved.every((item) => Array.isArray(item))) {
+        return res.status(response.status).json({
+          ...data,
+          object: "list",
+          model: data?.model || model,
+          data: embeddingPlan.resolved.map((embedding, index) => ({
+            object: "embedding",
+            index,
+            embedding
+          }))
+        });
+      }
     }
     return res.status(response.status).json(isAgentCompat ? parseOpenAiAgentResponse(data) : data);
   } catch {

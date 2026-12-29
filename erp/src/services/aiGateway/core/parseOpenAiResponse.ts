@@ -4,7 +4,8 @@ import type { OpenAiRequestKind } from './openAiPayloadBuilder';
 export function parseOpenAiResponse(
   json: any,
   category: AiCategory,
-  kind: OpenAiRequestKind
+  kind: OpenAiRequestKind,
+  expectEmbeddingBatch = false
 ): any {
   const emptyResponse = () => {
     const error = new Error('A OpenAI retornou uma resposta sem conteúdo utilizável.');
@@ -13,6 +14,17 @@ export function parseOpenAiResponse(
   };
 
   if (kind === 'embeddings') {
+    if (expectEmbeddingBatch) {
+      if (!Array.isArray(json?.data) || json.data.length === 0) throw emptyResponse();
+      const sorted = [...json.data].sort(
+        (a: any, b: any) => Number(a?.index ?? 0) - Number(b?.index ?? 0)
+      );
+      const embeddings = sorted.map((item: any) => item?.embedding);
+      if (embeddings.some((embedding: unknown) => !Array.isArray(embedding))) {
+        throw emptyResponse();
+      }
+      return embeddings;
+    }
     const embedding = json?.data?.[0]?.embedding;
     if (!Array.isArray(embedding)) throw emptyResponse();
     return embedding;

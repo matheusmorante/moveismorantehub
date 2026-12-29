@@ -9,6 +9,103 @@ import {
 } from '../types.js';
 import { buildOpenAiAgentRequest, parseOpenAiAgentResponse } from '../../../../../shared-utils/ai-agent/openAiAgentAdapter.js';
 
+const EMBEDDING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const EMBEDDING_CACHE_MAX_ENTRIES = 500;
+const MAX_EMBEDDING_BATCH_SIZE = 128;
+const ALLOWED_RESPONSES_KEYS = new Set([
+  'model',
+  'input',
+  'instructions',
+  'tools',
+  'tool_choice',
+  'text',
+  'reasoning',
+  'max_output_tokens',
+  'temperature',
+  'prompt_cache_key',
+]);
+
+interface CachedEmbeddingEntry {
+  embedding: number[];
+  timestamp: number;
+}
+
+const embeddingServerCache = new Map<string, CachedEmbeddingEntry>();
+
+export function clearOpenAiHandlerCaches(): void {
+  embeddingServerCache.clear();
+}
+
+function normalizeEmbeddingKey(model: string, text: string): string {
+  return `${model}::${text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')}`;
+}
+
+function getCachedEmbedding(key: string, now: number): number[] | null {
+  const entry = embeddingServerCache.get(key);
+  if (!entry) return null;
+  if (now - entry.timestamp >= EMBEDDING_CACHE_TTL_MS) {
+    embeddingServerCache.delete(key);
+    return null;
+  }
+  return entry.embedding;
+}
+
+function setCachedEmbedding(key: string, embedding: number[], now: number): void {
+  if (!embeddingServerCache.has(key) && embeddingServerCache.size >= EMBEDDING_CACHE_MAX_ENTRIES) {
+    const oldestKey = embeddingServerCache.keys().next().value;
+    if (oldestKey) embeddingServerCache.delete(oldestKey);
+  }
+  embeddingServerCache.set(key, { embedding, timestamp: now });
+}
+
+interface EmbeddingBatchPlan {
+  isSingleInput: boolean;
+  rawInputs: string[];
+  resolved: Array<number[] | null>;
+  missingUniqueKeys: string[];
+  missingUniqueTexts: string[];
+  keyToOriginalIndices: Map<string, number[]>;
+}
+
+function planEmbeddingBatch(model: string, input: string | string[]): EmbeddingBatchPlan | null {
+  const isSingleInput = typeof input === 'string';
+  const rawInputs = isSingleInput ? [input] : input;
+  if (rawInputs.length === 0 || rawInputs.length > MAX_EMBEDDING_BATCH_SIZE) return null;
+  if (rawInputs.some((item) => typeof item !== 'string' || !item.trim())) return null;
+
+  const now = Date.now();
+  const resolved: Array<number[] | null> = new Array(rawInputs.length).fill(null);
+  const missingUniqueKeys: string[] = [];
+  const missingUniqueTexts: string[] = [];
+  const keyToOriginalIndices = new Map<string, number[]>();
+
+  rawInputs.forEach((rawText, index) => {
+    const key = normalizeEmbeddingKey(model, rawText);
+    const cached = getCachedEmbedding(key, now);
+    if (cached) {
+      resolved[index] = cached;
+      return;
+    }
+    const existingIndices = keyToOriginalIndices.get(key);
+    if (existingIndices) {
+      existingIndices.push(index);
+    } else {
+      keyToOriginalIndices.set(key, [index]);
+      missingUniqueKeys.push(key);
+      missingUniqueTexts.push(rawText.trim());
+    }
+  });
+
+  return {
+    isSingleInput,
+    rawInputs,
+    resolved,
+    missingUniqueKeys,
+    missingUniqueTexts,
+    keyToOriginalIndices,
+  };
+}
+
 export async function handleOpenAi(req: VercelRequest, res: VercelResponse): Promise<unknown> {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
   const openAiApiKey = process.env.OPENAI_API_KEY?.trim();
@@ -54,13 +151,44 @@ export async function handleOpenAi(req: VercelRequest, res: VercelResponse): Pro
   if (isChatCompletions && !Array.isArray(requestBody.messages)) {
     return res.status(400).json({ error: 'Mensagens inválidas para a OpenAI.' });
   }
+  if (isResponses && Object.keys(requestBody).some((key) => !ALLOWED_RESPONSES_KEYS.has(key))) {
+    return res.status(400).json({ error: 'Campo não permitido na solicitação OpenAI.' });
+  }
   if (
     isResponses &&
-    Object.keys(requestBody).some(
-      (key) => !['model', 'input', 'instructions', 'tools', 'tool_choice', 'text', 'reasoning', 'max_output_tokens', 'temperature'].includes(key)
-    )
+    requestBody.prompt_cache_key !== undefined &&
+    (typeof requestBody.prompt_cache_key !== 'string' ||
+      !/^[a-z0-9_.:-]{1,128}$/i.test(requestBody.prompt_cache_key))
   ) {
-    return res.status(400).json({ error: 'Campo não permitido na solicitação OpenAI.' });
+    return res.status(400).json({ error: 'Chave de cache de prompt inválida.' });
+  }
+
+  let embeddingPlan: EmbeddingBatchPlan | null = null;
+  if (isEmbeddings) {
+    embeddingPlan = planEmbeddingBatch(model, requestBody.input);
+    if (!embeddingPlan) {
+      return res.status(400).json({ error: 'Entrada de embedding inválida.' });
+    }
+    if (embeddingPlan.missingUniqueTexts.length === 0) {
+      return res.status(200).json({
+        object: 'list',
+        data: embeddingPlan.resolved.map((embedding, index) => ({
+          object: 'embedding',
+          index,
+          embedding,
+        })),
+        model,
+        usage: { prompt_tokens: 0, total_tokens: 0 },
+        cached: true,
+      });
+    }
+    requestBody = {
+      model,
+      input:
+        embeddingPlan.isSingleInput && embeddingPlan.missingUniqueTexts.length === 1
+          ? embeddingPlan.missingUniqueTexts[0]
+          : embeddingPlan.missingUniqueTexts,
+    };
   }
 
   // Validação estrita da cota de IA (orçamento mensal R$ 30,00, limites de hora, dia e horário de atendimento)
@@ -80,7 +208,9 @@ export async function handleOpenAi(req: VercelRequest, res: VercelResponse): Pro
         3072,
         Math.ceil(bodySize(requestBody) / 3) + Number(requestBody.max_output_tokens || 2048)
       )
-    : isEmbeddings ? 1000 : 1500;
+    : isEmbeddings
+      ? Math.max(100, Math.min(20_000, Math.ceil(bodySize(requestBody) / 3)))
+      : 1500;
   const quota = await checkAiQuotaOrReject(
     context.userDb,
     'openai',
@@ -144,6 +274,35 @@ export async function handleOpenAi(req: VercelRequest, res: VercelResponse): Pro
       return res.status(502).json({
         error: 'A resposta foi gerada, mas o registro de consumo não foi confirmado. Confira o histórico antes de repetir.',
       });
+    }
+
+    if (isEmbeddings && embeddingPlan && response.ok && Array.isArray((data as any)?.data)) {
+      const now = Date.now();
+      const returnedRows = [...(data as any).data].sort(
+        (a: any, b: any) => Number(a?.index ?? 0) - Number(b?.index ?? 0)
+      );
+      returnedRows.forEach((row: any, idx: number) => {
+        const key = embeddingPlan!.missingUniqueKeys[idx];
+        if (!key || !Array.isArray(row?.embedding)) return;
+        setCachedEmbedding(key, row.embedding, now);
+        const targetIndices = embeddingPlan!.keyToOriginalIndices.get(key) || [];
+        targetIndices.forEach((origIndex) => {
+          embeddingPlan!.resolved[origIndex] = row.embedding;
+        });
+      });
+
+      if (embeddingPlan.resolved.every((item) => Array.isArray(item))) {
+        return res.status(response.status).json({
+          ...(data as any),
+          object: 'list',
+          model: (data as any)?.model || model,
+          data: embeddingPlan.resolved.map((embedding, index) => ({
+            object: 'embedding',
+            index,
+            embedding,
+          })),
+        });
+      }
     }
 
     return res.status(response.status).json(isAgentCompat ? parseOpenAiAgentResponse(data) : data);
