@@ -136,7 +136,7 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
     expect(fallback).toEqual({});
   });
 
-  it('renderiza períodos na Agenda apenas com ícone da condição e resolve o clima do card conforme o período da operação', () => {
+  it('renderiza períodos na Agenda e no Cronograma com SVGs de manhã e tarde e resolve o clima do card conforme o período da operação', () => {
     const dayForecast = {
       isoDate: '2026-12-29',
       weatherCode: 63,
@@ -173,16 +173,16 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
     };
     const weatherByDate = { '2026-12-29': dayForecast };
 
-    // Agenda/Cronograma: dois slots sem SVG de período
+    // Agenda/Cronograma: dois slots com SVG de período (manhã e tarde) + ícone da condição
     const { rerender } = render(<WeatherPeriodIndicators forecast={dayForecast} />);
     const morningSlot = screen.getByTestId('weather-period-2026-12-29-morning');
     const afternoonSlot = screen.getByTestId('weather-period-2026-12-29-afternoon');
     expect(morningSlot.textContent).toBe('5%0,0 mm');
-    expect(morningSlot.querySelectorAll('svg').length).toBe(1);
-    expect(morningSlot.querySelector('[data-period-icon]')).toBeNull();
+    expect(morningSlot.querySelectorAll('svg').length).toBe(2);
+    expect(morningSlot.querySelector('[data-period-icon="morning"]')).not.toBeNull();
     expect(afternoonSlot.textContent).toBe('85%8,5 mm');
-    expect(afternoonSlot.querySelectorAll('svg').length).toBe(1);
-    expect(afternoonSlot.querySelector('[data-period-icon]')).toBeNull();
+    expect(afternoonSlot.querySelectorAll('svg').length).toBe(2);
+    expect(afternoonSlot.querySelector('[data-period-icon="afternoon"]')).not.toBeNull();
 
     // Card do dia no agendamento da operação: apenas 1 indicador alinhado ao período escolhido
     const cardOptions = [

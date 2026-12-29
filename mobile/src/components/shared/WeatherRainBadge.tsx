@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import {
   formatPrecipitationMm,
   type DailyWeatherForecast,
+  type DayWeatherPeriod,
   type PeriodWeatherForecast,
   type WeatherKind,
 } from '../../../../shared-utils/weather/dailyWeatherService';
@@ -172,6 +173,77 @@ const WeatherIconSvg: React.FC<WeatherIconProps> = ({ kind, size, dark, tone = '
   }
 };
 
+interface DayPeriodIconProps {
+  period: DayWeatherPeriod;
+  size: number;
+  dark: boolean;
+  tone?: WeatherTone;
+}
+
+/** Ícone minimalista de período do dia: manhã em azul (nascer do sol) e tarde em amarelo (sol poente). */
+const DayPeriodIconSvg: React.FC<DayPeriodIconProps> = ({
+  period,
+  size,
+  dark,
+  tone = 'default',
+}) => {
+  const isInverted = tone === 'inverted';
+
+  if (period === 'morning') {
+    const stroke = isInverted ? '#bae6fd' : dark ? '#38bdf8' : '#0ea5e9';
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 3v3.5M9.5 5.5 12 3l2.5 2.5"
+          stroke={stroke}
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M4.9 12.1 6.4 13.6M19.1 12.1l-1.5 1.5"
+          stroke={stroke}
+          strokeWidth={1.85}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M7.5 17.5a4.5 4.5 0 0 1 9 0"
+          stroke={stroke}
+          strokeWidth={1.95}
+          strokeLinecap="round"
+        />
+        <Path d="M3 17.5h18" stroke={stroke} strokeWidth={1.9} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+
+  const stroke = isInverted ? '#fde047' : dark ? '#fbbf24' : '#eab308';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 3.5V7M9.5 5.2 12 7.7l2.5-2.5"
+        stroke={stroke}
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M4.9 11.4 6.4 12.9M19.1 11.4l-1.5 1.5"
+        stroke={stroke}
+        strokeWidth={1.85}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M7.5 17.5a4.5 4.5 0 0 1 9 0"
+        stroke={stroke}
+        strokeWidth={1.95}
+        strokeLinecap="round"
+      />
+      <Path d="M3 17.5h18M6.5 20.5h11" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+};
+
 interface WeatherRainBadgeProps {
   forecast?: DailyWeatherForecast | null;
   isDarkMode?: boolean;
@@ -242,6 +314,7 @@ const PeriodWeatherSlot: React.FC<PeriodWeatherSlotProps> = ({
   tone,
 }) => {
   const isInverted = tone === 'inverted';
+  const periodIconSize = size === 'xs' ? 14 : 16;
   const weatherIconSize = size === 'xs' ? 16 : 19;
   const percentColor = isInverted ? '#ffffff' : isDarkMode ? '#f1f5f9' : '#0f172a';
   const mmColor = isInverted ? '#dbeafe' : isDarkMode ? '#94a3b8' : '#64748b';
@@ -254,12 +327,20 @@ const PeriodWeatherSlot: React.FC<PeriodWeatherSlotProps> = ({
       accessibilityLabel={`${periodForecast.label}: ${periodForecast.conditionLabel}, ${periodForecast.rainProbability}% de chuva, ${mmText}`}
       style={styles.slotContainer}
     >
-      <WeatherIconSvg
-        kind={periodForecast.kind}
-        size={weatherIconSize}
-        dark={isDarkMode}
-        tone={tone}
-      />
+      <View style={styles.iconsRow}>
+        <DayPeriodIconSvg
+          period={periodForecast.period}
+          size={periodIconSize}
+          dark={isDarkMode}
+          tone={tone}
+        />
+        <WeatherIconSvg
+          kind={periodForecast.kind}
+          size={weatherIconSize}
+          dark={isDarkMode}
+          tone={tone}
+        />
+      </View>
       <View style={[styles.metrics, styles.metricsLeft]}>
         <Text
           style={[
@@ -291,7 +372,7 @@ interface WeatherPeriodBadgesProps {
   tone?: WeatherTone;
 }
 
-/** Exibe os dois campos separados (Manhã e Tarde) com ícone da condição + % e mm. */
+/** Exibe os dois campos separados (Manhã e Tarde) com ícone do período + condição + % e mm. */
 export const WeatherPeriodBadges: React.FC<WeatherPeriodBadgesProps> = ({
   forecast,
   isDarkMode = false,
@@ -358,6 +439,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flexShrink: 0,
+  },
+  iconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   divider: {
     width: 1,
