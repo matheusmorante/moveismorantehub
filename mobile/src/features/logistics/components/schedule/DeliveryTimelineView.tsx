@@ -5,6 +5,10 @@ import { ScheduleCard } from './ScheduleCard';
 import { supabase } from '../../../../services/supabaseClient';
 import type { AssemblyHandlingOption } from '../../../../utils/aiSummaryHelper';
 import { getOperationalScheduleDate } from '../../../../utils/operationalSchedule';
+import { formatGroupDateLabel } from '../../../../utils/orderUtils';
+import { getSaoPauloDayInfo } from '../../../../../../shared-utils/commercialOrderRules';
+import { useDailyWeatherForecast } from '../../../../hooks/useDailyWeather';
+import { WeatherPeriodBadges } from '../../../../components/shared/WeatherRainBadge';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import type { AssemblyTask } from '../../../assemblies/assemblyTasks';
 import { AssemblyOrderCard } from '../../../assemblies/components/AssemblyOrderCard';
@@ -88,6 +92,12 @@ export const DeliveryTimelineView: React.FC<Props> = ({
 }) => {
   const [periodFilter, setPeriodFilter] = useState<'all' | 'morning' | 'afternoon'>('all');
   const [loadedHandlingOptions, setLoadedHandlingOptions] = useState<AssemblyHandlingOption[]>([]);
+  const weatherByDate = useDailyWeatherForecast();
+  const todayIso = getSaoPauloDayInfo(0).isoDate;
+  const tomorrowIso = getSaoPauloDayInfo(1).isoDate;
+  const singleScopeDate =
+    dateScope === 'today' ? todayIso : dateScope === 'tomorrow' ? tomorrowIso : null;
+  const singleScopeForecast = singleScopeDate ? weatherByDate[singleScopeDate] : null;
 
   const timelineItems = useMemo<TimelineItem[]>(() => [
     ...items.map((item) => ({ ...item, delivery: item })),
@@ -134,18 +144,17 @@ export const DeliveryTimelineView: React.FC<Props> = ({
   const handlingOptions = sharedHandlingOptions ?? loadedHandlingOptions;
 
   // Filtro por Período (Todas, Manhã, Tarde)
-  const filteredItems = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     const periodItems =
       periodFilter === 'all' ? timelineItems : timelineItems.filter((item) => matchesPeriod(item, periodFilter));
-    if (periodItems.length < 2) return periodItems;
-
     const referenceDate = new Date();
     const sortEntries = periodItems.map((item) => ({
       item,
       date: getOperationalScheduleDate(item.order, referenceDate),
       startMinutes: getStartTimeMinutes(item),
     }));
-    return sortEntries.sort(compareChronologically).map(({ item }) => item);
+    if (sortEntries.length < 2) return sortEntries;
+    return sortEntries.sort(compareChronologically);
   }, [timelineItems, periodFilter]);
 
   return (
@@ -227,7 +236,33 @@ export const DeliveryTimelineView: React.FC<Props> = ({
           </TouchableOpacity>
         </View>
 
-        {filteredItems.length === 0 ? (
+        {singleScopeDate && singleScopeForecast ? (
+          <View
+            style={[
+              styles.weatherTopicBanner,
+              dateScope === 'today' && styles.weatherTopicBannerToday,
+              dateScope !== 'today' && isDarkMode && styles.weatherTopicBannerDark,
+            ]}
+          >
+            <Text
+              style={[
+                styles.weatherTopicLabel,
+                dateScope === 'today' && styles.weatherTopicLabelToday,
+                dateScope !== 'today' && isDarkMode && styles.textMuted,
+              ]}
+            >
+              {dateScope === 'today' ? 'Hoje' : 'Amanhã'}
+            </Text>
+            <WeatherPeriodBadges
+              forecast={singleScopeForecast}
+              isDarkMode={isDarkMode}
+              size="xs"
+              tone={dateScope === 'today' ? 'inverted' : 'default'}
+            />
+          </View>
+        ) : null}
+
+        {filteredEntries.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={[styles.emptyText, isDarkMode && styles.textMuted]}>
               Nenhuma atividade agendada para{' '}
@@ -239,43 +274,66 @@ export const DeliveryTimelineView: React.FC<Props> = ({
             </Text>
           </View>
         ) : (
-          filteredItems.map((item, index) => {
+          filteredEntries.map(({ item, date }, index) => {
+            const previousDate = index > 0 ? filteredEntries[index - 1].date : null;
+            const showDateHeader = dateScope === 'next_days' && date !== previousDate;
+            const dayForecast = weatherByDate[date];
             const marker = item.assembly
               ? { color: item.assembly.isOutside ? '#dc2626' : '#d97706' }
               : getDeliveryTimelineMarker(item.delivery!, isDarkMode);
 
             return (
-              <View key={item.id} style={styles.timelineItemWrapper}>
-                {/* Linha e Ponto da Timeline */}
-                <View style={styles.timelineSidebar}>
+              <React.Fragment key={item.id}>
+                {showDateHeader ? (
                   <View
-                    style={[styles.timelineNode, { backgroundColor: marker.color }]}
-                  />
-                  {index < filteredItems.length - 1 && <View style={styles.timelineLine} />}
-                </View>
+                    style={[
+                      styles.weatherTopicBanner,
+                      isDarkMode && styles.weatherTopicBannerDark,
+                      index > 0 && styles.weatherTopicBannerSpaced,
+                    ]}
+                  >
+                    <Text style={[styles.weatherTopicLabel, isDarkMode && styles.textMuted]}>
+                      {formatGroupDateLabel(date)}
+                    </Text>
+                    <WeatherPeriodBadges
+                      forecast={dayForecast}
+                      isDarkMode={isDarkMode}
+                      size="xs"
+                    />
+                  </View>
+                ) : null}
+                <View style={styles.timelineItemWrapper}>
+                  {/* Linha e Ponto da Timeline */}
+                  <View style={styles.timelineSidebar}>
+                    <View
+                      style={[styles.timelineNode, { backgroundColor: marker.color }]}
+                    />
+                    {index < filteredEntries.length - 1 && <View style={styles.timelineLine} />}
+                  </View>
 
-                {/* Cartão da atividade */}
-                <View style={styles.timelineContent}>
-                  {item.assembly ? (
-                    <AssemblyOrderCard
-                      order={item.assembly.order}
-                      item={item.assembly.item}
-                      isOutside={item.assembly.isOutside}
-                      scheduledTime={item.assembly.scheduledTime}
-                      responsibleName={item.assembly.responsibleName}
-                      isDarkMode={isDarkMode}
-                      onPress={() => onViewAssembly?.(item.assembly!.order)}
-                    />
-                  ) : (
-                    <ScheduleCard
-                      item={item.delivery!}
-                      onViewOrder={onViewOrder}
-                      handlingOptions={handlingOptions}
-                      isDarkMode={isDarkMode}
-                    />
-                  )}
+                  {/* Cartão da atividade */}
+                  <View style={styles.timelineContent}>
+                    {item.assembly ? (
+                      <AssemblyOrderCard
+                        order={item.assembly.order}
+                        item={item.assembly.item}
+                        isOutside={item.assembly.isOutside}
+                        scheduledTime={item.assembly.scheduledTime}
+                        responsibleName={item.assembly.responsibleName}
+                        isDarkMode={isDarkMode}
+                        onPress={() => onViewAssembly?.(item.assembly!.order)}
+                      />
+                    ) : (
+                      <ScheduleCard
+                        item={item.delivery!}
+                        onViewOrder={onViewOrder}
+                        handlingOptions={handlingOptions}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+                  </View>
                 </View>
-              </View>
+              </React.Fragment>
             );
           })
         )}
@@ -327,6 +385,43 @@ const styles = StyleSheet.create({
   periodPillTextDark: { color: '#cbd5e1' },
   periodPillTextActive: {
     color: '#ffffff',
+  },
+  weatherTopicBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  weatherTopicBannerDark: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+  },
+  weatherTopicBannerToday: {
+    backgroundColor: '#1d4ed8',
+    borderColor: '#1e40af',
+  },
+  weatherTopicBannerSpaced: {
+    marginTop: 8,
+  },
+  weatherTopicLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#334155',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  weatherTopicLabelToday: {
+    color: '#ffffff',
+    textTransform: 'none',
   },
   scrollContent: {
     paddingHorizontal: 10,

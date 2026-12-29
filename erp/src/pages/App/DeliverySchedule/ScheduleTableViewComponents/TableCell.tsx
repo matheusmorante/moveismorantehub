@@ -9,9 +9,6 @@ import { Drill } from '@/components/shared/DrillIcon';
 import { getOrderTypeClasses, resolveOrderColor } from '../../../utils/orderTypeColorUtils';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { resolveOperationAddress } from '../../../../../../shared-utils/orders/operationAddress';
-import { resolveOrderWeatherCoords } from '../../../../../../shared-utils/weather/dailyWeatherService';
-import { useDayWeather } from '@/hooks/useDailyWeather';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import { LinkedAssemblyOverlay } from './tableCell/LinkedAssemblyOverlay';
 import { LinkedOrderOverlay } from './tableCell/LinkedOrderOverlay';
 import { TableCellBadges } from './tableCell/TableCellBadges';
@@ -80,10 +77,6 @@ const TableCell = ({ order, duration, onOrderClick }: Props) => {
     });
 
   const activeOption = scheduleRes.effective;
-  const weatherDate = order.shipping?.scheduling?.pendingScheduling
-    ? null
-    : activeOption?.date || order.shipping?.scheduling?.date || null;
-  const weatherForecast = useDayWeather(weatherDate, resolveOrderWeatherCoords(order));
   const timeDisplay =
     activeOption?.formattedTime ||
     order.shipping?.scheduling?.startTime ||
@@ -187,7 +180,6 @@ const TableCell = ({ order, duration, onOrderClick }: Props) => {
               )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <WeatherRainIndicator forecast={weatherForecast} size="xs" align="right" />
             {order.status === 'draft' && (
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 uppercase tracking-widest border border-slate-300">
                 Rascunho

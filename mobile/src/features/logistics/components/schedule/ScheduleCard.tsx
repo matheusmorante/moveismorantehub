@@ -8,11 +8,7 @@ import { OperationItemsList } from '../../../../components/orders/OperationItems
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../shared-utils/orders/operationCardItems';
 import { isDraftOrder } from '../../../../../../shared-utils/orderAppointmentOccurrences';
-import { resolveOrderWeatherCoords } from '../../../../../../shared-utils/weather/dailyWeatherService';
 import { formatFullAddress } from '../../../../utils/orderUtils';
-import { getOperationalScheduleDate } from '../../../../utils/operationalSchedule';
-import { useDayWeather } from '../../../../hooks/useDailyWeather';
-import { WeatherRainBadge } from '../../../../components/shared/WeatherRainBadge';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import { ScheduleCardBadges } from './ScheduleCardBadges';
 import { ScheduleAlternativesInfo } from './ScheduleAlternativesInfo';
@@ -105,11 +101,6 @@ export const ScheduleCard: React.FC<Props> = ({
 
   const scheduleRes = resolveEffectiveSchedule(item.order);
   const effectiveOption = scheduleRes.effective;
-  const weatherDate = effectiveOption?.date || getOperationalScheduleDate(item.order);
-  const weatherForecast = useDayWeather(
-    weatherDate,
-    item.coords ?? resolveOrderWeatherCoords(item.order),
-  );
   const displayPeriodLabel = (effectiveOption?.formattedTime || item.periodLabel).replace(
     /^🔒\s*/,
     ''
@@ -135,7 +126,6 @@ export const ScheduleCard: React.FC<Props> = ({
           </Text>
         </View>
         <View style={styles.headerMeta}>
-          <WeatherRainBadge forecast={weatherForecast} isDarkMode={isDarkMode} size="xs" />
           <View style={styles.headerIndexGroup}>
             <Text style={[styles.orderIndexText, isDarkMode && styles.textMuted]}>
               #{item.orderIndex || item.id.substring(0, 5)}

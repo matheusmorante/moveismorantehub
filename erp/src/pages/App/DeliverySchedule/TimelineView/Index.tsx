@@ -5,9 +5,8 @@ import Order from '../../../types/order.type';
 import { getSettings } from '@/pages/utils/settingsService';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { resolveOperationAddress } from '../../../../../../shared-utils/orders/operationAddress';
-import { resolveOrderWeatherCoords } from '../../../../../../shared-utils/weather/dailyWeatherService';
-import { useDayWeather } from '@/hooks/useDailyWeather';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
+import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
+import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
 import { formatCurrency, formatDate, getLocalISODate, stringifyFullAddressWithObservation } from '../../../utils/shared/formatters';
 import {
   getOrderTypeClasses,
@@ -27,11 +26,9 @@ interface Props {
 
 const TimelineNode = ({
   order,
-  scheduleDate,
   onOrderClick,
 }: {
   order: Order;
-  scheduleDate?: string;
   onOrderClick: (order: Order) => void;
 }) => {
   const settings = getSettings();
@@ -54,10 +51,6 @@ const TimelineNode = ({
   const scheduling = order.shipping?.scheduling;
   const scheduleRes = resolveEffectiveSchedule(order);
   const activeOption = scheduleRes.effective;
-  const weatherDate = scheduling?.pendingScheduling
-    ? null
-    : scheduleDate || activeOption?.date || scheduling?.date || null;
-  const weatherForecast = useDayWeather(weatherDate, resolveOrderWeatherCoords(order));
 
   let displayTime = 'N/D';
   if (isAssistance) {
@@ -188,7 +181,6 @@ const TimelineNode = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <WeatherRainIndicator forecast={weatherForecast} size="sm" align="right" />
             <div
               className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest border ${
                 order.status === 'fulfilled'
@@ -273,6 +265,7 @@ const ScheduleTimelineView = ({
   hasInitialScrolled,
   pendingOrders = [],
 }: Props) => {
+  const weatherByDate = useDailyWeatherForecast();
   React.useEffect(() => {
     if (hasInitialScrolled?.current) return;
 
@@ -358,6 +351,12 @@ const ScheduleTimelineView = ({
                     ? 'from-blue-300/70 to-transparent'
                     : 'from-slate-200 to-transparent dark:from-slate-800'
                 }`}></div>
+                <WeatherPeriodIndicators
+                  forecast={weatherByDate[date]}
+                  size="sm"
+                  tone={isToday ? 'inverted' : 'default'}
+                  layout="row"
+                />
                 <div className={`px-6 py-3 rounded-2xl border text-[10px] font-black uppercase tracking-widest ${
                   isToday
                     ? 'bg-white/15 border-white/20 text-blue-50'
@@ -372,7 +371,6 @@ const ScheduleTimelineView = ({
                   <TimelineNode
                     key={(order as any)._taskKey || order.id || i}
                     order={order}
-                    scheduleDate={date}
                     onOrderClick={onOrderClick}
                   />
                 ))}

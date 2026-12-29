@@ -4,6 +4,8 @@ import TableCell from '../ScheduleTableViewComponents/TableCell';
 import { calculateLanes, getStartAndEnd } from '../ScheduleTableViewComponents/laneUtils';
 import { getSettings } from '@/pages/utils/settingsService';
 import { getLocalISODate } from '../../../utils/shared/formatters';
+import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
+import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
 import { SchedulePendingOrdersBanner } from './SchedulePendingOrdersBanner';
 import { ScheduleTableLegend } from './ScheduleTableLegend';
 import { useScheduleTableZoomAndPan } from './useScheduleTableZoomAndPan';
@@ -27,6 +29,7 @@ const ScheduleTableView = ({
 }: Props) => {
   const settings = getSettings();
   const [isPendingOpen, setIsPendingOpen] = useState(false);
+  const weatherByDate = useDailyWeatherForecast();
 
   const HOURS = useMemo(() => {
     const allOrders = Object.values(schedule).flat();
@@ -127,27 +130,35 @@ const ScheduleTableView = ({
                                 : 'bg-slate-50 text-slate-900 border-slate-100 dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800'
                             }`}
                           >
-                            <div className="flex flex-col items-center">
-                              {isToday ? (
-                                <span className="text-xs font-black leading-snug text-white">
-                                  Hoje, {dateObj.toLocaleDateString('pt-BR', {
-                                    day: '2-digit',
-                                    month: 'long',
-                                  })}
-                                </span>
-                              ) : (
-                                <>
-                                  <span className="text-2xl tracking-tighter text-slate-800 dark:text-slate-100">
-                                    {dateObj.toLocaleDateString('pt-BR', { day: '2-digit' })}
+                            <div className="flex flex-col items-center gap-2">
+                              <div className="flex flex-col items-center">
+                                {isToday ? (
+                                  <span className="text-xs font-black leading-snug text-white">
+                                    Hoje, {dateObj.toLocaleDateString('pt-BR', {
+                                      day: '2-digit',
+                                      month: 'long',
+                                    })}
                                   </span>
-                                  <span className="text-[14px] uppercase font-black mb-1 text-blue-600 dark:text-blue-400">
-                                    {dateObj.toLocaleDateString('pt-BR', { month: 'short' })}
-                                  </span>
-                                  <span className="text-[12px] uppercase font-black text-slate-400 dark:text-slate-500">
-                                    {dateObj.toLocaleDateString('pt-BR', { weekday: 'short' })}
-                                  </span>
-                                </>
-                              )}
+                                ) : (
+                                  <>
+                                    <span className="text-2xl tracking-tighter text-slate-800 dark:text-slate-100">
+                                      {dateObj.toLocaleDateString('pt-BR', { day: '2-digit' })}
+                                    </span>
+                                    <span className="text-[14px] uppercase font-black mb-1 text-blue-600 dark:text-blue-400">
+                                      {dateObj.toLocaleDateString('pt-BR', { month: 'short' })}
+                                    </span>
+                                    <span className="text-[12px] uppercase font-black text-slate-400 dark:text-slate-500">
+                                      {dateObj.toLocaleDateString('pt-BR', { weekday: 'short' })}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <WeatherPeriodIndicators
+                                forecast={weatherByDate[date]}
+                                size="xs"
+                                tone={isToday ? 'inverted' : 'default'}
+                                layout="stacked"
+                              />
                             </div>
                           </td>
                         )}

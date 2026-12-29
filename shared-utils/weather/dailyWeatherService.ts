@@ -8,6 +8,18 @@ export type WeatherKind =
   | 'snow'
   | 'storm';
 
+export type DayWeatherPeriod = 'morning' | 'afternoon';
+
+export interface PeriodWeatherForecast {
+  period: DayWeatherPeriod;
+  label: 'Manhã' | 'Tarde';
+  weatherCode: number;
+  kind: WeatherKind;
+  conditionLabel: string;
+  rainProbability: number;
+  precipitationMm: number;
+}
+
 export interface DailyWeatherForecast {
   isoDate: string;
   weatherCode: number;
@@ -15,6 +27,8 @@ export interface DailyWeatherForecast {
   label: string;
   rainProbability: number;
   precipitationMm: number;
+  morning?: PeriodWeatherForecast | null;
+  afternoon?: PeriodWeatherForecast | null;
 }
 
 export interface WeatherCoords {
@@ -127,6 +141,134 @@ export function formatPrecipitationMm(precipitationMm: number): string {
   return `${safe.toFixed(1).replace('.', ',')} mm`;
 }
 
+const WEATHER_SEVERITY_BY_KIND: Record<WeatherKind, number> = {
+  clear: 0,
+  partly_cloudy: 1,
+  cloudy: 2,
+  fog: 3,
+  drizzle: 4,
+  rain: 5,
+  snow: 6,
+  storm: 7,
+};
+
+const MORNING_START_HOUR = 6;
+const MORNING_END_HOUR = 11;
+const AFTERNOON_START_HOUR = 12;
+const AFTERNOON_END_HOUR = 17;
+
+interface HourlySample {
+  weatherCode: number;
+  rainProbability: number;
+  precipitationMm: number;
+}
+
+function summarizePeriodSamples(
+  period: DayWeatherPeriod,
+  samples: HourlySample[],
+): PeriodWeatherForecast | null {
+  if (samples.length === 0) return null;
+
+  let maxProbability = 0;
+  let totalMm = 0;
+  let dominantCode = samples[0].weatherCode;
+  let dominantSeverity = WEATHER_SEVERITY_BY_KIND[mapWmoCodeToWeather(dominantCode).kind];
+
+  for (const sample of samples) {
+    if (sample.rainProbability > maxProbability) maxProbability = sample.rainProbability;
+    totalMm += sample.precipitationMm;
+    const sampleSeverity = WEATHER_SEVERITY_BY_KIND[mapWmoCodeToWeather(sample.weatherCode).kind];
+    if (
+      sampleSeverity > dominantSeverity ||
+      (sampleSeverity === dominantSeverity && sample.weatherCode > dominantCode)
+    ) {
+      dominantCode = sample.weatherCode;
+      dominantSeverity = sampleSeverity;
+    }
+  }
+
+  const { kind, label: conditionLabel } = mapWmoCodeToWeather(dominantCode);
+  return {
+    period,
+    label: period === 'morning' ? 'Manhã' : 'Tarde',
+    weatherCode: dominantCode,
+    kind,
+    conditionLabel,
+    rainProbability: Math.max(0, Math.min(100, Math.round(maxProbability))),
+    precipitationMm: Math.round(totalMm * 10) / 10,
+  };
+}
+
+function parseOpenMeteoHourlyPeriods(
+  payload: unknown,
+): Record<string, { morning: PeriodWeatherForecast | null; afternoon: PeriodWeatherForecast | null }> {
+  if (!payload || typeof payload !== 'object') return {};
+  const hourly = (payload as { hourly?: Record<string, unknown> }).hourly;
+  if (!hourly || typeof hourly !== 'object') return {};
+
+  const times = Array.isArray(hourly.time) ? hourly.time : [];
+  const codes = Array.isArray(hourly.weather_code) ? hourly.weather_code : [];
+  const probabilities = Array.isArray(hourly.precipitation_probability)
+    ? hourly.precipitation_probability
+    : [];
+  const precipitations = Array.isArray(hourly.precipitation) ? hourly.precipitation : [];
+
+  const buckets = new Map<string, { morning: HourlySample[]; afternoon: HourlySample[] }>();
+
+  for (let index = 0; index < times.length; index += 1) {
+    const rawTime = typeof times[index] === 'string' ? times[index].trim() : '';
+    const match = rawTime.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):/);
+    if (!match) continue;
+
+    const isoDate = match[1];
+    const hour = Number(match[2]);
+    const period: DayWeatherPeriod | null =
+      hour >= MORNING_START_HOUR && hour <= MORNING_END_HOUR
+        ? 'morning'
+        : hour >= AFTERNOON_START_HOUR && hour <= AFTERNOON_END_HOUR
+          ? 'afternoon'
+          : null;
+    if (!period) continue;
+
+    const rawCode = Number(codes[index]);
+    const rawProbability = probabilities[index];
+    const probability =
+      typeof rawProbability === 'number' && Number.isFinite(rawProbability)
+        ? Math.max(0, Math.min(100, rawProbability))
+        : null;
+    const rawMm = precipitations[index];
+    const precipitationMm =
+      typeof rawMm === 'number' && Number.isFinite(rawMm) && rawMm > 0 ? rawMm : 0;
+
+    if (!Number.isFinite(rawCode) || probability === null) continue;
+
+    let bucket = buckets.get(isoDate);
+    if (!bucket) {
+      bucket = { morning: [], afternoon: [] };
+      buckets.set(isoDate, bucket);
+    }
+    bucket[period].push({
+      weatherCode: rawCode,
+      rainProbability: probability,
+      precipitationMm,
+    });
+  }
+
+  const periodsByDate: Record<
+    string,
+    { morning: PeriodWeatherForecast | null; afternoon: PeriodWeatherForecast | null }
+  > = {};
+
+  for (const [isoDate, bucket] of buckets.entries()) {
+    periodsByDate[isoDate] = {
+      morning: summarizePeriodSamples('morning', bucket.morning),
+      afternoon: summarizePeriodSamples('afternoon', bucket.afternoon),
+    };
+  }
+
+  return periodsByDate;
+}
+
 export function parseOpenMeteoDailyResponse(payload: unknown): DailyWeatherMap {
   if (!payload || typeof payload !== 'object') return {};
   const daily = (payload as { daily?: Record<string, unknown> }).daily;
@@ -138,6 +280,7 @@ export function parseOpenMeteoDailyResponse(payload: unknown): DailyWeatherMap {
     ? daily.precipitation_probability_max
     : [];
   const precipitations = Array.isArray(daily.precipitation_sum) ? daily.precipitation_sum : [];
+  const periodsByDate = parseOpenMeteoHourlyPeriods(payload);
 
   const map: DailyWeatherMap = {};
 
@@ -158,6 +301,7 @@ export function parseOpenMeteoDailyResponse(payload: unknown): DailyWeatherMap {
     if (!isoDate || !Number.isFinite(rawCode) || probability === null) continue;
 
     const { kind, label } = mapWmoCodeToWeather(rawCode);
+    const periods = periodsByDate[isoDate];
     map[isoDate] = {
       isoDate,
       weatherCode: rawCode,
@@ -165,6 +309,7 @@ export function parseOpenMeteoDailyResponse(payload: unknown): DailyWeatherMap {
       label,
       rainProbability: probability,
       precipitationMm,
+      ...(periods ? { morning: periods.morning, afternoon: periods.afternoon } : {}),
     };
   }
 
@@ -205,6 +350,7 @@ export async function fetchDailyWeatherForecast(
   const url =
     `${OPEN_METEO_ENDPOINT}?latitude=${latitude}&longitude=${longitude}` +
     `&daily=weather_code,precipitation_probability_max,precipitation_sum` +
+    `&hourly=weather_code,precipitation_probability,precipitation` +
     `&timezone=America%2FSao_Paulo&forecast_days=${FORECAST_DAYS}`;
 
   const request = (async (): Promise<DailyWeatherMap> => {

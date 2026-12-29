@@ -11,10 +11,12 @@ import {
 } from '../../../../../../../shared-utils/commercialOrderRules';
 import type { WeatherCoordsInput } from '../../../../../../../shared-utils/weather/dailyWeatherService';
 import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
+import { useScheduledDayOperations } from '@/hooks/useScheduledDayOperations';
+import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
 import {
   DateScheduleMode,
 } from './agendamentoSessionMemory';
+import { DayOperationsModal } from './DayOperationsModal';
 import { ScheduleModeToggle } from './ScheduleModeToggle';
 import {
   ScheduledDateMonthRail,
@@ -65,6 +67,8 @@ export const ScheduledDateCardsSection = ({
   const [isCustomDateRangeExpanded, setIsCustomDateRangeExpanded] = React.useState(
     effectiveDateMode === 'custom_date_range'
   );
+  const [activeDayModalOption, setActiveDayModalOption] =
+    React.useState<ScheduledDateOption | null>(null);
   const [lastFixedDateMode, setLastFixedDateMode] = React.useState<
     Exclude<NonNullable<DateScheduleMode>, 'custom_date_range'>
   >(
@@ -137,6 +141,27 @@ export const ScheduledDateCardsSection = ({
   }, [effectiveDateMode]);
 
   const isCustomDateRangeSelected = effectiveDateMode === 'custom_date_range';
+  const operationsRangeStart = quickDateOptions[0]?.isoDate ?? '';
+  const operationsRangeEnd = quickDateOptions[quickDateOptions.length - 1]?.isoDate ?? '';
+  const shouldLoadDayOperations = isExpanded && !isCustomDateRangeSelected;
+  const {
+    operationsByDate,
+    isLoading: isOperationsLoading,
+    hasLoaded: hasLoadedOperations,
+    error: operationsError,
+    reload: reloadDayOperations,
+  } = useScheduledDayOperations(
+    operationsRangeStart,
+    operationsRangeEnd,
+    shouldLoadDayOperations,
+  );
+
+  React.useEffect(() => {
+    if (!shouldLoadDayOperations && activeDayModalOption) {
+      setActiveDayModalOption(null);
+    }
+  }, [shouldLoadDayOperations, activeDayModalOption]);
+
   const dateModeType = isCustomDateRangeSelected ? 'period' : 'fixed';
   const isCustomRangeStartFilled = isValidScheduleDate(customRangeStartDateValue);
   const isCustomRangeEndFilled = isValidScheduleDate(customRangeEndDateValue);
@@ -251,11 +276,16 @@ export const ScheduledDateCardsSection = ({
           disabled={isScheduleReadOnly}
           dateError={dateError}
           weatherByDate={weatherByDate}
+          operationsByDate={operationsByDate}
+          isOperationsLoading={isOperationsLoading}
+          operationsError={operationsError}
+          hasLoadedOperations={hasLoadedOperations}
           onSelectDate={(option) => {
             if (option.kind === 'today') onSelectDateMode('today');
             else if (option.kind === 'tomorrow') onSelectDateMode('tomorrow');
             else onCustomDateChange(option.isoDate);
           }}
+          onOpenDayOperations={(option) => setActiveDayModalOption(option)}
         />
 
         <div
@@ -333,7 +363,11 @@ export const ScheduledDateCardsSection = ({
                 {selectedFixedDateLabel}
               </strong>
             </div>
-            <WeatherRainIndicator forecast={weatherByDate[selectedQuickDate]} size="sm" />
+            <WeatherPeriodIndicators
+              forecast={weatherByDate[selectedQuickDate]}
+              size="xs"
+              layout="row"
+            />
           </div>
         )}
       </div>
@@ -367,6 +401,19 @@ export const ScheduledDateCardsSection = ({
       )}
 
       </div>}
+
+      {activeDayModalOption && (
+        <DayOperationsModal
+          isoDate={activeDayModalOption.isoDate}
+          dayLabel={activeDayModalOption.label}
+          weekday={activeDayModalOption.weekday}
+          orders={operationsByDate[activeDayModalOption.isoDate] ?? []}
+          isLoading={isOperationsLoading}
+          error={operationsError}
+          onRetry={reloadDayOperations}
+          onClose={() => setActiveDayModalOption(null)}
+        />
+      )}
     </div>
   );
 };

@@ -8,9 +8,6 @@ import type { AssemblyHandlingOption } from '../../../utils/aiSummaryHelper';
 import { OrderCardDeliveryFooter } from '../../../components/cards/OrderCardDeliveryFooter';
 import { getOperationalScheduleDate } from '../../../utils/operationalSchedule';
 import { presentOperationCardItems } from '../../../../../shared-utils/orders/operationCardItems';
-import { resolveOrderWeatherCoords } from '../../../../../shared-utils/weather/dailyWeatherService';
-import { useDayWeather } from '../../../hooks/useDailyWeather';
-import { WeatherRainBadge } from '../../../components/shared/WeatherRainBadge';
 
 export interface LogisticsOrderCardProps {
   order: any;
@@ -57,10 +54,6 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
   const isDraft = ['draft', 'rascunho', 'drafts'].includes(String(o?.status || oData.status || '').toLowerCase());
   const isPending = Boolean(sched.pendingScheduling || oData.pendingScheduling || o?.pending_scheduling || o?.pendingScheduling);
   const operationalDate = getOperationalScheduleDate(o) || sched.date || sched.startDate;
-  const weatherForecast = useDayWeather(
-    isPending ? null : operationalDate,
-    resolveOrderWeatherCoords(o),
-  );
   const displayTime = formatDisplayTime(sched, o);
   const displayDate = formatDisplayDate(operationalDate);
   const orderCode = formatOrderCode(o);
@@ -155,7 +148,6 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
           </Text>
         </View>
         <View style={styles.statusBadges}>
-          <WeatherRainBadge forecast={weatherForecast} isDarkMode={isDarkMode} size="xs" />
           {isDraft && <View style={styles.statusBadge}><Text style={styles.statusBadgeText}>RASCUNHO</Text></View>}
           <View style={styles.statusBadge}>
             <Text style={styles.statusBadgeText}>

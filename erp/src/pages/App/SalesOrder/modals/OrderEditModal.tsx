@@ -10,6 +10,7 @@ import {
 import { getSettings } from '@/pages/utils/settingsService';
 import OrderSavingOverlay from '../components/form/OrderSavingOverlay';
 import OrderFormLoadingOverlay from '../components/form/OrderFormLoadingOverlay';
+import type Order from '@/pages/types/order.type';
 import {
   useOrderEditLoader,
   useOrderEditPersistence,
@@ -20,6 +21,11 @@ import {
   OrderEditModalContent,
   type OrderEditModalProps,
 } from './order-edit-modal';
+import { ScheduleEditAlertModal } from './order-edit-modal/components/ScheduleEditAlertModal';
+import {
+  getScheduleEditAlertChanges,
+  type ChangedOperationEntry,
+} from './order-edit-modal/utils/scheduleEditChanges';
 
 const OrderEditModal: React.FC<OrderEditModalProps> = ({
   order,
@@ -37,6 +43,11 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
   const [view] = useState<'form' | 'timeline'>('form');
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [scheduleEditAlert, setScheduleEditAlert] = useState<{
+    savedId: string;
+    savedOrder: Order;
+    changes: ChangedOperationEntry[];
+  } | null>(null);
   const closingRef = useRef(false);
   // Carregamento do pedido e sincronização com formulário
   const { effectiveOrder, isLoadingOrder, loadError, onClose, onSaveSuccess } = useOrderEditLoader({
@@ -48,11 +59,35 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
     formActions: form.actions,
   });
 
+  const handleAfterPersistSuccess = useCallback(
+    (previousOrder: Order, updatedOrder: Order, savedId: string): boolean => {
+      if (reconciliationMode) return false;
+      const changes = getScheduleEditAlertChanges(previousOrder, updatedOrder);
+      if (changes.length === 0) return false;
+      setScheduleEditAlert({
+        savedId,
+        savedOrder: { ...updatedOrder, id: savedId },
+        changes,
+      });
+      return true;
+    },
+    [reconciliationMode]
+  );
+
+  const handleCloseScheduleEditAlert = useCallback(() => {
+    if (!scheduleEditAlert) return;
+    const { savedId, savedOrder } = scheduleEditAlert;
+    setScheduleEditAlert(null);
+    onSaveSuccess(savedId, savedOrder);
+    onClose();
+  }, [scheduleEditAlert, onClose, onSaveSuccess]);
+
   // Persistência comercial do pedido editado
   const { persistUpdate } = useOrderEditPersistence({
       effectiveOrder,
       onClose,
       onSaveSuccess,
+      onAfterPersistSuccess: handleAfterPersistSuccess,
     });
 
   // Validação Zod estrita do pedido editado
@@ -102,7 +137,7 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
   });
 
   const handleUserClose = useCallback(async () => {
-    if (closingRef.current || isSavingOrder || form.state.isSaving) return;
+    if (closingRef.current || isSavingOrder || form.state.isSaving || scheduleEditAlert) return;
     closingRef.current = true;
     setIsClosing(true);
     try {
@@ -115,7 +150,7 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
       closingRef.current = false;
       setIsClosing(false);
     }
-  }, [form.actions.flushDraftAutoSave, form.state.isSaving, isSavingOrder, onClose]);
+  }, [form.actions.flushDraftAutoSave, form.state.isSaving, isSavingOrder, onClose, scheduleEditAlert]);
 
   if (loadError) {
     return (
@@ -179,6 +214,18 @@ const OrderEditModal: React.FC<OrderEditModalProps> = ({
         handleFinalize={handleFinalize}
       />
       {(isSavingOrder || form.state.isSaving || isClosing) && <OrderSavingOverlay />}
+      {scheduleEditAlert && (
+        <ScheduleEditAlertModal
+          order={scheduleEditAlert.savedOrder}
+          changes={scheduleEditAlert.changes}
+          onOrderMetadataChange={(nextOrder) =>
+            setScheduleEditAlert((current) =>
+              current ? { ...current, savedOrder: nextOrder } : current
+            )
+          }
+          onClose={handleCloseScheduleEditAlert}
+        />
+      )}
       <style
         dangerouslySetInnerHTML={{
           __html: `

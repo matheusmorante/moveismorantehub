@@ -7,20 +7,29 @@ interface UseOrderEditPersistenceParams {
   readonly effectiveOrder: Order | null;
   readonly onClose: () => void;
   readonly onSaveSuccess: (savedId?: string, savedOrder?: Order) => void;
+  readonly onAfterPersistSuccess?: (
+    previousOrder: Order,
+    updatedOrder: Order,
+    savedId: string
+  ) => boolean;
 }
 
 export function useOrderEditPersistence({
   effectiveOrder,
   onClose,
   onSaveSuccess,
+  onAfterPersistSuccess,
 }: UseOrderEditPersistenceParams) {
   const persistUpdate = useCallback(
     async (updatedOrder: Order, expectedUpdatedAt?: string): Promise<string | false> => {
       const targetOrderId = effectiveOrder?.id;
-      if (!targetOrderId) return false;
+      if (!targetOrderId || !effectiveOrder) return false;
       try {
         await updateOrder(targetOrderId, updatedOrder, effectiveOrder, expectedUpdatedAt);
         toast.success('Edição salva com sucesso!');
+        if (onAfterPersistSuccess?.(effectiveOrder, updatedOrder, targetOrderId)) {
+          return targetOrderId;
+        }
         onSaveSuccess(targetOrderId, updatedOrder);
         onClose();
         return targetOrderId;
@@ -30,7 +39,7 @@ export function useOrderEditPersistence({
         return false;
       }
     },
-    [effectiveOrder, onSaveSuccess, onClose]
+    [effectiveOrder, onAfterPersistSuccess, onSaveSuccess, onClose]
   );
 
   return { persistUpdate };

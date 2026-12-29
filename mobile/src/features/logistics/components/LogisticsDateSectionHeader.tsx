@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Calendar, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react-native';
+import type { DailyWeatherForecast } from '../../../../../shared-utils/weather/dailyWeatherService';
+import { WeatherPeriodBadges } from '../../../components/shared/WeatherRainBadge';
 
 interface LogisticsDateSectionHeaderProps {
   dateKey: string;
@@ -11,6 +13,7 @@ interface LogisticsDateSectionHeaderProps {
   isCollapsed: boolean;
   onToggle: (dateKey: string) => void;
   isDarkMode?: boolean;
+  weatherForecast?: DailyWeatherForecast | null;
 }
 
 export const LogisticsDateSectionHeader: React.FC<LogisticsDateSectionHeaderProps> = ({
@@ -22,6 +25,7 @@ export const LogisticsDateSectionHeader: React.FC<LogisticsDateSectionHeaderProp
   isCollapsed,
   onToggle,
   isDarkMode = false,
+  weatherForecast,
 }) => (
   <TouchableOpacity
     style={[
@@ -34,62 +38,84 @@ export const LogisticsDateSectionHeader: React.FC<LogisticsDateSectionHeaderProp
     onPress={() => onToggle(dateKey)}
     activeOpacity={0.8}
   >
-    <View style={styles.sectionHeaderLeft}>
-      {isPending ? (
-        <AlertCircle size={16} color="#d97706" />
-      ) : (
-        <Calendar size={16} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
-      )}
-      <Text
-        style={[
-          styles.sectionHeaderText,
-          isDarkMode && styles.textDark,
-          isPending && styles.textPending,
-          isToday && styles.textToday,
-        ]}
-      >
-        {label}
-      </Text>
-      <View
-        style={[
-          styles.badgeCount,
-          isDarkMode && styles.badgeCountDark,
-          isPending && styles.badgeCountPending,
-          isToday && styles.badgeCountToday,
-        ]}
-      >
+    <View style={styles.sectionHeaderTopRow}>
+      <View style={styles.sectionHeaderLeft}>
+        {isPending ? (
+          <AlertCircle size={16} color="#d97706" />
+        ) : (
+          <Calendar size={16} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
+        )}
         <Text
           style={[
-            styles.badgeCountText,
-            isDarkMode && styles.badgeCountTextDark,
-            isPending && styles.badgeCountTextPending,
-            isToday && styles.badgeCountTextToday,
+            styles.sectionHeaderText,
+            isDarkMode && styles.textDark,
+            isPending && styles.textPending,
+            isToday && styles.textToday,
+          ]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        <View
+          style={[
+            styles.badgeCount,
+            isDarkMode && styles.badgeCountDark,
+            isPending && styles.badgeCountPending,
+            isToday && styles.badgeCountToday,
           ]}
         >
-          {count}
-        </Text>
+          <Text
+            style={[
+              styles.badgeCountText,
+              isDarkMode && styles.badgeCountTextDark,
+              isPending && styles.badgeCountTextPending,
+              isToday && styles.badgeCountTextToday,
+            ]}
+          >
+            {count}
+          </Text>
+        </View>
       </View>
+
+      {isCollapsed ? (
+        <ChevronRight size={18} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
+      ) : (
+        <ChevronDown size={18} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
+      )}
     </View>
 
-    {isCollapsed ? (
-      <ChevronRight size={18} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
-    ) : (
-      <ChevronDown size={18} color={isToday ? '#ffffff' : isDarkMode ? '#94a3b8' : '#64748b'} />
-    )}
+    {!isPending && weatherForecast ? (
+      <View style={styles.weatherRow}>
+        <WeatherPeriodBadges
+          forecast={weatherForecast}
+          isDarkMode={isDarkMode}
+          size="xs"
+          tone={isToday ? 'inverted' : 'default'}
+        />
+      </View>
+    ) : null}
   </TouchableOpacity>
 );
 
 const styles = StyleSheet.create({
   sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
+    flexDirection: 'column',
+    gap: 6,
+    paddingVertical: 11,
     paddingHorizontal: 16,
     backgroundColor: '#f1f5f9',
     borderRadius: 14,
     marginBottom: 8,
     marginTop: 6,
+  },
+  sectionHeaderTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  weatherRow: {
+    paddingLeft: 24,
   },
   sectionHeaderDark: {
     backgroundColor: '#1e293b',
@@ -120,6 +146,7 @@ const styles = StyleSheet.create({
     color: '#334155',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
+    flexShrink: 1,
   },
   textDark: {
     color: '#f8fafc',

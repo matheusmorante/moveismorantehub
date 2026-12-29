@@ -22,6 +22,7 @@ import { TodayDeliveriesScreen } from './TodayDeliveriesScreen';
 import { LogisticsOrderCard } from '../components/LogisticsOrderCard';
 import { useLogisticsScheduleData } from '../hooks/useLogisticsScheduleData';
 import { LogisticsDateSectionHeader } from '../components/LogisticsDateSectionHeader';
+import { useDailyWeatherForecast } from '../../../hooks/useDailyWeather';
 import { expandOrderAppointments } from '../../../../../shared-utils/orderAppointmentOccurrences';
 
 interface Props {
@@ -41,6 +42,7 @@ export const NativeLogisticsScreen: React.FC<Props> = ({
   title,
 }) => {
   const { orders, loading, refreshing, handlingOptions, showingOffline, error, onRefresh } = useLogisticsScheduleData();
+  const weatherByDate = useDailyWeatherForecast();
   const selectedPeriod = 'default';
   const todayStr = getLocalDateString(new Date());
   const [showTodayMap, setShowTodayMap] = useState<boolean>(false);
@@ -255,6 +257,7 @@ export const NativeLogisticsScreen: React.FC<Props> = ({
               isCollapsed={collapsedSections[section.key] ?? section.key !== todayStr}
               onToggle={toggleSection}
               isDarkMode={isDarkMode}
+              weatherForecast={section.isPending ? null : weatherByDate[section.key]}
             />
           )}
           renderItem={({ item, section }) => {

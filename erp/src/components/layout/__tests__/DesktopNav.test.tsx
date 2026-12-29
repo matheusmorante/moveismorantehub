@@ -108,15 +108,21 @@ describe('DesktopNav Component', () => {
     expect(screen.queryByText('Operação')).toBeNull();
   });
 
-  it('exibe tópicos em produtos apenas quando mais de um tópico está visível', () => {
+  it('exibe os itens de produtos diretamente em uma única camada sem tópicos', () => {
     const { rerender } = render(
       <MemoryRouter>
         <DesktopNav activeMenu="products" setActiveMenu={setActiveMenu} />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Catálogo')).toBeTruthy();
-    expect(screen.getByText('Integração')).toBeTruthy();
+    expect(screen.getByText('Cadastros')).toBeTruthy();
+    expect(screen.getByText('Campanhas')).toBeTruthy();
+    expect(screen.getByText('Características')).toBeTruthy();
+    expect(screen.getByText('Ambientes e categorias')).toBeTruthy();
+    expect(screen.getByText('Conciliação de fornecedores')).toBeTruthy();
+    expect(screen.getByText('Sincronizar Catálogo')).toBeTruthy();
+    expect(screen.queryByText('Catálogo')).toBeNull();
+    expect(screen.queryByText('Integração')).toBeNull();
 
     (useAuth as any).mockReturnValue({
       profile: {
@@ -137,20 +143,27 @@ describe('DesktopNav Component', () => {
     expect(screen.queryByText('Integração')).toBeNull();
   });
 
-  it('mantém os tópicos em estoque sem exibir NF de saída', () => {
+  it('exibe os itens de estoque diretamente em uma única camada sem tópicos nem NF de saída', () => {
     render(
       <MemoryRouter>
         <DesktopNav activeMenu="stock" setActiveMenu={setActiveMenu} />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Operação')).toBeTruthy();
-    expect(screen.getByText('Fiscal')).toBeTruthy();
+    expect(screen.getByText('Movimentações')).toBeTruthy();
+    expect(screen.getByText('Inventário')).toBeTruthy();
+    expect(screen.getByText('Recebimentos')).toBeTruthy();
     expect(screen.getByText('NF de entrada')).toBeTruthy();
+    expect(screen.getByText('Pedidos de compra')).toBeTruthy();
+    expect(screen.getByText('Fornecedores')).toBeTruthy();
+    expect(screen.getByText('Identificação')).toBeTruthy();
+    expect(screen.getByText('Preços')).toBeTruthy();
     expect(screen.queryByText('NF de saída')).toBeNull();
-    expect(screen.getByText('Compras')).toBeTruthy();
-    expect(screen.getByText('Etiquetas')).toBeTruthy();
-    expect(screen.getByText('Ajuda')).toBeTruthy();
+    expect(screen.queryByText('Operação')).toBeNull();
+    expect(screen.queryByText('Fiscal')).toBeNull();
+    expect(screen.queryByText('Compras')).toBeNull();
+    expect(screen.queryByText('Etiquetas')).toBeNull();
+    expect(screen.queryByText('Ajuda')).toBeNull();
 
     const nav = screen.getByRole('navigation');
     expect(nav.className).toContain('overflow-y-auto');

@@ -2,9 +2,6 @@ import React from 'react';
 import Order from '../../../../types/order.type';
 import { formatDate } from '../../../../utils/shared/formatters';
 import type { EffectiveScheduleResolution } from '../../../../../../../shared-utils/commercialScheduling';
-import { resolveOrderWeatherCoords } from '../../../../../../../shared-utils/weather/dailyWeatherService';
-import { useDayWeather } from '@/hooks/useDailyWeather';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import { getStatusIcon } from './cardViewHelpers';
 import { formatOrderCode, getOrderIndex } from '../../../../utils/orderCode';
 
@@ -52,7 +49,6 @@ interface CardTimeStatusBarProps {
 export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
   order,
   displayTime,
-  scheduleDate,
   cls,
   currentStatus,
   scheduleRes,
@@ -60,10 +56,6 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
   const scheduling = order.shipping?.scheduling;
   const isUsingAlternative = scheduleRes.isUsingAlternative;
   const activeOption = scheduleRes.effective;
-  const weatherDate = scheduling?.pendingScheduling
-    ? null
-    : scheduleDate || activeOption?.date || scheduling?.date || null;
-  const weatherForecast = useDayWeather(weatherDate, resolveOrderWeatherCoords(order));
   const scheduleAppointment = (order as any).scheduleAppointment;
   const orderCode = getOrderIndex(order) ? formatOrderCode(order) : null;
   const orderData = (order as any).order_data || {};
@@ -166,7 +158,6 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <WeatherRainIndicator forecast={weatherForecast} size="xs" align="right" />
         {!isDraftOrder && activeStage ? (
           <div
             className={`relative overflow-hidden flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-white ${activeStage.style}`}
