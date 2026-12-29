@@ -162,6 +162,16 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
             </SidebarNavTooltip>
           )}
 
+          <SidebarNavTooltip label="Ambientes 2D/3D" collapsed={collapsed}>
+            <SidebarShortcut
+              to="/ambientes"
+              label="Ambientes 2D/3D"
+              icon="bi-box"
+              collapsed={collapsed}
+              active={location.pathname === '/ambientes'}
+            />
+          </SidebarNavTooltip>
+
           <div className="space-y-1 pt-1">
             {permissions.canViewProductMenu && (
               <SidebarNavTooltip label="Produtos" collapsed={collapsed} disabled={activeMenu === 'products'}>

@@ -1,5 +1,11 @@
 # Migração de todos os formulários — 14/10/2026
 
+## Complemento de 23/12/2026 — Ambientes 2D/3D
+
+Na rota `/ambientes`, os formulários de criação, renomeação e propriedades em `erp/src/pages/App/RoomPlanner/Properties.tsx` usam React Hook Form e `zodResolver`. Aceitam medidas em metros com vírgula ou ponto. O esquema de `plan.ts` também verifica a geometria, vínculos de portas e janelas e limites da planta. Em `usePlans.ts`, o salvamento automático, a importação e o download passam por `useZodForm(planSchema, ...)`. O navegador guarda os projetos por usuário. Os arquivos JSON são cópias locais e não há gravação no banco do ERP.
+
+Vitest cobre medidas, áreas, paredes compartilhadas e arquivos incompatíveis. Playwright verificou a navegação autenticada, as duas vistas e a edição no navegador, incluindo o retorno de um arquivo exportado e a recusa de um arquivo inválido. Este registro cobre apenas o novo módulo web.
+
 ## Complemento de 20/12/2026 — Academia Morante
 
 Em `/academia`, a busca local usa React Hook Form com `zodResolver` e aceita até 120 caracteres. As quatro demonstrações com entrada de dados passaram a ser exemplos resolvidos, sem formulários, submissões ou gravações no ERP. As listas de conferência são de leitura. A verificação funcional no ERP autenticado permanece pendente.

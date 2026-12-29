@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 export interface LayoutRoutesState {
   isMobileAppView: boolean;
   isTemplateEditor: boolean;
+  isRoomPlanner: boolean;
   isCustomerSupport: boolean;
   isProductsPage: boolean;
   isAssistancePage: boolean;
@@ -23,13 +24,14 @@ export function useLayoutRoutes(): LayoutRoutesState {
     ['/templates/posts', '/marketing/posts', '/marketing'].includes(location.pathname);
 
   const isCustomerSupport = location.pathname.startsWith('/atendimento');
+  const isRoomPlanner = location.pathname === '/ambientes' || location.pathname === '/ambientes/';
 
   const isProductsPage = location.pathname === '/products';
   const isAssistancePage = location.pathname === '/assistance-orders';
   const isSalesOrderPage = location.pathname === '/sales-order';
 
   let mainContentClassName = 'p-3 sm:p-4 md:p-6 lg:p-6 xl:p-8';
-  if (isTemplateEditor || isCustomerSupport) {
+  if (isTemplateEditor || isCustomerSupport || isRoomPlanner) {
     mainContentClassName = 'p-0 overflow-hidden flex flex-col';
   } else if (isMobileAppView) {
     mainContentClassName = 'p-2';
@@ -42,6 +44,7 @@ export function useLayoutRoutes(): LayoutRoutesState {
   return {
     isMobileAppView,
     isTemplateEditor,
+    isRoomPlanner,
     isCustomerSupport,
     isProductsPage,
     isAssistancePage,

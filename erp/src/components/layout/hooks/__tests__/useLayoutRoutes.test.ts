@@ -49,6 +49,16 @@ describe('useLayoutRoutes Hook', () => {
     expect(result.current.mainContentClassName).toBe('p-0 overflow-hidden flex flex-col');
   });
 
+  it('reserva a tela para o planejador de ambientes sem mudar os outros editores', () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(MemoryRouter, { initialEntries: ['/ambientes'] }, children);
+    const { result } = renderHook(() => useLayoutRoutes(), { wrapper });
+    expect(result.current.isRoomPlanner).toBe(true);
+    expect(result.current.isTemplateEditor).toBe(false);
+    expect(result.current.isCustomerSupport).toBe(false);
+    expect(result.current.mainContentClassName).toBe('p-0 overflow-hidden flex flex-col');
+  });
+
   it('deve identificar páginas de produtos com padding específico', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(MemoryRouter, { initialEntries: ['/products'] }, children);

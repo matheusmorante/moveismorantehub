@@ -50,10 +50,11 @@ export default function AppLayout() {
     if (user?.id) registerErpPageWebVitals();
   }, [user?.id]);
 
-  const { isMobileAppView, isTemplateEditor, isCustomerSupport, mainContentClassName } =
+  const { isMobileAppView, isTemplateEditor, isRoomPlanner, isCustomerSupport, mainContentClassName } =
     useLayoutRoutes();
+  const fixedViewport = isCustomerSupport || isRoomPlanner;
   const isSidebarCollapsed = sidebarPreference ?? viewportWidth < 1280;
-  const showNavigation = !isMobileAppView && !isTemplateEditor;
+  const showNavigation = !isMobileAppView && !isTemplateEditor && !isRoomPlanner;
   const isMobileWidth = viewportWidth < 768;
 
   const toggleSidebar = () => {
@@ -88,7 +89,7 @@ export default function AppLayout() {
   } = useGlobalAppEvents({ isAdmin });
 
   return (
-    <div className={`flex flex-col bg-slate-50 dark:bg-slate-950 ${isCustomerSupport ? 'h-dvh overflow-hidden' : 'min-h-screen'} font-['Inter',_sans-serif] transition-colors duration-300`}>
+    <div className={`flex flex-col bg-slate-50 dark:bg-slate-950 ${fixedViewport ? 'h-dvh overflow-hidden' : 'min-h-screen'} font-['Inter',_sans-serif] transition-colors duration-300`}>
       <ToastContainer
         position="top-right"
         autoClose={3000}
@@ -102,11 +103,11 @@ export default function AppLayout() {
       />
 
       {/* Top Banner Alertas Supabase (Admin Only) */}
-      {isAdmin && !isMobileAppView && !isTemplateEditor && (
+      {isAdmin && showNavigation && (
         <SupabaseAnomalyBanner anomaly={anomaly} onDismiss={() => setAnomaly(null)} />
       )}
 
-      <div className={`flex min-h-0 flex-1 ${isCustomerSupport ? 'overflow-hidden' : ''}`}>
+      <div className={`flex min-h-0 flex-1 ${fixedViewport ? 'overflow-hidden' : ''}`}>
         {showNavigation && (
           <DesktopNav
             activeMenu={activeMenu}
@@ -139,14 +140,13 @@ export default function AppLayout() {
           />
 
           {/* Conteúdo Principal das Rotas */}
-          <main className={`flex-1 ${isCustomerSupport ? 'min-h-0' : ''} ${mainContentClassName} overflow-x-clip`}>
+          <main className={`flex-1 ${fixedViewport ? 'min-h-0' : ''} ${mainContentClassName} overflow-x-clip`}>
             <Outlet />
           </main>
         </div>
       </div>
 
-      {/* Hub de Ações Flutuantes (oculto no Atendimento para não sobrepor chat) */}
-      {!isCustomerSupport && <FloatingActionsHub />}
+      {!fixedViewport && <FloatingActionsHub />}
 
       {/* Drawer Lateral Global do Assistente IA */}
       <AIChatAssistant isOpen={isAgentOpen} onClose={() => setIsAgentOpen(false)} mode="drawer" />

@@ -44,6 +44,7 @@ describe('DesktopNav Component', () => {
     );
 
     expect(screen.getByText('Dashboard')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ambientes 2D/3D' }).getAttribute('href')).toBe('/ambientes');
   });
 
   it('abre o menu de vendas ao interagir e exibe todos os itens inclusive NF de saída diretamente sem tópico', () => {

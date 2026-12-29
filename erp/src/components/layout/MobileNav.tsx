@@ -308,6 +308,14 @@ const MobileNav = ({ isOpen, onClose, activeMenu, setActiveMenu }: MobileNavProp
               Central de Atendimento
             </button>
           )}
+          <Link
+            to="/ambientes"
+            onClick={onClose}
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-700 px-3 py-3 text-xs font-black text-white hover:bg-slate-600"
+          >
+            <i className="bi bi-box text-base" aria-hidden="true" />
+            Ambientes 2D/3D
+          </Link>
         </div>
 
         {/* Seções de Menu */}

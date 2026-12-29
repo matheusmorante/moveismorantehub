@@ -9,3 +9,4 @@ export const SalesOrderReportView = lazy(
 );
 export const CustomerSupport = lazy(() => import('../pages/App/CustomerSupport/Index'));
 export const AcademiaMorantePage = lazy(() => import('../pages/App/Academy/Index'));
+export const RoomPlannerPage = lazy(() => import('../pages/App/RoomPlanner'));

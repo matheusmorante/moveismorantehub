@@ -14,6 +14,7 @@ import SupabaseMonitorDashboard from '../pages/App/Settings/SupabaseMonitor/Inde
 import WarrantyTermPage from '../pages/WarrantyTermPage';
 import {
   CustomerSupport,
+  RoomPlannerPage,
   SalesOrderReports,
   SalesOrderReportView,
 } from './lazyRouteModules';
@@ -22,6 +23,10 @@ import {
 export function renderErpCommercialAndSystemRoutes(fallback: JSX.Element) {
   return (
     <>
+      <Route
+        path="/ambientes"
+        element={<Suspense fallback={fallback}><RoomPlannerPage /></Suspense>}
+      />
       <Route element={<PermissionRoute action="viewOrders" />}>
         <Route path="/sales-order" element={<SalesOrder />} />
         <Route path="/credit-applications" element={<CreditApplicationsPage />} />

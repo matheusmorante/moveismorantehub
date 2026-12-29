@@ -41,6 +41,7 @@ describe('MobileNav Component', () => {
     );
 
     expect(screen.getByText('Orçamentos')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ambientes 2D/3D' }).getAttribute('href')).toBe('/ambientes');
     expect(screen.getByText('NF de saída')).toBeTruthy();
     expect(screen.queryByText('OPERAÇÃO')).toBeNull();
     expect(screen.queryByText('FISCAL')).toBeNull();
