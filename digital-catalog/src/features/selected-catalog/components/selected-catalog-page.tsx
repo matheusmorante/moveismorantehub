@@ -179,6 +179,7 @@ export function SelectedCatalogPage({ request }: { request: SelectedCatalogReque
                   <article key={`${product.id}:${variation?.id || index}`} className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
                     <Link
                       href={productUrl}
+                      prefetch={false}
                       className="relative block aspect-[4/3] overflow-hidden bg-muted"
                       onClick={() => void trackCatalogEvent('product_click', product.id)}
                     >
@@ -198,6 +199,7 @@ export function SelectedCatalogPage({ request }: { request: SelectedCatalogReque
                       {!request.hidePrices && <p className="mt-3 text-lg font-extrabold text-primary">{formatPrice(price)}</p>}
                       <Link
                         href={productUrl}
+                        prefetch={false}
                         className="mt-auto inline-flex items-center gap-2 pt-4 text-sm font-bold text-primary hover:underline"
                         onClick={() => void trackCatalogEvent('product_click', product.id)}
                       >

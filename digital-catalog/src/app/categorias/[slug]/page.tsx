@@ -10,11 +10,47 @@ import { useQueryClient } from '@tanstack/react-query';
 import { catalogCategoriesQuery } from '@/lib/catalog-menu-queries';
 import { FilterContent } from '@/features/products/components/filter-sidebar';
 
+const SLUG_MAPPINGS: Record<string, string> = {
+  cozinhas: 'cozinha',
+  quartos: 'quarto',
+  mesas: 'mesas-de-jantar',
+  cadeiras: 'cadeiras-para-sala-de-jantar',
+  aparadores: 'aparadores-buffets',
+};
+
+function resolveCategoryBySlug(slug: string, loadedCats: any[]) {
+  const targetSlug = SLUG_MAPPINGS[slug] || slug;
+  let currentCat = loadedCats.find((c) => c.slug === targetSlug);
+
+  if (!currentCat && targetSlug.endsWith('s')) {
+    currentCat = loadedCats.find((c) => c.slug === targetSlug.slice(0, -1));
+  }
+  if (!currentCat) {
+    currentCat = loadedCats.find((c) => c.slug === targetSlug + 's');
+  }
+
+  return currentCat || null;
+}
+
+function buildFiltersForCategory(slug: string, loadedCats: any[]) {
+  const currentCat = resolveCategoryBySlug(slug, loadedCats);
+  return {
+    envs: currentCat?.type === 'environment' ? [currentCat.id] : ([] as string[]),
+    cats: currentCat && currentCat.type !== 'environment' ? [currentCat.id] : ([] as string[]),
+    search: '',
+    minPrice: 0,
+    maxPrice: 10000,
+    type: 'all',
+    sortBy: 'newest',
+  };
+}
+
 export default function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const queryClient = useQueryClient();
-  const [categories, setCategories] = useState<any[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const cachedCategories = queryClient.getQueryData<any[]>(['catalog-categories']);
+  const [categories, setCategories] = useState<any[]>(() => cachedCategories || []);
+  const [loadingData, setLoadingData] = useState(() => !cachedCategories);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
 
@@ -30,15 +66,7 @@ export default function CategoryPage({ params }: { params: Promise<{ slug: strin
     };
   }, [isSidebarOpen]);
 
-  const [filters, setFilters] = useState({
-    envs: [] as string[],
-    cats: [] as string[],
-    search: '',
-    minPrice: 0,
-    maxPrice: 10000,
-    type: 'all',
-    sortBy: 'newest',
-  });
+  const [filters, setFilters] = useState(() => buildFiltersForCategory(slug, cachedCategories || []));
 
   const handleFilterChange = useCallback((newFilters: any) => {
     const clearsCategoryFilters =
@@ -51,43 +79,28 @@ export default function CategoryPage({ params }: { params: Promise<{ slug: strin
   }, []);
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
       const catRes = await queryClient.fetchQuery(catalogCategoriesQuery);
+      if (!active) return;
 
       const loadedCats = catRes || [];
       setCategories(loadedCats);
-
-      // Encontrar a categoria pelo slug com normalização inteligente (plural/singular/sinônimos)
-      const SLUG_MAPPINGS: Record<string, string> = {
-        cozinhas: 'cozinha',
-        quartos: 'quarto',
-        mesas: 'mesas-de-jantar',
-        cadeiras: 'cadeiras-para-sala-de-jantar',
-        aparadores: 'aparadores-buffets',
-      };
-
-      const targetSlug = SLUG_MAPPINGS[slug] || slug;
-      let currentCat = loadedCats.find((c) => c.slug === targetSlug);
-
-      // Fallback sutil para plural/singular
-      if (!currentCat && targetSlug.endsWith('s')) {
-        currentCat = loadedCats.find((c) => c.slug === targetSlug.slice(0, -1));
-      }
-      if (!currentCat) {
-        currentCat = loadedCats.find((c) => c.slug === targetSlug + 's');
-      }
-
+      const currentCat = resolveCategoryBySlug(slug, loadedCats);
       if (currentCat) {
-        if (currentCat.type === 'environment') {
-          setFilters((prev) => ({ ...prev, envs: [currentCat.id] }));
-        } else {
-          setFilters((prev) => ({ ...prev, cats: [currentCat.id] }));
-        }
+        setFilters((prev) => ({
+          ...prev,
+          envs: currentCat.type === 'environment' ? [currentCat.id] : [],
+          cats: currentCat.type !== 'environment' ? [currentCat.id] : [],
+        }));
       }
 
       setLoadingData(false);
     }
-    loadData();
+    void loadData();
+    return () => {
+      active = false;
+    };
   }, [slug, queryClient]);
 
   return (
@@ -135,7 +148,13 @@ export default function CategoryPage({ params }: { params: Promise<{ slug: strin
 
             {/* Conteúdo */}
             <div className="flex-1 min-w-0">
-              <ProductGrid filters={filters} />
+              {loadingData ? (
+                <div role="status" className="py-12 text-center text-sm text-muted-foreground">
+                  Carregando produtos da categoria...
+                </div>
+              ) : (
+                <ProductGrid filters={filters} />
+              )}
             </div>
           </div>
         </div>

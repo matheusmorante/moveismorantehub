@@ -29,6 +29,7 @@ export function CategoryCarousel() {
             <Link
               key={category.slug}
               href={`/categorias/${category.slug}`}
+              prefetch={false}
               className="px-6 py-3 rounded-full border-2 border-gray-100 bg-white hover:border-primary hover:text-primary hover:shadow-md transition-all font-bold text-sm text-muted-foreground whitespace-nowrap"
             >
               {category.name}

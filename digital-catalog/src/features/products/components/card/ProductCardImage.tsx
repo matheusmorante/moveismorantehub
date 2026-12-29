@@ -48,7 +48,7 @@ export function ProductCardImage({
 
   return (
     <>
-      <Link href={`/produto/${productSlug}`} className="block w-full min-w-0" onClick={onProductClick}>
+      <Link href={`/produto/${productSlug}`} prefetch={false} className="block w-full min-w-0" onClick={onProductClick}>
         <div className="relative aspect-[4/3] overflow-hidden bg-gray-50/30 p-3 sm:p-4">
           <div className="relative w-full h-full">
             <CatalogProductImage

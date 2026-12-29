@@ -161,6 +161,7 @@ export function DesktopSearchBar({
                       <Link
                         key={prod.id}
                         href={`/produto/${prod.slug}`}
+                        prefetch={false}
                         onClick={() => setShowSuggestions(false)}
                         className="flex items-center gap-3 p-1.5 rounded-lg hover:bg-gray-50 transition-colors group"
                       >
@@ -329,6 +330,7 @@ export function MobileSearchOverlay({
                 <Link
                   key={prod.id}
                   href={`/produto/${prod.slug}`}
+                  prefetch={false}
                   onClick={() => {
                     setShowSuggestions(false);
                     onClose();

@@ -119,6 +119,7 @@ export function Header() {
                   <Link
                     key={prod.id}
                     href={`/produto/${prod.slug}`}
+                    prefetch={false}
                     onClick={() => search.setShowSuggestions(false)}
                     className="flex items-center gap-3 p-2 hover:bg-gray-50 text-left transition"
                   >

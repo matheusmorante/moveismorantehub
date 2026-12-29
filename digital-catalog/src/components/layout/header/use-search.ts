@@ -10,10 +10,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogCategoriesQuery } from '@/lib/catalog-menu-queries';
 import { withAbortTimeout } from '../../../../../shared-utils/core/withAbortTimeout';
 import {
-  filterPublicCatalogSuggestions,
   isCatalogSearchLongEnough,
   MAX_PRODUCT_SEARCH_SUGGESTIONS,
-  orderCatalogSearchResultsByIds,
 } from '@/features/products/product-search-suggestions';
 
 export function useSearch() {
@@ -129,65 +127,23 @@ export function useSearch() {
         const environments = matched.filter((c) => c.type === 'environment').slice(0, 5);
         const categories = matched.filter((c) => c.type === 'category').slice(0, 5);
 
-        // Sugestões usam a mesma busca do catálogo, com cache curto e cancelamento em voo.
+        // Sugestões usam uma única RPC compacta (1 round-trip ao Supabase), com cache curto e cancelamento em voo.
         const products = await queryClient.fetchQuery({
           queryKey: ['catalog-search-suggestions', cleanQuery],
           staleTime: 2 * 60 * 1000,
           gcTime: 10 * 60 * 1000,
           queryFn: async () => {
-            const { data: searchRows, error: prodErr } = await withAbortTimeout(
-              supabase.rpc('search_catalog_product_page', {
+            const { data, error: prodErr } = await withAbortTimeout(
+              supabase.rpc('search_catalog_suggestions_compact', {
                 p_search: values.search,
-                p_category_ids: null,
-                p_environment_category_ids: null,
-                p_type: 'all',
-                p_min_price: 0,
-                p_max_price: 10000,
-                p_page: 1,
-                p_page_size: MAX_PRODUCT_SEARCH_SUGGESTIONS,
-                p_sort_by: 'newest',
+                p_limit: MAX_PRODUCT_SEARCH_SUGGESTIONS,
               }),
               'catalogo:busca-sugestoes',
               15_000,
               abortController.signal
             );
             if (prodErr) throw prodErr;
-
-            const orderedIds = (searchRows || []).map((row: { product_id: string }) => row.product_id);
-            if (orderedIds.length === 0) return [];
-
-            const { data: prodData, error: detailsError } = await withAbortTimeout(
-              supabase
-                .from('products')
-                .select(
-                  'id, name, price, promo_price, slug, status, deleted_at, product_images(image_url, is_main), product_variations(status)'
-                )
-                .eq('status', 'published')
-                .is('deleted_at', null)
-                .in('id', orderedIds),
-              'catalogo:busca-sugestoes-detalhes',
-              15_000,
-              abortController.signal
-            );
-            if (detailsError) throw detailsError;
-
-            const filtered = filterPublicCatalogSuggestions(
-              orderCatalogSearchResultsByIds(prodData || [], orderedIds)
-            );
-            return filtered.map((p: any) => {
-              const mainImg =
-                p.product_images?.find((img: any) => img.is_main)?.image_url ||
-                p.product_images?.[0]?.image_url ||
-                '';
-              return {
-                id: p.id,
-                name: p.name,
-                price: p.price,
-                promo_price: p.promo_price,
-                slug: p.slug,
-                image: mainImg,
-              };
-            });
+            return Array.isArray(data) ? data : [];
           },
         });
 

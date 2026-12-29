@@ -33,7 +33,7 @@ export function ProductCardPricing({
 }: ProductCardPricingProps) {
   return (
     <CardContent className="min-w-0 p-2 pb-1 flex-1 flex flex-col justify-between">
-      <Link href={`/produto/${productSlug}`} className="block min-w-0" onClick={onProductClick}>
+      <Link href={`/produto/${productSlug}`} prefetch={false} className="block min-w-0" onClick={onProductClick}>
         <h3
           className="w-full line-clamp-2 break-words font-bold text-black text-[14px] leading-snug transition-colors sm:text-[15px] lg:text-base [overflow-wrap:anywhere]"
           aria-label={productName}

@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { supabase } from '@/lib/supabase/client';
 
 let cachedStyleSettings: any = null;
@@ -64,7 +65,7 @@ export function seedStoreStyleSettings(data: any) {
   writeSessionCache(data, now);
 }
 
-async function fetchStoreStyleSettingsOnServer(): Promise<{ data: any; error: any } | null> {
+async function runStoreStyleSettingsServerFetch(): Promise<{ data: any; error: any } | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) return null;
@@ -92,6 +93,12 @@ async function fetchStoreStyleSettingsOnServer(): Promise<{ data: any; error: an
     return null;
   }
 }
+
+const reactCache = (React as { cache?: <T extends (...args: any[]) => any>(fn: T) => T }).cache;
+const fetchStoreStyleSettingsOnServer =
+  typeof window === 'undefined' && typeof reactCache === 'function'
+    ? reactCache(runStoreStyleSettingsServerFetch)
+    : runStoreStyleSettingsServerFetch;
 
 export async function getCachedStoreStyleSettings() {
   if (typeof window === 'undefined') {

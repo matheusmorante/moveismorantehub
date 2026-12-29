@@ -53,22 +53,22 @@ export function Footer() {
           <h4 className="font-bold">Categorias</h4>
           <ul className="space-y-2 text-sm text-primary-foreground/70">
             <li>
-              <Link href="/categorias/sofas" className="hover:text-accent transition-colors">
+              <Link href="/categorias/sofas" prefetch={false} className="hover:text-accent transition-colors">
                 Sofás
               </Link>
             </li>
             <li>
-              <Link href="/categorias/colchoes" className="hover:text-accent transition-colors">
+              <Link href="/categorias/colchoes" prefetch={false} className="hover:text-accent transition-colors">
                 Colchões
               </Link>
             </li>
             <li>
-              <Link href="/categorias/cozinhas" className="hover:text-accent transition-colors">
+              <Link href="/categorias/cozinhas" prefetch={false} className="hover:text-accent transition-colors">
                 Cozinhas
               </Link>
             </li>
             <li>
-              <Link href="/categorias/quartos" className="hover:text-accent transition-colors">
+              <Link href="/categorias/quartos" prefetch={false} className="hover:text-accent transition-colors">
                 Quartos
               </Link>
             </li>
