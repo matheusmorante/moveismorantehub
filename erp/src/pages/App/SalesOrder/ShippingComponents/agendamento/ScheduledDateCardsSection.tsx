@@ -10,13 +10,12 @@ import {
   isValidScheduleDate,
 } from '../../../../../../../shared-utils/commercialOrderRules';
 import {
-  resolveWeatherForOperationPeriod,
   type OperationWeatherTimeSelection,
   type WeatherCoordsInput,
 } from '../../../../../../../shared-utils/weather/dailyWeatherService';
 import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
 import { useScheduledDayOperations } from '@/hooks/useScheduledDayOperations';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
+import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
 import {
   DateScheduleMode,
 } from './agendamentoSessionMemory';
@@ -361,7 +360,7 @@ export const ScheduledDateCardsSection = ({
         {selectedFixedDateLabel && (
           <div
             aria-live="polite"
-            className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
           >
             <div className="flex items-center gap-2">
               <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -370,12 +369,10 @@ export const ScheduledDateCardsSection = ({
                 {selectedFixedDateLabel}
               </strong>
             </div>
-            <WeatherRainIndicator
-              forecast={resolveWeatherForOperationPeriod(
-                weatherByDate[selectedQuickDate],
-                weatherTimeSelection,
-              )}
+            <WeatherPeriodIndicators
+              forecast={weatherByDate[selectedQuickDate]}
               size="xs"
+              layout="row"
             />
           </div>
         )}

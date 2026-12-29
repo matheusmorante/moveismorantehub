@@ -136,7 +136,7 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
     expect(fallback).toEqual({});
   });
 
-  it('renderiza períodos na Agenda e no Cronograma com SVGs de manhã e tarde e resolve o clima do card conforme o período da operação', () => {
+  it('renderiza períodos na Agenda e no Cronograma com ícones Lucide Sunrise/Sun e resolve o clima do card conforme o período da operação', () => {
     const dayForecast = {
       isoDate: '2026-12-29',
       weatherCode: 63,
@@ -173,18 +173,22 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
     };
     const weatherByDate = { '2026-12-29': dayForecast };
 
-    // Agenda/Cronograma: dois slots com SVG de período (manhã e tarde) + ícone da condição
+    // Agenda/Cronograma: dois slots com ícones Lucide (Sunrise e Sun) + ícone da condição
     const { rerender } = render(<WeatherPeriodIndicators forecast={dayForecast} />);
     const morningSlot = screen.getByTestId('weather-period-2026-12-29-morning');
     const afternoonSlot = screen.getByTestId('weather-period-2026-12-29-afternoon');
     expect(morningSlot.textContent).toBe('5%0,0 mm');
     expect(morningSlot.querySelectorAll('svg').length).toBe(2);
-    expect(morningSlot.querySelector('[data-period-icon="morning"]')).not.toBeNull();
+    const morningIcon = morningSlot.querySelector('[data-period-icon="morning"]');
+    expect(morningIcon).not.toBeNull();
+    expect(morningIcon?.classList.contains('lucide-sunrise')).toBe(true);
     expect(afternoonSlot.textContent).toBe('85%8,5 mm');
     expect(afternoonSlot.querySelectorAll('svg').length).toBe(2);
-    expect(afternoonSlot.querySelector('[data-period-icon="afternoon"]')).not.toBeNull();
+    const afternoonIcon = afternoonSlot.querySelector('[data-period-icon="afternoon"]');
+    expect(afternoonIcon).not.toBeNull();
+    expect(afternoonIcon?.classList.contains('lucide-sun')).toBe(true);
 
-    // Card do dia no agendamento da operação: apenas 1 indicador alinhado ao período escolhido
+    // Card do dia no agendamento da operação: também exibe Manhã e Tarde com ícones Lucide (Sunrise e Sun)
     const cardOptions = [
       { isoDate: '2026-12-29', formattedDate: '29/12/2026', weekday: 'terça-feira', label: 'Hoje', kind: 'today' as const },
     ];
@@ -198,11 +202,12 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
         onSelectDate={vi.fn()}
       />,
     );
-    const cardMorningIndicator = screen.getByTestId('weather-indicator-2026-12-29');
-    expect(cardMorningIndicator.textContent).toBe('5%0,0 mm');
-    expect(cardMorningIndicator.querySelectorAll('svg').length).toBe(1);
-    expect(cardMorningIndicator.getAttribute('aria-label')).toContain('Manhã');
-    expect(screen.queryByTestId('weather-period-2026-12-29-afternoon')).toBeNull();
+    const cardMorningSlot = screen.getByTestId('weather-period-2026-12-29-morning');
+    const cardAfternoonSlot = screen.getByTestId('weather-period-2026-12-29-afternoon');
+    expect(cardMorningSlot.textContent).toBe('5%0,0 mm');
+    expect(cardMorningSlot.querySelector('[data-period-icon="morning"]')?.classList.contains('lucide-sunrise')).toBe(true);
+    expect(cardAfternoonSlot.textContent).toBe('85%8,5 mm');
+    expect(cardAfternoonSlot.querySelector('[data-period-icon="afternoon"]')?.classList.contains('lucide-sun')).toBe(true);
 
     rerender(
       <ScheduledDateMonthRail
@@ -214,22 +219,8 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
         onSelectDate={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('weather-indicator-2026-12-29').textContent).toBe('85%8,5 mm');
-
-    rerender(
-      <ScheduledDateMonthRail
-        options={cardOptions}
-        selectedDate="2026-12-29"
-        disabled={false}
-        weatherByDate={weatherByDate}
-        weatherTimeSelection={{ mode: 'full_day' }}
-        onSelectDate={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId('weather-indicator-2026-12-29').textContent).toBe('72%6,2 mm');
-    expect(screen.getByTestId('weather-indicator-2026-12-29').getAttribute('aria-label')).toContain(
-      'Dia todo (09h–18h)',
-    );
+    expect(screen.getByTestId('weather-period-2026-12-29-morning').textContent).toBe('5%0,0 mm');
+    expect(screen.getByTestId('weather-period-2026-12-29-afternoon').textContent).toBe('85%8,5 mm');
 
     // Regras de horário específico e faixa personalizada
     expect(

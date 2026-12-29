@@ -1,4 +1,4 @@
-import { Check, Sun, Sunset } from 'lucide-react';
+import { Check, Sun, Sunrise } from 'lucide-react';
 import {
   type TimeScheduleMode,
   getCardContainerClasses,
@@ -11,7 +11,7 @@ interface ScheduledFixedPresetOption {
   title: string;
   rangeLabel: string;
   checkTestId: string;
-  icon: 'sun' | 'sunset';
+  icon: 'sunrise' | 'sun';
   iconAriaHidden?: boolean;
 }
 
@@ -21,14 +21,14 @@ const SCHEDULED_FIXED_PRESET_OPTIONS: ScheduledFixedPresetOption[] = [
     title: 'De manhã',
     rangeLabel: '(09:00 às 12:00)',
     checkTestId: 'card-check-morning',
-    icon: 'sun',
+    icon: 'sunrise',
   },
   {
     mode: 'afternoon',
     title: 'À tarde',
     rangeLabel: '(13:00 às 18:00)',
     checkTestId: 'card-check-afternoon',
-    icon: 'sunset',
+    icon: 'sun',
   },
   {
     mode: 'full_day',
@@ -56,7 +56,7 @@ export function ScheduledFixedPresetCards({
     <>
       {SCHEDULED_FIXED_PRESET_OPTIONS.map((option) => {
         const selected = effectiveTimeMode === option.mode;
-        const Icon = option.icon === 'sunset' ? Sunset : Sun;
+        const Icon = option.icon === 'sunrise' ? Sunrise : Sun;
         return (
           <button
             key={option.mode}

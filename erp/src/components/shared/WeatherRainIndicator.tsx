@@ -1,4 +1,5 @@
 import React from 'react';
+import { Sun, Sunrise } from 'lucide-react';
 import {
   formatPrecipitationMm,
   type DailyWeatherForecast,
@@ -240,7 +241,7 @@ interface DayPeriodIconSvgProps {
   className?: string;
 }
 
-/** SVG minimalista de período do dia: manhã em azul (nascer do sol) e tarde em amarelo (sol poente). */
+/** Ícones Lucide de período do dia: manhã em azul (Sunrise) e tarde em amarelo (Sun). */
 export const DayPeriodIconSvg: React.FC<DayPeriodIconSvgProps> = ({
   period,
   size = 16,
@@ -252,39 +253,25 @@ export const DayPeriodIconSvg: React.FC<DayPeriodIconSvgProps> = ({
   if (period === 'morning') {
     const strokeClass = isInverted ? 'stroke-sky-200' : 'stroke-sky-500 dark:stroke-sky-400';
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
+      <Sunrise
+        size={size}
+        strokeWidth={1.9}
         aria-hidden="true"
         data-period-icon="morning"
-        className={className}
-      >
-        <path d="M12 3v3.5M9.5 5.5 12 3l2.5 2.5" className={strokeClass} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M4.9 12.1 6.4 13.6M19.1 12.1l-1.5 1.5" className={strokeClass} strokeWidth="1.85" strokeLinecap="round" />
-        <path d="M7.5 17.5a4.5 4.5 0 0 1 9 0" className={strokeClass} strokeWidth="1.95" strokeLinecap="round" />
-        <path d="M3 17.5h18" className={strokeClass} strokeWidth="1.9" strokeLinecap="round" />
-      </svg>
+        className={`${strokeClass} ${className}`}
+      />
     );
   }
 
   const strokeClass = isInverted ? 'stroke-yellow-300' : 'stroke-amber-500 dark:stroke-amber-400';
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
+    <Sun
+      size={size}
+      strokeWidth={1.9}
       aria-hidden="true"
       data-period-icon="afternoon"
-      className={className}
-    >
-      <path d="M12 3.5V7M9.5 5.2 12 7.7l2.5-2.5" className={strokeClass} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4.9 11.4 6.4 12.9M19.1 11.4l-1.5 1.5" className={strokeClass} strokeWidth="1.85" strokeLinecap="round" />
-      <path d="M7.5 17.5a4.5 4.5 0 0 1 9 0" className={strokeClass} strokeWidth="1.95" strokeLinecap="round" />
-      <path d="M3 17.5h18M6.5 20.5h11" className={strokeClass} strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
+      className={`${strokeClass} ${className}`}
+    />
   );
 };
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CloudSun, MapPin, Sun } from 'lucide-react-native';
+import { MapPin, Sun, Sunrise } from 'lucide-react-native';
 
 interface DeliveryShiftMetricsGridProps {
   morningCount: number;
@@ -25,7 +25,7 @@ export const DeliveryShiftMetricsGrid: React.FC<DeliveryShiftMetricsGridProps> =
         ]}
       >
         <View style={styles.metricIconRow}>
-          <Sun size={17} color={isDarkMode ? '#fdba74' : '#D97706'} />
+          <Sunrise size={17} color={isDarkMode ? '#fdba74' : '#D97706'} />
           <Text style={[styles.metricNumber, { color: isDarkMode ? '#fdba74' : '#D97706' }]}>
             {morningCount}
           </Text>
@@ -41,7 +41,7 @@ export const DeliveryShiftMetricsGrid: React.FC<DeliveryShiftMetricsGridProps> =
         ]}
       >
         <View style={styles.metricIconRow}>
-          <CloudSun size={17} color={isDarkMode ? '#facc15' : '#CA8A04'} />
+          <Sun size={17} color={isDarkMode ? '#facc15' : '#CA8A04'} />
           <Text style={[styles.metricNumber, { color: isDarkMode ? '#facc15' : '#CA8A04' }]}>
             {afternoonCount}
           </Text>

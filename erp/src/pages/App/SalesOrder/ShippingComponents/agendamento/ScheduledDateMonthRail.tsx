@@ -3,11 +3,10 @@ import { AlertCircle, Check, ExternalLink, Loader2 } from 'lucide-react';
 import type Order from '@/pages/types/order.type';
 import { formatOperationsCountLabel } from '@/hooks/useScheduledDayOperations';
 import {
-  resolveWeatherForOperationPeriod,
   type DailyWeatherMap,
   type OperationWeatherTimeSelection,
 } from '../../../../../../../shared-utils/weather/dailyWeatherService';
-import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
+import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
 
 export type ScheduledDateOption = {
   isoDate: string;
@@ -64,7 +63,6 @@ export const ScheduledDateMonthRail = ({
   disabled,
   dateError,
   weatherByDate,
-  weatherTimeSelection,
   operationsByDate,
   isOperationsLoading = false,
   operationsError = '',
@@ -164,19 +162,17 @@ export const ScheduledDateMonthRail = ({
                     aria-pressed={isSelected}
                     onClick={() => onSelectDate(option)}
                     className={
-                      'relative flex min-h-[154px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-center shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-40 ' +
+                      'relative flex min-h-[176px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-center shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-40 ' +
                       cardStateClass
                     }
                   >
                     <span className="text-sm font-medium leading-tight">{option.label}</span>
                     <span className="text-2xl font-semibold leading-none">{dayNumber}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">{footerLabel}</span>
-                    <WeatherRainIndicator
-                      forecast={resolveWeatherForOperationPeriod(
-                        weatherByDate?.[option.isoDate],
-                        weatherTimeSelection,
-                      )}
+                    <WeatherPeriodIndicators
+                      forecast={weatherByDate?.[option.isoDate]}
                       size="xs"
+                      layout="stacked"
                       className="mt-1"
                     />
                     {isSelected && (
@@ -194,7 +190,7 @@ export const ScheduledDateMonthRail = ({
                 <div
                   key={option.isoDate}
                   className={
-                    'relative flex min-h-[168px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-between gap-1 rounded-xl px-2 py-2 text-center shadow-sm transition-colors sm:w-40 ' +
+                    'relative flex min-h-[192px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-between gap-1 rounded-xl px-2 py-2 text-center shadow-sm transition-colors sm:w-40 ' +
                     cardStateClass +
                     (disabled ? ' opacity-50' : '')
                   }
@@ -217,12 +213,10 @@ export const ScheduledDateMonthRail = ({
                     <span className="text-sm font-medium leading-tight">{option.label}</span>
                     <span className="text-2xl font-semibold leading-none">{dayNumber}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">{footerLabel}</span>
-                    <WeatherRainIndicator
-                      forecast={resolveWeatherForOperationPeriod(
-                        weatherByDate?.[option.isoDate],
-                        weatherTimeSelection,
-                      )}
+                    <WeatherPeriodIndicators
+                      forecast={weatherByDate?.[option.isoDate]}
                       size="xs"
+                      layout="stacked"
                       className="mt-1"
                     />
                     {isSelected && (
