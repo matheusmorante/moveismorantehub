@@ -9,6 +9,9 @@ import {
   getSaoPauloDayInfo,
   isValidScheduleDate,
 } from '../../../../../../../shared-utils/commercialOrderRules';
+import type { WeatherCoordsInput } from '../../../../../../../shared-utils/weather/dailyWeatherService';
+import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import {
   DateScheduleMode,
 } from './agendamentoSessionMemory';
@@ -39,6 +42,7 @@ interface ScheduledDateCardsSectionProps {
   onSelectDateMode: (mode: NonNullable<DateScheduleMode>) => void;
   onCustomDateChange: (value: string) => void;
   onCustomDateRangeChange: (field: 'date' | 'endDate', value: string) => void;
+  weatherCoords?: WeatherCoordsInput;
 }
 
 export const ScheduledDateCardsSection = ({
@@ -55,7 +59,9 @@ export const ScheduledDateCardsSection = ({
   onSelectDateMode,
   onCustomDateChange,
   onCustomDateRangeChange,
+  weatherCoords,
 }: ScheduledDateCardsSectionProps) => {
+  const weatherByDate = useDailyWeatherForecast(weatherCoords, isExpanded);
   const [isCustomDateRangeExpanded, setIsCustomDateRangeExpanded] = React.useState(
     effectiveDateMode === 'custom_date_range'
   );
@@ -244,6 +250,7 @@ export const ScheduledDateCardsSection = ({
           selectedDate={selectedQuickDate}
           disabled={isScheduleReadOnly}
           dateError={dateError}
+          weatherByDate={weatherByDate}
           onSelectDate={(option) => {
             if (option.kind === 'today') onSelectDateMode('today');
             else if (option.kind === 'tomorrow') onSelectDateMode('tomorrow');
@@ -317,13 +324,16 @@ export const ScheduledDateCardsSection = ({
         {selectedFixedDateLabel && (
           <div
             aria-live="polite"
-            className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
+            className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
           >
-            <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span>Data selecionada:</span>
-            <strong className="font-semibold text-slate-800 dark:text-slate-100">
-              {selectedFixedDateLabel}
-            </strong>
+            <div className="flex items-center gap-2">
+              <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>Data selecionada:</span>
+              <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                {selectedFixedDateLabel}
+              </strong>
+            </div>
+            <WeatherRainIndicator forecast={weatherByDate[selectedQuickDate]} size="sm" />
           </div>
         )}
       </div>

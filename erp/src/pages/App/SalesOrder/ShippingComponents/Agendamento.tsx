@@ -1,6 +1,7 @@
 import React from 'react';
 import Shipping from '../../../types/Shipping.type';
 import { ValidationErrors } from '../../../utils/sales/validations';
+import type { WeatherCoordsInput } from '../../../../../../shared-utils/weather/dailyWeatherService';
 import {
   DateScheduleMode,
   SchedulingSessionMemory,
@@ -52,6 +53,7 @@ interface AgendamentoProps {
   groupPrimarySections?: boolean;
   primarySectionExpanded?: boolean;
   onTogglePrimarySection?: () => void;
+  weatherCoords?: WeatherCoordsInput;
   sessionMemoryRef?: React.MutableRefObject<SchedulingSessionMemory | null>;
 }
 
@@ -70,6 +72,7 @@ const Agendamento = ({
   groupPrimarySections,
   primarySectionExpanded,
   onTogglePrimarySection,
+  weatherCoords,
   sessionMemoryRef,
 }: AgendamentoProps) => {
   const controller = useAgendamentoController({
@@ -155,6 +158,7 @@ const Agendamento = ({
               onSelectDateMode={controller.handleSelectDateMode}
               onCustomDateChange={controller.handleCustomDateChange}
               onCustomDateRangeChange={controller.handleCustomDateRangeChange}
+              weatherCoords={weatherCoords}
             />
 
             <ScheduledTimeCardsSection

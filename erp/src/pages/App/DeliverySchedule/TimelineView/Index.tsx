@@ -5,6 +5,9 @@ import Order from '../../../types/order.type';
 import { getSettings } from '@/pages/utils/settingsService';
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { resolveOperationAddress } from '../../../../../../shared-utils/orders/operationAddress';
+import { resolveOrderWeatherCoords } from '../../../../../../shared-utils/weather/dailyWeatherService';
+import { useDayWeather } from '@/hooks/useDailyWeather';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import { formatCurrency, formatDate, getLocalISODate, stringifyFullAddressWithObservation } from '../../../utils/shared/formatters';
 import {
   getOrderTypeClasses,
@@ -24,9 +27,11 @@ interface Props {
 
 const TimelineNode = ({
   order,
+  scheduleDate,
   onOrderClick,
 }: {
   order: Order;
+  scheduleDate?: string;
   onOrderClick: (order: Order) => void;
 }) => {
   const settings = getSettings();
@@ -49,6 +54,10 @@ const TimelineNode = ({
   const scheduling = order.shipping?.scheduling;
   const scheduleRes = resolveEffectiveSchedule(order);
   const activeOption = scheduleRes.effective;
+  const weatherDate = scheduling?.pendingScheduling
+    ? null
+    : scheduleDate || activeOption?.date || scheduling?.date || null;
+  const weatherForecast = useDayWeather(weatherDate, resolveOrderWeatherCoords(order));
 
   let displayTime = 'N/D';
   if (isAssistance) {
@@ -178,16 +187,19 @@ const TimelineNode = ({
             </div>
           </div>
 
-          <div
-            className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest border ${
-              order.status === 'fulfilled'
-                ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                : order.status === 'scheduled'
-                  ? 'bg-amber-50 text-amber-600 border-amber-100'
-                  : 'bg-slate-50 text-slate-500 border-slate-100'
-            }`}
-          >
-            {translateStatus(order.status, order)}
+          <div className="flex items-center gap-2.5">
+            <WeatherRainIndicator forecast={weatherForecast} size="sm" align="right" />
+            <div
+              className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest border ${
+                order.status === 'fulfilled'
+                  ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                  : order.status === 'scheduled'
+                    ? 'bg-amber-50 text-amber-600 border-amber-100'
+                    : 'bg-slate-50 text-slate-500 border-slate-100'
+              }`}
+            >
+              {translateStatus(order.status, order)}
+            </div>
           </div>
         </div>
 
@@ -357,7 +369,12 @@ const ScheduleTimelineView = ({
 
               <div className="relative border-l-2 border-slate-100 dark:border-slate-800 ml-3">
                 {orders.map((order, i) => (
-                  <TimelineNode key={(order as any)._taskKey || order.id || i} order={order} onOrderClick={onOrderClick} />
+                  <TimelineNode
+                    key={(order as any)._taskKey || order.id || i}
+                    order={order}
+                    scheduleDate={date}
+                    onOrderClick={onOrderClick}
+                  />
                 ))}
               </div>
             </div>

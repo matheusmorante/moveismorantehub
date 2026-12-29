@@ -2,6 +2,9 @@ import React from 'react';
 import Order from '../../../../types/order.type';
 import { formatDate } from '../../../../utils/shared/formatters';
 import type { EffectiveScheduleResolution } from '../../../../../../../shared-utils/commercialScheduling';
+import { resolveOrderWeatherCoords } from '../../../../../../../shared-utils/weather/dailyWeatherService';
+import { useDayWeather } from '@/hooks/useDailyWeather';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import { getStatusIcon } from './cardViewHelpers';
 import { formatOrderCode, getOrderIndex } from '../../../../utils/orderCode';
 
@@ -40,6 +43,7 @@ const KNOWN_DELIVERY_STATUSES = new Set([
 interface CardTimeStatusBarProps {
   order: Order;
   displayTime: string;
+  scheduleDate?: string;
   cls: any;
   currentStatus: any;
   scheduleRes: EffectiveScheduleResolution;
@@ -48,6 +52,7 @@ interface CardTimeStatusBarProps {
 export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
   order,
   displayTime,
+  scheduleDate,
   cls,
   currentStatus,
   scheduleRes,
@@ -55,6 +60,10 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
   const scheduling = order.shipping?.scheduling;
   const isUsingAlternative = scheduleRes.isUsingAlternative;
   const activeOption = scheduleRes.effective;
+  const weatherDate = scheduling?.pendingScheduling
+    ? null
+    : scheduleDate || activeOption?.date || scheduling?.date || null;
+  const weatherForecast = useDayWeather(weatherDate, resolveOrderWeatherCoords(order));
   const scheduleAppointment = (order as any).scheduleAppointment;
   const orderCode = getOrderIndex(order) ? formatOrderCode(order) : null;
   const orderData = (order as any).order_data || {};
@@ -156,31 +165,34 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
         )}
       </div>
 
-      {!isDraftOrder && activeStage ? (
-        <div
-          className={`relative overflow-hidden flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-white ${activeStage.style}`}
-          role="status"
-          title={activeStage.label}
-          aria-label={`Etapa atual: ${activeStage.label}`}
-        >
-          <span aria-hidden="true" className="order-fiscal-badge-shimmer-container">
-            <span className="order-fiscal-badge-shimmer-beam" />
-          </span>
-          <span className="relative z-10 flex items-center gap-1.5">
-            <i className={`bi ${activeStage.icon} text-[9px]`} />
-            <span className="text-[9px] font-black uppercase tracking-wider">
-              {activeStage.label}
+      <div className="flex shrink-0 items-center gap-2">
+        <WeatherRainIndicator forecast={weatherForecast} size="xs" align="right" />
+        {!isDraftOrder && activeStage ? (
+          <div
+            className={`relative overflow-hidden flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-white ${activeStage.style}`}
+            role="status"
+            title={activeStage.label}
+            aria-label={`Etapa atual: ${activeStage.label}`}
+          >
+            <span aria-hidden="true" className="order-fiscal-badge-shimmer-container">
+              <span className="order-fiscal-badge-shimmer-beam" />
             </span>
-          </span>
-        </div>
-      ) : isCompleted || isDraftOrder || !currentStatus ? null : (
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
-          <i className={`bi ${getStatusIcon(order.status || 'draft')} text-${currentStatus.color}-500 text-[9px]`} />
-          <span className="text-[9px] font-black uppercase tracking-wider">
-            {currentStatus.label}
-          </span>
-        </div>
-      )}
+            <span className="relative z-10 flex items-center gap-1.5">
+              <i className={`bi ${activeStage.icon} text-[9px]`} />
+              <span className="text-[9px] font-black uppercase tracking-wider">
+                {activeStage.label}
+              </span>
+            </span>
+          </div>
+        ) : isCompleted || isDraftOrder || !currentStatus ? null : (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
+            <i className={`bi ${getStatusIcon(order.status || 'draft')} text-${currentStatus.color}-500 text-[9px]`} />
+            <span className="text-[9px] font-black uppercase tracking-wider">
+              {currentStatus.label}
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

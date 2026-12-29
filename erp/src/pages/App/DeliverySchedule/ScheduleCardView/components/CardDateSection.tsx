@@ -85,6 +85,7 @@ export const CardDateSection: React.FC<CardDateSectionProps> = ({
               key={(order as any)._taskKey || order.id || `order-${index}`}
               order={order}
               index={index}
+              scheduleDate={date}
               onOrderClick={onOrderClick}
               isReadOnly={isReadOnly}
             />

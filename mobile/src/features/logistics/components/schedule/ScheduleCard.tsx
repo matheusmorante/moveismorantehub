@@ -8,7 +8,11 @@ import { OperationItemsList } from '../../../../components/orders/OperationItems
 import { resolveEffectiveSchedule } from '../../../../../../shared-utils/commercialOrderRules';
 import { presentOperationCardItems } from '../../../../../../shared-utils/orders/operationCardItems';
 import { isDraftOrder } from '../../../../../../shared-utils/orderAppointmentOccurrences';
+import { resolveOrderWeatherCoords } from '../../../../../../shared-utils/weather/dailyWeatherService';
 import { formatFullAddress } from '../../../../utils/orderUtils';
+import { getOperationalScheduleDate } from '../../../../utils/operationalSchedule';
+import { useDayWeather } from '../../../../hooks/useDailyWeather';
+import { WeatherRainBadge } from '../../../../components/shared/WeatherRainBadge';
 import { getDeliveryTimelineMarker } from './deliveryTimelineMarker';
 import { ScheduleCardBadges } from './ScheduleCardBadges';
 import { ScheduleAlternativesInfo } from './ScheduleAlternativesInfo';
@@ -101,6 +105,11 @@ export const ScheduleCard: React.FC<Props> = ({
 
   const scheduleRes = resolveEffectiveSchedule(item.order);
   const effectiveOption = scheduleRes.effective;
+  const weatherDate = effectiveOption?.date || getOperationalScheduleDate(item.order);
+  const weatherForecast = useDayWeather(
+    weatherDate,
+    item.coords ?? resolveOrderWeatherCoords(item.order),
+  );
   const displayPeriodLabel = (effectiveOption?.formattedTime || item.periodLabel).replace(
     /^🔒\s*/,
     ''
@@ -125,15 +134,18 @@ export const ScheduleCard: React.FC<Props> = ({
             {displayPeriodLabel}
           </Text>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 3 }}>
-          <Text style={[styles.orderIndexText, isDarkMode && styles.textMuted]}>
-            #{item.orderIndex || item.id.substring(0, 5)}
-          </Text>
-          {(item.order as any)?.scheduleAppointment?.total > 1 && (
-            <Text style={{ color: isDarkMode ? '#93c5fd' : '#2563eb', fontSize: 8, fontWeight: '900' }}>
-              OPERAÇÃO {(item.order as any).scheduleAppointment.index}/{(item.order as any).scheduleAppointment.total}
+        <View style={styles.headerMeta}>
+          <WeatherRainBadge forecast={weatherForecast} isDarkMode={isDarkMode} size="xs" />
+          <View style={styles.headerIndexGroup}>
+            <Text style={[styles.orderIndexText, isDarkMode && styles.textMuted]}>
+              #{item.orderIndex || item.id.substring(0, 5)}
             </Text>
-          )}
+            {(item.order as any)?.scheduleAppointment?.total > 1 && (
+              <Text style={{ color: isDarkMode ? '#93c5fd' : '#2563eb', fontSize: 8, fontWeight: '900' }}>
+                OPERAÇÃO {(item.order as any).scheduleAppointment.index}/{(item.order as any).scheduleAppointment.total}
+              </Text>
+            )}
+          </View>
         </View>
       </View>
 
@@ -269,6 +281,8 @@ const styles = StyleSheet.create({
   timeSection: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 },
   timeText: { color: '#2563EB', fontSize: 12, fontWeight: '900', flexShrink: 1 },
   timeTextDark: { color: '#93c5fd' },
+  headerMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  headerIndexGroup: { alignItems: 'flex-end', gap: 3 },
   orderIndexText: {
     fontSize: 10,
     fontWeight: '900',

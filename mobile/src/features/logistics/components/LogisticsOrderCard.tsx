@@ -8,6 +8,9 @@ import type { AssemblyHandlingOption } from '../../../utils/aiSummaryHelper';
 import { OrderCardDeliveryFooter } from '../../../components/cards/OrderCardDeliveryFooter';
 import { getOperationalScheduleDate } from '../../../utils/operationalSchedule';
 import { presentOperationCardItems } from '../../../../../shared-utils/orders/operationCardItems';
+import { resolveOrderWeatherCoords } from '../../../../../shared-utils/weather/dailyWeatherService';
+import { useDayWeather } from '../../../hooks/useDailyWeather';
+import { WeatherRainBadge } from '../../../components/shared/WeatherRainBadge';
 
 export interface LogisticsOrderCardProps {
   order: any;
@@ -53,8 +56,13 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
   const sched = shipping.scheduling || oData.schedule || {};
   const isDraft = ['draft', 'rascunho', 'drafts'].includes(String(o?.status || oData.status || '').toLowerCase());
   const isPending = Boolean(sched.pendingScheduling || oData.pendingScheduling || o?.pending_scheduling || o?.pendingScheduling);
+  const operationalDate = getOperationalScheduleDate(o) || sched.date || sched.startDate;
+  const weatherForecast = useDayWeather(
+    isPending ? null : operationalDate,
+    resolveOrderWeatherCoords(o),
+  );
   const displayTime = formatDisplayTime(sched, o);
-  const displayDate = formatDisplayDate(getOperationalScheduleDate(o) || sched.date || sched.startDate);
+  const displayDate = formatDisplayDate(operationalDate);
   const orderCode = formatOrderCode(o);
   const items = [...(oData.items || o?.items || []), ...(oData.assistanceItems || o?.assistance_items || [])];
 
@@ -147,6 +155,7 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
           </Text>
         </View>
         <View style={styles.statusBadges}>
+          <WeatherRainBadge forecast={weatherForecast} isDarkMode={isDarkMode} size="xs" />
           {isDraft && <View style={styles.statusBadge}><Text style={styles.statusBadgeText}>RASCUNHO</Text></View>}
           <View style={styles.statusBadge}>
             <Text style={styles.statusBadgeText}>
@@ -279,7 +288,7 @@ const styles = StyleSheet.create({
   },
   timeText: { fontSize: 12, fontWeight: '800', color: '#1e293b', flexShrink: 1 },
   textDark: { color: '#f8fafc' },
-  statusBadges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, flexShrink: 1 },
+  statusBadges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6, flexShrink: 1 },
   statusBadge: {
     backgroundColor: '#e2e8f0',
     paddingHorizontal: 6,

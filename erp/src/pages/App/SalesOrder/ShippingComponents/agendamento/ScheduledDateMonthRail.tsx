@@ -1,5 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
+import type { DailyWeatherMap } from '../../../../../../../shared-utils/weather/dailyWeatherService';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 
 export type ScheduledDateOption = {
   isoDate: string;
@@ -21,6 +23,7 @@ interface ScheduledDateMonthRailProps {
   selectedDate: string;
   disabled: boolean;
   dateError?: string;
+  weatherByDate?: DailyWeatherMap;
   onSelectDate: (option: ScheduledDateOption) => void;
 }
 
@@ -48,6 +51,7 @@ export const ScheduledDateMonthRail = ({
   selectedDate,
   disabled,
   dateError,
+  weatherByDate,
   onSelectDate,
 }: ScheduledDateMonthRailProps) => {
   const selectedDateCardRef = React.useRef<HTMLButtonElement | null>(null);
@@ -131,13 +135,19 @@ export const ScheduledDateMonthRail = ({
                   aria-pressed={isSelected}
                   onClick={() => onSelectDate(option)}
                   className={
-                    'relative flex h-[108px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-center gap-2 rounded-xl px-3 text-center shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-40 ' +
+                    'relative flex min-h-[132px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-center shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-40 ' +
                     cardStateClass
                   }
                 >
                   <span className="text-sm font-medium leading-tight">{option.label}</span>
                   <span className="text-2xl font-semibold leading-none">{dayNumber}</span>
                   <span className="text-xs text-slate-500 dark:text-slate-400">{footerLabel}</span>
+                  <WeatherRainIndicator
+                    forecast={weatherByDate?.[option.isoDate]}
+                    size="xs"
+                    align="left"
+                    className="mt-1"
+                  />
                   {isSelected && (
                     <Check
                       data-testid={checkTestId}

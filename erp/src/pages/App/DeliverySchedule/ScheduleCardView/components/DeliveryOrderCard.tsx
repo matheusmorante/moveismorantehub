@@ -23,12 +23,14 @@ interface DeliveryOrderCardProps {
     handlingType?: string;
   };
   index: number;
+  scheduleDate?: string;
   onOrderClick: (order: Order) => void;
   isReadOnly?: boolean;
 }
 
 export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
   order,
+  scheduleDate,
   onOrderClick,
 }) => {
   const settings = getSettings();
@@ -140,6 +142,7 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
       <CardTimeStatusBar
         order={order}
         displayTime={displayTime}
+        scheduleDate={scheduleDate}
         cls={cls}
         currentStatus={currentStatus}
         scheduleRes={scheduleRes}

@@ -234,6 +234,7 @@ export const OrderAppointmentModal: React.FC<OrderAppointmentModalProps> = ({
                 isPickup={modal.isPickup}
                 hideSchedulingShortcuts
                 hideNotice
+                weatherCoords={modal.operationDestinationCoords}
                 sessionMemoryRef={schedulingMemory}
               />
             )}
