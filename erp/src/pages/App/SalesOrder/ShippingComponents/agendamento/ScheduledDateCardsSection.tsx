@@ -9,10 +9,14 @@ import {
   getSaoPauloDayInfo,
   isValidScheduleDate,
 } from '../../../../../../../shared-utils/commercialOrderRules';
-import type { WeatherCoordsInput } from '../../../../../../../shared-utils/weather/dailyWeatherService';
+import {
+  resolveWeatherForOperationPeriod,
+  type OperationWeatherTimeSelection,
+  type WeatherCoordsInput,
+} from '../../../../../../../shared-utils/weather/dailyWeatherService';
 import { useDailyWeatherForecast } from '@/hooks/useDailyWeather';
 import { useScheduledDayOperations } from '@/hooks/useScheduledDayOperations';
-import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 import {
   DateScheduleMode,
 } from './agendamentoSessionMemory';
@@ -45,6 +49,7 @@ interface ScheduledDateCardsSectionProps {
   onCustomDateChange: (value: string) => void;
   onCustomDateRangeChange: (field: 'date' | 'endDate', value: string) => void;
   weatherCoords?: WeatherCoordsInput;
+  weatherTimeSelection?: OperationWeatherTimeSelection;
 }
 
 export const ScheduledDateCardsSection = ({
@@ -62,6 +67,7 @@ export const ScheduledDateCardsSection = ({
   onCustomDateChange,
   onCustomDateRangeChange,
   weatherCoords,
+  weatherTimeSelection,
 }: ScheduledDateCardsSectionProps) => {
   const weatherByDate = useDailyWeatherForecast(weatherCoords, isExpanded);
   const [isCustomDateRangeExpanded, setIsCustomDateRangeExpanded] = React.useState(
@@ -276,6 +282,7 @@ export const ScheduledDateCardsSection = ({
           disabled={isScheduleReadOnly}
           dateError={dateError}
           weatherByDate={weatherByDate}
+          weatherTimeSelection={weatherTimeSelection}
           operationsByDate={operationsByDate}
           isOperationsLoading={isOperationsLoading}
           operationsError={operationsError}
@@ -363,10 +370,12 @@ export const ScheduledDateCardsSection = ({
                 {selectedFixedDateLabel}
               </strong>
             </div>
-            <WeatherPeriodIndicators
-              forecast={weatherByDate[selectedQuickDate]}
+            <WeatherRainIndicator
+              forecast={resolveWeatherForOperationPeriod(
+                weatherByDate[selectedQuickDate],
+                weatherTimeSelection,
+              )}
               size="xs"
-              layout="row"
             />
           </div>
         )}

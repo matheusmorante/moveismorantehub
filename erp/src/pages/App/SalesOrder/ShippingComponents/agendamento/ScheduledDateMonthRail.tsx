@@ -2,8 +2,12 @@ import React from 'react';
 import { AlertCircle, Check, ExternalLink, Loader2 } from 'lucide-react';
 import type Order from '@/pages/types/order.type';
 import { formatOperationsCountLabel } from '@/hooks/useScheduledDayOperations';
-import type { DailyWeatherMap } from '../../../../../../../shared-utils/weather/dailyWeatherService';
-import { WeatherPeriodIndicators } from '@/components/shared/WeatherRainIndicator';
+import {
+  resolveWeatherForOperationPeriod,
+  type DailyWeatherMap,
+  type OperationWeatherTimeSelection,
+} from '../../../../../../../shared-utils/weather/dailyWeatherService';
+import { WeatherRainIndicator } from '@/components/shared/WeatherRainIndicator';
 
 export type ScheduledDateOption = {
   isoDate: string;
@@ -26,6 +30,7 @@ interface ScheduledDateMonthRailProps {
   disabled: boolean;
   dateError?: string;
   weatherByDate?: DailyWeatherMap;
+  weatherTimeSelection?: OperationWeatherTimeSelection;
   operationsByDate?: Record<string, Order[]>;
   isOperationsLoading?: boolean;
   operationsError?: string;
@@ -59,6 +64,7 @@ export const ScheduledDateMonthRail = ({
   disabled,
   dateError,
   weatherByDate,
+  weatherTimeSelection,
   operationsByDate,
   isOperationsLoading = false,
   operationsError = '',
@@ -165,10 +171,12 @@ export const ScheduledDateMonthRail = ({
                     <span className="text-sm font-medium leading-tight">{option.label}</span>
                     <span className="text-2xl font-semibold leading-none">{dayNumber}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">{footerLabel}</span>
-                    <WeatherPeriodIndicators
-                      forecast={weatherByDate?.[option.isoDate]}
+                    <WeatherRainIndicator
+                      forecast={resolveWeatherForOperationPeriod(
+                        weatherByDate?.[option.isoDate],
+                        weatherTimeSelection,
+                      )}
                       size="xs"
-                      layout="stacked"
                       className="mt-1"
                     />
                     {isSelected && (
@@ -186,7 +194,7 @@ export const ScheduledDateMonthRail = ({
                 <div
                   key={option.isoDate}
                   className={
-                    'relative flex min-h-[182px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-between gap-1 rounded-xl px-2 py-2 text-center shadow-sm transition-colors sm:w-40 ' +
+                    'relative flex min-h-[168px] w-[8.75rem] shrink-0 snap-center flex-col items-center justify-between gap-1 rounded-xl px-2 py-2 text-center shadow-sm transition-colors sm:w-40 ' +
                     cardStateClass +
                     (disabled ? ' opacity-50' : '')
                   }
@@ -209,10 +217,12 @@ export const ScheduledDateMonthRail = ({
                     <span className="text-sm font-medium leading-tight">{option.label}</span>
                     <span className="text-2xl font-semibold leading-none">{dayNumber}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">{footerLabel}</span>
-                    <WeatherPeriodIndicators
-                      forecast={weatherByDate?.[option.isoDate]}
+                    <WeatherRainIndicator
+                      forecast={resolveWeatherForOperationPeriod(
+                        weatherByDate?.[option.isoDate],
+                        weatherTimeSelection,
+                      )}
                       size="xs"
-                      layout="stacked"
                       className="mt-1"
                     />
                     {isSelected && (

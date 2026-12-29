@@ -8,6 +8,7 @@ import {
   mapWmoCodeToWeather,
   normalizeWeatherCoords,
   parseOpenMeteoDailyResponse,
+  resolveWeatherForOperationPeriod,
 } from '../../../../../shared-utils/weather/dailyWeatherService';
 import { WeatherPeriodIndicators, WeatherRainIndicator } from '../WeatherRainIndicator';
 import { ScheduledDateMonthRail } from '@/pages/App/SalesOrder/ShippingComponents/agendamento/ScheduledDateMonthRail';
@@ -86,6 +87,15 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
       rainProbability: 78,
       precipitationMm: 5.4,
     });
+    // Dia todo comercial (09h–18h): inclui 10h, 13h e 16h; exclui 05h, 08h e 19h
+    expect(parsed['2026-12-30']?.fullDay).toEqual({
+      label: 'Dia todo (09h–18h)',
+      weatherCode: 63,
+      kind: 'rain',
+      conditionLabel: 'Chuva',
+      rainProbability: 78,
+      precipitationMm: 5.6,
+    });
     expect(parsed['2026-12-31']).toBeUndefined();
   });
 
@@ -126,58 +136,118 @@ describe('serviço de clima (Open-Meteo) e indicadores de manhã/tarde', () => {
     expect(fallback).toEqual({});
   });
 
-  it('renderiza campos separados de manhã e tarde com SVG do período ao lado da condição nos cards de dias', () => {
-    const weatherByDate = {
-      '2026-12-29': {
-        isoDate: '2026-12-29',
+  it('renderiza períodos na Agenda apenas com ícone da condição e resolve o clima do card conforme o período da operação', () => {
+    const dayForecast = {
+      isoDate: '2026-12-29',
+      weatherCode: 63,
+      kind: 'rain' as const,
+      label: 'Chuva',
+      rainProbability: 60,
+      precipitationMm: 9.4,
+      morning: {
+        period: 'morning' as const,
+        label: 'Manhã' as const,
+        weatherCode: 0,
+        kind: 'clear' as const,
+        conditionLabel: 'Céu limpo',
+        rainProbability: 5,
+        precipitationMm: 0,
+      },
+      afternoon: {
+        period: 'afternoon' as const,
+        label: 'Tarde' as const,
         weatherCode: 63,
         kind: 'rain' as const,
-        label: 'Chuva',
+        conditionLabel: 'Chuva',
         rainProbability: 85,
         precipitationMm: 8.5,
-        morning: {
-          period: 'morning' as const,
-          label: 'Manhã' as const,
-          weatherCode: 0,
-          kind: 'clear' as const,
-          conditionLabel: 'Céu limpo',
-          rainProbability: 5,
-          precipitationMm: 0,
-        },
-        afternoon: {
-          period: 'afternoon' as const,
-          label: 'Tarde' as const,
-          weatherCode: 63,
-          kind: 'rain' as const,
-          conditionLabel: 'Chuva',
-          rainProbability: 85,
-          precipitationMm: 8.5,
-        },
+      },
+      fullDay: {
+        label: 'Dia todo (09h–18h)',
+        weatherCode: 63,
+        kind: 'rain' as const,
+        conditionLabel: 'Chuva',
+        rainProbability: 72,
+        precipitationMm: 6.2,
       },
     };
+    const weatherByDate = { '2026-12-29': dayForecast };
 
-    render(
+    // Agenda/Cronograma: dois slots sem SVG de período
+    const { rerender } = render(<WeatherPeriodIndicators forecast={dayForecast} />);
+    const morningSlot = screen.getByTestId('weather-period-2026-12-29-morning');
+    const afternoonSlot = screen.getByTestId('weather-period-2026-12-29-afternoon');
+    expect(morningSlot.textContent).toBe('5%0,0 mm');
+    expect(morningSlot.querySelectorAll('svg').length).toBe(1);
+    expect(morningSlot.querySelector('[data-period-icon]')).toBeNull();
+    expect(afternoonSlot.textContent).toBe('85%8,5 mm');
+    expect(afternoonSlot.querySelectorAll('svg').length).toBe(1);
+    expect(afternoonSlot.querySelector('[data-period-icon]')).toBeNull();
+
+    // Card do dia no agendamento da operação: apenas 1 indicador alinhado ao período escolhido
+    const cardOptions = [
+      { isoDate: '2026-12-29', formattedDate: '29/12/2026', weekday: 'terça-feira', label: 'Hoje', kind: 'today' as const },
+    ];
+    rerender(
       <ScheduledDateMonthRail
-        options={[
-          { isoDate: '2026-12-29', formattedDate: '29/12/2026', weekday: 'terça-feira', label: 'Hoje', kind: 'today' },
-        ]}
+        options={cardOptions}
         selectedDate="2026-12-29"
         disabled={false}
         weatherByDate={weatherByDate}
+        weatherTimeSelection={{ mode: 'morning' }}
         onSelectDate={vi.fn()}
       />,
     );
+    const cardMorningIndicator = screen.getByTestId('weather-indicator-2026-12-29');
+    expect(cardMorningIndicator.textContent).toBe('5%0,0 mm');
+    expect(cardMorningIndicator.querySelectorAll('svg').length).toBe(1);
+    expect(cardMorningIndicator.getAttribute('aria-label')).toContain('Manhã');
+    expect(screen.queryByTestId('weather-period-2026-12-29-afternoon')).toBeNull();
 
-    const morningSlot = screen.getByTestId('weather-period-2026-12-29-morning');
-    const afternoonSlot = screen.getByTestId('weather-period-2026-12-29-afternoon');
+    rerender(
+      <ScheduledDateMonthRail
+        options={cardOptions}
+        selectedDate="2026-12-29"
+        disabled={false}
+        weatherByDate={weatherByDate}
+        weatherTimeSelection={{ mode: 'afternoon' }}
+        onSelectDate={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('weather-indicator-2026-12-29').textContent).toBe('85%8,5 mm');
 
-    expect(morningSlot.textContent).toBe('5%0,0 mm');
-    expect(morningSlot.querySelectorAll('svg').length).toBe(2);
-    expect(morningSlot.querySelector('[data-period-icon="morning"]')).toBeTruthy();
+    rerender(
+      <ScheduledDateMonthRail
+        options={cardOptions}
+        selectedDate="2026-12-29"
+        disabled={false}
+        weatherByDate={weatherByDate}
+        weatherTimeSelection={{ mode: 'full_day' }}
+        onSelectDate={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('weather-indicator-2026-12-29').textContent).toBe('72%6,2 mm');
+    expect(screen.getByTestId('weather-indicator-2026-12-29').getAttribute('aria-label')).toContain(
+      'Dia todo (09h–18h)',
+    );
 
-    expect(afternoonSlot.textContent).toBe('85%8,5 mm');
-    expect(afternoonSlot.querySelectorAll('svg').length).toBe(2);
-    expect(afternoonSlot.querySelector('[data-period-icon="afternoon"]')).toBeTruthy();
+    // Regras de horário específico e faixa personalizada
+    expect(
+      resolveWeatherForOperationPeriod(dayForecast, { mode: 'custom_time', time: '10:30' })?.rainProbability,
+    ).toBe(5);
+    expect(
+      resolveWeatherForOperationPeriod(dayForecast, { mode: 'custom_time', time: '15:00' })?.rainProbability,
+    ).toBe(85);
+    expect(
+      resolveWeatherForOperationPeriod(dayForecast, { mode: 'custom_time_range', startTime: '09:00', endTime: '11:30' })?.rainProbability,
+    ).toBe(5);
+    expect(
+      resolveWeatherForOperationPeriod(dayForecast, { mode: 'custom_time_range', startTime: '14:00', endTime: '17:00' })?.rainProbability,
+    ).toBe(85);
+    expect(
+      resolveWeatherForOperationPeriod(dayForecast, { mode: 'custom_time_range', startTime: '10:00', endTime: '15:00' })?.rainProbability,
+    ).toBe(72);
+    expect(resolveWeatherForOperationPeriod(dayForecast, null)?.rainProbability).toBe(72);
   });
 
   it('usa fallback para indicador diário quando não há dados horários e não renderiza sem previsão', () => {

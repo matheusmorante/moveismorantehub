@@ -159,6 +159,12 @@ const Agendamento = ({
               onCustomDateChange={controller.handleCustomDateChange}
               onCustomDateRangeChange={controller.handleCustomDateRangeChange}
               weatherCoords={weatherCoords}
+              weatherTimeSelection={{
+                mode: controller.effectiveTimeMode,
+                time: controller.customTimeValue,
+                startTime: controller.customRangeStartTimeValue,
+                endTime: controller.customRangeEndTimeValue,
+              }}
             />
 
             <ScheduledTimeCardsSection

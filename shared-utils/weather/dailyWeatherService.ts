@@ -20,6 +20,15 @@ export interface PeriodWeatherForecast {
   precipitationMm: number;
 }
 
+export interface FullDayWeatherForecast {
+  label: string;
+  weatherCode: number;
+  kind: WeatherKind;
+  conditionLabel: string;
+  rainProbability: number;
+  precipitationMm: number;
+}
+
 export interface DailyWeatherForecast {
   isoDate: string;
   weatherCode: number;
@@ -29,6 +38,7 @@ export interface DailyWeatherForecast {
   precipitationMm: number;
   morning?: PeriodWeatherForecast | null;
   afternoon?: PeriodWeatherForecast | null;
+  fullDay?: FullDayWeatherForecast | null;
 }
 
 export interface WeatherCoords {
@@ -43,6 +53,85 @@ export type WeatherCoordsInput =
   | undefined;
 
 export type DailyWeatherMap = Record<string, DailyWeatherForecast>;
+
+export interface OperationWeatherTimeSelection {
+  mode?: 'morning' | 'afternoon' | 'full_day' | 'custom_time' | 'custom_time_range' | null;
+  time?: string;
+  startTime?: string;
+  endTime?: string;
+}
+
+const parseTimeToMinutes = (value?: string): number | null => {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+};
+
+const toPeriodDailyForecast = (
+  base: DailyWeatherForecast,
+  periodForecast: Pick<
+    PeriodWeatherForecast,
+    'label' | 'weatherCode' | 'kind' | 'conditionLabel' | 'rainProbability' | 'precipitationMm'
+  >,
+): DailyWeatherForecast => ({
+  isoDate: base.isoDate,
+  weatherCode: periodForecast.weatherCode,
+  kind: periodForecast.kind,
+  label: `${periodForecast.label} · ${periodForecast.conditionLabel}`,
+  rainProbability: periodForecast.rainProbability,
+  precipitationMm: periodForecast.precipitationMm,
+});
+
+/**
+ * Resolve a previsão exibida no card do dia de acordo com o período escolhido na operação.
+ * Manhã/Tarde (ou horário/faixa contidos neles) usam o resumo do respectivo período;
+ * dia todo (comercial, 09h às 18h), faixas cruzando meio-dia ou ausência de horário usam
+ * o resumo comercial 09h–18h (com fallback para o consolidado diário).
+ */
+export function resolveWeatherForOperationPeriod(
+  forecast?: DailyWeatherForecast | null,
+  selection?: OperationWeatherTimeSelection | null,
+): DailyWeatherForecast | null {
+  if (!forecast) return null;
+
+  const pickFullDay = (): DailyWeatherForecast =>
+    forecast.fullDay ? toPeriodDailyForecast(forecast, forecast.fullDay) : forecast;
+
+  if (!selection?.mode || selection.mode === 'full_day') return pickFullDay();
+
+  const pickPeriod = (period: DayWeatherPeriod): DailyWeatherForecast => {
+    const entry = period === 'morning' ? forecast.morning : forecast.afternoon;
+    return entry ? toPeriodDailyForecast(forecast, entry) : pickFullDay();
+  };
+
+  if (selection.mode === 'morning') return pickPeriod('morning');
+  if (selection.mode === 'afternoon') return pickPeriod('afternoon');
+
+  if (selection.mode === 'custom_time') {
+    const minutes = parseTimeToMinutes(selection.time);
+    if (minutes === null) return pickFullDay();
+    return pickPeriod(minutes < AFTERNOON_START_HOUR * 60 ? 'morning' : 'afternoon');
+  }
+
+  if (selection.mode === 'custom_time_range') {
+    const startMinutes = parseTimeToMinutes(selection.startTime);
+    const endMinutes = parseTimeToMinutes(selection.endTime);
+    if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+      return pickFullDay();
+    }
+    const noonMinutes = AFTERNOON_START_HOUR * 60;
+    if (endMinutes <= noonMinutes) return pickPeriod('morning');
+    if (startMinutes >= noonMinutes) return pickPeriod('afternoon');
+    return pickFullDay();
+  }
+
+  return pickFullDay();
+}
 
 /** Coordenadas padrão da loja (Colombo/PR - Região Metropolitana de Curitiba). */
 export const DEFAULT_WEATHER_COORDS: WeatherCoords = {
@@ -156,6 +245,8 @@ const MORNING_START_HOUR = 6;
 const MORNING_END_HOUR = 11;
 const AFTERNOON_START_HOUR = 12;
 const AFTERNOON_END_HOUR = 17;
+const FULL_DAY_START_HOUR = 9;
+const FULL_DAY_END_HOUR = 17;
 
 interface HourlySample {
   weatherCode: number;
@@ -163,10 +254,13 @@ interface HourlySample {
   precipitationMm: number;
 }
 
-function summarizePeriodSamples(
-  period: DayWeatherPeriod,
-  samples: HourlySample[],
-): PeriodWeatherForecast | null {
+function summarizeHourlySamples(samples: HourlySample[]): {
+  weatherCode: number;
+  kind: WeatherKind;
+  conditionLabel: string;
+  rainProbability: number;
+  precipitationMm: number;
+} | null {
   if (samples.length === 0) return null;
 
   let maxProbability = 0;
@@ -189,8 +283,6 @@ function summarizePeriodSamples(
 
   const { kind, label: conditionLabel } = mapWmoCodeToWeather(dominantCode);
   return {
-    period,
-    label: period === 'morning' ? 'Manhã' : 'Tarde',
     weatherCode: dominantCode,
     kind,
     conditionLabel,
@@ -199,9 +291,38 @@ function summarizePeriodSamples(
   };
 }
 
+function summarizePeriodSamples(
+  period: DayWeatherPeriod,
+  samples: HourlySample[],
+): PeriodWeatherForecast | null {
+  const summary = summarizeHourlySamples(samples);
+  if (!summary) return null;
+  return {
+    period,
+    label: period === 'morning' ? 'Manhã' : 'Tarde',
+    ...summary,
+  };
+}
+
+function summarizeFullDaySamples(samples: HourlySample[]): FullDayWeatherForecast | null {
+  const summary = summarizeHourlySamples(samples);
+  if (!summary) return null;
+  return {
+    label: 'Dia todo (09h–18h)',
+    ...summary,
+  };
+}
+
 function parseOpenMeteoHourlyPeriods(
   payload: unknown,
-): Record<string, { morning: PeriodWeatherForecast | null; afternoon: PeriodWeatherForecast | null }> {
+): Record<
+  string,
+  {
+    morning: PeriodWeatherForecast | null;
+    afternoon: PeriodWeatherForecast | null;
+    fullDay: FullDayWeatherForecast | null;
+  }
+> {
   if (!payload || typeof payload !== 'object') return {};
   const hourly = (payload as { hourly?: Record<string, unknown> }).hourly;
   if (!hourly || typeof hourly !== 'object') return {};
@@ -213,7 +334,10 @@ function parseOpenMeteoHourlyPeriods(
     : [];
   const precipitations = Array.isArray(hourly.precipitation) ? hourly.precipitation : [];
 
-  const buckets = new Map<string, { morning: HourlySample[]; afternoon: HourlySample[] }>();
+  const buckets = new Map<
+    string,
+    { morning: HourlySample[]; afternoon: HourlySample[]; fullDay: HourlySample[] }
+  >();
 
   for (let index = 0; index < times.length; index += 1) {
     const rawTime = typeof times[index] === 'string' ? times[index].trim() : '';
@@ -228,7 +352,8 @@ function parseOpenMeteoHourlyPeriods(
         : hour >= AFTERNOON_START_HOUR && hour <= AFTERNOON_END_HOUR
           ? 'afternoon'
           : null;
-    if (!period) continue;
+    const isFullDayCommercialHour = hour >= FULL_DAY_START_HOUR && hour <= FULL_DAY_END_HOUR;
+    if (!period && !isFullDayCommercialHour) continue;
 
     const rawCode = Number(codes[index]);
     const rawProbability = probabilities[index];
@@ -244,25 +369,32 @@ function parseOpenMeteoHourlyPeriods(
 
     let bucket = buckets.get(isoDate);
     if (!bucket) {
-      bucket = { morning: [], afternoon: [] };
+      bucket = { morning: [], afternoon: [], fullDay: [] };
       buckets.set(isoDate, bucket);
     }
-    bucket[period].push({
+    const sample: HourlySample = {
       weatherCode: rawCode,
       rainProbability: probability,
       precipitationMm,
-    });
+    };
+    if (period) bucket[period].push(sample);
+    if (isFullDayCommercialHour) bucket.fullDay.push(sample);
   }
 
   const periodsByDate: Record<
     string,
-    { morning: PeriodWeatherForecast | null; afternoon: PeriodWeatherForecast | null }
+    {
+      morning: PeriodWeatherForecast | null;
+      afternoon: PeriodWeatherForecast | null;
+      fullDay: FullDayWeatherForecast | null;
+    }
   > = {};
 
   for (const [isoDate, bucket] of buckets.entries()) {
     periodsByDate[isoDate] = {
       morning: summarizePeriodSamples('morning', bucket.morning),
       afternoon: summarizePeriodSamples('afternoon', bucket.afternoon),
+      fullDay: summarizeFullDaySamples(bucket.fullDay),
     };
   }
 
@@ -309,7 +441,13 @@ export function parseOpenMeteoDailyResponse(payload: unknown): DailyWeatherMap {
       label,
       rainProbability: probability,
       precipitationMm,
-      ...(periods ? { morning: periods.morning, afternoon: periods.afternoon } : {}),
+      ...(periods
+        ? {
+            morning: periods.morning,
+            afternoon: periods.afternoon,
+            fullDay: periods.fullDay,
+          }
+        : {}),
     };
   }
 
