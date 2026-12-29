@@ -299,7 +299,7 @@ export const stockModule: AcademyModule = {
             columns: ['Modo de impressão', 'Como funciona'],
             rows: [
               ['Impressão normal', 'Clique em Imprimir para abrir a janela do dispositivo. A etiqueta contém nome do cadastro, SKU e código QR, sem foto.'],
-              ['Impressão avançada (Beta)', 'Em Estoque → Etiquetas de Preço, conecte a estação no computador da loja. Com o status Online, a fila compartilhada envia a etiqueta para a impressora configurada.'],
+              ['Impressão avançada (Beta)', 'Em Estoque → Etiquetas → Preços (tela Etiquetas de Preço), conecte a estação no computador da loja. Com o status Online, a fila compartilhada envia a etiqueta para a impressora configurada.'],
             ],
           },
           link: { label: 'Abrir Etiquetas de identificação', to: '/estoque/etiquetas?category=identificacao' },

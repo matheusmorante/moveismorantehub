@@ -49,6 +49,19 @@
   color: var(--hint);
 }
 .academy-figure-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.academy-doc-figure {
+  container: doc / inline-size;
+  max-width: 44rem;
+}
+.academy-doc-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container doc (min-width: 34rem) {
+  .academy-doc-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
 .academy-graph-layout { display: grid; gap: 1rem; align-items: start; }
 @container diagram (min-width: 36rem) {
   .academy-graph-layout { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }

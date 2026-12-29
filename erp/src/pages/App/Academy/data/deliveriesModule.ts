@@ -23,7 +23,16 @@ export const deliveriesModule: AcademyModule = {
           badge: 'Agenda',
           title: 'O que está programado para hoje?',
           walkthrough: agendaWalkthrough,
-          paragraphs: ['A Agenda mostra os pedidos agendados. Os atendidos e cancelados saem da lista automaticamente.'],
+          paragraphs: [
+            'A Agenda mostra os pedidos agendados e também vendas em Rascunho que já têm data programada. Os atendidos e cancelados saem da lista automaticamente.',
+          ],
+          callouts: [
+            {
+              tone: 'warning',
+              title: 'Viu o selo Rascunho na Agenda?',
+              text: 'Esse agendamento ainda não foi finalizado nem deu baixa no estoque. Confirme com Vendas antes de separar a saída.',
+            },
+          ],
           link: { label: 'Abrir Agenda', to: '/delivery-schedule' },
         },
         {
@@ -113,6 +122,10 @@ export const deliveriesModule: AcademyModule = {
             { id: 'ent-check-ferramentas', label: 'As ferramentas necessárias estão separadas.' },
             { id: 'ent-check-avisos', label: 'Os avisos de ligação foram lidos e a maquininha está separada se houver cobrança no cartão.' },
           ],
+          link: {
+            label: 'Ver exemplo do papel da operação e diferença para o recibo',
+            to: '/academia?tema=vendas&topico=ven-documentos-venda&slide=ven-doc-exemplo-operacao',
+          },
         },
         {
           id: 'ent-rc-2',

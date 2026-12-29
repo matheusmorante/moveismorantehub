@@ -97,12 +97,12 @@ export const senffPaymentGuide: AcademyHotspotGuide = {
   image: senffImage,
   points: [
     {
-      highlight: { x: 620, y: 135, width: 129, height: 60 },
+      highlight: { x: 58, y: 123, width: 690, height: 72 },
       label: 'Forma de pagamento',
       detail: 'Em Pagamentos, abra Forma de pagamento e escolha a opção do Senff de 1x a 10x conforme a venda. A imagem mostra 3x.',
     },
     {
-      highlight: { x: 214, y: 205, width: 284, height: 62 },
+      highlight: { x: 214, y: 205, width: 300, height: 62 },
       label: 'Taxa em reais e em percentual',
       detail: 'Em 3x, a taxa é de 5,10%. Na venda de exemplo de R$ 480,00, o campo Taxa R$ exibe R$ 24,48.',
     },

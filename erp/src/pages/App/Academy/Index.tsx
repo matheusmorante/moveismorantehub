@@ -53,6 +53,23 @@ function AcademyCourse({ userId }: { userId?: string }) {
     }
   }, [theme, lesson, slide]);
 
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = lesson
+      ? `${lesson.title} · Academia Morante`
+      : 'Academia Morante';
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [lesson]);
+
+  const handleQueryChange = (nextQuery: string) => {
+    setSearch(nextQuery);
+    if (nextQuery.trim() && theme) {
+      setParams(new URLSearchParams());
+    }
+  };
+
   const open = (themeId: string, lessonId?: string, slideId?: string) => {
     const selected = findAcademyModule(themeId);
     if (!selected) return;
@@ -94,11 +111,9 @@ function AcademyCourse({ userId }: { userId?: string }) {
             {!theme && <p className="text-sm text-slate-600 dark:text-slate-400">Central de treinamento interno</p>}
           </div>
         </div>
-        {!lesson && (
-          <div className="academy-library-search min-w-0">
-            <AcademySearchBar value={search} onQueryChange={setSearch} />
-          </div>
-        )}
+        <div className="academy-library-search min-w-0">
+          <AcademySearchBar value={search} onQueryChange={handleQueryChange} />
+        </div>
         <button type="button" title="Atualizações de regras" onClick={() => setUpdatesOpen(true)}
           className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
           <i className="bi bi-megaphone" aria-hidden="true" />

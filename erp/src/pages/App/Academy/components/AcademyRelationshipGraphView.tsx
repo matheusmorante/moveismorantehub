@@ -1,4 +1,5 @@
 import React, { Fragment, useState } from 'react';
+import { keepCurrencyTogether } from '../academyCourse';
 import type { AcademyRelationshipGraph } from '../types';
 import './academyDiagrams.css';
 
@@ -27,7 +28,13 @@ export function AcademyRelationshipGraphView({ graph }: { graph: AcademyRelation
                   {connections.filter(({ to }) => to.level === level).map(({ id, from, to }) => (
                     <div key={id} data-active={active === id} className="academy-graph-edge">
                       <span className="academy-graph-edge-start" style={{ left: `${from.x}%` }} />
-                      <span className="academy-graph-edge-middle" style={{ left: `${Math.min(from.x, to.x)}%`, width: `${Math.abs(from.x - to.x)}%` }} />
+                      <span
+                        className="academy-graph-edge-middle"
+                        style={{
+                          left: `${Math.min(from.x, to.x)}%`,
+                          width: from.x === to.x ? '0%' : `calc(${Math.abs(from.x - to.x)}% + 2px)`,
+                        }}
+                      />
                       <span className="academy-graph-edge-end" style={{ left: `${to.x}%` }} />
                     </div>
                   ))}
@@ -55,7 +62,7 @@ export function AcademyRelationshipGraphView({ graph }: { graph: AcademyRelation
                   className="min-h-11 rounded-md px-2 text-left font-semibold text-blue-800 underline decoration-blue-300 underline-offset-2 hover:text-blue-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 dark:text-blue-300 dark:hover:text-blue-100 dark:focus-visible:outline-blue-300">
                   {from.label}<span aria-hidden="true"> → </span><span className="sr-only"> para </span>{to.label}
                 </button>
-                <p className="px-2 pb-1.5">{detail}</p>
+                <p className="px-2 pb-1.5">{keepCurrencyTogether(detail)}</p>
               </li>
             ))}
           </ul>

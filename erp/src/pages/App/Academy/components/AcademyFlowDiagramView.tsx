@@ -1,4 +1,5 @@
 import React from 'react';
+import { keepCurrencyTogether } from '../academyCourse';
 import type { AcademyFlowDiagram } from '../types';
 import './academyDiagrams.css';
 
@@ -9,7 +10,7 @@ export function AcademyFlowDiagramView({ diagram }: { diagram: AcademyFlowDiagra
     <figure className="academy-diagram" aria-label={title}>
       <figcaption className="academy-diagram-heading">
         <i className="bi bi-diagram-3" aria-hidden="true" />
-        {title}
+        {keepCurrencyTogether(title)}
       </figcaption>
       {nodes.length > 0 && (
         <ol className="academy-path">
@@ -19,8 +20,8 @@ export function AcademyFlowDiagramView({ diagram }: { diagram: AcademyFlowDiagra
                 {node.icon ? <i className={`bi ${node.icon}`} /> : index + 1}
               </span>
               <div>
-                <strong>{node.label}</strong>
-                {node.detail && <p>{node.detail}</p>}
+                <strong>{keepCurrencyTogether(node.label)}</strong>
+                {node.detail && <p>{keepCurrencyTogether(node.detail)}</p>}
               </div>
             </li>
           ))}
@@ -30,22 +31,22 @@ export function AcademyFlowDiagramView({ diagram }: { diagram: AcademyFlowDiagra
         <div className="academy-decision" data-columns={branches.length <= 3}>
           <p className="academy-question">
             <i className="bi bi-signpost-split" aria-hidden="true" />
-            {decision.question}
+            {keepCurrencyTogether(decision.question)}
           </p>
           <ul className="academy-outcomes">
             {branches.map((branch) => (
               <li key={branch.condition} data-tone={branch.tone ?? 'default'}>
                 <div>
-                  <span className="academy-condition">{branch.condition}</span>
-                  <strong>{branch.target}</strong>
-                  {branch.detail && <p>{branch.detail}</p>}
+                  <span className="academy-condition">{keepCurrencyTogether(branch.condition)}</span>
+                  <strong>{keepCurrencyTogether(branch.target)}</strong>
+                  {branch.detail && <p>{keepCurrencyTogether(branch.detail)}</p>}
                 </div>
               </li>
             ))}
           </ul>
         </div>
       )}
-      {caption && <p className="academy-diagram-note">{caption}</p>}
+      {caption && <p className="academy-diagram-note">{keepCurrencyTogether(caption)}</p>}
     </figure>
   );
 }

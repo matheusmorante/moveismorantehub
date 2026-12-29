@@ -118,6 +118,82 @@ export interface AcademyChart {
   caption: string;
 }
 
+export type AcademyDocumentVariant =
+  | 'sale-info'
+  | 'operation-delivery'
+  | 'operation-pickup'
+  | 'receipt';
+
+export interface AcademyDocumentItemRow {
+  description: string;
+  handling?: string;
+  quantity: string;
+  unitPrice: string;
+  discount: string;
+  total: string;
+}
+
+export interface AcademyDocumentOperation {
+  heading?: string;
+  address?: readonly AcademyStep[];
+  locationLink?: string;
+  metrics?: readonly AcademyStep[];
+  schedule: string;
+  alternatives?: string;
+  items?: readonly string[];
+  notices?: readonly string[];
+}
+
+export interface AcademyDocumentPaymentRow {
+  method: string;
+  amount: string;
+  status?: string;
+}
+
+export interface AcademyDocumentPreview {
+  title: string;
+  caption: string;
+  variant: AcademyDocumentVariant;
+  headerTitle: string;
+  responsible: string;
+  orderCode?: string;
+  issueDate?: string;
+  operationLabel?: string;
+  companyDetails?: readonly AcademyStep[];
+  customerName: string;
+  customerContacts: string;
+  customerDocument?: string;
+  customerAddress?: readonly AcademyStep[];
+  customerObservation?: string;
+  itemsHeading: string;
+  items: readonly AcademyDocumentItemRow[];
+  itemsSummary: {
+    quantity: string;
+    subtotal: string;
+    discount: string;
+    total: string;
+  };
+  operationsHeading?: string;
+  operations?: readonly AcademyDocumentOperation[];
+  payments: readonly AcademyDocumentPaymentRow[];
+  totalFees: string;
+  totalOrder: string;
+  digitalSignature?: {
+    badge: string;
+    company: string;
+    cnpj: string;
+    issuer: string;
+    issuedAt: string;
+    validationCode: string;
+    orderCode: string;
+  };
+  mascotQuote?: {
+    quote: string;
+    thanks: string;
+  };
+  highlights?: readonly AcademyStep[];
+}
+
 export interface AcademySlide {
   id: string;
   badge?: string;
@@ -125,6 +201,7 @@ export interface AcademySlide {
   subtitle?: string;
   quickAnswer?: string;
   example?: { fields: AcademyStep[]; result: string };
+  documentPreview?: AcademyDocumentPreview;
   paragraphs?: string[];
   bullets?: string[];
   steps?: AcademyStep[];

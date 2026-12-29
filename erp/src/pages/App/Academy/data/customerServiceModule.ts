@@ -4,9 +4,9 @@ import type { AcademyModule } from '../types';
 export const customerServiceModule: AcademyModule = {
   id: 'atendimento-cliente',
   title: 'Atendimento ao cliente',
-  subtitle: 'Abordagem, pagamento e pós-venda',
+  subtitle: 'Abordagem, mostruário e salvados, pagamento e pós-venda',
   description:
-    'Como abordar no primeiro contato, respeitar quem está apenas olhando, filtrar a necessidade certa, explicar pagamentos/Senff e consultar a garantia.',
+    'Como abordar no primeiro contato, respeitar quem está apenas olhando, filtrar a necessidade certa, informar riscos e avarias em última unidade do mostruário ou salvados, explicar pagamentos/Senff e consultar a garantia.',
   icon: 'bi-chat-dots-fill',
   accentBgClass: 'bg-emerald-50 dark:bg-emerald-900/30',
   accentTextClass: 'text-emerald-600 dark:text-emerald-400',
@@ -130,6 +130,145 @@ export const customerServiceModule: AcademyModule = {
       ],
     },
     {
+      id: 'atd-mostruario-salvados',
+      title: 'Última unidade do mostruário e móveis de salvados',
+      summary: 'Sempre informe e mostre riscos, partes machucadas, batidas e qualquer problema da peça antes de fechar a venda.',
+      durationMinutes: 4,
+      topic: 'Condições da venda',
+      slides: [
+        {
+          id: 'atd-ms-regra',
+          badge: 'Transparência obrigatória',
+          title: 'O que é obrigatório informar na última unidade do mostruário ou em salvados?',
+          quickAnswer: 'Sempre que o móvel for a última unidade do mostruário ou de salvados, informe e mostre claramente ao cliente todos os riscos, partes machucadas, batidas, avarias e qualquer problema próprio daquela peça antes de fechar a venda.',
+          subtitle: 'Nunca venda uma peça de mostruário ou de salvados sem deixar o cliente totalmente ciente do estado real do móvel.',
+          paragraphs: [
+            'Móveis expostos no mostruário passam por montagem, manuseio e visitas na loja. Já móveis de salvados têm preço reduzido justamente por apresentarem algum detalhe físico ou condição específica.',
+            'Por regra obrigatória do atendimento, o vendedor deve revisar a peça inteira e apontar cada marca antes de concluir o pedido — tanto no atendimento presencial quanto pelo WhatsApp (com fotos ou vídeo nítidos do detalhe).',
+          ],
+          table: {
+            columns: ['Condição do móvel', 'O que conferir e explicar ao cliente'],
+            rows: [
+              [
+                'Última unidade do mostruário',
+                'Avise que não há unidade lacrada na caixa e que será entregue ou retirada a peça exposta. Mostre riscos superficiais, cantos batidos, marcas de montagem ou qualquer desgaste de exposição.',
+              ],
+              [
+                'Móvel de salvados',
+                'Deixe explícito que a peça pertence aos salvados e descreva exatamente qual é o problema que ela tem por essa condição — como riscado, parte machucada, quina batida, lascado, diferença de acabamento ou peça substituída.',
+              ],
+            ],
+          },
+          callouts: [
+            {
+              tone: 'danger',
+              title: 'Regra obrigatória antes de cobrar',
+              text: 'Nunca minimize, esconda ou deixe para avisar depois da compra. Se o cliente descobrir um risco, batida ou parte machucada só na entrega, gera frustração, recusa da entrega e retrabalho para a equipe.',
+            },
+          ],
+        },
+        {
+          id: 'atd-ms-descrever',
+          badge: 'Como descrever cada avaria',
+          title: 'Como descrever riscos, partes machucadas e batidas com clareza?',
+          subtitle: 'Evite falar apenas “tem um detalhinho”. Diga o tipo da marca, o lugar exato no móvel e se ela afeta ou não o uso.',
+          cards: {
+            title: 'O que apontar especificamente ao cliente',
+            items: [
+              {
+                label: 'Riscado ou arranhado',
+                detail: 'Indique onde está o risco (tampo, lateral, porta ou frente de gaveta), o tamanho aproximado e se fica visível ou em área discreta.',
+              },
+              {
+                label: 'Parte machucada ou lascada',
+                detail: 'Mostre onde o acabamento ou a madeira sofreu desgaste, lasca ou descascado — principalmente em bordas, encaixes e puxadores.',
+              },
+              {
+                label: 'Batido ou amassado',
+                detail: 'Aponte cantos, quinas, pés ou laterais batidos durante transporte ou movimentação e mostre de perto ao cliente.',
+              },
+              {
+                label: 'Problema específico de salvados',
+                detail: 'Explique qualquer outro detalhe decorrente de ser item de salvados (como desalinhamento leve, cor diferente em uma peça ou ausência de acessório) e confirme se o móvel funciona normalmente.',
+              },
+            ],
+          },
+          checklist: [
+            { id: 'atd-ms-check-inspecao', label: 'Olhe tampo, portas, gavetas, laterais, cantos e pés do móvel antes de apresentar ao cliente.' },
+            { id: 'atd-ms-check-mostrar', label: 'Na loja, mostre cada marca pessoalmente. No WhatsApp, envie fotos de perto e de longe com boa iluminação.' },
+            { id: 'atd-ms-check-anotar', label: 'Registre a ciência na Observação do item no formulário de venda (ela sai no pedido, no recibo e no WhatsApp).' },
+          ],
+          callouts: [
+            {
+              tone: 'script',
+              title: 'Como explicar ao cliente',
+              text: '“Essa peça é a última do mostruário [ou: é de salvados] e por isso está com esse valor. Quero te mostrar de perto antes de fechar: ela tem um risco na lateral direita e uma parte machucada no canto inferior. Fora isso, as portas e gavetas funcionam normalmente. Tudo bem para você nessas condições?”',
+            },
+          ],
+        },
+        {
+          id: 'atd-ms-impacto',
+          badge: 'Por que isso importa',
+          title: 'Por que deixar o cliente ciente diminui devoluções e perda de tempo?',
+          quickAnswer: 'Quando o cliente compra sem saber das marcas do mostruário ou dos salvados, cresce muito a chance de pedir devolução por surpresa. Ainda é possível que um cliente devolva por outro motivo, mas o principal objetivo é diminuir ao máximo esse risco e os transtornos da devolução.',
+          subtitle: 'Informar claramente riscos, partes machucadas e batidas antes de fechar a venda não elimina 100% qualquer devolução futura, mas corta o motivo mais evitável: receber o móvel sem saber como ele estava.',
+          impact: {
+            title: 'O que acontece quando o atendimento informa — ou deixa de informar — as avarias',
+            scenarios: [
+              {
+                label: 'Sem avisar antes da venda',
+                events: [
+                  'O cliente fecha a compra achando que o móvel está intacto.',
+                  'Na entrega ou na retirada, descobre o risco, a parte machucada ou o canto batido por surpresa.',
+                  'Cresce muito a chance de recusa ou pedido de devolução por não saber que a peça estava daquele jeito.',
+                  'Gera perda de tempo e todos os problemas de uma devolução: novo atendimento, agenda de coleta, transporte de volta, estorno ou troca e reentrada no estoque.',
+                ],
+              },
+              {
+                label: 'Avisando e mostrando cada avaria antes',
+                events: [
+                  'O atendente mostra ou fotografa riscos, partes machucadas, batidas e qualquer problema próprio de mostruário ou salvados.',
+                  'O cliente decide consciente se o preço compensa aquela condição e fica com tudo registrado na Observação do item.',
+                  'Diminui drasticamente a chance de devolução por surpresa — mesmo sabendo que ainda pode ocorrer devolução por algum outro motivo.',
+                  'A entrega acontece com tranquilidade, sem perda de tempo, sem viagem perdida e sem retrabalho para a loja.',
+                ],
+              },
+            ],
+          },
+          callouts: [
+            {
+              tone: 'info',
+              title: 'O foco principal é diminuir devoluções evitáveis',
+              text: 'Mesmo com tudo explicado, ainda é possível que o cliente queira devolver por algum outro motivo. O ponto principal é evitar que a devolução aconteça simplesmente porque ninguém avisou como o móvel realmente estava.',
+            },
+          ],
+        },
+        {
+          id: 'atd-ms-exemplo',
+          badge: 'Exemplo resolvido',
+          title: 'Cliente se interessa por uma cômoda de salvados com canto batido e tampo riscado',
+          subtitle: 'Um cliente vê o anúncio de uma cômoda de salvados pelo WhatsApp e pede para reservar para entrega.',
+          example: {
+            fields: [
+              {
+                label: 'Conferência da peça',
+                detail: 'Antes de fechar a venda, o atendente vai até a cômoda e identifica dois pontos: um risco no tampo e uma parte machucada/batida no canto inferior direito.',
+              },
+              {
+                label: 'Comunicação transparente',
+                detail: 'O atendente avisa que a cômoda é de salvados, envia fotos nítidas do risco e do canto batido e explica que as gavetas abrem normalmente.',
+              },
+              {
+                label: 'Registro na venda',
+                detail: 'Com o cliente de acordo, o atendente anota na Observação do item: “Peça de salvados — cliente ciente de risco no tampo e canto inferior direito batido”.',
+              },
+            ],
+            result: 'O cliente compra sabendo exatamente o que vai receber, a observação acompanha o pedido, o recibo e o WhatsApp, e a entrega acontece sem surpresa nem recusa.',
+          },
+        },
+      ],
+    },
+    {
       id: 'atd-avaria-deposito',
       title: 'Avaria antes da entrega',
       summary: 'Quando não há reposição no estoque, o gerente trata diretamente com o cliente.',
@@ -160,6 +299,7 @@ export const customerServiceModule: AcademyModule = {
           id: 'atd-pv-1',
           badge: 'Termo de garantia',
           title: 'O que o Termo de Garantia cobre?',
+          quickAnswer: 'Defeitos de fabricação por 3 meses (90 dias) a partir da data da compra. Não cobre uso indevido, acidentes, transporte, umidade ou reparos por terceiros.',
           paragraphs: ['O termo da loja prevê cobertura de defeitos de fabricação por 3 meses (90 dias) a partir da data da compra.'],
           bullets: [
             'Confira as exclusões do termo para uso indevido ou manutenção inadequada.',

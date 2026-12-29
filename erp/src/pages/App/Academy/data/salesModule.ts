@@ -4,13 +4,15 @@ import { formatChartValue } from '../academyCourse';
 import type { AcademyModule } from '../types';
 import { paymentMachines } from './sharedLessonContent';
 import { appointmentWalkthrough, customerRegistrationWalkthrough, senffPaymentGuide } from './salesWalkthroughs';
+import { salesOperationsLesson, salesSchedulingNoticesLesson } from './salesOperationsLessons';
+import { salesDocumentsLesson } from './salesDocumentsLesson';
 
 export const salesModule: AcademyModule = {
   id: 'vendas',
   title: 'Vendas',
-  subtitle: 'Etapas da venda, frete, maquininhas e crediário',
+  subtitle: 'Formulário de venda, operações, agendamentos, documentos e pagamentos',
   description:
-    'Passo a passo das 5 etapas do formulário de venda, cálculo de distância para frete grátis (< 5 km), formas de pagamento, maquininhas e módulo de crediário.',
+    'Passo a passo das 5 etapas do formulário de venda, operações de entrega e retirada, endereços, agendamento alternativo, avisos, papel de venda, recibo, frete grátis (< 5 km), maquininhas e crediário.',
   icon: 'bi-cart-fill',
   accentBgClass: 'bg-blue-50 dark:bg-blue-900/30',
   accentTextClass: 'text-blue-600 dark:text-blue-400',
@@ -25,8 +27,12 @@ export const salesModule: AcademyModule = {
         {
           id: 'ven-pp-1',
           badge: 'Etapa 1 · Informações básicas',
-          title: 'Código do pedido, vendedor e data',
-          subtitle: 'O objetivo é deixar o pedido pronto para a entrega ou retirada combinada. Confira o código de seis dígitos, selecione o vendedor e revise a data. Ao duplicar uma venda, o ERP gera outro código.',
+          title: 'Código do pedido, vendedor, data e rascunho automático',
+          subtitle: 'O objetivo é deixar o pedido pronto para a entrega ou retirada combinada. Confira o código de seis dígitos, selecione o vendedor e revise a data e a hora. Ao duplicar uma venda, o ERP gera outro código.',
+          paragraphs: [
+            'Enquanto o pedido está em Rascunho, o rodapé exibe o salvamento automático ativo e o Total do Pedido atualizado em tempo real. Você também pode usar Preenchimento Inteligente IA (texto ou áudio) para adiantar o lançamento, revisando todos os campos em seguida.',
+            'No formulário de venda, a modalidade (Entrega ou Retirada) não é escolhida nesta etapa: ela é definida para cada operação na etapa Logística.',
+          ],
           flow: {
             title: 'Fluxo completo da venda (5 etapas)',
             nodes: [
@@ -40,8 +46,8 @@ export const salesModule: AcademyModule = {
               question: 'Pedido finalizado?',
               branches: [
                 { condition: 'Sim, com data marcada', target: 'Status: Agendado', detail: 'O pedido entra na Agenda e os itens cadastrados saem do estoque.', tone: 'success' },
-                { condition: 'Sim, com retirada imediata', target: 'Retirada concluída', detail: 'A baixa dos itens cadastrados e a conclusão ocorrem na hora.', tone: 'success' },
-                { condition: 'Ainda não', target: 'Status: Rascunho', detail: 'Você pode continuar o preenchimento sem movimentar estoque.', tone: 'warning' },
+                { condition: 'Sim, com retirada imediata', target: 'Retirada concluída', detail: 'Quando todas as operações são retirada imediata, a baixa dos itens cadastrados e a conclusão ocorrem na hora.', tone: 'success' },
+                { condition: 'Ainda não', target: 'Status: Rascunho', detail: 'Você pode continuar o preenchimento sem movimentar estoque. Se já tiver data marcada, aparece na Agenda com o selo Rascunho.', tone: 'warning' },
               ],
             },
           },
@@ -50,8 +56,11 @@ export const salesModule: AcademyModule = {
         {
           id: 'ven-pp-2',
           badge: 'Etapa 2 · Itens',
-          title: 'Confira o produto e a variação',
-          paragraphs: ['Somente os produtos cadastrados movimentam o estoque. Um item temporário fica no pedido sem gerar uma saída.'],
+          title: 'Confira produto, variação, desconto e observação do item',
+          paragraphs: [
+            'Em Adicionar item, escolha Produto (produtos e kits/compostos) ou Serviço (serviço adicional). Somente os produtos cadastrados movimentam o estoque: um item temporário fica no pedido sem gerar saída automática.',
+            'Informe quantidade, valor unitário, desconto (em R$ ou %) e origem quando aplicável. O manuseio de cada item — e o responsável pela montagem, quando houver — é definido por operação na etapa Logística.',
+          ],
           callouts: [
             { tone: 'info', title: 'Observação do item', text: 'Anote ali o detalhe que precisa acompanhar o produto. Ele aparecerá no pedido, no recibo e na mensagem do WhatsApp.' },
           ],
@@ -60,11 +69,14 @@ export const salesModule: AcademyModule = {
           id: 'ven-pp-cliente',
           badge: 'Etapa 3 · Cliente',
           title: 'Vincule o cliente ao pedido',
-          subtitle: 'A etapa Logística só fica disponível para entrega depois de selecionar o cliente.',
+          subtitle: 'A etapa Logística só fica liberada depois de selecionar um cliente ou ativar Consumidor final.',
           steps: [
-            { label: 'Procure o cadastro', detail: 'Pesquise pelo nome ou pelo telefone.' },
-            { label: 'Identifique o cliente', detail: 'Selecione o cadastro encontrado. Se não houver, use Novo cliente.' },
+            { label: 'Procure o cadastro', detail: 'Pesquise pelo nome ou pelo telefone (a busca ignora acentos). Se o cliente já existir, use o lápis para atualizar dados alterados.' },
+            { label: 'Identifique o cliente', detail: 'Selecione o cadastro encontrado. Se não houver, use Novo cliente para abrir o formulário dentro da venda.' },
             { label: 'Confira o telefone', detail: 'Para a entrega, confirme quem atende e qual número a equipe deve usar. Se o cliente não tiver telefone, registre essa condição no cadastro.' },
+          ],
+          callouts: [
+            { tone: 'warning', title: 'Quando usar Consumidor final?', text: 'Reserve Consumidor final apenas para retirada rápida no balcão sem cadastro. Pedidos sem cliente associado não podem imprimir Recibo e ficam marcados sem endereço de entrega.' },
           ],
         },
         {
@@ -90,33 +102,44 @@ export const salesModule: AcademyModule = {
         },
         {
           id: 'ven-pp-avisos',
-          badge: 'Etapa 4 · Avisos',
+          badge: 'Etapa 4 · Operações, agendamento e avisos',
           title: 'Quais avisos marcar no agendamento?',
-          subtitle: 'Confira cada resposta com o cliente. Os avisos acompanham a operação de entrega.',
+          subtitle: 'Confira cada resposta com o cliente. Os avisos acompanham a operação de entrega e podem ser completados com instruções livres.',
           table: {
             columns: ['Aviso', 'Quando marcar Sim'],
             rows: [
               ['Ligar antes da entrega?', 'O cliente quer uma ligação antes de a equipe sair da loja.'],
-              ['Levar máquina de cartão?', 'Há um valor a receber no cartão na entrega.'],
+              ['Levar máquina de cartão?', 'Há um valor a receber no cartão na entrega (trava em Sim automaticamente se houver cartão Pendente vinculado a esta operação).'],
               ['Ligar ao chegar?', 'A equipe precisa avisar que já está no endereço.'],
             ],
           },
           walkthrough: appointmentWalkthrough,
+          link: {
+            label: 'Aprofundar operações, agendamento alternativo e avisos',
+            to: '/academia?tema=vendas&topico=ven-operacoes-logistica&slide=ven-op-conceito',
+          },
         },
         {
           id: 'ven-pp-4',
           badge: 'Etapa 5 · Pagamento e finalização',
           title: 'O que conferir antes de finalizar a venda?',
-          subtitle: 'Registre a forma combinada com o cliente. As opções incluem Dinheiro, Pix, Débito, Crédito, Senff, Crediário e Promissória.',
+          subtitle: 'Registre a forma combinada com o cliente (Dinheiro, Pix, Débito, Crédito, Senff, Crediário ou Promissória com vencimento), o valor, as taxas e o status Pago ou Pendente.',
+          paragraphs: [
+            'Sempre que houver um pagamento com status Pendente, aparece a coluna Operação para indicar em qual entrega ou retirada aquele valor será cobrado. Ao finalizar, o ERP abre Ações Pós-Venda para enviar as informações pelo WhatsApp e imprimir o papel da operação, o Recibo, o Termo de garantia ou a NF de saída.',
+          ],
           checklist: [
             { id: 'ven-confere-itens', label: 'Produto, variação e quantidade conferem com o pedido.' },
             { id: 'ven-confere-cliente', label: 'O cadastro é do comprador e os contatos identificam quem atende.' },
-            { id: 'ven-confere-operacao', label: 'Cada item está na entrega ou retirada certa. Confira data, endereço, frete e avisos quando houver.' },
-            { id: 'ven-confere-pagamento', label: 'Os valores pagos e os que ainda serão cobrados correspondem ao combinado, inclusive as parcelas e os juros aplicáveis.' },
+            { id: 'ven-confere-operacao', label: 'Cada item está na entrega ou retirada certa. Confira data, alternativas, endereço, frete e avisos quando houver.' },
+            { id: 'ven-confere-pagamento', label: 'Os valores pagos e os pendentes correspondem ao combinado, vinculados à operação certa, inclusive parcelas e juros.' },
           ],
           callouts: [
-            { tone: 'success', title: 'Finalizar Cadastro', text: 'Depois da conferência, selecione Finalizar Cadastro. Procure o pedido agendado na Agenda. Se o cliente retirou o produto na hora, a operação já fica concluída.' },
+            { tone: 'success', title: 'Finalizar Cadastro', text: 'Depois da conferência, selecione Finalizar Cadastro (ou Salvar Edição ao alterar uma venda existente). Se faltar algum campo obrigatório, o ERP destaca a pendência e leva você direto à etapa correspondente.' },
           ],
+          link: {
+            label: 'Ver exemplos de Papel de Venda, Papel da Operação e Recibo',
+            to: '/academia?tema=vendas&topico=ven-documentos-venda&slide=ven-doc-tipos',
+          },
         },
         {
           id: 'ven-pp-etiqueta-venda',
@@ -194,7 +217,7 @@ export const salesModule: AcademyModule = {
           table: {
             columns: ['Status', 'O que aconteceu'],
             rows: [
-              ['Rascunho', 'A venda pode ser retomada. O pedido ainda não movimentou o estoque.'],
+              ['Rascunho', 'A venda pode ser retomada e ainda não movimentou o estoque. Se tiver data agendada, aparece na Agenda e na Lista de montagem com o selo Rascunho.'],
               ['Agendado', 'Os itens cadastrados saíram do saldo e a operação aparece na Agenda.'],
               ['Entregue ou Retirado', 'O atendimento está concluído. A retirada imediata já fica concluída na hora da operação.'],
               ['Cancelado', 'O cancelamento comercial reverte as saídas. Ele é definitivo. Para refazer a venda, crie um novo pedido.'],
@@ -206,6 +229,9 @@ export const salesModule: AcademyModule = {
         },
       ],
     },
+    salesOperationsLesson,
+    salesSchedulingNoticesLesson,
+    salesDocumentsLesson,
     {
       id: 'ven-pagamentos',
       title: 'Formas de pagamento, maquininhas e juros do Senff',
@@ -250,9 +276,9 @@ export const salesModule: AcademyModule = {
           title: 'Como enviar o link e encontrar a ficha de crediário?',
           quickAnswer: 'Em Vendas, abra Fichas de crediário e use os três pontos do alto da página para copiar o link. Para consultar uma resposta, use os três pontos da ficha e selecione Ver ficha.',
           steps: [
-            { label: 'Envie o formulário', detail: 'Em Vendas, abra Fichas de crediário. Nos três pontos do alto da página, escolha Copiar link do formulário e envie o link ao cliente.' },
+            { label: 'Envie o formulário', detail: 'Em Vendas, abra Fichas de crediário. Nos três pontos do alto da página, escolha Copiar link do formulário e envie o link ao cliente. Se tiver permissão, você também pode preencher no ERP pelo botão Nova ficha.' },
             { label: 'Localize a resposta', detail: 'Após o envio pelo cliente, use Atualizar fichas e busque pelo nome ou telefone.' },
-            { label: 'Confira os dados', detail: 'Abra os três pontos da ficha encontrada e escolha Ver ficha. Use esses dados no cadastro do Multicrediário.' },
+            { label: 'Confira os dados', detail: 'Clique no cartão da ficha ou abra os três pontos e escolha Ver ficha. Use esses dados no cadastro do Multicrediário.' },
           ],
           callouts: [
             { tone: 'info', title: 'Condições comerciais', text: 'As orientações internas sobre entrada, juros e como apresentar o crediário ao cliente ainda estão em definição.' },
@@ -268,7 +294,7 @@ export const salesModule: AcademyModule = {
             rows: [
               ['Identificação', 'Nome completo, tipo, número e UF do documento.'],
               ['Dados pessoais', 'Data e UF de nascimento, nome completo da mãe, sexo, estado civil e escolaridade.'],
-              ['Endereço', 'CEP de oito dígitos, rua ou avenida, número, complemento, bairro, cidade, UF e situação residencial.'],
+              ['Endereço', 'CEP de oito dígitos, rua ou avenida, número, complemento (se não houver, informe “sem complemento”), bairro, cidade, UF e situação residencial.'],
               ['Ocupação e renda', 'Valor da renda e natureza da ocupação. Escolha Assalariado(a), Empresário(a), Autônomo(a) ou Aposentado(a).'],
               ['Conta corrente', 'Responda Sim ou Não em “Possui conta corrente?”.'],
             ],
@@ -311,9 +337,18 @@ export const salesModule: AcademyModule = {
             ],
             result: 'Uma parcela de R$ 2.100,00 cabe nessa margem. Uma de R$ 2.200,00 ultrapassa o disponível em R$ 23,45.',
           },
-          callouts: [
-            { tone: 'info', title: 'Como encontrar o menor prazo', text: 'Confira as simulações em ordem crescente de parcelas, até 12x. A primeira em que a parcela com juros fica igual ou abaixo do disponível é o menor prazo que cabe. Se nem em 12x couber, não é possível financiar o valor total.' },
-          ],
+          flow: {
+            title: 'Como encontrar o menor prazo que cabe no limite',
+            nodes: [],
+            decision: {
+              question: 'A parcela com juros cabe no Limite Mensal Disponível?',
+              branches: [
+                { condition: 'Sim, no menor prazo testado', target: 'Prazo elegível', detail: 'Confira as simulações em ordem crescente até encontrar a primeira parcela igual ou abaixo do disponível.', tone: 'success' },
+                { condition: 'Não, e o prazo é menor que 12x', target: 'Teste mais parcelas', detail: 'Avance na quantidade de parcelas até 12x para verificar se a parcela com juros entra na margem.', tone: 'warning' },
+                { condition: 'Não, mesmo em 12x', target: 'Não financia o total', detail: 'A parcela ultrapassa o Limite Mensal Disponível até no prazo máximo de 12x.', tone: 'danger' },
+              ],
+            },
+          },
         },
         {
           id: 'ven-cr-simulacoes',

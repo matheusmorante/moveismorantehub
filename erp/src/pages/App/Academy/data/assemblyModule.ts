@@ -24,7 +24,7 @@ export const assemblyModule: AcademyModule = {
           badge: 'Logística',
           title: 'Como localizar uma montagem no ERP?',
           walkthrough: assemblyListWalkthrough,
-          subtitle: 'Em Logística, abra Lista de montagem. Os serviços de hoje e dos próximos dias aparecem agrupados por data.',
+          subtitle: 'Em Logística, abra Lista de montagem. Os serviços de hoje e dos próximos dias aparecem agrupados por data — inclusive vendas em Rascunho que já têm data agendada, identificadas pelo selo Rascunho.',
           link: { label: 'Abrir Lista de montagem', to: '/logistics/assembly-list' },
         },
         {
@@ -64,6 +64,7 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-rf-1',
           badge: 'Registro com foto',
           title: 'Onde registrar o estado do móvel?',
+          quickAnswer: 'Fotografe na casa do cliente após a entrega ou montagem, especialmente nos móveis mais caros. Para peças de mostruário, a foto é dispensada, mas a conferência com o cliente continua obrigatória.',
           subtitle: 'O registro inclui o horário e ajuda a esclarecer uma reclamação de avaria. Uma foto no depósito não mostra a condição do móvel depois do transporte.',
           table: deliveryPhoto,
           callouts: [
@@ -83,6 +84,7 @@ export const assemblyModule: AcademyModule = {
           id: 'mnt-rp-1',
           badge: 'Regulagem no local',
           title: 'O móvel já está no lugar definitivo?',
+          quickAnswer: 'Regule as portas sempre no local definitivo. Se o cliente ainda for mudar o móvel de lugar, explique que o piso pode alterar o alinhamento e indique a regulagem com chave Phillips.',
           subtitle: 'Pergunte onde o móvel vai ficar. O piso pode mudar de um ponto para outro e afetar o alinhamento das portas.',
           table: {
             columns: ['Posição do móvel', 'Como proceder'],
@@ -141,6 +143,27 @@ export const assemblyModule: AcademyModule = {
             { label: 'Registre a conclusão', detail: 'Em Editar montagem de mostruário, escolha Concluído e Salvar Alterações.' },
           ],
           callouts: [{ tone: 'info', title: 'Registro fotográfico', text: 'A foto de entrega é dispensada para o mostruário. A alteração de status aqui se refere apenas à montagem da loja.' }],
+        },
+      ],
+    },
+    {
+      id: 'mnt-cuidados-acabamento',
+      title: 'Cuidados técnicos de acabamento e manuseio',
+      summary: 'Padrões técnicos de manuseio, proteção de superfícies e conferência de ferragens — aguardando definição interna.',
+      durationMinutes: 2,
+      topic: 'Rotina de montagem',
+      inPreparation: true,
+      slides: [
+        {
+          id: 'mnt-ca-1',
+          badge: 'Em preparação',
+          title: 'Orientações técnicas de acabamento aguardam definição interna',
+          paragraphs: [
+            'Os cuidados específicos por tipo de material, acabamento e manuseio serão publicados aqui após confirmação da gerência.',
+          ],
+          callouts: [
+            { tone: 'info', title: 'Diante de dúvida ou dano', text: 'Pare a montagem e consulte a gerência do estoque ou da loja antes de improvisar reparos.' },
+          ],
         },
       ],
     },

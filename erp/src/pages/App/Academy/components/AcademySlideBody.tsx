@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { keepCurrencyTogether } from '../academyCourse';
 import type { AcademyCalloutTone, AcademySlide } from '../types';
+import { AcademyDocumentPreviewView } from './AcademyDocumentPreview';
 import { AcademyExample } from './AcademyExample';
 import { AcademyFlowDiagramView } from './AcademyFlowDiagramView';
 import { AcademyImageHotspots } from './AcademyImageHotspots';
@@ -55,6 +56,7 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
       </div>
 
       {slide.example && <AcademyExample example={slide.example} />}
+      {slide.documentPreview && <AcademyDocumentPreviewView document={slide.documentPreview} />}
       {slide.flow && <AcademyFlowDiagramView diagram={slide.flow} />}
       {slide.chart && <AcademyBarChart chart={slide.chart} />}
 
@@ -85,7 +87,7 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
       {slide.cards && <AcademyCards cards={slide.cards} />}
       {slide.bullets && (
         <ul className="max-w-[70ch] list-disc space-y-2.5 pl-5 marker:text-blue-600 dark:marker:text-blue-300">
-          {slide.bullets.map((bullet) => <li key={bullet} className="pl-1">{bullet}</li>)}
+          {slide.bullets.map((bullet) => <li key={bullet} className="pl-1">{keepCurrencyTogether(bullet)}</li>)}
         </ul>
       )}
       {slide.steps && <AcademySteps steps={slide.steps} />}
@@ -98,7 +100,7 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
           {slide.checklist.map((item) => (
             <li key={item.id} className="flex items-start gap-3 py-3">
               <i aria-hidden="true" className="bi bi-check2 shrink-0 text-lg text-teal-700 dark:text-teal-300" />
-              {item.label}
+              {keepCurrencyTogether(item.label)}
             </li>
           ))}
         </ul>
@@ -112,7 +114,7 @@ export function AcademySlideBody({ slide }: { slide: AcademySlide }) {
             className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${style.box}`}>
             <i className={`bi ${style.icon} text-base`} aria-hidden="true" />
             <div>
-              <p className="text-sm font-bold">{callout.title}</p>
+              <p className="text-sm font-bold">{keepCurrencyTogether(callout.title)}</p>
               <Text className="mt-1 max-w-[65ch] text-[15px] leading-6">{keepCurrencyTogether(callout.text)}</Text>
             </div>
           </aside>

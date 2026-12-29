@@ -1,4 +1,5 @@
 import React from 'react';
+import { keepCurrencyTogether } from '../academyCourse';
 import type { AcademyStep } from '../types';
 
 export function AcademySteps({ steps }: { steps: readonly AcademyStep[] }) {
@@ -10,8 +11,8 @@ export function AcademySteps({ steps }: { steps: readonly AcademyStep[] }) {
             {idx + 1}
           </span>
           <div>
-            <p className="font-bold text-slate-900 dark:text-white">{step.label}</p>
-            <p className="mt-1 max-w-[67ch]">{step.detail}</p>
+            <p className="font-bold text-slate-900 dark:text-white">{keepCurrencyTogether(step.label)}</p>
+            <p className="mt-1 max-w-[67ch]">{keepCurrencyTogether(step.detail)}</p>
           </div>
         </li>
       ))}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { AcademyModule, AcademyModuleProgress } from '../types';
 import { groupLessons } from '../academyCourse';
 import { AcademyProgressBar } from './AcademyProgressBar';
@@ -17,7 +17,17 @@ export function AcademyTopicSidebar({
   theme, progress, selectedLessonId, completedLessonIds, backLabel, onBackToThemes, onSelectLesson,
 }: AcademyTopicSidebarProps) {
   const [showTopics, setShowTopics] = useState(false);
-  const groups = groupLessons(theme);
+  const groups = useMemo(() => groupLessons(theme), [theme]);
+  const activeGroupName = groups.find((group) => group.lessons.some((lesson) => lesson.id === selectedLessonId))?.name;
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
+    activeGroupName ? { [activeGroupName]: true } : {},
+  );
+
+  useEffect(() => {
+    if (!activeGroupName) return;
+    setOpenGroups((current) => (current[activeGroupName] ? current : { ...current, [activeGroupName]: true }));
+  }, [activeGroupName, theme.id]);
+
   return (
     <aside data-open={showTopics} aria-label={`Sumário de ${theme.title}`}
       className="academy-sidebar rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -56,15 +66,23 @@ export function AcademyTopicSidebar({
           {groups.map((group, groupIndex) => {
             const available = group.lessons.filter((lesson) => !lesson.inPreparation);
             const done = available.filter((lesson) => completedLessonIds.includes(lesson.id)).length;
-            const active = group.lessons.some((lesson) => lesson.id === selectedLessonId);
+            const isOpen = Boolean(openGroups[group.name]);
             return (
-              <details key={group.name} open={active} className="academy-accordion py-1.5">
+              <details
+                key={`${theme.id}:${group.name}`}
+                open={isOpen}
+                onToggle={(event) => {
+                  const nextOpen = event.currentTarget.open;
+                  setOpenGroups((current) => (current[group.name] === nextOpen ? current : { ...current, [group.name]: nextOpen }));
+                }}
+                className="academy-accordion py-1.5"
+              >
                 <summary className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-2.5 text-[13px] font-bold leading-5 hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <span className="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400">
                     <span className="sr-only">Módulo </span>{String(groupIndex + 1).padStart(2, '0')}
                   </span>
                   <span className="flex-1">{group.name}</span>
-                  {available.length > 0 && <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{done}/{available.length}</span>}
+                  {available.length > 0 && <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{done}/{available.length}</span>}
                   <i className="bi bi-chevron-down academy-chevron text-xs" aria-hidden="true" />
                 </summary>
                 <ul className="mb-1 space-y-1">
@@ -81,7 +99,7 @@ export function AcademyTopicSidebar({
                           }`}>
                           <i aria-hidden="true" className={`bi shrink-0 text-sm ${
                             completed ? 'bi-check-circle-fill text-emerald-600 dark:text-emerald-400'
-                              : lesson.inPreparation ? 'bi-clock'
+                              : lesson.inPreparation ? 'bi-clock text-slate-500 dark:text-slate-400'
                                 : current ? 'bi-play-circle-fill text-blue-600 dark:text-blue-300' : 'bi-circle text-slate-400'
                           }`} />
                           <span>

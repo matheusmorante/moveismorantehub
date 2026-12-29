@@ -21,13 +21,18 @@ export const financeFiscalModule: AcademyModule = {
           id: 'fin-m-1',
           badge: 'Modelos de nota',
           title: 'Qual documento corresponde à venda?',
+          quickAnswer: 'NFC-e 65 para consumidor final no Paraná, abaixo de R$ 200 mil e sem exigência especial. NF-e 55 para revenda, outro estado, a partir de R$ 200 mil ou exigência fiscal específica.',
           subtitle: 'Comece pela finalidade da compra. Uma empresa que compra um móvel para uso próprio também pode ser consumidora final.',
-          table: {
-            columns: ['Modelo de nota', 'Situações do guia de venda normal'],
-            rows: [
-              ['NFC-e 65', 'Varejo para consumidor final no Paraná, abaixo de R$ 200 mil, com os dados exigidos e sem condição fiscal especial. Pode haver retirada ou entrega.'],
-              ['NF-e 55', 'Revenda, operação interestadual, total fiscal a partir de R$ 200 mil ou exigência fiscal específica. Confirme os requisitos da operação antes de emitir.'],
-            ],
+          flow: {
+            title: 'Escolha entre NFC-e 65 e NF-e 55 na venda normal',
+            nodes: [],
+            decision: {
+              question: 'Consumidor final no Paraná, abaixo de R$ 200 mil e sem exigência fiscal especial?',
+              branches: [
+                { condition: 'Sim', target: 'NFC-e 65', detail: 'Varejo para uso próprio no Paraná (retirada ou entrega), com os dados exigidos para a modalidade.', tone: 'success' },
+                { condition: 'Não', target: 'NF-e 55', detail: 'Revenda, operação interestadual, total fiscal a partir de R$ 200 mil ou exigência fiscal específica.', tone: 'primary' },
+              ],
+            },
           },
           callouts: [
             { tone: 'warning', title: 'Atenção ao destino real', text: 'Se o cliente retirar no Paraná e levar para outro estado como parte da venda combinada, confirme o destino e a regra aplicável com a gerência. Uma operação interestadual exige matriz fiscal aprovada.' },
@@ -135,6 +140,27 @@ export const financeFiscalModule: AcademyModule = {
             ],
             result: 'A parcela aparece como paga sem mudar a data de vencimento. Em Contas a receber, o status equivalente para um valor recebido de cliente é Recebido.',
           },
+        },
+      ],
+    },
+    {
+      id: 'fin-fechamento-caixa',
+      title: 'Fechamento de caixa e conferência de taxas',
+      summary: 'Rotina diária de fechamento de caixa e conferência de taxas das maquininhas — aguardando definição interna.',
+      durationMinutes: 2,
+      topic: 'Financeiro',
+      inPreparation: true,
+      slides: [
+        {
+          id: 'fin-fc-1',
+          badge: 'Em preparação',
+          title: 'Rotina de fechamento de caixa aguarda definição interna',
+          paragraphs: [
+            'O passo a passo de conferência diária de caixa e batimento das taxas das maquininhas será publicado aqui após confirmação da administração.',
+          ],
+          callouts: [
+            { tone: 'info', title: 'Enquanto isso', text: 'Siga a orientação da gerência no fechamento do expediente e consulte Contas a pagar, Contas a receber e Movimentações conforme a permissão do perfil.' },
+          ],
         },
       ],
     },

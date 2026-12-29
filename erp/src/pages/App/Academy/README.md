@@ -16,7 +16,9 @@ O leitor mostra os tópicos disponíveis de cada módulo em uma página, na orde
 Cada tema tem um arquivo em `data/`.
 
 - `integrationModule.ts` — Integração e cultura da empresa
-- `salesModule.ts` — Vendas (incluindo pagamentos, maquininhas e crediário)
+- `salesModule.ts` — Vendas (formulário em 5 etapas, pagamentos, maquininhas e crediário)
+- `salesOperationsLessons.ts` — Operações de venda, entrega, retirada, retirada imediata, endereços, agendamentos alternativos e avisos por operação
+- `salesDocumentsLesson.ts` — Exemplos de papel de venda, papel da operação e recibo, e diferenças campo a campo
 - `customerServiceModule.ts` — Atendimento ao cliente e pós-venda
 - `stockModule.ts` — Estoque e inventário (baseado em `/guias/guia-pratico-estoque.pdf`)
 - `deliveriesModule.ts` — Entregas
@@ -39,13 +41,14 @@ Escolha os blocos conforme o que a equipe precisa aprender. Uma aula pode combin
 | Importância de uma prática | `impact` para cadeias de causa e consequência. Acrescente boas práticas e `chart` se a tendência, escala ou direção for relevante | O que acontece quando a contagem tem divergência |
 | Interface | `hotspots` para explicar os controles de uma captura em qualquer ordem, ou `walkthrough` para cliques em sequência | Campos básicos de Produtos |
 | Estudo de caso | Contexto, evidências, ação indicada e `example.result` | Uma porta avariada após a entrega |
+| Documento impresso | `documentPreview` com folha simulada fiel e `highlights`, seguido de `table` comparando campos | Papel de venda, papel da operação e recibo |
 | Processo entre setores | `swimlane` para responsabilidades e transferências, `timeline` para momentos e prazos | Do atendimento à entrega e da data combinada ao fim da visita |
 
 ## Como montar uma seção
 
 Comece com a dúvida ou a ação do funcionário. Use `paragraphs` curtos e `bullets` para itens independentes. Reserve `callouts` para exceções, consequências importantes e falas sugeridas. Para uma correspondência direta, como bandeira e maquininha, use uma tabela com cabeçalhos que façam sentido em todas as linhas. Em telas estreitas a explicação aparece abaixo do rótulo. Use `table.compact: true` apenas para manter pares curtos lado a lado, como horários ou taxas.
 
-Verifique rótulos e permissões antes de usar capturas de exemplo em `images/`. Use descrições alternativas e posicione os retângulos de destaque em pixels da imagem original. O modo **Ler todos os passos** usa os mesmos textos do carrossel. Escreva cada orientação de forma que faça sentido sem a imagem. Nos pontos clicáveis, mantenha todas as explicações visíveis e dê nomes aos botões. As capturas de etiquetas vêm do [Guia Prático do Estoque](../../../../../docs/estoque/guia-pratico/imagens/).
+Verifique rótulos e permissões antes de usar capturas de exemplo em `images/`. Use descrições alternativas e posicione os retângulos de destaque em pixels da imagem original. O modo **Ler todos os passos** usa os mesmos textos do carrossel, e os indicadores numerados permitem pular diretamente para qualquer passo (além das setas e teclas `Home`/`End`). Escreva cada orientação de forma que faça sentido sem a imagem. Nos pontos clicáveis, mantenha todas as explicações visíveis e permita destacar o campo tanto pela imagem quanto pela lista abaixo. As capturas de etiquetas vêm do [Guia Prático do Estoque](../../../../../docs/estoque/guia-pratico/imagens/).
 
 No grafo, organize uma ou duas entidades por nível e ligue níveis consecutivos com um efeito escrito para cada ligação. Use raias quando a transferência entre equipes precisar ficar explícita. Em uma linha do tempo, use marcos com datas ou momentos da operação.
 
@@ -53,7 +56,7 @@ Os tipos ficam em `types.ts`. Ao incluir um formato, atualize também `AcademySl
 
 A prática fica demonstrada com dados fictícios e a solução aberta desde o início. Use `subtitle` para o contexto, `example.fields` para as evidências e decisões e `example.result` para a consequência. As listas de conferência, os resultados e as explicações ficam disponíveis sem tarefas, respostas, pontuação ou envio. As interações ajudam a localizar informação. Os IDs iniciados por `tour-` identificam os quatro casos originais.
 
-A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada seção disponível. Expandir uma resposta mantém o ponto de leitura. O botão **Ver no tópico**, a busca e o índice **Neste tópico** levam diretamente à seção. A rolagem atualiza o trecho ativo, preservando o parâmetro `slide` dos links anteriores.
+A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada seção disponível, com filtro por tema e indicação de tema e tópico ao expandir. Expandir uma resposta mantém o ponto de leitura. O botão **Ver no tópico**, a busca (disponível também durante a leitura, com contagem e trecho correspondente) e o índice **Neste tópico** levam diretamente à seção. A rolagem atualiza o trecho ativo, preservando o parâmetro `slide` dos links anteriores. O modal **Atualizações de regras** usa `<dialog>` nativo para manter foco e fechamento acessíveis.
 
 ## Referências para manter as aulas
 
@@ -61,7 +64,7 @@ A seção **Consulta rápida** usa o título e o campo `quickAnswer` de cada se�
 - A história e os horários vêm da [apresentação da empresa](../../../../../digital-catalog/src/components/sections/about-section.tsx) e da [página Sobre](../../../../../digital-catalog/src/app/sobre/page.tsx) do catálogo. O horário é de atendimento ao público.
 - Confira as visualizações e ações em [Lista de montagens](../Logistics/AssemblyListPage.tsx), [filtros da lista](../Logistics/assembly-list/assemblyListUtils.ts) e [montagem de mostruário](../Logistics/components/ShowcaseAssemblyModal.tsx).
 - Para consultas financeiras, confira o [menu](../../../components/layout/nav/menus/FinanceNavMenu.tsx), as [permissões](../../utils/auth/permissionConfig.ts) e as telas de [contas a pagar](../Finance/Payables/index.tsx) e [contas a receber](../Finance/Receivables/index.tsx).
-- Ficam pendentes de orientação interna os turnos e o vestuário da equipe, cuidados técnicos de acabamento, fechamento de caixa, conferência de taxas e critérios de aprovação do crediário.
+- Ficam pendentes de orientação interna os turnos e o vestuário da equipe (`int-turnos-vestuario`), cuidados técnicos de acabamento (`mnt-cuidados-acabamento`), fechamento de caixa e conferência de taxas (`fin-fechamento-caixa`) — marcados com `inPreparation: true` no sumário — além das condições comerciais de entrada/juros e critérios de aprovação do crediário (sinalizados em `ven-cr-1`).
 
 ## Links, mudanças de regra e progresso
 

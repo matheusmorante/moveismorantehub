@@ -8,6 +8,21 @@ import type { AcademyRuleUpdate } from '../types';
  */
 export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
   {
+    id: '2026-12-28-atendimento-avarias-mostruario-salvados',
+    date: '2026-12-28',
+    title: 'Informe riscos, partes machucadas e batidas em mostruário e salvados',
+    areaLabel: 'Atendimento ao cliente',
+    moduleId: 'atendimento-cliente',
+    lessonId: 'atd-mostruario-salvados',
+    slideId: 'atd-ms-regra',
+    summary: 'Sempre que um móvel for a última unidade do mostruário ou de salvados, é obrigatório mostrar e explicar cada risco, parte machucada, batida ou problema da peça antes de fechar a venda.',
+    details: [
+      'Descreva o tipo e o local exato de cada avaria (riscado, parte machucada, canto batido ou outro detalhe próprio da condição de salvados).',
+      'No atendimento presencial, mostre pessoalmente; no WhatsApp, envie fotos nítidas de perto e de longe.',
+      'Anote a ciência do cliente na Observação do item no formulário de venda para constar no pedido, no recibo e no WhatsApp.',
+    ],
+  },
+  {
     id: '2026-12-24-crediario-limite-parcelas-12x',
     date: '2026-12-24',
     title: 'Crediário em até 12x, parcela mínima no limite mensal e revisão de limite',
@@ -153,5 +168,15 @@ export const ACADEMY_RULE_UPDATES: readonly AcademyRuleUpdate[] = [
     lessonId: 'fin-limites-transporte',
     slideId: 'fin-lt-2',
     summary: 'Para corrigir uma nota, confira se a operação permite cancelamento fiscal ou estorno fiscal direto da NF. A loja não utiliza Carta de Correção Eletrônica.',
+  },
+  {
+    id: '2026-12-19-rascunhos-agendados-agenda',
+    date: '2026-12-19',
+    title: 'Vendas em rascunho com data marcada aparecem na Agenda e na Lista de montagem',
+    areaLabel: 'Vendas, Entregas e Montagens',
+    moduleId: 'entregas',
+    lessonId: 'ent-agenda-sistema',
+    slideId: 'ent-as-1',
+    summary: 'Vendas em rascunho que já têm data programada aparecem identificadas com o selo Rascunho na Agenda e na Lista de montagem, sem movimentar o estoque até a finalização.',
   },
 ];

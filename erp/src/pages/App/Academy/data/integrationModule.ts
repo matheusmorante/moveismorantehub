@@ -66,6 +66,28 @@ export const integrationModule: AcademyModule = {
       ],
     },
     {
+      id: 'int-turnos-vestuario',
+      title: 'Turnos, escalas e vestuário da equipe',
+      summary: 'Orientações internas sobre jornada, intervalos e uniforme — aguardando confirmação da gerência.',
+      durationMinutes: 2,
+      topic: 'A loja e a equipe',
+      inPreparation: true,
+      slides: [
+        {
+          id: 'int-tv-1',
+          badge: 'Em preparação',
+          title: 'Orientações de turnos e vestuário aguardam definição interna',
+          paragraphs: [
+            'Os horários exibidos em “Conheça a Móveis Morante” referem-se ao atendimento ao público.',
+            'As regras internas de escalas, intervalos e vestuário da equipe serão incluídas aqui assim que forem confirmadas pela gerência.',
+          ],
+          callouts: [
+            { tone: 'info', title: 'Em caso de dúvida hoje', text: 'Confirme sua escala, horário de intervalo e orientação de uniforme diretamente com a gerência da loja.' },
+          ],
+        },
+      ],
+    },
+    {
       id: 'int-regras-sistema',
       title: 'Mapa do MoranteHub e histórico dos pedidos',
       summary: 'Veja onde consultar as rotinas e como o pedido liga cadastro, estoque e entrega.',
@@ -81,10 +103,11 @@ export const integrationModule: AcademyModule = {
             columns: ['Menu do ERP', 'O que encontrar'],
             rows: [
               ['Pessoas', 'Clientes, Colaboradores e Necessidades de clientes. Para conferir um telefone, abra Clientes.'],
-              ['Produtos', 'Cadastros, campanhas, características, categorias e sincronização do catálogo.'],
+              ['Produtos', 'Cadastros, Campanhas, Características, Ambientes e categorias, Conciliação de fornecedores e Sincronizar Catálogo.'],
               ['Vendas', 'Pedidos de venda, Fichas de crediário, Orçamentos, Assistências, Devoluções e NF de saída.'],
-              ['Estoque', 'Movimentações, Inventário, Recebimentos, NF de entrada, Pedidos de compra, Fornecedores e etiquetas.'],
+              ['Estoque', 'Movimentações, Inventário, Recebimentos, NF de entrada, Pedidos de compra, Fornecedores, Etiquetas (Identificação e Preços) e Guia Prático do Estoque.'],
               ['Logística', 'Agenda para consultar entregas e Lista de montagem para localizar os serviços agendados.'],
+              ['Marketing', 'Elementos do site, Modelos de imagem e Impressão de logotipos.'],
               ['Central de Atendimento', 'Conversas com clientes pelo WhatsApp.'],
               ['Financeiro', 'Movimentações, Contas a pagar e Contas a receber. Acesso de administrador durante o Beta.'],
             ],

@@ -239,4 +239,133 @@ describe('AcademiaMorantePage', () => {
     expect(screen.getByRole('heading', { name: 'Como funciona o aumento de limite no crediário?' })).toBeTruthy();
     expect(screen.getByText(/análise geral de crédito conduzida pela financeira/i)).toBeTruthy();
   });
+
+  it('permite filtrar a Consulta rápida por tema e abrir o tópico diretamente', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    const quick = within(screen.getByRole('region', { name: 'Consulta rápida' }));
+    const filter = quick.getByLabelText('Filtrar consulta rápida por tema');
+    fireEvent.change(filter, { target: { value: 'atendimento-cliente' } });
+
+    expect(quick.getByRole('button', { name: /O que o Termo de Garantia cobre/i })).toBeTruthy();
+    expect(quick.queryByRole('button', { name: /Quando o frete é grátis/i })).toBeNull();
+
+    fireEvent.click(quick.getByRole('button', { name: /O que o Termo de Garantia cobre/i }));
+    const panel = within(document.getElementById('answer-atd-pv-1')!);
+    expect(panel.getByText(/Atendimento ao cliente · Garantia e documentos para avaliação/i)).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: /Ver no tópico/i }));
+
+    expect(screen.getByRole('heading', { name: 'Garantia e documentos para avaliação' })).toBeTruthy();
+  });
+
+  it('permite buscar a partir do leitor de aula e mostra trecho correspondente nos resultados', async () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-passo-a-passo']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    expect(document.title).toBe('As cinco etapas de uma venda · Academia Morante');
+
+    const searchInput = screen.getByRole('searchbox');
+    fireEvent.change(searchInput, { target: { value: 'asterisco vermelho' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Resultados para “asterisco vermelho”/i)).toBeTruthy();
+      expect(screen.getByText(/1 seção/i)).toBeTruthy();
+      expect(screen.getByText(/campos necessários para concluir o cadastro no ERP/i)).toBeTruthy();
+    });
+  });
+
+  it('permite destacar ponto clicando na lista abaixo da imagem e pular passos no carrossel', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=estoque-inventario&topico=est-cadastro-produto-erp']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    const guide = within(screen.getByRole('figure', { name: 'Campos do cadastro de produtos' }));
+    const listButton = guide.getByRole('button', { name: 'Origem do estoque' });
+    const pinButton = guide.getByRole('button', { name: 'Localizar Origem do estoque na imagem' });
+    fireEvent.click(listButton);
+    expect(listButton.getAttribute('aria-pressed')).toBe('true');
+    expect(pinButton.getAttribute('aria-pressed')).toBe('true');
+
+    const walkthrough = within(screen.getByRole('group', { name: 'Como cadastrar um produto simples pelo menu Produtos' }));
+    fireEvent.click(walkthrough.getByRole('button', { name: /Ir para o passo 6:/i }));
+    expect(walkthrough.getByText('Passo 6 de 7')).toBeTruthy();
+    fireEvent.keyDown(walkthrough.getByRole('button', { name: 'Próximo passo' }), { key: 'Home' });
+    expect(walkthrough.getByText('Passo 1 de 7')).toBeTruthy();
+    fireEvent.keyDown(walkthrough.getByRole('button', { name: 'Próximo passo' }), { key: 'End' });
+    expect(walkthrough.getByText('Passo 7 de 7')).toBeTruthy();
+  });
+
+  it('abre o módulo correto no sumário ao avançar e exibe tópico em preparação sem controles de conclusão', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-cadastro-cliente']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    const customer = within(screen.getByRole('article', { name: 'Cadastro de cliente' }));
+    fireEvent.click(customer.getByRole('button', { name: 'Próximo tópico' }));
+
+    const sidebar = within(screen.getByLabelText('Sumário de Vendas'));
+    const nextButton = sidebar.getByRole('button', { name: /Status do pedido e cancelamento/i });
+    expect(nextButton.getAttribute('aria-current')).toBe('page');
+    expect(nextButton.closest('details')?.open).toBe(true);
+
+    fireEvent.click(sidebar.getByRole('button', { name: 'Todos os temas' }));
+    fireEvent.click(screen.getByRole('button', { name: /Integração e cultura da empresa/i }));
+    const integrationSidebar = within(screen.getByLabelText('Sumário de Integração e cultura da empresa'));
+    fireEvent.click(integrationSidebar.getByRole('button', { name: /Turnos, escalas e vestuário da equipe/i }));
+
+    const pendingArticle = within(screen.getByRole('article', { name: 'Turnos, escalas e vestuário da equipe' }));
+    expect(pendingArticle.queryByRole('button', { name: 'Marcar concluído' })).toBeNull();
+    expect(pendingArticle.queryByRole('button', { name: 'Próximo tópico' })).toBeNull();
+  });
+
+  it('exibe os tópicos de operações, agendamento alternativo, avisos e pré-visualizações de papel de venda e recibo', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=vendas&topico=ven-documentos-venda']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Papel de venda, papel da operação e recibo' }),
+    ).toBeTruthy();
+    expect(screen.getByText('INFORMAÇÕES SOBRE A VENDA')).toBeTruthy();
+    expect(screen.getByText('INFORMAÇÕES SOBRE A ENTREGA')).toBeTruthy();
+    expect(screen.getByText('RECIBO DE VENDA')).toBeTruthy();
+    expect(screen.getByText('Documento Assinado Digitalmente')).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: /Quais campos só aparecem no Papel de Venda ou da Operação/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: /Quais campos só aparecem no Recibo/i }),
+    ).toBeTruthy();
+  });
+
+  it('exibe a regra de transparência para última unidade do mostruário e salvados no módulo de atendimento', () => {
+    render(
+      <MemoryRouter initialEntries={['/academia?tema=atendimento-cliente&topico=atd-mostruario-salvados']}>
+        <AcademiaMorantePage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Última unidade do mostruário e móveis de salvados' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Riscado ou arranhado')).toBeTruthy();
+    expect(screen.getByText('Parte machucada ou lascada')).toBeTruthy();
+    expect(screen.getByText('Batido ou amassado')).toBeTruthy();
+    expect(
+      screen.getByText(/Diminui drasticamente a chance de devolução por surpresa/i),
+    ).toBeTruthy();
+  });
 });

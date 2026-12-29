@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ACADEMY_MODULES } from '../data';
 import { getGlobalProgress, getModuleProgress } from '../academyProgressStorage';
-import { availableLessons, getStudyPoint, searchCourse } from '../academyCourse';
+import { availableLessons, findSlideExcerpt, getStudyPoint, keepCurrencyTogether, searchCourse } from '../academyCourse';
 import type { AcademyProgressState, AcademyRuleUpdate } from '../types';
 import { AcademyModuleRow } from './AcademyModuleRow';
 
@@ -71,17 +71,53 @@ const quickAnswers = ACADEMY_MODULES.flatMap((theme) =>
   ),
 );
 
+const quickAnswerThemes = ACADEMY_MODULES.filter((theme) =>
+  quickAnswers.some((item) => item.theme.id === theme.id),
+);
+
 const panelClass = 'divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900';
 const headingClass = 'mb-3 flex items-center gap-2 text-base font-bold tracking-tight text-slate-900 dark:text-white';
-const countClass = 'rounded-md bg-slate-200/70 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+const countClass = 'rounded-md bg-slate-200/70 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
 function QuickAnswers({ onOpen }: Pick<LibraryProps, 'onOpen'>) {
   const [expanded, setExpanded] = useState<string>();
+  const [selectedThemeId, setSelectedThemeId] = useState<string>('all');
+  const visibleAnswers = selectedThemeId === 'all'
+    ? quickAnswers
+    : quickAnswers.filter((item) => item.theme.id === selectedThemeId);
+
   return (
     <section className="academy-quick" aria-label="Consulta rápida">
-      <h2 className={headingClass}>Consulta rápida <span className={countClass}>{quickAnswers.length}</span></h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex shrink-0 items-center gap-2 text-base font-bold tracking-tight text-slate-900 dark:text-white">
+          Consulta rápida <span className={countClass}>{visibleAnswers.length}</span>
+        </h2>
+        {quickAnswerThemes.length > 1 && (
+          <div className="min-w-0 max-w-[10.5rem]">
+            <label htmlFor="academy-quick-theme-filter" className="sr-only">
+              Filtrar consulta rápida por tema
+            </label>
+            <select
+              id="academy-quick-theme-filter"
+              value={selectedThemeId}
+              onChange={(event) => {
+                setSelectedThemeId(event.target.value);
+                setExpanded(undefined);
+              }}
+              className="min-h-8 w-full truncate rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:ring-blue-900/40"
+            >
+              <option value="all">Todos os temas</option>
+              {quickAnswerThemes.map((theme) => (
+                <option key={theme.id} value={theme.id}>
+                  {theme.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
       <div className={panelClass}>
-        {quickAnswers.map(({ theme, lesson, slide }) => {
+        {visibleAnswers.map(({ theme, lesson, slide }) => {
           const active = expanded === slide.id;
           return (
             <div key={slide.id} className={active ? 'bg-blue-50/60 dark:bg-blue-950/40' : ''}>
@@ -89,11 +125,14 @@ function QuickAnswers({ onOpen }: Pick<LibraryProps, 'onOpen'>) {
                 onClick={() => setExpanded(active ? undefined : slide.id)}
                 className="flex min-h-[3.75rem] w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold leading-5 hover:bg-slate-50 dark:hover:bg-slate-800">
                 <i aria-hidden="true" className={`bi ${theme.icon} ${theme.accentTextClass} shrink-0 text-base`} />
-                <span className="flex-1">{slide.title}</span>
+                <span className="flex-1">{keepCurrencyTogether(slide.title)}</span>
                 <i aria-hidden="true" className={`bi ${active ? 'bi-dash' : 'bi-plus'} shrink-0 text-lg text-slate-500 dark:text-slate-300`} />
               </button>
               <div id={`answer-${slide.id}`} hidden={!active} className="px-4 pb-3 pl-11 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                <p>{slide.quickAnswer}</p>
+                <p className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  {theme.title} · {lesson.title}
+                </p>
+                <p>{keepCurrencyTogether(slide.quickAnswer!)}</p>
                 <button type="button" onClick={() => onOpen(theme.id, lesson.id, slide.id)}
                   className="mt-1 inline-flex min-h-9 items-center gap-2 font-semibold text-blue-700 hover:underline dark:text-blue-300">
                   Ver no tópico <i className="bi bi-arrow-right" aria-hidden="true" />
@@ -109,9 +148,22 @@ function QuickAnswers({ onOpen }: Pick<LibraryProps, 'onOpen'>) {
 
 function SearchResults({ search, onOpen }: Pick<LibraryProps, 'search' | 'onOpen'>) {
   const results = useMemo(() => searchCourse(ACADEMY_MODULES, search), [search]);
+  const totalSections = results.reduce(
+    (sum, item) => sum + item.matches.reduce((acc, match) => acc + match.indices.length, 0),
+    0,
+  );
+  const countLabel = totalSections > 0
+    ? `${totalSections} ${totalSections === 1 ? 'seção' : 'seções'}`
+    : results.length > 0
+      ? `${results.length} ${results.length === 1 ? 'tema' : 'temas'}`
+      : '0';
+
   return (
     <section aria-label="Tópicos encontrados na busca">
-      <h2 className={headingClass} aria-live="polite">Resultados para “{search.trim()}”</h2>
+      <h2 className={headingClass} aria-live="polite">
+        Resultados para “{search.trim()}”
+        <span className={countClass}>{countLabel}</span>
+      </h2>
       <div className={panelClass}>
         {!results.length && (
           <p role="status" className="px-6 py-10 text-center text-sm text-slate-600 dark:text-slate-300">
@@ -124,7 +176,7 @@ function SearchResults({ search, onOpen }: Pick<LibraryProps, 'search' | 'onOpen
               <i className={`bi ${theme.icon} ${theme.accentTextClass}`} aria-hidden="true" />{theme.title}
             </h3>
             {!matches.length && (
-              <button type="button" onClick={() => onOpen(theme.id)} className="text-sm text-blue-700 hover:underline dark:text-blue-300">
+              <button type="button" onClick={() => onOpen(theme.id)} className="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">
                 Abrir tema · {theme.subtitle}
               </button>
             )}
@@ -133,15 +185,20 @@ function SearchResults({ search, onOpen }: Pick<LibraryProps, 'search' | 'onOpen
                 <h4 className="mb-1 text-sm font-semibold">{lesson.title}</h4>
                 {indices.map((index) => {
                   const slide = lesson.slides[index];
+                  const excerpt = findSlideExcerpt(slide, search);
                   return (
                     <button type="button" key={slide.id} onClick={() => onOpen(theme.id, lesson.id, slide.id)}
                       className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
-                      <span className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Seção {index + 1}</span>
-                      <span className="flex-1">
-                        <span className="font-semibold text-blue-800 dark:text-blue-300">{slide.title}</span>
-                        {slide.quickAnswer && <span className="mt-1 block text-[13px] text-slate-600 dark:text-slate-300">{slide.quickAnswer}</span>}
+                      <span className="shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-400">Seção {index + 1}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold text-blue-800 dark:text-blue-300">{keepCurrencyTogether(slide.title)}</span>
+                        {excerpt && (
+                          <span className="mt-1 block text-[13px] text-slate-600 dark:text-slate-300">
+                            {keepCurrencyTogether(excerpt)}
+                          </span>
+                        )}
                       </span>
-                      <i className="bi bi-arrow-right text-slate-400" aria-hidden="true" />
+                      <i className="bi bi-arrow-right text-slate-500 dark:text-slate-400" aria-hidden="true" />
                     </button>
                   );
                 })}

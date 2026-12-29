@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -27,18 +27,25 @@ export const AcademySearchBar: React.FC<AcademySearchBarProps> = ({ value, onQue
   });
 
   const watchedQuery = watch('query');
+  const lastEmittedRef = useRef(value);
 
   useEffect(() => {
+    lastEmittedRef.current = value;
     setValue('query', value);
   }, [value, setValue]);
 
   useEffect(() => {
-    const trimmed = watchedQuery ?? '';
-    if (trimmed.length <= 120) onQueryChange(trimmed);
+    const next = watchedQuery ?? '';
+    if (next.length <= 120 && next !== lastEmittedRef.current) {
+      lastEmittedRef.current = next;
+      onQueryChange(next);
+    }
   }, [watchedQuery, onQueryChange]);
 
   const onSubmit = handleSubmit((data) => {
-    onQueryChange(data.query.trim());
+    const trimmed = data.query.trim();
+    lastEmittedRef.current = trimmed;
+    onQueryChange(trimmed);
   });
 
   return (
@@ -48,7 +55,7 @@ export const AcademySearchBar: React.FC<AcademySearchBarProps> = ({ value, onQue
       </label>
       <div className="relative">
         <i
-          className="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+          className="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-slate-400"
           aria-hidden="true"
         />
         <input
@@ -65,11 +72,12 @@ export const AcademySearchBar: React.FC<AcademySearchBarProps> = ({ value, onQue
           <button
             type="button"
             onClick={() => {
+              lastEmittedRef.current = '';
               setValue('query', '');
               onQueryChange('');
             }}
             aria-label="Limpar busca"
-            className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <i className="bi bi-x-lg text-[10px]" aria-hidden="true" />
           </button>

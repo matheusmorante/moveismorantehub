@@ -127,6 +127,13 @@ export const productRegistrationLesson: AcademyLesson = {
           { label: 'Categorias', detail: 'A categoria ajuda a localizar o móvel e define quais características devem ser conferidas.', highlight: { x: 20, y: 245, width: 818, height: 49 } },
         ],
       },
+      callouts: [
+        {
+          tone: 'info',
+          title: 'O que o asterisco vermelho indica',
+          text: 'O asterisco vermelho marca apenas os campos necessários para concluir o cadastro no ERP. Marca, Modelo/Linha, Peso, Tipo de portas e Material das portas são opcionais; em Cômodas e Guarda-Roupas, Quantidade de portas e Quantidade de gavetas são obrigatórias no ERP.',
+        },
+      ],
     },
     {
       id: 'est-cp-simples',

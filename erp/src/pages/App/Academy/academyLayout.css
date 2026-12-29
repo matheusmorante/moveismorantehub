@@ -2,9 +2,22 @@
   container: academy / inline-size;
   overflow-wrap: anywhere;
 }
-.academy-page :is(button, a, summary):focus-visible {
+.academy-page :is(button, a, summary):focus-visible,
+.academy-dialog :is(button, a, summary):focus-visible {
   outline: 3px solid #3b82f6;
   outline-offset: 2px;
+}
+.academy-dialog[open] {
+  display: flex;
+}
+.academy-dialog:modal {
+  overscroll-behavior: contain;
+}
+.academy-dialog::backdrop {
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .academy-page :is(.academy-theme-row, .academy-quick button):focus-visible { outline-offset: -3px; }
 .academy-header { gap: 1rem; }
@@ -93,7 +106,7 @@
   .academy-study-point > div { flex-basis: 10rem; }
   .academy-header h1 { font-size: 1.125rem; line-height: 1.25; }
   .academy-header p { font-size: .75rem; }
-  .academy-header button { padding-inline: .625rem; gap: .375rem; }
+  .academy-header > button { padding-inline: .625rem; gap: .375rem; }
 }
 @container academy (width < 53rem) {
   .academy-sidebar-header { padding: .625rem .75rem; }
