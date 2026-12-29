@@ -319,4 +319,88 @@ describe('OrderCardAndMenuActions', () => {
     expect(onStatusUpdate).toHaveBeenCalledWith(scheduledOrder.id, 'fulfilled');
     expect(onViewDetails).not.toHaveBeenCalled();
   });
+
+  it('exibe botão amarelo com estrela preta nos rótulos da venda para enviar pedido de avaliação', () => {
+    const onAction = vi.fn();
+    const onViewDetails = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter>
+        <OrderHistoryCard
+          order={baseOrder}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPermanentDelete={vi.fn()}
+          onAction={onAction}
+          onStatusUpdate={vi.fn()}
+          onViewDetails={onViewDetails}
+        />
+      </MemoryRouter>
+    );
+
+    const reviewBtn = screen.getByRole('button', {
+      name: 'Enviar pedido de avaliação da loja no Google Maps',
+    });
+    expect(reviewBtn.className).toContain('bg-yellow-400');
+    expect(reviewBtn.querySelector('i.bi-star-fill.text-black')).not.toBeNull();
+    expect(screen.queryByTestId('review-sent-check')).toBeNull();
+
+    fireEvent.click(reviewBtn);
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledWith('sendCustomerReviews', baseOrder);
+    expect(onViewDetails).not.toHaveBeenCalled();
+
+    rerender(
+      <MemoryRouter>
+        <OrderHistoryCard
+          order={{ ...baseOrder, reviewRequested: true }}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPermanentDelete={vi.fn()}
+          onAction={onAction}
+          onStatusUpdate={vi.fn()}
+          onViewDetails={onViewDetails}
+        />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Pedido de avaliação já enviado (Clique para reenviar)',
+      })
+    ).toBeTruthy();
+    expect(screen.getByTestId('review-sent-check')).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <OrderHistoryCard
+          order={{ ...baseOrder, isButtonsClicked: { sendCustomerReviews: true } as any }}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPermanentDelete={vi.fn()}
+          onAction={onAction}
+          onStatusUpdate={vi.fn()}
+          onViewDetails={onViewDetails}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('review-sent-check')).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <OrderHistoryCard
+          order={{ ...baseOrder, status: 'draft' }}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPermanentDelete={vi.fn()}
+          onAction={onAction}
+          onStatusUpdate={vi.fn()}
+          onViewDetails={onViewDetails}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.queryByRole('button', { name: /pedido de avaliação/i })).toBeNull();
+  });
 });

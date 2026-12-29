@@ -24,23 +24,41 @@ export const persistOrderHistoryActionClick = async (
     sendBudget: false,
   };
   const newClicks: IsButtonsClicked = { ...currentClicks, [actionKey]: true };
+  const isReviewAction = actionKey === 'sendCustomerReviews';
+  const previousReviewRequested = Boolean(order.reviewRequested);
 
   setOrders((previous) =>
-    previous.map((item) => (item.id === orderId ? { ...item, isButtonsClicked: newClicks } : item))
+    previous.map((item) =>
+      item.id === orderId
+        ? {
+            ...item,
+            isButtonsClicked: newClicks,
+            ...(isReviewAction ? { reviewRequested: true } : {}),
+          }
+        : item
+    )
   );
 
   try {
     await updateOrder(orderId, { isButtonsClicked: newClicks }, order, undefined, {
       metadataOnly: true,
     });
-    if (actionKey === 'sendCustomerReviews' && !order.reviewRequested) {
+    if (isReviewAction && !previousReviewRequested) {
       await updateOrder(orderId, { reviewRequested: true }, order, undefined, {
         metadataOnly: true,
       });
     }
   } catch (error) {
     setOrders((previous) =>
-      previous.map((item) => (item.id === orderId ? { ...item, isButtonsClicked: currentClicks } : item))
+      previous.map((item) =>
+        item.id === orderId
+          ? {
+              ...item,
+              isButtonsClicked: currentClicks,
+              ...(isReviewAction ? { reviewRequested: previousReviewRequested } : {}),
+            }
+          : item
+      )
     );
     console.error('Erro ao registrar clique na ação:', error);
   }

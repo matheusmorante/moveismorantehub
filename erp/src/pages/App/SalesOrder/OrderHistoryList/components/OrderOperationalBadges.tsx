@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Check } from 'lucide-react';
 import Order from '../../../../types/order.type';
 import InventoryMovementBadge from './InventoryMovementBadge';
 import { binaryOrderBadgeClass } from '../utils/orderBadgeStyles';
@@ -15,6 +16,7 @@ interface OrderOperationalBadgesProps {
   statusConfig: Record<string, { label: string; bg: string; text: string; dot: string }>;
   onStatusUpdate: (id: string, newStatus: Order['status']) => void;
   onStockCheckUpdate?: (id: string, value: boolean) => void;
+  onAction?: (actionKey: string, order: Order) => void;
 }
 
 export const OrderOperationalBadges = ({
@@ -26,6 +28,7 @@ export const OrderOperationalBadges = ({
   statusConfig,
   onStatusUpdate,
   onStockCheckUpdate,
+  onAction,
 }: OrderOperationalBadgesProps) => {
   const [showPicker, setShowPicker] = useState(false);
   const isCancelled = order.status === 'cancelled';
@@ -233,6 +236,43 @@ export const OrderOperationalBadges = ({
             isPartial={isPartialSaleStockMovement(order, order.movedProductIds)}
           />
       )}
+
+      {/* 7. Enviar pedido de avaliação (Google Maps) */}
+      {!showTrash &&
+        !isCancelled &&
+        order.status !== 'draft' &&
+        (order.orderType || 'sale') === 'sale' &&
+        onAction && (() => {
+          const reviewSent = Boolean(
+            order.reviewRequested || order.isButtonsClicked?.sendCustomerReviews
+          );
+          const title = reviewSent
+            ? 'Pedido de avaliação já enviado (Clique para reenviar)'
+            : 'Enviar pedido de avaliação da loja no Google Maps';
+          return (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAction('sendCustomerReviews', order);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="relative flex h-6 w-6 shrink-0 cursor-pointer select-none items-center justify-center rounded-md border border-yellow-500 bg-yellow-400 text-black shadow-2xs transition-all hover:scale-105 hover:bg-yellow-300 active:scale-95 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              title={title}
+              aria-label={title}
+            >
+              <i className="bi bi-star-fill text-[13px] leading-none text-black" aria-hidden="true" />
+              {reviewSent && (
+                <span
+                  data-testid="review-sent-check"
+                  className="pointer-events-none absolute -top-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-emerald-800 text-white shadow-2xs ring-1 ring-white dark:ring-slate-900"
+                >
+                  <Check className="h-2 w-2 stroke-[3]" aria-hidden="true" />
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
     </div>
   );

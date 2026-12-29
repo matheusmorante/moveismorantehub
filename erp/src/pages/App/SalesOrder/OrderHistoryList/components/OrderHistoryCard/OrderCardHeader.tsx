@@ -25,6 +25,7 @@ interface OrderCardHeaderProps extends Pick<
   | 'fiscalHomologationBadges'
   | 'onViewFiscalDocument'
   | 'onIssueNfe'
+  | 'onAction'
   | 'onStatusUpdate'
   | 'onStockCheckUpdate'
   | 'showTrash'
@@ -63,6 +64,7 @@ export const OrderCardHeader: React.FC<OrderCardHeaderProps> = ({
   fiscalHomologationBadges,
   onViewFiscalDocument,
   onIssueNfe,
+  onAction,
   onStatusUpdate,
   onStockCheckUpdate,
   showTrash,
@@ -135,6 +137,7 @@ export const OrderCardHeader: React.FC<OrderCardHeaderProps> = ({
             statusConfig={statusConfig}
             onStatusUpdate={onStatusUpdate}
             onStockCheckUpdate={onStockCheckUpdate}
+            onAction={onAction}
           />
         </div>
       </div>

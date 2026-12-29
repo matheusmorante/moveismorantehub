@@ -135,6 +135,7 @@ const OrderHistoryCard: React.FC<OrderHistoryCardProps> = ({
         fiscalHomologationBadges={fiscalHomologationBadges}
         onViewFiscalDocument={onViewFiscalDocument}
         onIssueNfe={onIssueNfe}
+        onAction={onAction}
         onStatusUpdate={onStatusUpdate}
         onStockCheckUpdate={onStockCheckUpdate}
         showTrash={showTrash}

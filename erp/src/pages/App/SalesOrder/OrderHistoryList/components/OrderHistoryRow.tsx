@@ -372,6 +372,7 @@ const OrderHistoryRow = ({
                   statusConfig={statusConfig}
                   onStatusUpdate={onStatusUpdate}
                   onStockCheckUpdate={onStockCheckUpdate}
+                  onAction={onAction}
                 />
               </div>
             </div>
