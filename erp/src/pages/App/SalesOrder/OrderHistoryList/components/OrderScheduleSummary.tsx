@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { toast } from 'react-toastify';
 import Order from '../../../../types/order.type';
 import { formatToBRDate } from '../../../../utils/shared/formatters';
 import PickupIcon from '@/components/shared/PickupIcon';
 import DeliveryTruckIcon from '@/components/shared/DeliveryTruckIcon';
+import { MarkFulfilledConfirmModal } from '@/components/shared/dialogs/MarkFulfilledConfirmModal';
 import { resolveCardTimeDisplay } from './OrderHistoryCard/orderCardPresentation';
-import { getOrderStatusLabel } from '@/pages/utils/orderStatusPresentation';
+import { getFulfillmentLabels, getOrderStatusLabel } from '@/pages/utils/orderStatusPresentation';
+import { hasSeparateFulfillments } from '../../../../../../../shared-utils/fulfillmentScheduleGuard';
 
 interface OrderScheduleSummaryProps {
   readonly order: Order;
@@ -13,6 +16,8 @@ interface OrderScheduleSummaryProps {
   readonly legacyTimeDisplay?: string;
   readonly layout?: 'card' | 'table';
   readonly statusConfig?: Record<string, { label: string }>;
+  readonly showTrash?: boolean;
+  readonly onStatusUpdate?: (id: string, newStatus: Order['status']) => void;
 }
 
 export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
@@ -22,7 +27,10 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
   legacyTimeDisplay,
   layout = 'card',
   statusConfig,
+  showTrash = false,
+  onStatusUpdate,
 }) => {
+  const [confirmOrder, setConfirmOrder] = useState<Order | null>(null);
   const isTable = layout === 'table';
   const isAssistanceOrder = order.orderType === 'assistance';
   const scheduling = order.shipping?.scheduling;
@@ -142,15 +150,52 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
           const showAppointmentStatusBadge =
             (order.orderType === 'sale' && statusKey !== 'draft') ||
             (isTable && isAssistanceOrder);
+          const canMarkAsFulfilled =
+            showAppointmentStatusBadge &&
+            appointmentStatusKey === 'scheduled' &&
+            !showTrash &&
+            !order.deleted &&
+            Boolean(order.id) &&
+            Boolean(onStatusUpdate);
+          const targetFulfillmentLabel = canMarkAsFulfilled
+            ? getFulfillmentLabels(statusOrder, 'Atendido').status
+            : '';
+          const handleBadgeClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+            event.stopPropagation();
+            if (
+              order.orderType === 'sale' &&
+              hasSeparateFulfillments(order.shipping?.scheduling, order.items)
+            ) {
+              toast.warning(
+                'Este pedido possui agendamentos por itens. A conclusão individual de cada agendamento ainda não está disponível.'
+              );
+              return;
+            }
+            setConfirmOrder(statusOrder as Order);
+          };
           const statusBadge = showAppointmentStatusBadge ? (
-            <span
-              className={`inline-flex h-4 shrink-0 items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 ${appointmentStatusColor}`}
-              title={`Status: ${appointmentStatusLabel}`}
-              aria-label={`Status: ${appointmentStatusLabel}`}
-            >
-              <i className={`bi ${appointmentStatusIcon} text-[10px] leading-none`} aria-hidden="true" />
-              {appointmentStatusLabel}
-            </span>
+            canMarkAsFulfilled ? (
+              <button
+                type="button"
+                onClick={handleBadgeClick}
+                onKeyDown={(event) => event.stopPropagation()}
+                className={`inline-flex h-4 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 transition-colors hover:bg-amber-100 hover:ring-1 hover:ring-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:hover:bg-amber-900/50 ${appointmentStatusColor}`}
+                title={`Clique para alterar para ${targetFulfillmentLabel}`}
+                aria-label={`Status: ${appointmentStatusLabel}. Clique para alterar para ${targetFulfillmentLabel}`}
+              >
+                <i className={`bi ${appointmentStatusIcon} text-[10px] leading-none`} aria-hidden="true" />
+                {appointmentStatusLabel}
+              </button>
+            ) : (
+              <span
+                className={`inline-flex h-4 shrink-0 items-center gap-1 rounded px-1.5 text-[9px] font-bold leading-4 ${appointmentStatusColor}`}
+                title={`Status: ${appointmentStatusLabel}`}
+                aria-label={`Status: ${appointmentStatusLabel}`}
+              >
+                <i className={`bi ${appointmentStatusIcon} text-[10px] leading-none`} aria-hidden="true" />
+                {appointmentStatusLabel}
+              </span>
+            )
           ) : null;
 
           if (isTable) {
@@ -248,6 +293,18 @@ export const OrderScheduleSummary: React.FC<OrderScheduleSummaryProps> = ({
           );
         })}
       </div>
+      {confirmOrder && (
+        <MarkFulfilledConfirmModal
+          isOpen={Boolean(confirmOrder)}
+          order={confirmOrder}
+          onClose={() => setConfirmOrder(null)}
+          onConfirm={() => {
+            if (order.id && onStatusUpdate) {
+              onStatusUpdate(order.id, 'fulfilled');
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

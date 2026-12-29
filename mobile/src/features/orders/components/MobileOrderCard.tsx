@@ -13,6 +13,7 @@ export interface MobileOrderCardProps {
   handlingOptions: any[];
   onDetails: () => void;
   onFilterByLinkedOrder?: (orderIdOrCode: string) => void;
+  onRequestMarkFulfilled?: (order: any) => void;
 }
 
 export const MobileOrderCard: React.FC<MobileOrderCardProps> = ({
@@ -21,6 +22,7 @@ export const MobileOrderCard: React.FC<MobileOrderCardProps> = ({
   handlingOptions,
   onDetails,
   onFilterByLinkedOrder,
+  onRequestMarkFulfilled,
 }) => {
   const data = order?.order_data || {};
   const shipping = data.shipping || {};
@@ -197,6 +199,7 @@ export const MobileOrderCard: React.FC<MobileOrderCardProps> = ({
         linkedOrderCode={linkedOrderCode}
         fiscalCancellationState={order?.fiscalCancellationState}
         onFilterByLinkedOrder={onFilterByLinkedOrder}
+        onRequestMarkFulfilled={onRequestMarkFulfilled}
         onDetails={onDetails}
       />
     </TouchableOpacity>

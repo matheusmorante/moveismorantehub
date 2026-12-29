@@ -29,6 +29,7 @@ export interface OrderCardBodyProps {
   linkedOrderCode?: string | null;
   fiscalCancellationState?: OrderFiscalCancellationState;
   onFilterByLinkedOrder?: (orderIdOrCode: string) => void;
+  onRequestMarkFulfilled?: (order: any) => void;
   onDetails: () => void;
 }
 
@@ -50,6 +51,7 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
   linkedOrderCode,
   fiscalCancellationState,
   onFilterByLinkedOrder,
+  onRequestMarkFulfilled,
   onDetails,
 }) => {
   const data = order?.order_data || {};
@@ -130,6 +132,7 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
         deliveryMethod={deliveryMethod}
         startTime={startTime}
         endTime={endTime}
+        onRequestMarkFulfilled={onRequestMarkFulfilled}
       />
 
       {/* Total Financeiro */}

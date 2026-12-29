@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeliveryOrderCard } from './DeliveryOrderCard';
 
@@ -52,5 +52,47 @@ describe('status de venda nos cartões da agenda', () => {
 
     expect(screen.getByText('Agendado')).toBeTruthy();
     expect(screen.queryByText('Rascunho')).toBeNull();
+  });
+
+  it('permite clicar no rótulo Agendado na agenda e confirmar Sim/Não para alterar para atendido', () => {
+    const onOrderClick = vi.fn();
+    const onMarkFulfilled = vi.fn();
+    const order = makeOrder('scheduled');
+    const { rerender } = render(
+      <DeliveryOrderCard
+        order={order}
+        index={0}
+        onOrderClick={onOrderClick}
+        onMarkFulfilled={onMarkFulfilled}
+      />,
+    );
+
+    const badgeButton = screen.getByRole('button', { name: /Status: Agendado/i });
+    fireEvent.click(badgeButton);
+    expect(onOrderClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('Alterar para Entregue?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não' }));
+    expect(onMarkFulfilled).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(badgeButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Sim' }));
+    expect(onMarkFulfilled).toHaveBeenCalledTimes(1);
+    expect(onMarkFulfilled).toHaveBeenCalledWith(order);
+    expect(onOrderClick).not.toHaveBeenCalled();
+
+    rerender(
+      <DeliveryOrderCard
+        order={order}
+        index={0}
+        isReadOnly
+        onOrderClick={onOrderClick}
+        onMarkFulfilled={onMarkFulfilled}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Status: Agendado/i })).toBeNull();
+    expect(screen.getByText('Agendado')).toBeTruthy();
   });
 });

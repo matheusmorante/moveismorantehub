@@ -11,6 +11,7 @@ interface CardDateSectionProps {
   isCollapsed: boolean;
   onToggleCollapse: (date: string) => void;
   onOrderClick: (order: Order) => void;
+  onMarkFulfilled?: (order: Order) => void;
   isReadOnly?: boolean;
 }
 
@@ -20,6 +21,7 @@ export const CardDateSection: React.FC<CardDateSectionProps> = ({
   isCollapsed,
   onToggleCollapse,
   onOrderClick,
+  onMarkFulfilled,
   isReadOnly,
 }) => {
   const isToday = date === getLocalISODate();
@@ -98,6 +100,7 @@ export const CardDateSection: React.FC<CardDateSectionProps> = ({
               index={index}
               scheduleDate={date}
               onOrderClick={onOrderClick}
+              onMarkFulfilled={onMarkFulfilled}
               isReadOnly={isReadOnly}
             />
           ))}

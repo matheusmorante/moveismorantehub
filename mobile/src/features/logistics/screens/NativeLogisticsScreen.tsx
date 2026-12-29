@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   SectionList,
   ActivityIndicator,
+  Alert,
   RefreshControl,
   StyleSheet,
   Share,
@@ -20,6 +21,8 @@ import {
 import { getOperationalScheduleDate } from '../../../utils/operationalSchedule';
 import { TodayDeliveriesScreen } from './TodayDeliveriesScreen';
 import { LogisticsOrderCard } from '../components/LogisticsOrderCard';
+import { ConfirmMarkFulfilledModal } from '../../orders/components/ConfirmMarkFulfilledModal';
+import { markOrderFulfilled } from '../../orders/services/markOrderFulfilledService';
 import { useLogisticsScheduleData } from '../hooks/useLogisticsScheduleData';
 import { LogisticsDateSectionHeader } from '../components/LogisticsDateSectionHeader';
 import { useDailyWeatherForecast } from '../../../hooks/useDailyWeather';
@@ -46,9 +49,34 @@ export const NativeLogisticsScreen: React.FC<Props> = ({
   const selectedPeriod = 'default';
   const todayStr = getLocalDateString(new Date());
   const [showTodayMap, setShowTodayMap] = useState<boolean>(false);
+  const [orderToMarkFulfilled, setOrderToMarkFulfilled] = useState<any | null>(null);
+  const [markingFulfilled, setMarkingFulfilled] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     sem_data: true,
   });
+
+  const handleConfirmMarkFulfilled = async () => {
+    if (!orderToMarkFulfilled || markingFulfilled) return;
+    setMarkingFulfilled(true);
+    try {
+      const result = await markOrderFulfilled(orderToMarkFulfilled);
+      setOrderToMarkFulfilled(null);
+      Alert.alert(
+        'Sucesso',
+        result.pendingSync
+          ? `${result.successMessage} Será sincronizado ao reconectar.`
+          : result.successMessage
+      );
+      onRefresh();
+    } catch (err) {
+      Alert.alert(
+        'Não foi possível alterar',
+        err instanceof Error ? err.message : 'Tente novamente em instantes.'
+      );
+    } finally {
+      setMarkingFulfilled(false);
+    }
+  };
 
   const toggleSection = (key: string) => {
     setCollapsedSections((prev) => ({
@@ -283,12 +311,22 @@ export const NativeLogisticsScreen: React.FC<Props> = ({
                   handlingOptions={handlingOptions}
                   isDarkMode={isDarkMode}
                   onSelectOrder={onSelectOrder}
+                  onRequestMarkFulfilled={(targetOrder) => setOrderToMarkFulfilled(targetOrder)}
                 />
               </View>
             );
           }}
         />
       )}
+
+      <ConfirmMarkFulfilledModal
+        visible={Boolean(orderToMarkFulfilled)}
+        order={orderToMarkFulfilled}
+        loading={markingFulfilled}
+        isDarkMode={isDarkMode}
+        onClose={() => setOrderToMarkFulfilled(null)}
+        onConfirm={() => void handleConfirmMarkFulfilled()}
+      />
     </View>
   );
 };

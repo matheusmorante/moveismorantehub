@@ -25,6 +25,7 @@ interface DeliveryOrderCardProps {
   index: number;
   scheduleDate?: string;
   onOrderClick: (order: Order) => void;
+  onMarkFulfilled?: (order: Order) => void;
   isReadOnly?: boolean;
 }
 
@@ -32,6 +33,8 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
   order,
   scheduleDate,
   onOrderClick,
+  onMarkFulfilled,
+  isReadOnly,
 }) => {
   const settings = getSettings();
 
@@ -146,6 +149,8 @@ export const DeliveryOrderCard: React.FC<DeliveryOrderCardProps> = ({
         cls={cls}
         currentStatus={currentStatus}
         scheduleRes={scheduleRes}
+        isReadOnly={isReadOnly}
+        onMarkFulfilled={onMarkFulfilled}
       />
 
       {/* Conteúdo do Card */}

@@ -1,9 +1,9 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { Calendar, CheckCircle2, Clock, Truck, XCircle } from 'lucide-react-native';
 import { formatOrderDate } from '../../../../utils/orderUtils';
 import PickupIcon from '../../../../components/shared/PickupIcon';
-import { getOrderStatusLabel } from '../../domain/orderStatusPresentation';
+import { getFulfillmentLabels, getOrderStatusLabel } from '../../domain/orderStatusPresentation';
 import { getStatusConfig } from './orderCardTheme';
 import { orderCardBodyStyles as styles } from './orderCardBody.styles';
 
@@ -37,6 +37,7 @@ interface OrderCardScheduleSectionProps {
   deliveryMethod?: string;
   startTime?: string;
   endTime?: string;
+  onRequestMarkFulfilled?: (order: any) => void;
 }
 
 const STATUS_KEY_MAP: Record<string, string> = {
@@ -84,6 +85,7 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
   deliveryMethod,
   startTime,
   endTime,
+  onRequestMarkFulfilled,
 }) => {
   const data = order?.order_data || {};
   const shipping = data.shipping || {};
@@ -116,6 +118,7 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
           appointments.length === 1 && deliveryMethod && appointment.deliveryMethod !== deliveryMethod;
         return {
           id: appointment.id || `appointment-${index + 1}`,
+          rawId: appointment.id ? String(appointment.id) : null,
           deliveryMethod: hasSingleOperationMethodMismatch
             ? deliveryMethod
             : appointment.deliveryMethod || deliveryMethod || (pickup ? 'pickup' : 'delivery'),
@@ -127,6 +130,7 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
     : [
         {
           id: 'primary',
+          rawId: null,
           deliveryMethod: deliveryMethod || (pickup ? 'pickup' : 'delivery'),
           schedule: fallbackSchedule,
         },
@@ -173,37 +177,69 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
                 const entryStatusConfig = getStatusConfig(entryStatusKey);
                 const entryStatusFallback =
                   STATUS_FALLBACK_LABELS[entryStatusKey] || entryStatusKey;
-                const appointmentStatusLabel = getOrderStatusLabel(
-                  {
-                    ...order,
-                    ...data,
-                    status: entryStatusKey,
-                    shipping: {
-                      ...shipping,
-                      deliveryMethod: entry.deliveryMethod,
-                      scheduling: schedule,
-                    },
+                const targetOrderForFulfill = {
+                  ...order,
+                  ...data,
+                  status: entryStatusKey,
+                  ...(entry.rawId
+                    ? { scheduleAppointment: { appointmentId: entry.rawId } }
+                    : {}),
+                  shipping: {
+                    ...shipping,
+                    deliveryMethod: entry.deliveryMethod,
+                    scheduling: schedule,
                   },
+                };
+                const appointmentStatusLabel = getOrderStatusLabel(
+                  targetOrderForFulfill,
                   entryStatusFallback
                 );
+                const canMarkEntryFulfilled =
+                  entryStatusKey === 'scheduled' &&
+                  Boolean(order?.id) &&
+                  Boolean(onRequestMarkFulfilled);
+                const entryTargetLabel = canMarkEntryFulfilled
+                  ? getFulfillmentLabels(targetOrderForFulfill, 'Atendido').status
+                  : '';
 
                 return (
                   <View key={entry.id} style={styles.appointmentRow}>
-                    {statusKey !== 'draft' && (
-                      <View
-                        style={[
-                          styles.appointmentStatusBadge,
-                          {
-                            backgroundColor: entryStatusConfig.bg,
-                            borderColor: entryStatusConfig.border,
-                          },
-                        ]}
-                        accessibilityLabel={`Status: ${appointmentStatusLabel}`}
-                      >
-                        {renderAppointmentStatusIcon(entryStatusConfig.icon)}
-                        <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
-                      </View>
-                    )}
+                    {statusKey !== 'draft' &&
+                      (canMarkEntryFulfilled ? (
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={(event) => {
+                            event.stopPropagation?.();
+                            onRequestMarkFulfilled?.(targetOrderForFulfill);
+                          }}
+                          style={[
+                            styles.appointmentStatusBadge,
+                            {
+                              backgroundColor: entryStatusConfig.bg,
+                              borderColor: entryStatusConfig.border,
+                            },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Status: ${appointmentStatusLabel}. Toque para alterar para ${entryTargetLabel}`}
+                        >
+                          {renderAppointmentStatusIcon(entryStatusConfig.icon)}
+                          <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View
+                          style={[
+                            styles.appointmentStatusBadge,
+                            {
+                              backgroundColor: entryStatusConfig.bg,
+                              borderColor: entryStatusConfig.border,
+                            },
+                          ]}
+                          accessibilityLabel={`Status: ${appointmentStatusLabel}`}
+                        >
+                          {renderAppointmentStatusIcon(entryStatusConfig.icon)}
+                          <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
+                        </View>
+                      ))}
                     <View
                       style={[
                         styles.appointmentMethodBadge,
@@ -278,21 +314,42 @@ export const OrderCardScheduleSection: React.FC<OrderCardScheduleSectionProps> =
             <Text style={styles.label}>
               {isReturn ? 'COLETA' : isAssistance ? 'ASSISTÊNCIA' : pickup ? 'RETIRADA' : 'ENTREGA'}
             </Text>
-            {isAssistance && (
-              <View
-                style={[
-                  styles.appointmentStatusBadge,
-                  {
-                    backgroundColor: appointmentStatusConfig.bg,
-                    borderColor: appointmentStatusConfig.border,
-                  },
-                ]}
-                accessibilityLabel={`Status: ${appointmentStatusLabel}`}
-              >
-                {renderAppointmentStatusIcon(appointmentStatusConfig.icon)}
-                <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
-              </View>
-            )}
+            {isAssistance &&
+              (statusKey === 'scheduled' && Boolean(order?.id) && Boolean(onRequestMarkFulfilled) ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={(event) => {
+                    event.stopPropagation?.();
+                    onRequestMarkFulfilled?.(order);
+                  }}
+                  style={[
+                    styles.appointmentStatusBadge,
+                    {
+                      backgroundColor: appointmentStatusConfig.bg,
+                      borderColor: appointmentStatusConfig.border,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Status: ${appointmentStatusLabel}. Toque para alterar para ${getFulfillmentLabels(order, 'Atendido').status}`}
+                >
+                  {renderAppointmentStatusIcon(appointmentStatusConfig.icon)}
+                  <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
+                </TouchableOpacity>
+              ) : (
+                <View
+                  style={[
+                    styles.appointmentStatusBadge,
+                    {
+                      backgroundColor: appointmentStatusConfig.bg,
+                      borderColor: appointmentStatusConfig.border,
+                    },
+                  ]}
+                  accessibilityLabel={`Status: ${appointmentStatusLabel}`}
+                >
+                  {renderAppointmentStatusIcon(appointmentStatusConfig.icon)}
+                  <Text style={styles.appointmentStatusText}>{appointmentStatusLabel}</Text>
+                </View>
+              ))}
             <Text
               style={[
                 styles.date,

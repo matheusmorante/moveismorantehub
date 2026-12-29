@@ -19,6 +19,7 @@ interface Props {
   refreshing: boolean;
   onRefresh: () => void;
   onViewOrder: (item: DeliveryRouteItem) => void;
+  onRequestMarkFulfilled?: (order: any) => void;
   onViewAssembly?: (order: any) => void;
   handlingOptions?: AssemblyHandlingOption[];
   dateScope?: DeliveryRouteDateScope;
@@ -85,6 +86,7 @@ export const DeliveryTimelineView: React.FC<Props> = ({
   refreshing,
   onRefresh,
   onViewOrder,
+  onRequestMarkFulfilled,
   onViewAssembly,
   handlingOptions: sharedHandlingOptions,
   dateScope = 'today',
@@ -327,6 +329,7 @@ export const DeliveryTimelineView: React.FC<Props> = ({
                       <ScheduleCard
                         item={item.delivery!}
                         onViewOrder={onViewOrder}
+                        onRequestMarkFulfilled={onRequestMarkFulfilled}
                         handlingOptions={handlingOptions}
                         isDarkMode={isDarkMode}
                       />

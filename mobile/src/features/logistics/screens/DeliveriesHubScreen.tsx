@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   ScrollView,
   RefreshControl,
 } from 'react-native';
@@ -16,6 +17,8 @@ import {
 import { DeliveriesMapExperience } from '../components/deliveryMap/DeliveriesMapExperience';
 import { TodaySummaryCard } from '../components/TodaySummaryCard';
 import { DeliveryTimelineView } from '../components/schedule/DeliveryTimelineView';
+import { ConfirmMarkFulfilledModal } from '../../orders/components/ConfirmMarkFulfilledModal';
+import { markOrderFulfilled } from '../../orders/services/markOrderFulfilledService';
 import { NativeAssembliesScreen } from '../../assemblies/screens/NativeAssembliesScreen';
 import { getAssemblyTasks } from '../../assemblies/assemblyTasks';
 import { addDaysToLocalDateString, getLocalDateString } from '../../../utils/orderUtils';
@@ -48,6 +51,8 @@ export const DeliveriesHubScreen: React.FC<Props> = ({
   userProfile,
   onSelectOrder,
 }) => {
+  const [orderToMarkFulfilled, setOrderToMarkFulfilled] = useState<any | null>(null);
+  const [markingFulfilled, setMarkingFulfilled] = useState(false);
   const [activeTab, setActiveTab] = useState<DeliveriesSubTab>(initialTab);
   const [scheduleDateScope, setScheduleDateScope] = useState<DeliveryRouteDateScope>('today');
   const handlingOptions = useDeliveryHandlingOptions();
@@ -303,6 +308,7 @@ export const DeliveriesHubScreen: React.FC<Props> = ({
               summaryAssemblies.onRefresh();
             }}
             onViewOrder={handleViewOrder}
+            onRequestMarkFulfilled={(targetOrder) => setOrderToMarkFulfilled(targetOrder)}
             onViewAssembly={onSelectOrder}
             handlingOptions={handlingOptions}
             dateScope={scheduleDateScope}
@@ -329,6 +335,37 @@ export const DeliveriesHubScreen: React.FC<Props> = ({
         dateScope={scheduleDateScope}
         onViewOrder={handleViewOrder}
         onOpenDeliveryFlow={handleOpenDeliveryFlow}
+      />
+
+      <ConfirmMarkFulfilledModal
+        visible={Boolean(orderToMarkFulfilled)}
+        order={orderToMarkFulfilled}
+        loading={markingFulfilled}
+        isDarkMode={isDarkMode}
+        onClose={() => setOrderToMarkFulfilled(null)}
+        onConfirm={async () => {
+          if (!orderToMarkFulfilled || markingFulfilled) return;
+          setMarkingFulfilled(true);
+          try {
+            const result = await markOrderFulfilled(orderToMarkFulfilled);
+            setOrderToMarkFulfilled(null);
+            Alert.alert(
+              'Sucesso',
+              result.pendingSync
+                ? `${result.successMessage} Será sincronizado ao reconectar.`
+                : result.successMessage
+            );
+            onRefresh();
+            summaryAssemblies.onRefresh();
+          } catch (err) {
+            Alert.alert(
+              'Não foi possível alterar',
+              err instanceof Error ? err.message : 'Tente novamente em instantes.'
+            );
+          } finally {
+            setMarkingFulfilled(false);
+          }
+        }}
       />
     </View>
   );

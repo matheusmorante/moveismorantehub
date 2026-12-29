@@ -262,7 +262,15 @@ const OrderHistoryRow = ({
           <td key={key} className={`${baseTdClass} min-w-0`}>
             <div className="relative flex min-w-0 flex-col items-start gap-1.5">
               {order.orderType === 'sale' ? (
-                <OrderScheduleSummary order={order} showLabel={false} layout="table" className="w-full" statusConfig={statusConfig} />
+                <OrderScheduleSummary
+                  order={order}
+                  showLabel={false}
+                  layout="table"
+                  className="w-full"
+                  statusConfig={statusConfig}
+                  showTrash={showTrash}
+                  onStatusUpdate={onStatusUpdate}
+                />
               ) : order.orderType === 'assistance' ? (
                 <OrderScheduleSummary
                   order={order}
@@ -271,6 +279,8 @@ const OrderHistoryRow = ({
                   className="w-full"
                   legacyTimeDisplay={timeDisplay}
                   statusConfig={statusConfig}
+                  showTrash={showTrash}
+                  onStatusUpdate={onStatusUpdate}
                 />
               ) : (
                 <div className="flex min-w-0 flex-col gap-0.5">

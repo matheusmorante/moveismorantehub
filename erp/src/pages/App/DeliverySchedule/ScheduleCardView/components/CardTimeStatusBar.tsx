@@ -1,6 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { toast } from 'react-toastify';
 import Order from '../../../../types/order.type';
 import { formatDate } from '../../../../utils/shared/formatters';
+import { getFulfillmentLabels } from '../../../../utils/orderStatusPresentation';
+import { MarkFulfilledConfirmModal } from '@/components/shared/dialogs/MarkFulfilledConfirmModal';
+import { hasSeparateFulfillments } from '../../../../../../../shared-utils/fulfillmentScheduleGuard';
 import type { EffectiveScheduleResolution } from '../../../../../../../shared-utils/commercialScheduling';
 import { getStatusIcon } from './cardViewHelpers';
 import { formatOrderCode, getOrderIndex } from '../../../../utils/orderCode';
@@ -44,6 +48,8 @@ interface CardTimeStatusBarProps {
   cls: any;
   currentStatus: any;
   scheduleRes: EffectiveScheduleResolution;
+  isReadOnly?: boolean;
+  onMarkFulfilled?: (order: Order) => void;
 }
 
 export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
@@ -52,7 +58,10 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
   cls,
   currentStatus,
   scheduleRes,
+  isReadOnly = false,
+  onMarkFulfilled,
 }) => {
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const scheduling = order.shipping?.scheduling;
   const isUsingAlternative = scheduleRes.isUsingAlternative;
   const activeOption = scheduleRes.effective;
@@ -118,6 +127,38 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
     return null;
   })();
 
+  const isScheduledOrder = orderStatus === 'scheduled' || orderStatus === 'completed';
+  const isImmediatePickupSingle =
+    isPickup &&
+    Boolean(scheduling?.immediatePickup) &&
+    (!Array.isArray(scheduling?.appointments) || scheduling.appointments.length <= 1);
+  const canMarkFulfilled =
+    !isReadOnly &&
+    !isDraftOrder &&
+    !activeStage &&
+    !isCompleted &&
+    isScheduledOrder &&
+    !isImmediatePickupSingle &&
+    Boolean(order.id) &&
+    !['showroom', 'return'].includes(String(order.orderType || '').toLowerCase()) &&
+    Boolean(onMarkFulfilled);
+  const targetFulfillmentLabel = canMarkFulfilled
+    ? getFulfillmentLabels(order, 'Atendido').status
+    : '';
+  const handleStatusClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (
+      order.orderType === 'sale' &&
+      hasSeparateFulfillments(order.shipping?.scheduling, order.items)
+    ) {
+      toast.warning(
+        'Este pedido possui agendamentos por itens. A conclusão individual de cada agendamento ainda não está disponível.'
+      );
+      return;
+    }
+    setConfirmOpen(true);
+  };
+
   return (
     <div
       className={`px-3.5 py-2.5 border-b dark:border-slate-800 flex justify-between items-center transition-colors ${cls.headerBg}`}
@@ -175,7 +216,21 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
               </span>
             </span>
           </div>
-        ) : isCompleted || isDraftOrder || !currentStatus ? null : (
+        ) : isCompleted || isDraftOrder || !currentStatus ? null : canMarkFulfilled ? (
+          <button
+            type="button"
+            onClick={handleStatusClick}
+            onKeyDown={(event) => event.stopPropagation()}
+            title={`Clique para alterar para ${targetFulfillmentLabel}`}
+            aria-label={`Status: ${currentStatus.label}. Clique para alterar para ${targetFulfillmentLabel}`}
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-600 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-amber-600 dark:hover:bg-amber-900/40 dark:hover:text-amber-200"
+          >
+            <i className={`bi ${getStatusIcon(order.status || 'draft')} text-${currentStatus.color}-500 text-[9px]`} />
+            <span className="text-[9px] font-black uppercase tracking-wider">
+              {currentStatus.label}
+            </span>
+          </button>
+        ) : (
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
             <i className={`bi ${getStatusIcon(order.status || 'draft')} text-${currentStatus.color}-500 text-[9px]`} />
             <span className="text-[9px] font-black uppercase tracking-wider">
@@ -184,6 +239,14 @@ export const CardTimeStatusBar: React.FC<CardTimeStatusBarProps> = ({
           </div>
         )}
       </div>
+      {confirmOpen && (
+        <MarkFulfilledConfirmModal
+          isOpen={confirmOpen}
+          order={order}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={() => onMarkFulfilled?.(order)}
+        />
+      )}
     </div>
   );
 };

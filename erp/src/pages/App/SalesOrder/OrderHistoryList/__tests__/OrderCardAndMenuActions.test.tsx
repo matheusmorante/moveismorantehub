@@ -272,4 +272,51 @@ describe('OrderCardAndMenuActions', () => {
     // Não exibe o horário quando pendingScheduling está ativo
     expect(screen.queryByText('14:00')).toBeNull();
   });
+
+  it('permite clicar no rótulo Agendado/Aguardando retirada no card da venda com confirmação Sim/Não', () => {
+    const onStatusUpdate = vi.fn();
+    const onViewDetails = vi.fn();
+    const scheduledOrder = {
+      ...baseOrder,
+      date: '2026-10-20',
+      shipping: {
+        deliveryMethod: 'pickup',
+        scheduling: {
+          date: '2026-10-25',
+          time: '14:00',
+        },
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <OrderHistoryCard
+          order={scheduledOrder}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPermanentDelete={vi.fn()}
+          onAction={vi.fn()}
+          onStatusUpdate={onStatusUpdate}
+          onViewDetails={onViewDetails}
+        />
+      </MemoryRouter>
+    );
+
+    const statusButton = screen.getByRole('button', { name: /Status: Aguardando retirada/i });
+    fireEvent.click(statusButton);
+    expect(onViewDetails).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('Alterar para Retirado?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não' }));
+    expect(onStatusUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(statusButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Sim' }));
+    expect(onStatusUpdate).toHaveBeenCalledTimes(1);
+    expect(onStatusUpdate).toHaveBeenCalledWith(scheduledOrder.id, 'fulfilled');
+    expect(onViewDetails).not.toHaveBeenCalled();
+  });
 });

@@ -123,6 +123,8 @@ export const OrderCardBody: React.FC<OrderCardBodyProps> = ({
             className="w-full"
             legacyTimeDisplay={timeDisplay}
             statusConfig={statusConfig}
+            showTrash={showTrash}
+            onStatusUpdate={onStatusUpdate}
           />
         </div>
       </div>

@@ -1,9 +1,15 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { toast } from 'react-toastify';
 import Order from '../../types/order.type';
 import {
   subscribeToOrderChanges,
   fetchScheduledAndDraftOrders,
+  updateOrder,
 } from '../../utils/orderHistoryService';
+import { loadCompleteOrder } from '../../utils/orderDetailsLoader';
+import { getFulfillmentLabels } from '../../utils/orderStatusPresentation';
+import { hasSeparateFulfillments } from '../../../../../shared-utils/fulfillmentScheduleGuard';
+import { withTimeout } from '../../../../../shared-utils/core/withTimeout';
 import { getLocalISODate } from '../../utils/shared/formatters';
 import { getSettings, subscribeToSettings } from '@/pages/utils/settingsService';
 import { supabase } from '@/pages/utils/supabaseConfig';
@@ -185,6 +191,71 @@ export const useDeliverySchedule = () => {
   const openOrderDetails = (order: Order) => setSelectedOrder(order);
   const closeOrderDetails = () => setSelectedOrder(null);
 
+  const handleMarkOrderFulfilled = useCallback(async (targetOrder: Order) => {
+    if (!targetOrder.id || targetOrder.orderType === 'showroom') return;
+
+    let currentOrder: Order;
+    try {
+      currentOrder = await loadCompleteOrder(targetOrder);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível carregar o pedido.');
+      return;
+    }
+
+    const currentStatus = String(currentOrder.status || '').trim().toLowerCase();
+    if (currentStatus === 'fulfilled') return;
+    if (currentStatus === 'draft') {
+      toast.warning(
+        'Pedidos em rascunho devem ter seu cadastro finalizado através do formulário para serem agendados.'
+      );
+      return;
+    }
+    if (currentStatus === 'cancelled') {
+      toast.warning('Pedido cancelado não pode ser alterado para atendido.');
+      return;
+    }
+    if (currentOrder.orderType === 'return') {
+      toast.info('Conclua a coleta desta devolução pelo módulo Devoluções.');
+      return;
+    }
+    if (
+      currentOrder.orderType === 'sale' &&
+      hasSeparateFulfillments(currentOrder.shipping?.scheduling, currentOrder.items)
+    ) {
+      toast.warning(
+        'Este pedido possui agendamentos por itens. A conclusão individual de cada agendamento ainda não está disponível.'
+      );
+      return;
+    }
+
+    try {
+      const committed = await withTimeout(
+        Promise.resolve(updateOrder(currentOrder.id!, { status: 'fulfilled' }, currentOrder)).then(
+          () => true
+        ),
+        30_000,
+        false,
+        'agenda:marcar-atendido'
+      );
+      if (!committed) {
+        throw new Error(
+          'A alteração para atendido não foi confirmada no prazo. Atualize a agenda antes de repetir.'
+        );
+      }
+      setAllOrders((prev) =>
+        prev.map((order) =>
+          order.id === currentOrder.id ? { ...order, status: 'fulfilled' } : order
+        )
+      );
+      toast.success(getFulfillmentLabels(currentOrder, 'Atendido').successMessage);
+    } catch (error) {
+      console.error('[Agenda] Erro ao alterar status para atendido:', error);
+      toast.error(
+        error instanceof Error ? error.message : 'Não foi possível alterar o status para atendido.'
+      );
+    }
+  }, []);
+
   return {
     schedule,
     pendingOrders,
@@ -201,6 +272,7 @@ export const useDeliverySchedule = () => {
     selectedOrder,
     openOrderDetails,
     closeOrderDetails,
+    handleMarkOrderFulfilled,
     handleShare,
     startDate,
     setStartDate,

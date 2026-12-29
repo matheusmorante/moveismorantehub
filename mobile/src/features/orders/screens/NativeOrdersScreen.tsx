@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,9 +13,11 @@ import { ChevronRight, FileText, ShoppingBag } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import ReturnIcon from '../../../components/shared/ReturnIcon';
 import { MobileOrderCard } from '../components/MobileOrderCard';
+import { ConfirmMarkFulfilledModal } from '../components/ConfirmMarkFulfilledModal';
 import { OrdersHeader } from '../components/OrdersHeader';
 import { MobileOrderPagination } from '../components/MobileOrderPagination';
 import { useMobileOrders } from '../hooks/useMobileOrders';
+import { markOrderFulfilled } from '../services/markOrderFulfilledService';
 import type { MobileOrderType } from '../domain/types';
 import { NewCustomerAction } from '../customer-registration/NewCustomerAction';
 
@@ -154,7 +157,27 @@ function OrdersList({
 }) {
   const orders = useMobileOrders(orderType);
   const scrollViewRef = useRef<ScrollView>(null);
+  const [orderToMarkFulfilled, setOrderToMarkFulfilled] = useState<any | null>(null);
+  const [markingFulfilled, setMarkingFulfilled] = useState(false);
   const title = ORDER_SECTIONS.find((section) => section.type === orderType)?.title;
+
+  const handleConfirmMarkFulfilled = async () => {
+    if (!orderToMarkFulfilled || markingFulfilled) return;
+    setMarkingFulfilled(true);
+    try {
+      const result = await markOrderFulfilled(orderToMarkFulfilled);
+      setOrderToMarkFulfilled(null);
+      Alert.alert('Sucesso', result.pendingSync ? `${result.successMessage} Será sincronizado ao reconectar.` : result.successMessage);
+      orders.refresh(true);
+    } catch (error) {
+      Alert.alert(
+        'Não foi possível alterar',
+        error instanceof Error ? error.message : 'Tente novamente em instantes.'
+      );
+    } finally {
+      setMarkingFulfilled(false);
+    }
+  };
 
   const handlePageChange = (page: number) => {
     orders.setCurrentPage(page);
@@ -208,6 +231,7 @@ function OrdersList({
               orders.setSearchTerm(String(codeOrId));
               scrollViewRef.current?.scrollTo({ y: 0, animated: true });
             }}
+            onRequestMarkFulfilled={(targetOrder) => setOrderToMarkFulfilled(targetOrder)}
           />
         ))
       )}
@@ -218,6 +242,15 @@ function OrdersList({
         totalItems={orders.totalItems}
         dark={dark}
         onPageChange={handlePageChange}
+      />
+
+      <ConfirmMarkFulfilledModal
+        visible={Boolean(orderToMarkFulfilled)}
+        order={orderToMarkFulfilled}
+        loading={markingFulfilled}
+        isDarkMode={dark}
+        onClose={() => setOrderToMarkFulfilled(null)}
+        onConfirm={() => void handleConfirmMarkFulfilled()}
       />
     </ScrollView>
   );

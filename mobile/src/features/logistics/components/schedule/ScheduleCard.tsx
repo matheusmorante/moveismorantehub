@@ -16,6 +16,7 @@ import { ScheduleAlternativesInfo } from './ScheduleAlternativesInfo';
 interface Props {
   item: DeliveryRouteItem;
   onViewOrder: (item: DeliveryRouteItem) => void;
+  onRequestMarkFulfilled?: (order: any) => void;
   handlingOptions?: AssemblyHandlingOption[];
   isDarkMode?: boolean;
 }
@@ -23,6 +24,7 @@ interface Props {
 export const ScheduleCard: React.FC<Props> = ({
   item,
   onViewOrder,
+  onRequestMarkFulfilled,
   handlingOptions = [],
   isDarkMode = false,
 }) => {
@@ -237,11 +239,33 @@ export const ScheduleCard: React.FC<Props> = ({
             </Text>
           )}
           {statusBadge ? (
-            <View style={[styles.statusBadge, { backgroundColor: statusBadge.backgroundColor }]}>
-              <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
-                {statusBadge.label}
-              </Text>
-            </View>
+            !isDraft &&
+            item.status === 'pending' &&
+            !isPreparationStarted &&
+            !['showroom', 'return'].includes(orderType) &&
+            Boolean(item.order?.id) &&
+            Boolean(onRequestMarkFulfilled) ? (
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={(event) => {
+                  event.stopPropagation?.();
+                  onRequestMarkFulfilled?.(item.order);
+                }}
+                style={[styles.statusBadge, { backgroundColor: statusBadge.backgroundColor }]}
+                accessibilityRole="button"
+                accessibilityLabel="Status: Agendada. Toque para alterar para atendido"
+              >
+                <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
+                  {statusBadge.label}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.statusBadge, { backgroundColor: statusBadge.backgroundColor }]}>
+                <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
+                  {statusBadge.label}
+                </Text>
+              </View>
+            )
           ) : null}
         </View>
       </View>

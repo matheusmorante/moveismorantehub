@@ -65,12 +65,23 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   }[type];
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-4"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       <div
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
-        onClick={onClose}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
       />
-      <div className="relative bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-slide-up border border-slate-100 dark:border-slate-800">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-slide-up border border-slate-100 dark:border-slate-800"
+      >
         <div className={`p-8 ${colors.bg} flex flex-col items-center text-center gap-4`}>
           <div className="w-16 h-16 rounded-3xl bg-white dark:bg-slate-900 flex items-center justify-center shadow-premium-sm">
             <i className={`bi ${colors.icon} text-3xl`} />
@@ -85,14 +96,20 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
         <div className="p-8 flex items-center gap-3">
           <button
-            onClick={onClose}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
             className="flex-1 px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-all active:scale-95 bg-slate-50 dark:bg-slate-800/50"
           >
             {cancelLabel}
           </button>
           <button
+            type="button"
             disabled={timeLeft > 0}
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               if (timeLeft > 0) return;
               onConfirm();
               onClose();

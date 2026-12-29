@@ -14,6 +14,7 @@ export interface LogisticsOrderCardProps {
   handlingOptions: AssemblyHandlingOption[];
   isDarkMode: boolean;
   onSelectOrder?: (order: any) => void;
+  onRequestMarkFulfilled?: (order: any) => void;
 }
 
 const formatDisplayTime = (sched: any, order: any): string => {
@@ -41,6 +42,7 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
   handlingOptions,
   isDarkMode,
   onSelectOrder,
+  onRequestMarkFulfilled,
 }) => {
   const oData = o?.order_data || {};
   const customerName = (
@@ -149,11 +151,50 @@ export const LogisticsOrderCard: React.FC<LogisticsOrderCardProps> = ({
         </View>
         <View style={styles.statusBadges}>
           {isDraft && <View style={styles.statusBadge}><Text style={styles.statusBadgeText}>RASCUNHO</Text></View>}
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusBadgeText}>
-              {isPending ? 'AGENDAMENTO PENDENTE' : isPickup && sched.immediatePickup ? 'RETIRADA IMEDIATA' : 'AGENDADO'}
-            </Text>
-          </View>
+          {(() => {
+            const rawStatus = String(o?.status || oData.status || '').trim().toLowerCase();
+            const isCompleted =
+              ['fulfilled', 'atendido', 'delivered', 'entregue', 'retirado', 'completed'].includes(rawStatus) ||
+              ['completed', 'delivered', 'entregue', 'retirado'].includes(
+                String(o?.deliveryStatus || o?.delivery_status || oData.deliveryStatus || '').toLowerCase()
+              ) ||
+              Boolean(o?.deliveryFinishedAt || o?.delivery_finished_at || oData.deliveryFinishedAt);
+            const isImmediatePickup = isPickup && Boolean(sched.immediatePickup);
+            const badgeText = isPending
+              ? 'AGENDAMENTO PENDENTE'
+              : isImmediatePickup
+                ? 'RETIRADA IMEDIATA'
+                : isCompleted
+                  ? 'ATENDIDO'
+                  : 'AGENDADO';
+            const canMarkFulfilled =
+              !isDraft &&
+              !isPending &&
+              !isImmediatePickup &&
+              !isCompleted &&
+              !['showroom', 'return'].includes(orderType) &&
+              Boolean(o?.id) &&
+              Boolean(onRequestMarkFulfilled);
+
+            return canMarkFulfilled ? (
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={(event) => {
+                  event.stopPropagation?.();
+                  onRequestMarkFulfilled?.(o);
+                }}
+                style={styles.statusBadge}
+                accessibilityRole="button"
+                accessibilityLabel="Status: Agendado. Toque para alterar para atendido"
+              >
+                <Text style={styles.statusBadgeText}>{badgeText}</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.statusBadge}>
+                <Text style={styles.statusBadgeText}>{badgeText}</Text>
+              </View>
+            );
+          })()}
         </View>
       </View>
 

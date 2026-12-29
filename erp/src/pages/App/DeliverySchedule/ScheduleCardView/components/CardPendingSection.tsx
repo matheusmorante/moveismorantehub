@@ -7,6 +7,7 @@ interface CardPendingSectionProps {
   isPendingOpen: boolean;
   onTogglePending: () => void;
   onOrderClick: (order: Order) => void;
+  onMarkFulfilled?: (order: Order) => void;
   isReadOnly?: boolean;
 }
 
@@ -15,6 +16,7 @@ export const CardPendingSection: React.FC<CardPendingSectionProps> = ({
   isPendingOpen,
   onTogglePending,
   onOrderClick,
+  onMarkFulfilled,
   isReadOnly,
 }) => {
   if (pendingOrders.length === 0) return null;
@@ -60,6 +62,7 @@ export const CardPendingSection: React.FC<CardPendingSectionProps> = ({
               order={order}
               index={index}
               onOrderClick={onOrderClick}
+              onMarkFulfilled={onMarkFulfilled}
               isReadOnly={isReadOnly}
             />
           ))}

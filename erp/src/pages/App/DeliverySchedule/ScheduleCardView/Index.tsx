@@ -6,6 +6,7 @@ import { CardDateSection } from './components/CardDateSection';
 interface Props {
   schedule: Record<string, Order[]>;
   onOrderClick: (order: Order) => void;
+  onMarkFulfilled?: (order: Order) => void;
   isReadOnly?: boolean;
   hasInitialScrolled?: React.MutableRefObject<boolean>;
   pendingOrders?: Order[];
@@ -23,6 +24,7 @@ interface Props {
 const ScheduleCardView: React.FC<Props> = ({
   schedule,
   onOrderClick,
+  onMarkFulfilled,
   isReadOnly,
   hasInitialScrolled,
   pendingOrders = [],
@@ -70,6 +72,7 @@ const ScheduleCardView: React.FC<Props> = ({
           isPendingOpen={isPendingOpen}
           onTogglePending={() => setIsPendingOpen(!isPendingOpen)}
           onOrderClick={onOrderClick}
+          onMarkFulfilled={onMarkFulfilled}
           isReadOnly={isReadOnly}
         />
       )}
@@ -82,6 +85,7 @@ const ScheduleCardView: React.FC<Props> = ({
           isCollapsed={isDateCollapsed(date)}
           onToggleCollapse={toggleDateCollapse}
           onOrderClick={onOrderClick}
+          onMarkFulfilled={onMarkFulfilled}
           isReadOnly={isReadOnly}
         />
       ))}
