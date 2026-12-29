@@ -93,16 +93,14 @@ export function CustomerContactsSection({
         style={rowStyle}
         role={isClone ? undefined : 'group'}
         aria-label={isClone ? undefined : first ? 'Contato principal' : `Contato ${index + 1}`}
-        className={`relative flex items-center gap-2 px-2.5 transition-colors ${
-          first
-            ? 'border-l-4 border-l-blue-600 bg-blue-50/50 py-3.5 first:rounded-t-[11px] last:rounded-b-[11px] dark:border-l-blue-500 dark:bg-blue-950/25'
-            : 'bg-white py-2.5 last:rounded-b-[11px] dark:bg-slate-900'
+        className={`relative flex items-center gap-2 rounded-xl border bg-white px-2.5 transition-colors dark:bg-slate-900 ${
+          first ? 'py-3' : 'py-2.5'
         } ${
           isClone
-            ? 'customer-person-form pointer-events-none rounded-xl bg-white shadow-2xl ring-2 ring-blue-500/70 dark:bg-slate-900'
+            ? 'customer-person-form pointer-events-none mb-0 border-slate-300 shadow-xl dark:border-slate-700'
             : snapshot.isDragging
-              ? 'opacity-90 shadow-lg ring-2 ring-blue-400'
-              : ''
+              ? 'mb-2 border-slate-300 opacity-90 shadow-md dark:border-slate-700'
+              : 'mb-2 border-slate-200/80 last:mb-0 dark:border-slate-800'
         }`}
       >
         <button
@@ -111,7 +109,7 @@ export function CustomerContactsSection({
           disabled={!canReorder}
           aria-label={handleLabel}
           title={canReorder ? 'Arraste para ordenar' : 'Adicione outro contato para ordenar'}
-          className="flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          className="flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300 dark:focus-visible:ring-slate-600"
         >
           <GripVertical aria-hidden="true" className="h-5 w-5" />
         </button>
@@ -247,7 +245,6 @@ export function CustomerContactsSection({
             <div
               ref={droppableProvided.innerRef}
               {...droppableProvided.droppableProps}
-              className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700"
             >
               {contacts.map((contact, index) => (
                 <Draggable

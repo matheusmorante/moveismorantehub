@@ -4,6 +4,7 @@ import { Animated, PanResponder } from 'react-native';
 interface UseContactReorderOptions {
   itemCount: number;
   disabled: boolean;
+  rowGap?: number;
   onMove: (fromIndex: number, toIndex: number) => void;
   onDragStateChange?: (dragging: boolean) => void;
 }
@@ -13,6 +14,7 @@ const DEFAULT_ROW_HEIGHT = 120;
 export function useContactReorder({
   itemCount,
   disabled,
+  rowGap = 0,
   onMove,
   onDragStateChange,
 }: UseContactReorderOptions) {
@@ -24,6 +26,7 @@ export function useContactReorder({
   const hoverIndexRef = useRef<number | null>(null);
   const itemCountRef = useRef(itemCount);
   const disabledRef = useRef(disabled);
+  const rowGapRef = useRef(rowGap);
   const onMoveRef = useRef(onMove);
   const onDragStateChangeRef = useRef(onDragStateChange);
   const respondersRef = useRef<Map<number, ReturnType<typeof PanResponder.create>>>(new Map());
@@ -31,9 +34,10 @@ export function useContactReorder({
   useEffect(() => {
     itemCountRef.current = itemCount;
     disabledRef.current = disabled;
+    rowGapRef.current = rowGap;
     onMoveRef.current = onMove;
     onDragStateChangeRef.current = onDragStateChange;
-  }, [itemCount, disabled, onMove, onDragStateChange]);
+  }, [itemCount, disabled, rowGap, onMove, onDragStateChange]);
 
   const registerRowHeight = useCallback((index: number, height: number) => {
     if (height > 0) rowHeightsRef.current[index] = height;
@@ -48,7 +52,7 @@ export function useContactReorder({
     for (let i = 0; i < count; i += 1) {
       const h = getRowHeight(i);
       midpoints.push(offset + h / 2);
-      offset += h;
+      offset += h + rowGapRef.current;
     }
     const draggedCenter = midpoints[fromIndex] + dy;
     let target = fromIndex;
@@ -116,7 +120,7 @@ export function useContactReorder({
 
   const getRowShift = (index: number) => {
     if (draggingIndex === null || hoverIndex === null || index === draggingIndex) return 0;
-    const draggedHeight = getRowHeight(draggingIndex);
+    const draggedHeight = getRowHeight(draggingIndex) + rowGap;
     if (draggingIndex < hoverIndex && index > draggingIndex && index <= hoverIndex) {
       return -draggedHeight;
     }

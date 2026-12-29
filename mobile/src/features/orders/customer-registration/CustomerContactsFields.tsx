@@ -8,7 +8,11 @@ import {
 } from '../../../../../shared-utils/people/customerContacts';
 import { CustomerChoiceField, CustomerTextField } from './CustomerFormFields';
 import type { CustomerRegistrationInput } from './customerRegistrationService';
-import { customerFormStyles as styles, type CustomerFormColors } from './customerRegistrationStyles';
+import {
+  CONTACT_LIST_GAP,
+  customerFormStyles as styles,
+  type CustomerFormColors,
+} from './customerRegistrationStyles';
 import { useContactReorder } from './useContactReorder';
 
 interface CustomerContactsFieldsProps {
@@ -47,6 +51,7 @@ export function CustomerContactsFields({ colors, disabled, onDragStateChange }: 
   const { draggingIndex, dragOffsetY, registerRowHeight, getPanHandlers, getRowShift } = useContactReorder({
     itemCount: fields.length,
     disabled,
+    rowGap: CONTACT_LIST_GAP,
     onMove: handleMove,
     onDragStateChange,
   });
@@ -66,7 +71,7 @@ export function CustomerContactsFields({ colors, disabled, onDragStateChange }: 
           <Text style={buttonText}>Novo</Text>
         </TouchableOpacity>
       </View>
-      <View style={[styles.list, { borderColor: colors.border }]}>
+      <View style={styles.list}>
         {fields.map((field, index) => {
           const first = index === 0;
           const contact = contacts[index];
@@ -90,14 +95,10 @@ export function CustomerContactsFields({ colors, disabled, onDragStateChange }: 
               style={[
                 styles.contact,
                 styles.contactRow,
-                !first && styles.contactSeparator,
-                { borderColor: colors.border },
-                first && [
-                  styles.primaryContact,
-                  { borderLeftColor: colors.blue, backgroundColor: colors.selected },
-                ],
+                { borderColor: colors.subtleBorder, backgroundColor: colors.background },
+                first && styles.primaryContact,
                 isDragging
-                  ? { zIndex: 10, elevation: 6, backgroundColor: colors.background, transform: [{ translateY: dragOffsetY }] }
+                  ? { zIndex: 10, elevation: 4, borderColor: colors.border, backgroundColor: colors.background, transform: [{ translateY: dragOffsetY }] }
                   : shiftY !== 0
                     ? { transform: [{ translateY: shiftY }] }
                     : undefined,
@@ -118,7 +119,7 @@ export function CustomerContactsFields({ colors, disabled, onDragStateChange }: 
                 }}
                 style={[styles.dragHandle, !canReorder && styles.disabled]}
               >
-                <GripVertical size={20} color={first ? colors.blue : colors.muted} />
+                <GripVertical size={20} color={colors.muted} />
               </View>
               <View style={styles.contactBody}>
                 <View style={styles.toolbar}>
