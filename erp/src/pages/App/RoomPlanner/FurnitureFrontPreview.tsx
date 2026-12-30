@@ -173,12 +173,12 @@ function FlorencaFront({ parsed }: { parsed: ParsedFlorencaModel }) {
           {feet(41, 71, 72.5, 4.5)}
           <rect x="39" y="6" width="34" height="2.4" rx="0.5" fill={woodDark} />
           <rect x="40" y="8.4" width="32" height="64.1" fill={woodDark} />
-          {/* Base inferior 1 porta */}
-          {lowerDoorRect(41, 51, 30, 20.6)}
-          <rect x="40.5" y="48.8" width="31" height="2" fill={wood} />
+          {/* Tampo intermediário alinhado (0,90 m) + base inferior 1 porta alinhada com os demais módulos */}
+          <rect x="38.5" y="47.5" width="35" height="2.6" rx="0.6" fill={wood} stroke={woodDark} strokeWidth="0.8" />
+          {lowerDoorRect(41, 51.2, 30, 20.4)}
           {/* Porta superior com moldura de madeira 45° + vidro reflecta mostrando 2 prateleiras */}
-          <rect x="41" y="9.2" width="30" height="39" rx="0.6" fill={wood} stroke={woodDark} strokeWidth="0.9" />
-          <rect x="44.8" y="13" width="22.4" height="31.4" fill={glass} opacity="0.72" stroke={woodDark} strokeWidth="0.7" />
+          <rect x="41" y="9.2" width="30" height="38" rx="0.6" fill={wood} stroke={woodDark} strokeWidth="0.9" />
+          <rect x="44.8" y="13" width="22.4" height="30.4" fill={glass} opacity="0.72" stroke={woodDark} strokeWidth="0.7" />
           <path d="M45 23.5h22M45 34h22" stroke={woodLight} strokeWidth="1.2" opacity="0.65" />
           <path d="M45 13h14L45 31Z" fill="#ffffff" opacity="0.22" />
         </g>

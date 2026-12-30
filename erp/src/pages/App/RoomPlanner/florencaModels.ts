@@ -1622,7 +1622,9 @@ function addPaneleiroOrCristaleira(
   parent.add(g);
 
   const footH = 0.14;
-  const glassStartY = 0.89;
+  const counterTopY = 0.9; // Alinhado com balcões, cristaleira e torre quente (0,90 m)
+  const counterH = 0.026;
+  const glassStartY = counterTopY;
   const board = 0.018;
   const capH = 0.018;
   const bodyD = d - 0.02;
@@ -1630,19 +1632,23 @@ function addPaneleiroOrCristaleira(
 
   addFourFeet(g, mat, w, d);
 
-  // Base inferior fechada e oca com 1 prateleira interna (Ref. 5557 / Cristaleira 65).
-  const lowerH = glassStartY - footH;
-  addHollowBox(g, mat, w, lowerH, bodyD, footH, -0.01, { shelf: true, topClosed: true, board: 0.015 });
+  // Base inferior fechada e oca com 1 prateleira interna + divisória intermediária alinhada em 0,90 m (Ref. 5557).
+  const lowerH = counterTopY - counterH - footH; // 0,734 m
+  addHollowBox(g, mat, w, lowerH, bodyD, footH, -0.01, { shelf: true, topClosed: false, board: 0.015 });
+  addPart(g, mat.woodHoriz, w, counterH, d + 0.012, 0, counterTopY - counterH, 0.004, 0.002);
+
+  // Porta inferior com a mesma altura dos demais módulos Florença (0,714 m -> 0,142..0,856 m) e cava superior.
+  const lowerDoorH = lowerH - 0.02;
   addLowerDoors(
     g,
     mat,
     options.doubleDoor ? 2 : 1,
     w,
-    lowerH - 0.014,
+    lowerDoorH,
     0,
     footH + 0.002,
     zFront,
-    0.01,
+    0.018,
   );
 
   // Parte superior com fundo escuro/amadeirado, 2 prateleiras internas visíveis e moldura de vidro reflecta
@@ -1650,7 +1656,6 @@ function addPaneleiroOrCristaleira(
   addPart(g, mat.wood, board, upperH, bodyD, -w / 2 + board / 2, glassStartY, -0.01);
   addPart(g, mat.wood, board, upperH, bodyD, w / 2 - board / 2, glassStartY, -0.01);
   addPart(g, mat.woodDark, w - board * 2, upperH, 0.014, 0, glassStartY, -d / 2 + 0.012);
-  addPart(g, mat.woodHoriz, w, board, bodyD, 0, glassStartY, -0.01);
   addPart(g, mat.woodHoriz, w, capH, d + 0.01, 0, h - capH, 0.003, 0.0018);
 
   const innerW = w - board * 2;
@@ -1664,8 +1669,8 @@ function addPaneleiroOrCristaleira(
     addPart(g, mat.led, innerW - 0.08, 0.008, 0.018, 0, glassStartY + upperH * 0.66 - 0.01, 0.02);
   }
 
-  const glassAreaH = upperH - 0.008;
-  const glassY = glassStartY + 0.004;
+  const glassAreaH = upperH - 0.006;
+  const glassY = glassStartY + 0.003;
   if (options.doubleDoor) {
     const gap = 0.004;
     const dw = (w - gap * 3) / 2;

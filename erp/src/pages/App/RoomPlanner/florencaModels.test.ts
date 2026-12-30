@@ -336,4 +336,32 @@ describe('Acabamentos da cozinha Florença', () => {
       if (node.userData.florencaLedGlow) expect(node.visible).toBe(false);
     });
   });
+
+  it('mantém a porta inferior do Paneleiro 1 porta com a mesma altura dos demais módulos Florença (0,142..0,856 m)', () => {
+    const getLowerDoorSpan = (moduleId: typeof FLORENCA_MODULES[number]['moduleId']) => {
+      const mod = FLORENCA_MODULES.find(m => m.moduleId === moduleId)!;
+      const root = buildModel(mod, 'canary');
+      root.updateMatrixWorld(true);
+      const arts = root.userData.florencaArticulations as Array<{ target: THREE.Object3D; kind: string }>;
+      const lowerBoxes = arts
+        .filter(a => a.kind === 'hinge-y')
+        .map(a => new THREE.Box3().setFromObject(a.target))
+        .filter(box => box.min.y < 0.25);
+      expect(lowerBoxes.length).toBeGreaterThan(0);
+      const box = lowerBoxes[0];
+      return { minY: box.min.y, maxY: box.max.y, height: box.max.y - box.min.y };
+    };
+
+    const paneleiro = getLowerDoorSpan('paneleiro-vidro-50');
+    const cristaleira = getLowerDoorSpan('cristaleira-65');
+    const balcao40 = getLowerDoorSpan('balcao-40');
+    const balcaoPia = getLowerDoorSpan('balcao-pia-120');
+    const torre = getLowerDoorSpan('torre-quente-70');
+
+    for (const ref of [cristaleira, balcao40, balcaoPia, torre]) {
+      expect(paneleiro.minY).toBeCloseTo(ref.minY, 3);
+      expect(paneleiro.maxY).toBeCloseTo(ref.maxY, 3);
+      expect(paneleiro.height).toBeCloseTo(ref.height, 3);
+    }
+  });
 });
