@@ -5,6 +5,7 @@ import {
   MAX_PARENT_PRODUCT_IMAGES,
   MAX_VARIATION_IMAGES,
 } from '@/pages/utils/productService/productImageLimits';
+import { createBackgroundRemovedPngFile } from '@/pages/utils/images/backgroundRemoval';
 import type Product from '../../../../types/product.type';
 import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
 import { imageFilesFormSchema } from '../../../../../../../shared-utils/fileFormSchemas';
@@ -79,6 +80,24 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
         setProcessingImage(null);
       }
     }, (errors) => toast.error(Object.values(flattenFormErrors(errors))[0]));
+  };
+
+  const handleRemoveBackground = async (index: number, imageUrl: string) => {
+    if (processingImage) return;
+    setActiveImageIndex(null);
+    setProcessingImage({ index, label: `Removendo fundo da foto ${index + 1}` });
+    try {
+      const file = await createBackgroundRemovedPngFile(imageUrl, `produto-${index + 1}`);
+      setProcessingImage({ index, label: `Enviando foto ${index + 1} sem fundo` });
+      if (await handleReplacePhoto(index, file, { silentToast: true, originalUrl: imageUrl })) {
+        toast.success('Fundo removido e foto do produto atualizada!');
+      }
+    } catch (error: unknown) {
+      console.error('Erro ao remover fundo da foto:', error);
+      toast.error(error instanceof Error ? error.message : 'Não foi possível remover o fundo.');
+    } finally {
+      setProcessingImage(null);
+    }
   };
 
   const handleCropPhoto = async (file: File) => {
@@ -161,6 +180,7 @@ const ProductEcommerceTab: React.FC<ProductEcommerceTabProps> = ({
                 onDragEnd={() => setDraggedIndex(null)}
                 onOpenCrop={() => setCroppingIndex(index)}
                 onReplaceFile={(file) => handleReplacePhoto(index, file)}
+                onRemoveBackground={() => void handleRemoveBackground(index, url)}
                 onDelete={() => removePhoto(url)}
               />
             ))}

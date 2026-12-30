@@ -1,5 +1,11 @@
 # Migração de todos os formulários — 14/10/2026
 
+## Complemento de 30/12/2026 — Modelos de porta e janela
+
+Em `/ambientes`, o campo **Modelo** pertence ao formulário de propriedades da abertura. O React Hook Form e o `zodResolver` validam o modelo e as medidas ao aplicar ou inverter a abertura. A troca mantém o vão, a parede e o peitoril. O catálogo em `openingCatalog.ts` fornece as opções do seletor e as medidas iniciais de cada modelo.
+
+O esquema da planta aceita o campo opcional `variant`, verifica a compatibilidade com o tipo de abertura e mantém os arquivos antigos sem esse campo. O teste de navegador usou o planejador web isolado, com importação de uma planta, edição, desfazer, refazer e recarga. O aplicativo nativo não possui esse editor.
+
 ## Complemento de 23/12/2026 — Ambientes 2D/3D
 
 Na rota `/ambientes`, os formulários de criação, renomeação e propriedades em `erp/src/pages/App/RoomPlanner/Properties.tsx` usam React Hook Form e `zodResolver`. Aceitam medidas em metros com vírgula ou ponto. O esquema de `plan.ts` também verifica a geometria, vínculos de portas e janelas e limites da planta. Em `usePlans.ts`, o salvamento automático, a importação e o download passam por `useZodForm(planSchema, ...)`. O navegador guarda os projetos por usuário. Os arquivos JSON são cópias locais e não há gravação no banco do ERP.

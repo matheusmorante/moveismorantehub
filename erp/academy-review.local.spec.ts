@@ -22,7 +22,7 @@ for(const [width,appearance] of [[360,'dark'],[1360,'light']] as const){
       },new URLSearchParams({tema:g.tema,topico:g.topico,appearance}).toString())
       await expect(section(page,g.slides[0])).toBeVisible()
       await expect(page.locator('[data-academy-section]')).toHaveCount(g.slides.length)
-      await expect(page.locator('article')).toHaveCount(g.topicCount)
+      await expect(page.locator('[data-academy-topic]')).toHaveCount(g.topicCount)
       await expect(page.locator('article input, article textarea, article form')).toHaveCount(0)
       // O conector horizontal de uma etapa chega ao círculo da próxima. Confira o caminho inteiro e o texto de cada etapa.
       const overflow = await page.evaluate(()=>[...document.querySelectorAll('article, section[data-academy-section], table, li:not(.academy-path > li), .academy-path, .academy-path li > div, .academy-diagram, td, th, footer, .academy-page')].filter(x=>x.clientWidth>0 && x.scrollWidth>x.clientWidth+1).map(x=>[x.tagName,x.closest('[data-academy-section]')?.getAttribute('data-academy-section'),x.clientWidth,x.scrollWidth]))

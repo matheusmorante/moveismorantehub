@@ -98,6 +98,7 @@ export const senffPaymentGuide: AcademyHotspotGuide = {
   points: [
     {
       highlight: { x: 58, y: 123, width: 690, height: 72 },
+      marker: { x: 654, y: 159 },
       label: 'Forma de pagamento',
       detail: 'Em Pagamentos, abra Forma de pagamento e escolha a opção do Senff de 1x a 10x conforme a venda. A imagem mostra 3x.',
     },

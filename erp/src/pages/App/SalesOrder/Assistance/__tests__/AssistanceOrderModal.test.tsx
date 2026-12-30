@@ -6,6 +6,8 @@ import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import AssistanceOrderModal from '../AssistanceOrderModal';
 import type Order from '@/pages/types/order.type';
 import { saveOrder } from '@/pages/utils/orderHistoryService';
+import { getAddressByCep } from '@/pages/utils/maps';
+import { toast } from 'react-toastify';
 
 // Mock dependencies
 vi.mock('@/pages/utils/supabaseConfig', () => ({
@@ -35,7 +37,12 @@ vi.mock('@/components/inputs/SmartInput', () => ({
 
 vi.mock('react-number-format', () => ({
   PatternFormat: ({ onValueChange, format: _format, mask: _mask, ...props }: any) => (
-    <input {...props} onChange={(event) => onValueChange?.({ value: event.target.value })} />
+    <input
+      {...props}
+      onChange={(event) =>
+        onValueChange?.({ formattedValue: event.target.value, value: event.target.value })
+      }
+    />
   ),
   NumericFormat: ({ onValueChange, ...props }: any) => (
     <input {...props} onChange={(event) => onValueChange?.({ floatValue: Number(event.target.value) })} />
@@ -46,15 +53,8 @@ vi.mock('@/pages/App/SalesOrder/ShippingComponents/Agendamento', () => ({
   default: () => <div data-testid="agendamento-mock" />,
 }));
 
-vi.mock('@/components/shared/AddressAutocompleteInput', () => ({
-  AddressAutocompleteInput: ({ label, value, onChange, placeholder }: any) => (
-    <input
-      data-testid={label || 'address-input'}
-      placeholder={placeholder}
-      value={value || ''}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
+vi.mock('@/pages/utils/maps', () => ({
+  getAddressByCep: vi.fn(),
 }));
 
 vi.mock('@/pages/utils/orderHistoryService', () => ({
@@ -110,6 +110,7 @@ describe('AssistanceOrderModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(saveOrder).mockReset().mockResolvedValue('new-ast-id');
+    vi.mocked(getAddressByCep).mockReset();
   });
 
   afterEach(() => {
@@ -157,17 +158,88 @@ describe('AssistanceOrderModal', () => {
     expect(vi.mocked(saveOrder).mock.calls[1][0]).toMatchObject({ id: 'ast-b', assistanceDescription: 'Serviço B' }); expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('leva o endereço editado no autocomplete ao proprietário e limpa a localização anterior', async () => {
+  it('substitui Buscar Endereço / CEP por CEP (opcional) e preenche o endereço ao informar 8 dígitos', async () => {
     vi.mocked(saveOrder).mockResolvedValue('ast-1');
+    vi.mocked(getAddressByCep).mockResolvedValue({
+      cep: '83401000',
+      street: 'Rua Nova',
+      neighborhood: 'Centro',
+      city: 'Colombo',
+      state: 'pr',
+      service: 'open-cep',
+    });
     const defaultNotices = { callBeforeDelivery: false, bringCardMachine: false, callOnArrival: false };
-    const order = { id: 'ast-1', status: 'draft', items: [], assistanceDescription: 'Consertar sofá', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } }, customerData: { fullName: 'Cliente', phone: '', noPhone: true, fullAddress: { street: 'Rua Antiga', number: '10', city: 'Curitiba', state: 'PR', coords: [-49, -25], placeId: 'old-place' } } } as any;
+    const order = { id: 'ast-1', status: 'draft', items: [], assistanceDescription: 'Consertar sofá', shipping: { deliveryMethod: 'delivery', notices: defaultNotices, scheduling: { date: '', time: '', type: 'fixed' } }, customerData: { fullName: 'Cliente', phone: '', noPhone: true, fullAddress: { cep: '', street: 'Rua Antiga', number: '10', neighborhood: '', city: 'Curitiba', state: 'PR', coords: [-49, -25], placeId: 'old-place' } } } as any;
     render(<AssistanceOrderModal order={order} onClose={vi.fn()} onSaveSuccess={vi.fn()} />);
-    fireEvent.change(screen.getByTestId('Buscar Endereço / CEP'), { target: { value: 'Rua Nova' } });
+
+    expect(screen.queryByTestId('Buscar Endereço / CEP')).not.toBeInTheDocument();
+    const cepInput = screen.getByLabelText('CEP (opcional)');
+    await act(async () => {
+      fireEvent.change(cepInput, { target: { value: '83401-000' } });
+      fireEvent.blur(cepInput);
+    });
+
+    expect(getAddressByCep).toHaveBeenCalledTimes(1);
+    expect(getAddressByCep).toHaveBeenCalledWith('83401000');
     expect(screen.getByTestId('Logradouro')).toHaveValue('Rua Nova');
+    expect(screen.getByTestId('Bairro')).toHaveValue('Centro');
+    expect(screen.getByTestId('Cidade')).toHaveValue('Colombo');
+
     advanceAssistanceSteps(2);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Finalizar' })); });
     const address = vi.mocked(saveOrder).mock.calls[0][0].customerData.fullAddress;
-    expect(address.street).toBe('Rua Nova'); expect(address.coords).toBeUndefined(); expect(address.placeId).toBe('');
+    expect(address.cep).toBe('83401-000');
+    expect(address.street).toBe('Rua Nova');
+    expect(address.neighborhood).toBe('Centro');
+    expect(address.city).toBe('Colombo');
+    expect(address.state).toBe('PR');
+    expect(address.coords).toBeUndefined();
+    expect(address.placeId).toBe('');
+  });
+
+  it('valida CEP incompleto ao sair do campo e ignora resposta obsoleta após alteração do CEP', async () => {
+    let resolveFirst!: (value: any) => void;
+    vi.mocked(getAddressByCep)
+      .mockReturnValueOnce(new Promise((done) => { resolveFirst = done; }))
+      .mockResolvedValueOnce({
+        cep: '80000000',
+        street: 'Rua Atual',
+        neighborhood: 'Batel',
+        city: 'Curitiba',
+        state: 'PR',
+        service: 'open-cep',
+      });
+
+    render(<AssistanceOrderModal onClose={vi.fn()} onSaveSuccess={vi.fn()} />);
+    const cepInput = screen.getByLabelText('CEP (opcional)');
+
+    await act(async () => {
+      fireEvent.change(cepInput, { target: { value: '8000' } });
+      fireEvent.blur(cepInput);
+    });
+    expect(getAddressByCep).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Informe um CEP com 8 dígitos.');
+
+    await act(async () => {
+      fireEvent.change(cepInput, { target: { value: '83401-000' } });
+    });
+    await act(async () => {
+      fireEvent.change(cepInput, { target: { value: '80000-000' } });
+    });
+    await act(async () => {
+      resolveFirst({
+        cep: '83401000',
+        street: 'Rua Obsoleta',
+        neighborhood: 'Antigo',
+        city: 'Colombo',
+        state: 'PR',
+        service: 'open-cep',
+      });
+    });
+
+    expect(screen.getByTestId('Logradouro')).toHaveValue('Rua Atual');
+    expect(screen.getByTestId('Bairro')).toHaveValue('Batel');
+    expect(screen.getByTestId('Cidade')).toHaveValue('Curitiba');
   });
 
   it('renderiza o modal de nova assistência avulsa sem seção de vínculo de venda e com título correto', () => {

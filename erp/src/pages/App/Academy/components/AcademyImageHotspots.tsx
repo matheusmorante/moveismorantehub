@@ -21,9 +21,9 @@ export function AcademyImageHotspots({ guide }: { guide: AcademyHotspotGuide }) 
           <span aria-hidden="true" className="pointer-events-none absolute rounded-md border-2 border-orange-600 bg-orange-100/25"
             style={imageRegionStyle(image, selected.highlight)} />
         )}
-        {points.map(({ label, highlight }, index) => {
-          const x = 100 * (highlight.x + highlight.width / 2) / image.width;
-          const y = 100 * (highlight.y + highlight.height / 2) / image.height;
+        {points.map(({ label, highlight, marker }, index) => {
+          const x = 100 * (marker?.x ?? highlight.x + highlight.width / 2) / image.width;
+          const y = 100 * (marker?.y ?? highlight.y + highlight.height / 2) / image.height;
           return (
             <button type="button" key={label}
               aria-label={`Localizar ${label} na imagem`}

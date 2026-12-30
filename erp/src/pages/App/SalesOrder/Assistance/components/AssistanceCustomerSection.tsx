@@ -1,11 +1,14 @@
-import React from 'react';
-import { changeAddressField, mergeAddressSelection } from '@/../../shared-utils/addressSelection';
+import React, { useEffect, useRef, useState } from 'react';
+import { changeAddressField } from '@/../../shared-utils/addressSelection';
+import { cepLookupFormSchema } from '@/../../shared-utils/lookupFormSchemas';
 import { PatternFormat as PatternFormatBase } from 'react-number-format';
+import { toast } from 'react-toastify';
 const PatternFormat = PatternFormatBase as any;
 
 import CustomerData from '@/pages/types/customerData.type';
-import { AddressAutocompleteInput } from '@/components/shared/AddressAutocompleteInput';
 import SmartInput from '@/components/inputs/SmartInput';
+import { flattenFormErrors, useZodForm } from '@/hooks/useZodForm';
+import { getAddressByCep } from '@/pages/utils/maps';
 
 interface AssistanceCustomerSectionProps {
   customerData: CustomerData;
@@ -21,6 +24,21 @@ const AssistanceCustomerSection: React.FC<AssistanceCustomerSectionProps> = ({
   errors,
   isLinked,
 }) => {
+  const cepLookupForm = useZodForm(cepLookupFormSchema, { cep: '' });
+  const cepLookupRevision = useRef(0);
+  const inFlightCepRef = useRef('');
+  const lastResolvedCepRef = useRef('');
+  const activeRef = useRef(true);
+  const [cepLoading, setCepLoading] = useState(false);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+      cepLookupRevision.current += 1;
+    };
+  }, []);
+
   const updateCustomer = (field: string, value: any) => {
     setCustomerData((current) => ({ ...current, [field]: value }));
   };
@@ -30,6 +48,83 @@ const AssistanceCustomerSection: React.FC<AssistanceCustomerSectionProps> = ({
       ...current,
       fullAddress: changeAddressField(current.fullAddress, field, value),
     }));
+  };
+
+  const lookupCep = async (rawCep: string, { showInvalidError }: { showInvalidError: boolean }) => {
+    const cleanCep = rawCep.replace(/\D/g, '');
+    if (cleanCep.length === 8 && (cleanCep === lastResolvedCepRef.current || cleanCep === inFlightCepRef.current)) {
+      return;
+    }
+
+    const revision = ++cepLookupRevision.current;
+    const values = await cepLookupForm.validateValues({ cep: rawCep }, (formErrors) => {
+      if (showInvalidError && activeRef.current) {
+        toast.error(Object.values(flattenFormErrors(formErrors))[0] || 'Informe um CEP com 8 dígitos.');
+      }
+    });
+
+    if (!values || revision !== cepLookupRevision.current || !activeRef.current) return;
+
+    inFlightCepRef.current = values.cep;
+    setCepLoading(true);
+    try {
+      const data = await getAddressByCep(values.cep);
+      if (revision !== cepLookupRevision.current || !activeRef.current) return;
+
+      const hasLookupError =
+        !data ||
+        Boolean((data as { error?: unknown; errors?: unknown }).error) ||
+        Boolean((data as { error?: unknown; errors?: unknown }).errors);
+
+      if (hasLookupError) {
+        toast.warning('CEP não encontrado.');
+        return;
+      }
+
+      lastResolvedCepRef.current = values.cep;
+      setCustomerData((prev) => {
+        if (prev.fullAddress?.cep?.replace(/\D/g, '') !== values.cep) return prev;
+        let nextAddress = prev.fullAddress;
+        if (data.street) nextAddress = changeAddressField(nextAddress, 'street', data.street);
+        if (data.neighborhood) nextAddress = changeAddressField(nextAddress, 'neighborhood', data.neighborhood);
+        if (data.city) nextAddress = changeAddressField(nextAddress, 'city', data.city);
+        if (data.state) nextAddress = changeAddressField(nextAddress, 'state', data.state.toUpperCase());
+        return nextAddress === prev.fullAddress ? prev : { ...prev, fullAddress: nextAddress };
+      });
+    } catch {
+      if (revision === cepLookupRevision.current && activeRef.current) {
+        toast.error('Não foi possível consultar o CEP. Tente novamente.');
+      }
+    } finally {
+      if (inFlightCepRef.current === values.cep) inFlightCepRef.current = '';
+      if (revision === cepLookupRevision.current && activeRef.current) setCepLoading(false);
+    }
+  };
+
+  const handleCepChange = (
+    values: { formattedValue?: string; value: string },
+    sourceInfo?: { source?: string },
+  ) => {
+    if (sourceInfo?.source && sourceInfo.source !== 'event') return;
+    const nextCep = values.formattedValue ?? values.value;
+    const cleanCep = nextCep.replace(/\D/g, '');
+    if (cleanCep !== lastResolvedCepRef.current) {
+      lastResolvedCepRef.current = '';
+    }
+    if (cleanCep !== inFlightCepRef.current) {
+      cepLookupRevision.current += 1;
+      inFlightCepRef.current = '';
+      setCepLoading(false);
+    }
+    updateAddress('cep', nextCep);
+    if (cleanCep.length === 8) {
+      void lookupCep(nextCep, { showInvalidError: false });
+    }
+  };
+
+  const handleCepBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (!e.target.value.trim()) return;
+    void lookupCep(e.target.value, { showInvalidError: true });
   };
 
   return (
@@ -135,19 +230,35 @@ const AssistanceCustomerSection: React.FC<AssistanceCustomerSectionProps> = ({
           </span>
         </div>
 
-        <AddressAutocompleteInput
-          label="Buscar Endereço / CEP"
-          value={customerData.fullAddress?.street || ''}
-          addressValue={customerData.fullAddress}
-          onChange={(value) => updateAddress('street', value)}
-          onSelectAddress={(data, baseline) => {
-            setCustomerData((prev) => ({
-              ...prev,
-              fullAddress: mergeAddressSelection(prev.fullAddress, data, baseline),
-            }));
-          }}
-          placeholder="Digite a rua ou CEP para autocompletar..."
-        />
+        <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="assistance-customer-cep"
+              className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400"
+            >
+              CEP (opcional)
+            </label>
+            {cepLoading && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-600 dark:text-amber-400"
+              >
+                <i className="bi bi-arrow-repeat animate-spin" />
+                Buscando...
+              </span>
+            )}
+          </div>
+          <PatternFormat
+            id="assistance-customer-cep"
+            format="#####-###"
+            inputMode="numeric"
+            value={customerData.fullAddress?.cep || ''}
+            onValueChange={handleCepChange}
+            onBlur={handleCepBlur}
+            placeholder="00000-000"
+            className="w-full border-b-2 border-slate-200 dark:border-slate-800 bg-transparent py-2 px-1 text-sm font-bold text-slate-700 dark:text-slate-300 focus:border-amber-400 focus:outline-none transition-all"
+          />
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">

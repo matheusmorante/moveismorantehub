@@ -37,7 +37,7 @@ export interface AcademyWalkthrough {
 export interface AcademyHotspotGuide {
   title: string;
   image: AcademyScreenshot;
-  points: readonly (AcademyStep & { highlight: AcademyImageRegion })[];
+  points: readonly (AcademyStep & { highlight: AcademyImageRegion; marker?: { x: number; y: number } })[];
 }
 
 export interface AcademyChecklistItem {
