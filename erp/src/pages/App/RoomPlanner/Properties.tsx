@@ -290,7 +290,7 @@ export default function Properties({
               </button>
             ))}
           </div>
-          <small>{florenca.palette.name}</small>
+          <small>{florenca.palette.finishNote}</small>
         </div>;
       })()}
       {(() => {

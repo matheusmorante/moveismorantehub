@@ -6,7 +6,7 @@ import {
   type Item, type Point, type Shape, type SurfaceSelection, type WallTarget,
 } from './plan';
 import { getFloorMaterial, getWallMaterial, type MaterialOption } from './materials';
-import { parseFlorencaModelId } from './florencaCatalog';
+import { FLORENCA_AERIAL_TOP, parseFlorencaModelId } from './florencaCatalog';
 import { buildFlorenca3D } from './florencaModels';
 import { createMaterialTexture } from './textures';
 
@@ -484,7 +484,7 @@ export function buildModel(
           addSelectionOutline(itemGroup, s.w, s.d, 0.015);
           if (florenca.module.aerial) {
             const targetH = s.h ?? florenca.module.h;
-            addSelectionOutline(itemGroup, s.w, s.d, Math.max(0.8, 2.2 - targetH));
+            addSelectionOutline(itemGroup, s.w, s.d, Math.max(0.8, FLORENCA_AERIAL_TOP - targetH));
           }
         }
         markItemPickable(itemGroup, s.id, itemGroup, pickables);

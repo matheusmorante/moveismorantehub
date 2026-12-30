@@ -59,15 +59,19 @@ function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
       return <>
         <rect x="1" y="1" width="98" height="98" rx="2" fill="#d3dbe2" />
         <rect x="1" y="1" width="98" height="9" fill="#9fb0bd" />
-        <rect x="12" y="17" width="40" height="60" rx="6" fill="#eef3f7" stroke="#52657a" strokeWidth="1.6" />
-        <rect x="16" y="21" width="32" height="52" rx="4" fill="#dde6ee" stroke="#7c8f9f" strokeWidth="1" />
-        <circle cx="32" cy="45" r="4.5" fill="#94a3b8" stroke="#334155" strokeWidth="1.1" />
-        <circle cx="32" cy="11" r="3" fill="#475569" />
-        <path d="M26 11h6V34" fill="none" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
-        <rect x="58" y="18" width="36" height="58" rx="3" fill="#c6d0d9" stroke="#8595a4" strokeWidth="1" />
+        <rect x="6" y="18" width="21" height="58" rx="3" fill="#c6d0d9" stroke="#8595a4" strokeWidth="1" />
+        <rect x="73" y="18" width="21" height="58" rx="3" fill="#c6d0d9" stroke="#8595a4" strokeWidth="1" />
         {[26, 35, 44, 53, 62, 70].map(y => (
-          <path key={y} d={`M62 ${y}h28`} stroke="#64748b" strokeWidth="1.2" />
+          <g key={y}>
+            <path d={`M9 ${y}h15`} stroke="#64748b" strokeWidth="1.2" />
+            <path d={`M76 ${y}h15`} stroke="#64748b" strokeWidth="1.2" />
+          </g>
         ))}
+        <rect x="31" y="17" width="38" height="60" rx="6" fill="#eef3f7" stroke="#52657a" strokeWidth="1.6" />
+        <rect x="35" y="21" width="30" height="52" rx="4" fill="#dde6ee" stroke="#7c8f9f" strokeWidth="1" />
+        <circle cx="50" cy="45" r="4.5" fill="#94a3b8" stroke="#334155" strokeWidth="1.1" />
+        <circle cx="50" cy="11" r="3" fill="#475569" />
+        <path d="M44 11h6V34" fill="none" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
         <rect x="2" y="88" width="64" height="10" fill={door} />
         <rect x="66" y="88" width="32" height="10" fill={door} />
         <path d="M34 88V98M66 88V98M2 88H98" stroke={woodDark} strokeWidth="1.5" />
@@ -102,10 +106,10 @@ function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
         <rect x="0.5" y="1" width="15.2" height="98" fill={wood} />
         <rect x="2" y="12" width="12" height="68" fill={glass} fillOpacity="0.45" />
         <rect x="1" y="86" width="14.2" height="12" fill={door} />
-        {/* Balcão Pia 1,20m (15.7..53.2) */}
+        {/* Balcão Pia 1,20m (15.7..53.2) — cuba centralizada em x=34.5 */}
         <rect x="15.8" y="1" width="37.4" height="98" fill="#d3dbe2" />
-        <rect x="21" y="14" width="15" height="62" rx="4" fill="#f3f6f8" />
-        <path d="M28.5 6V30" stroke="#334155" strokeWidth="1.6" />
+        <rect x="27" y="14" width="15" height="62" rx="4" fill="#f3f6f8" />
+        <path d="M34.5 6V30" stroke="#334155" strokeWidth="1.6" />
         <rect x="16" y="87" width="37" height="11" fill={door} />
         {/* Aéreo 1,20m sobreposto tracejado */}
         <rect x="16.2" y="2" width="36.6" height="58" fill={wood} fillOpacity="0.45"

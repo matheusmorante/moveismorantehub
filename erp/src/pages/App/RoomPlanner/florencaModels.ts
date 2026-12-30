@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Item } from './plan';
 import {
-  type FlorencaFinishSpec, type FlorencaModuleId, type ParsedFlorencaModel,
+  FLORENCA_AERIAL_TOP, type FlorencaFinishSpec, type FlorencaModuleId, type ParsedFlorencaModel,
 } from './florencaCatalog';
 
 const woodTextureCache = new Map<string, THREE.CanvasTexture | null>();
@@ -33,21 +33,40 @@ function getWoodTexture(palette: FlorencaFinishSpec, horizontal = false): THREE.
     ctx.translate(-128, -128);
   }
 
-  // Veios delicados fiéis às chapas Canary e Angelin da linha Florença.
-  for (let i = 0; i < 84; i++) {
-    const x = (i * 19.7) % 256;
-    const width = 0.8 + (i % 3) * 0.75;
-    ctx.fillStyle = i % 2 === 0 ? `${palette.woodDarkHex}24` : '#ffffff12';
+  // Textura amadeirada distinta entre Canary (clara/suave) e Angelin (mel quente com veios mais ricos).
+  const isAngelin = palette.id === 'angelin';
+  const streakCount = isAngelin ? 110 : 84;
+  for (let i = 0; i < streakCount; i++) {
+    const x = (i * (isAngelin ? 13.3 : 19.7)) % 256;
+    const width = isAngelin ? (1.0 + (i % 4) * 0.95) : (0.75 + (i % 3) * 0.65);
+    if (i % 3 === 0) {
+      ctx.fillStyle = `${palette.woodDarkHex}${isAngelin ? '36' : '1c'}`;
+    } else if (i % 3 === 1) {
+      ctx.fillStyle = `${palette.woodLightHex}${isAngelin ? '2e' : '22'}`;
+    } else {
+      ctx.fillStyle = isAngelin ? '#7a4b2218' : '#ffffff14';
+    }
     ctx.fillRect(x, 0, width, 256);
   }
-  ctx.strokeStyle = `${palette.woodDarkHex}20`;
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 20; i++) {
-    const bx = i * 13 + 3;
+  ctx.strokeStyle = `${palette.woodDarkHex}${isAngelin ? '38' : '1c'}`;
+  ctx.lineWidth = isAngelin ? 1.35 : 0.9;
+  const waveCount = isAngelin ? 26 : 18;
+  for (let i = 0; i < waveCount; i++) {
+    const bx = i * (256 / waveCount) + 2;
+    const amp = isAngelin ? 4.2 : 1.8;
     ctx.beginPath();
     ctx.moveTo(bx, 0);
-    ctx.bezierCurveTo(bx + 2.2, 85, bx - 2.2, 170, bx + 0.6, 256);
+    ctx.bezierCurveTo(bx + amp, 78, bx - amp, 172, bx + (i % 2 ? 1.5 : -1.5), 256);
     ctx.stroke();
+  }
+  if (isAngelin) {
+    // Micro-poros longitudinais característicos do MDF Angelim visto no showroom
+    ctx.fillStyle = '#5c361626';
+    for (let i = 0; i < 140; i++) {
+      const px = (i * 47.3) % 256;
+      const py = (i * 73.1) % 256;
+      ctx.fillRect(px, py, 0.9, 5 + (i % 7));
+    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -150,7 +169,7 @@ type MaterialSet = {
   wood: THREE.MeshStandardMaterial;
   woodHoriz: THREE.MeshStandardMaterial;
   woodDark: THREE.MeshStandardMaterial;
-  door: THREE.MeshStandardMaterial;
+  door: THREE.MeshPhysicalMaterial;
   foot: THREE.MeshStandardMaterial;
   glass: THREE.MeshStandardMaterial;
   inox: THREE.MeshStandardMaterial;
@@ -191,10 +210,13 @@ function createMaterials(palette: FlorencaFinishSpec): MaterialSet {
       roughness: 0.72,
       metalness: 0.02,
     }),
-    door: new THREE.MeshStandardMaterial({
+    door: new THREE.MeshPhysicalMaterial({
       color: palette.door,
       roughness: palette.doorRoughness,
-      metalness: 0.03,
+      metalness: 0.02,
+      clearcoat: palette.doorClearcoat,
+      clearcoatRoughness: palette.doorClearcoatRoughness,
+      reflectivity: palette.id === 'canary' ? 1 : 0.3,
     }),
     foot: new THREE.MeshStandardMaterial({
       color: palette.foot,
@@ -326,7 +348,8 @@ function addFourFeet(parent: THREE.Object3D, mat: MaterialSet, w: number, d: num
   if (extraCenter) addFoot(parent, mat, 0, iz - 0.015);
 }
 
-// Folha de porta/gaveta inferior com borda superior chanfrada em 45° (puxador cava real em 3D).
+// Folha de porta/gaveta inferior com puxador cava chanfrado a 45° na borda superior
+// (frente 100% reta até a quina superior e chanfro descendo para dentro/trás, igual ao vídeo 0:08–0:15).
 function addChamferedFront(
   parent: THREE.Object3D,
   material: THREE.Material,
@@ -336,17 +359,18 @@ function addChamferedFront(
   x: number,
   yBottom: number,
   zBack: number,
-  chamferH = 0.018,
+  chamferH = 0.014,
 ) {
-  const safeChamferH = Math.min(chamferH, h * 0.25);
-  const topLipThickness = Math.max(0.0045, thickness - 0.013);
+  const safeChamferH = Math.min(chamferH, h * 0.22);
+  const frontLipThickness = Math.min(thickness, 0.0035);
 
   // Perfil CCW no plano (sx = -zLocal, sy = yLocal); rotateY(+PI/2) mapeia sz -> +X e -sx -> +Z.
+  // Face frontal (-thickness) sobe reta até o topo h; topo desce em 45° para a face traseira (0, h - safeChamferH).
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
-  shape.lineTo(0, h);
-  shape.lineTo(-topLipThickness, h);
-  shape.lineTo(-thickness, h - safeChamferH);
+  shape.lineTo(0, h - safeChamferH);
+  shape.lineTo(-(thickness - frontLipThickness), h);
+  shape.lineTo(-thickness, h);
   shape.lineTo(-thickness, 0);
   shape.closePath();
 
@@ -362,7 +386,7 @@ function addChamferedFront(
   return mesh;
 }
 
-// Portas inferiores Off-White/Cinza com cava/chanfro 45° na borda superior e recuo amadeirado atrás.
+// Portas inferiores Off-White (alto brilho) / Cinza (acetinado) com cava/chanfro 45° interno no topo.
 function addLowerDoors(
   parent: THREE.Object3D,
   mat: MaterialSet,
@@ -372,28 +396,28 @@ function addLowerDoors(
   xCenter: number,
   yBottom: number,
   zFront: number,
-  topRevealH = 0.018,
+  topRevealH = 0.02,
   topRevealMat: THREE.Material = mat.wood,
 ) {
   const gap = 0.0038;
-  const thickness = 0.018;
+  const thickness = 0.016;
   const zBack = zFront - thickness / 2;
   const doorW = (areaW - gap * (count + 1)) / count;
 
-  // Canal/cava amadeirado recuado visível logo acima do chanfro 45° das portas inferiores
+  // Canal/cava amadeirado recuado atrás da borda chanfrada no topo (visível no vídeo 0:08–0:21)
   if (topRevealH > 0.002) {
-    addPart(parent, topRevealMat, areaW - 0.006, topRevealH + 0.014, 0.014, xCenter, yBottom + doorH - 0.01, zBack - 0.008);
+    addPart(parent, topRevealMat, areaW - 0.006, topRevealH + 0.014, 0.014, xCenter, yBottom + doorH - 0.01, zBack - 0.01);
   }
   // Fresta de sombra atrás das junções entre folhas
   addPart(parent, mat.seam, areaW - 0.008, doorH - 0.01, 0.006, xCenter, yBottom + 0.003, zBack - 0.004);
 
   for (let i = 0; i < count; i++) {
     const cx = xCenter - areaW / 2 + gap + doorW / 2 + i * (doorW + gap);
-    addChamferedFront(parent, mat.door, doorW, doorH, thickness, cx, yBottom, zBack, 0.017);
+    addChamferedFront(parent, mat.door, doorW, doorH, thickness, cx, yBottom, zBack, 0.014);
   }
 }
 
-// Portas superiores de madeira com puxador passante na parte inferior (folha desce livre abaixo da caixa).
+// Portas superiores de madeira com puxador passante de 20 mm na parte inferior (vídeo 0:37–0:43).
 function addUpperWoodDoors(
   parent: THREE.Object3D,
   mat: MaterialSet,
@@ -404,19 +428,19 @@ function addUpperWoodDoors(
   yBottom: number,
   zFront: number,
   horizontalGrain = false,
-  passOverhang = 0.022,
+  passOverhang = 0.02,
 ) {
   const gap = 0.0035;
   const doorW = (areaW - gap * (count + 1)) / count;
   const woodMat = horizontalGrain ? mat.woodHoriz : mat.wood;
 
-  // Fresta de sombra apenas atrás do trecho apoiado na caixa (deixa a aba passante inferior livre!)
+  // Fresta de sombra apenas atrás do trecho apoiado na caixa (deixa os 20 mm passantes livres por baixo!)
   const backedH = Math.max(0.04, areaH - passOverhang - 0.006);
   addPart(parent, mat.seam, areaW - 0.006, backedH, 0.006, xCenter, yBottom + passOverhang + 0.003, zFront - 0.01);
 
   for (let i = 0; i < count; i++) {
     const cx = xCenter - areaW / 2 + gap + doorW / 2 + i * (doorW + gap);
-    addPart(parent, woodMat, doorW, areaH, 0.018, cx, yBottom, zFront, 0.0018);
+    addPart(parent, woodMat, doorW, areaH, 0.016, cx, yBottom, zFront, 0.0016);
   }
 }
 
@@ -437,13 +461,11 @@ function addAerialUnit(
   parent.add(g);
 
   const capH = 0.018;
-  const passOverhang = 0.022; // Porta passante 2,2 cm abaixo da caixa (puxador passante inferior)
+  const passOverhang = 0.02; // 20 mm exatos de porta passante abaixo da caixa (vídeo 0:41)
   const bodyD = d - 0.02;
   const bodyH = h - capH - passOverhang;
 
-  // Caixaria interna termina 2,2 cm acima da ponta inferior da porta, deixando o puxador passante livre
   addPart(g, mat.wood, w - 0.002, bodyH, bodyD, 0, passOverhang, -0.01);
-  // Chapéu superior saliente alinhado à frente da porta com linha fina de sombra de 3mm abaixo
   addPart(g, mat.woodHoriz, w + 0.004, capH, d + 0.006, 0, h - capH, 0.002, 0.0015);
   addPart(g, mat.seam, w - 0.006, 0.005, 0.012, 0, h - capH - 0.004, d / 2 - 0.006);
 
@@ -489,11 +511,11 @@ function addInoxSinkTop(parent: THREE.Object3D, mat: MaterialSet, w: number, d: 
   const xLeft = -sinkW / 2;
   const xRight = sinkW / 2;
 
-  // Cuba ampla posicionada sobre as 2 portas à esquerda
-  const bowlW = Math.min(0.46, w * 0.39);
+  // Cuba ampla centralizada no eixo da pia inox (com escorredores simétricos à esquerda e à direita)
+  const bowlW = Math.min(0.44, w * 0.38);
   const bowlD = Math.min(0.34, d * 0.63);
   const bowlDepth = 0.135;
-  const bowlX = -w * 0.165;
+  const bowlX = 0;
   const bowlZ = 0.02;
   const bx0 = bowlX - bowlW / 2;
   const bx1 = bowlX + bowlW / 2;
@@ -535,15 +557,19 @@ function addInoxSinkTop(parent: THREE.Object3D, mat: MaterialSet, w: number, d: 
   drainCenter.position.set(bowlX, bowlFloorY + 0.011, bowlZ - 0.01);
   parent.add(drainRing, drainCenter);
 
-  // Escorredor lateral direito com 6 frisos paralelos em inox
-  const drainAreaW = Math.max(0.24, rightW - 0.075);
-  const drainAreaX = bx1 + rightW / 2;
-  addPart(parent, mat.inoxDark, drainAreaW, 0.0025, bowlD * 0.9, drainAreaX, rimTopY, bowlZ);
+  // Escorredores laterais simétricos (esquerda e direita da cuba central) com 6 frisos paralelos em inox
+  const sideZones: [number, number][] = [
+    [xLeft + leftW / 2, Math.max(0.16, leftW - 0.085)],
+    [bx1 + rightW / 2, Math.max(0.16, rightW - 0.085)],
+  ];
   const ribs = 6;
   const ribSpacing = (bowlD * 0.76) / (ribs - 1);
-  for (let i = 0; i < ribs; i++) {
-    const rz = bowlZ - bowlD * 0.38 + i * ribSpacing;
-    addPart(parent, mat.chrome, drainAreaW - 0.03, 0.0045, 0.0085, drainAreaX, rimTopY + 0.001, rz, 0.002);
+  for (const [zoneX, zoneW] of sideZones) {
+    addPart(parent, mat.inoxDark, zoneW, 0.0025, bowlD * 0.9, zoneX, rimTopY, bowlZ);
+    for (let i = 0; i < ribs; i++) {
+      const rz = bowlZ - bowlD * 0.38 + i * ribSpacing;
+      addPart(parent, mat.chrome, zoneW - 0.026, 0.0045, 0.0085, zoneX, rimTopY + 0.001, rz, 0.002);
+    }
   }
 
   // Frontão traseiro anti-respingo brilhante (7,5 cm) + abas laterais discretas
@@ -682,26 +708,25 @@ function addBalcaoBase(
     const rightW = w - leftW - 0.004;
     const leftX = -w / 2 + leftW / 2;
     const rightX = w / 2 - rightW / 2;
-    addPart(g, mat.wood, board, bodyH, bodyD - 0.02, -w / 2 + leftW, footH, -0.015);
-    addPart(g, mat.wood, rightW - board, bodyH, bodyD - 0.01, rightX, footH, -0.012);
+    // Divisória e caixa interna param abaixo do fundo da cuba central (0.145 m) para não atravessar a cuba no 3D
+    const innerClearH = Math.max(0.2, bodyH - 0.145);
+    addPart(g, mat.wood, board, innerClearH, bodyD - 0.02, -w / 2 + leftW, footH, -0.015);
+    addPart(g, mat.wood, rightW - board, innerClearH, bodyD - 0.01, rightX, footH, -0.012);
 
     // 2 portas à esquerda alinhadas até y = 0.856m, com travessa amadeirada fina logo abaixo da pia
     addLowerDoors(g, mat, 2, leftW, frontDoorH, leftX, footH + 0.002, zFront, topRevealH, mat.wood);
 
-    // 3 gavetas à direita com cava/chanfro 45° no topo de cada gaveta (fiel a balcao_pia.jpg e completa.jpg):
-    // - Topo da gaveta superior alinhado com as 2 portas (travessa amadeirada contínua logo abaixo da pia)
-    // - 2 cavas horizontais amadeiradas bem visíveis (2,6 cm em cor madeira) entre a 1ª/2ª e 2ª/3ª gavetas!
-    const cavaGap = 0.026;
+    // 3 gavetas à direita com cava/chanfro 45° interno no topo de cada gaveta (vídeo 0:08–0:21):
+    const cavaGap = 0.024;
     const drawerH = (frontDoorH - cavaGap * 2) / 3;
-    const drawerZBack = zFront - 0.009;
-    // Travessa amadeirada superior contínua acima da 1ª gaveta + fundo amadeirado nas 2 cavas entre gavetas
-    addPart(g, mat.wood, rightW - 0.002, topRevealH + 0.012, 0.014, rightX, footH + 0.002 + frontDoorH - 0.008, drawerZBack - 0.008);
-    addPart(g, mat.wood, rightW - 0.006, cavaGap + 0.016, 0.014, rightX, footH + 0.002 + drawerH - 0.01, drawerZBack - 0.008);
-    addPart(g, mat.wood, rightW - 0.006, cavaGap + 0.016, 0.014, rightX, footH + 0.002 + drawerH * 2 + cavaGap - 0.01, drawerZBack - 0.008);
+    const drawerZBack = zFront - 0.008;
+    addPart(g, mat.wood, rightW - 0.002, topRevealH + 0.012, 0.014, rightX, footH + 0.002 + frontDoorH - 0.008, drawerZBack - 0.01);
+    addPart(g, mat.wood, rightW - 0.006, cavaGap + 0.016, 0.014, rightX, footH + 0.002 + drawerH - 0.01, drawerZBack - 0.01);
+    addPart(g, mat.wood, rightW - 0.006, cavaGap + 0.016, 0.014, rightX, footH + 0.002 + drawerH * 2 + cavaGap - 0.01, drawerZBack - 0.01);
 
     for (let i = 0; i < 3; i++) {
       const yDrawer = footH + 0.002 + i * (drawerH + cavaGap);
-      addChamferedFront(g, mat.door, rightW - 0.004, drawerH, 0.018, rightX, yDrawer, drawerZBack, 0.017);
+      addChamferedFront(g, mat.door, rightW - 0.004, drawerH, 0.016, rightX, yDrawer, drawerZBack, 0.014);
     }
 
     addInoxSinkTop(g, mat, w, d, footH + bodyH, topH);
@@ -763,7 +788,7 @@ function addCornerUnit(
   const hd = d / 2;
   const footH = isAerial ? 0 : 0.14;
   const topH = isAerial ? 0.018 : 0.026;
-  const passOverhang = isAerial ? 0.022 : 0;
+  const passOverhang = isAerial ? 0.02 : 0;
   const bodyH = h - footH - topH - passOverhang;
 
   if (!isAerial) {
@@ -989,10 +1014,14 @@ function addTorreQuente(
   const bodyD = d - 0.02;
   const zFront = d / 2 - 0.009;
 
-  // Alturas alinhadas milimetricamente com os balcões (0.90m) e aéreos (1.576..2.186m) em completa.jpg
+  // Proporções reais da Torre Quente:
+  // - Base 0,14..0,90 m (tampo alinhado com os balcões)
+  // - Nicho inferior 0,90..1,29 m (39 cm) + divisória 1,29..1,31 m
+  // - Nicho superior 1,31..1,69 m (38 cm) — com os aéreos rentes no topo (2,20 m), a base dos aéreos (~1,59 m) fica em ~75% deste nicho!
+  // - Armário superior 1,69..2,20 m com portas passantes (20 mm) indo de 1,67 até 2,182 m
   const counterTopY = 0.9;
-  const midShelfY = 1.24;
-  const upperBoxY = 1.598;
+  const midShelfY = 1.29;
+  const upperBoxY = 1.69;
 
   addFourFeet(g, mat, w, d);
 
@@ -1013,19 +1042,19 @@ function addTorreQuente(
   const lowerDoorH = counterTopY - 0.026 - footH - 0.02;
   addLowerDoors(g, mat, 2, w, lowerDoorH, 0, footH + 0.002, zFront, 0.018, mat.woodDark);
 
-  // Nicho inferior: Forno elétrico inox ocupando ~88% da largura e ~82% da altura do nicho
+  // Nicho inferior (0.90..1.29 m): Forno elétrico inox com folga ampla visível dentro do nicho
   const innerW = w - board * 2;
-  const ovenW = innerW - 0.056;
-  const ovenH = Math.min(0.275, midShelfY - counterTopY - 0.045);
+  const ovenW = innerW - 0.06;
+  const ovenH = Math.min(0.285, midShelfY - counterTopY - 0.09);
   addElectricOven(g, mat, ovenW, ovenH, bodyD - 0.06, counterTopY, zFront + 0.006);
 
-  // Nicho superior: Micro-ondas preto espelhado ocupando ~84% da largura e ~78% da altura do nicho
-  const microW = innerW - 0.082;
-  const microH = Math.min(0.255, upperBoxY - (midShelfY + board) - 0.05);
+  // Nicho superior (1.31..1.69 m): Micro-ondas preto espelhado com folga ampla visível dentro do nicho
+  const microW = innerW - 0.084;
+  const microH = Math.min(0.265, upperBoxY - (midShelfY + board) - 0.095);
   addMicrowave(g, mat, microW, microH, bodyD - 0.095, midShelfY + board, zFront + 0.004);
 
-  // Armário superior da Torre (1.573..2.182m): 2 portas passantes 2,2 cm abaixo da base superior (puxador passante)
-  const upperPass = 0.022;
+  // Armário superior da Torre: 2 portas passantes de 20 mm abaixo da base superior (1,67..2,182 m)
+  const upperPass = 0.02;
   const topDoorY = upperBoxY - upperPass;
   const topDoorH = h - capH - topDoorY - 0.003;
   addUpperWoodDoors(g, mat, 2, w, topDoorH, 0, topDoorY, zFront + 0.002, false, upperPass);
@@ -1086,12 +1115,12 @@ function buildModuleGeometry(
       addTorreQuente(group, mat, w, h, d);
       break;
     case 'cozinha-6p-320': {
-      // Composição real de 3,20m fiel à completa.jpg:
-      // Paneleiro 50 + Balcão Pia/Aéreo 120 + Balcão Cooktop/Basculante 80 + Torre Quente 70.
+      // Composição real de 3,20m:
+      // Aéreos rentes no topo em 2,20 m com a Torre e o Paneleiro (base do aéreo 1,20 m em 1,59 m ≈ 75% do nicho superior da torre).
       const backZ = -d / 2;
       const aerialD = 0.32;
       const aerialZ = backZ + aerialD / 2;
-      const aerialTop = h - 0.014; // Chapéu do Paneleiro e da Torre passa ~1,4 cm acima dos aéreos (completa.jpg)
+      const aerialTop = FLORENCA_AERIAL_TOP;
       addPaneleiroOrCristaleira(group, mat, 0.5, h, d, { doubleDoor: false, led: false, xOffset: -1.35, zCenter: 0 });
       addBalcaoBase(group, mat, 1.2, 0.9, d, { doors: 2, top: 'sink', xOffset: -0.5, zCenter: 0 });
       addAerialUnit(group, mat, 1.2, 0.61, aerialD, 3, -0.5, aerialTop - 0.61, aerialZ);
@@ -1122,9 +1151,8 @@ export function buildFlorenca3D(parent: THREE.Object3D, item: Item, parsed: Pars
   inner.scale.set(sx, sy, sz);
 
   if (spec.aerial) {
-    // Alinha o topo dos aéreos com os módulos altos (2,186 m sob o chapéu das torres de 2,20 m).
-    const topTarget = 2.186;
-    inner.position.y = Math.max(0.8, topTarget - targetH);
+    // Aéreos rentes no topo em 2,20 m com a Torre Quente (base em ~1,585–1,59 m ≈ 75% do nicho superior da torre).
+    inner.position.y = Math.max(0.8, FLORENCA_AERIAL_TOP - targetH);
   }
   root.add(inner);
   return root;

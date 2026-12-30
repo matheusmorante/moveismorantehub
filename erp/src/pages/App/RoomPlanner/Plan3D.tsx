@@ -55,10 +55,11 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
     envScene.add(mesh);
   };
   addPanel(0xffffff, 18, 18, [0, 9, 0], [Math.PI / 2, 0, 0]);
-  addPanel(0xfff4e2, 14, 10, [-9, 5, 8], [0, Math.PI / 4, 0]);
+  addPanel(0xfff6e8, 14, 10, [-9, 5, 8], [0, Math.PI / 4, 0]);
+  addPanel(0xffffff, 6, 8, [3, 3.2, 10], [0, 0, 0]); // faixa de janela para reflexo alto brilho do Off-White e vidro
   addPanel(0xe2eefc, 14, 10, [9, 5, -6], [0, -Math.PI * 0.65, 0]);
   addPanel(0xc8bfb2, 22, 22, [0, -4, 0], [-Math.PI / 2, 0, 0]);
-  const target = pmrem.fromScene(envScene, 0.04);
+  const target = pmrem.fromScene(envScene, 0.03);
   disposeObject(envScene);
   pmrem.dispose();
   return target;
@@ -220,7 +221,7 @@ export default function Plan3D({
     const scene = new THREE.Scene();
     const studioEnv = createStudioEnvironment(renderer);
     scene.environment = studioEnv.texture;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.52;
     const camera = new THREE.PerspectiveCamera(ORBIT_FOV, 1, 0.1, 200);
     const controls = new OrbitControls(camera, canvas);
     controls.maxPolarAngle = Math.PI * 0.485;

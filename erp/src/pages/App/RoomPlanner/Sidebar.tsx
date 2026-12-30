@@ -386,6 +386,7 @@ export default function Sidebar({
                         key={opt.id}
                         type="button"
                         className="rp-florenca-finish-btn"
+                        title={opt.finishNote}
                         aria-pressed={florencaFinish === opt.id}
                         onClick={() => setFlorencaFinish(opt.id)}
                       >
@@ -397,6 +398,7 @@ export default function Sidebar({
                       </button>
                     ))}
                   </div>
+                  <p className="rp-credit">{FLORENCA_FINISHES[florencaFinish].finishNote}.</p>
                   <div className="rp-sidebar-pills" role="group" aria-label="Categorias Cozinha Florença">
                     <button type="button" aria-pressed={florencaCategory === 'all'}
                       onClick={() => setFlorencaCategory('all')}>

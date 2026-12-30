@@ -23,50 +23,67 @@ export type FlorencaFinishSpec = {
   id: FlorencaFinish;
   name: string;
   shortName: string;
+  finishNote: string;
   wood: number;
   woodDark: number;
+  woodLight: number;
   door: number;
   doorRoughness: number;
+  doorClearcoat: number;
+  doorClearcoatRoughness: number;
   foot: number;
   glass: number;
   woodHex: string;
   woodDarkHex: string;
+  woodLightHex: string;
   doorHex: string;
   footHex: string;
   glassHex: string;
 };
+
+export const FLORENCA_AERIAL_TOP = 2.2;
 
 export const FLORENCA_FINISHES: Record<FlorencaFinish, FlorencaFinishSpec> = {
   canary: {
     id: 'canary',
     name: 'Canary / Off-White',
     shortName: 'Canary',
-    wood: 0xc8a26d,
-    woodDark: 0xa27d4b,
-    door: 0xf2ede8,
-    doorRoughness: 0.28,
-    foot: 0xa89d6f,
+    finishNote: 'Madeira clara Canary + Off-White alto brilho',
+    wood: 0xcaa880,
+    woodDark: 0xa78158,
+    woodLight: 0xdcc09c,
+    door: 0xeeece6,
+    doorRoughness: 0.08,
+    doorClearcoat: 1,
+    doorClearcoatRoughness: 0.03,
+    foot: 0xaca173,
     glass: 0x6b6054,
-    woodHex: '#c8a26d',
-    woodDarkHex: '#a27d4b',
-    doorHex: '#f2ede8',
-    footHex: '#a89d6f',
+    woodHex: '#caa880',
+    woodDarkHex: '#a78158',
+    woodLightHex: '#dcc09c',
+    doorHex: '#eeece6',
+    footHex: '#aca173',
     glassHex: '#6b6054',
   },
   angelin: {
     id: 'angelin',
     name: 'Angelin / Cinza',
     shortName: 'Angelin',
-    wood: 0xc38b52,
-    woodDark: 0x956534,
-    door: 0x969392,
-    doorRoughness: 0.36,
-    foot: 0xa09568,
+    finishNote: 'Madeira avelã Angelin + Cinza acetinado',
+    wood: 0xa98362,
+    woodDark: 0x805c3f,
+    woodLight: 0xbd9776,
+    door: 0xadb2b5,
+    doorRoughness: 0.44,
+    doorClearcoat: 0.06,
+    doorClearcoatRoughness: 0.45,
+    foot: 0xa19668,
     glass: 0x5c5752,
-    woodHex: '#c38b52',
-    woodDarkHex: '#956534',
-    doorHex: '#969392',
-    footHex: '#a09568',
+    woodHex: '#a98362',
+    woodDarkHex: '#805c3f',
+    woodLightHex: '#bd9776',
+    doorHex: '#adb2b5',
+    footHex: '#a19668',
     glassHex: '#5c5752',
   },
 };
