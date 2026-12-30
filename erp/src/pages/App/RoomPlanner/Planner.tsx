@@ -1,14 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp, Cloud, CloudOff, DraftingCompass, Loader2, X } from 'lucide-react';
 import { getFloorMaterial, getWallMaterial } from './materials';
-import { parseFlorencaModelId } from './florencaCatalog';
+import {
+  expandFlorencaComposition, isFlorencaCompositionModel, parseFlorencaModelId,
+} from './florencaCatalog';
 import { openingModel, type OpeningVariant } from './openingCatalog';
 import {
   applySurfaceMaterial, area, bounds, createItem, duplicateShape, furniture,
   isItemSnapEnabled, isShapeLocked, isStructuralKind, kinds, meters, newId, removeShape, replaceShape,
   resolvePlanSettings,
   type Guide, type ItemPreset, type Kind, type Note, type Plan, type PlanSettings,
-  type Shape, type SurfaceSelection, type Tool,
+  type Shape, type SurfaceSelection, type Tool, type WallTarget,
 } from './plan';
 import { example } from './example';
 import { usePlans } from './usePlans';
@@ -56,6 +58,7 @@ export default function Planner({
   } = usePlans(owner, notify, { projectId, onNavigateProject });
   const settings = resolvePlanSettings(plan.settings);
   const [selected, select] = useState<string>();
+  const [selectedWallTarget, setSelectedWallTarget] = useState<WallTarget>();
   const [surface, setSurface] = useState<SurfaceSelection>();
   const [productPreset, setProductPreset] = useState<ItemPreset>();
   const [floorBrush, setFloorBrush] = useState<string>();
@@ -73,6 +76,7 @@ export default function Planner({
   const projectMenu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     select(undefined);
+    setSelectedWallTarget(undefined);
     setSurface(undefined);
     setConstrainedDoors({});
     setVrTeleport(undefined);
@@ -122,20 +126,42 @@ export default function Planner({
     : tool === 'wall-paint' && wallBrush
       ? `Clique em uma parede ou ambiente para aplicar “${getWallMaterial(wallBrush).name}”.`
       : tool === 'product' && productPreset
-        ? `Clique no projeto para posicionar “${productPreset.label || furniture[productPreset.kind][0]}”.`
+        ? isFlorencaCompositionModel(productPreset.modelId)
+          ? `Clique no projeto para posicionar “${productPreset.label || 'Composição'}” (cada móvel, pia e eletrodoméstico fica independente).`
+          : `Clique no projeto para posicionar “${productPreset.label || furniture[productPreset.kind][0]}”.`
         : tool in instructions
           ? instructions[tool as keyof typeof instructions]
           : `Clique no projeto para posicionar o item “${furniture[tool as Kind][0]}”.`;
+
+  function placeComposition(preset: ItemPreset, pos: { x: number; y: number }, rotation = 0) {
+    if (!preset.modelId) return false;
+    const expanded = expandFlorencaComposition(preset.modelId, pos, newId, rotation);
+    if (!expanded?.length) return false;
+    if (!settings.layers.items) updateSettings({ layers: { items: true } });
+    if (!commit({ ...plan, shapes: [...plan.shapes, ...expanded] })) return false;
+    setSurface(undefined);
+    setSelectedWallTarget(undefined);
+    select(expanded[0].id);
+    setProductPreset(undefined);
+    setTool('select');
+    notify(`Composição inserida (${expanded.length} objetos independentes: móveis, pia inox e eletrodomésticos).`);
+    return true;
+  }
 
   function insertItemIn3D(kind: Kind, extra?: Partial<ItemPreset>) {
     const firstRoom = rooms[0];
     const pos = firstRoom
       ? { x: Math.round((firstRoom.x + firstRoom.w / 2) * 10) / 10, y: Math.round((firstRoom.y + firstRoom.d / 2) * 10) / 10 }
       : { x: Math.round(bounds(plan.shapes).cx * 10) / 10, y: Math.round(bounds(plan.shapes).cy * 10) / 10 };
+    if (extra?.modelId && isFlorencaCompositionModel(extra.modelId)) {
+      placeComposition({ kind, w: extra.w ?? 1, d: extra.d ?? 1, ...extra }, pos, 0);
+      return;
+    }
     const nextItem = createItem(kind, pos, newId(), 0, extra);
     if (!settings.layers.items && !isStructuralKind(kind)) updateSettings({ layers: { items: true } });
     if (commit({ ...plan, shapes: [...plan.shapes, nextItem] })) {
       setSurface(undefined);
+      setSelectedWallTarget(undefined);
       select(nextItem.id);
       notify(`“${nextItem.label || furniture[kind][0]}” adicionado. Arraste na maquete 3D para posicionar.`);
     }
@@ -160,6 +186,7 @@ export default function Planner({
       updateSettings({ layers: { annotations: true } });
     }
     select(undefined);
+    setSelectedWallTarget(undefined);
     setSurface(undefined);
     // No celular, o primeiro toque abre a lista. A escolha do modelo libera a planta.
     if (variant || (next !== 'door' && next !== 'window')) setDrawer(false);
@@ -179,6 +206,7 @@ export default function Planner({
     setTool('product');
     if (!settings.layers.items) updateSettings({ layers: { items: true } });
     select(undefined);
+    setSelectedWallTarget(undefined);
     setSurface(undefined);
     setMessage('');
   }
@@ -238,11 +266,11 @@ export default function Planner({
     setMessage('');
     if (!next) setVrMode(false);
     if (next) {
-      // No 3D, paredes e anotações ficam restritas ao 2D; portas, janelas, estruturas e móveis seguem editáveis.
-      if (shape && (shape.type === 'wall' || shape.type === 'note' || shape.type === 'guide')) {
+      // No 3D, apenas anotações 2D ficam ocultas; paredes e pisos podem ser selecionados para editar medidas e acabamento no modal (sem mover).
+      if (shape && (shape.type === 'note' || shape.type === 'guide')) {
         select(undefined);
+        setSelectedWallTarget(undefined);
       }
-      if (surface && surface.kind !== 'floor') setSurface(undefined);
     }
     setThree(next);
   }
@@ -262,6 +290,7 @@ export default function Planner({
     setFloorBrush(undefined);
     setWallBrush(undefined);
     select(undefined);
+    setSelectedWallTarget(undefined);
     setSurface(undefined);
     setDrawer(false);
     setMenu(false);
@@ -294,21 +323,14 @@ export default function Planner({
     }
   }
   function apply(next: Shape) {
-    if (three && next.type === 'wall') {
-      notify('Paredes podem ser editadas apenas no 2D.');
-      return false;
-    }
     if (!commit({ ...plan, shapes: replaceShape(plan.shapes, next) })) return false;
     choose('select');
     select(next.id);
+    if (next.type === 'wall') setSelectedWallTarget({ shapeId: next.id, side: 0 });
     return true;
   }
   function applyMaterial(materialId: string, scope: 'single' | 'room' | 'all') {
     if (!surface) return;
-    if (three && surface.kind !== 'floor') {
-      notify('Materiais de parede podem ser alterados apenas no 2D.');
-      return;
-    }
     commit({ ...plan, shapes: applySurfaceMaterial(plan.shapes, surface, materialId, scope) });
   }
   function duplicate() {
@@ -321,6 +343,7 @@ export default function Planner({
     }
     if (commit({ ...plan, shapes: [...plan.shapes, copy] })) {
       choose('select');
+      setSelectedWallTarget(undefined);
       select(copy.id);
       notify('Elemento duplicado.');
     }
@@ -345,6 +368,7 @@ export default function Planner({
     }
     if (commit({ ...plan, shapes: removeShape(plan.shapes, selected) })) {
       select(undefined);
+      setSelectedWallTarget(undefined);
       setSurface(undefined);
     }
   }
@@ -481,12 +505,11 @@ export default function Planner({
             notify(`Posicionado em “${target.name}”.`);
             return;
           }
-          if (three && target && target.type === 'wall') return;
           setSurface(undefined);
+          setSelectedWallTarget(target?.type === 'wall' ? { shapeId: target.id, side: 0 } : undefined);
           select(shapeId);
         }}
         onSelectSurface={next => {
-          if (three && next.kind !== 'floor') return;
           setSurface(next);
         }}
       />
@@ -496,7 +519,8 @@ export default function Planner({
             <div className="rp-plan" hidden={three}>
               <Plan2D key={activeId ?? 'initial'} shapes={plan.shapes} layers={settings.layers} locks={settings.locks}
                 tool={tool} selected={selected} productPreset={productPreset} openingVariant={openingVariant} floorBrush={floorBrush}
-                wallBrush={wallBrush} select={id => { select(id); setSurface(undefined); }} apply={apply}
+                wallBrush={wallBrush} select={id => { select(id); setSelectedWallTarget(undefined); setSurface(undefined); }} apply={apply}
+                onPlaceComposition={(preset, pos) => placeComposition(preset, pos)}
                 paintFloor={paintFloor} paintWall={paintWall} notify={notify} hint={hint} />
             </div>
           )}
@@ -504,6 +528,7 @@ export default function Planner({
             <Plan3D key={activeId ?? 'initial'} shapes={plan.shapes} fullHeight={settings.fullHeight}
               showItems={settings.layers.items} wallView={settings.wallView}
               locks={settings.locks} selectedId={selected} selectedSurface={surface}
+              selectedWallTarget={selectedWallTarget}
               vrMode={vrMode} eyeHeight={settings.eyeHeight} vrTeleport={vrTeleport}
               openDoorIds={openDoorIds} allDoorsOpen={allDoorsOpen}
               openDoorsCount={openDoorsCount} florencaCount={doorTargetIds.length}
@@ -511,15 +536,19 @@ export default function Planner({
               onConstrainedDoorsChange={setConstrainedDoors}
               onChangeEyeHeight={eyeHeight => updateSettings({ eyeHeight })}
               onExitVr={() => setVrMode(false)}
-              onSelectShape={id => { setSurface(undefined); select(id); }}
+              onSelectShape={id => { setSurface(undefined); setSelectedWallTarget(undefined); select(id); }}
+              onSelectWall={target => { setSurface(undefined); setSelectedWallTarget(target); select(target.shapeId); }}
               onMoveShape={next => {
                 const ok = commit({ ...plan, shapes: replaceShape(plan.shapes, next) });
                 if (ok) select(next.id);
                 return ok;
               }} />
           </Suspense>}
-          {shape && !surface && !vrMode && (!three || (shape.type !== 'wall' && shape.type !== 'note' && shape.type !== 'guide')) && (
-            <Properties key={JSON.stringify(shape)} shape={shape} allowWallEdit={!three}
+          {shape && !surface && !vrMode && (!three || (shape.type !== 'note' && shape.type !== 'guide')) && (
+            <Properties key={`${JSON.stringify(shape)}:${selectedWallTarget?.side ?? ''}`} shape={shape} allowWallEdit={true}
+              focusedWallSide={selectedWallTarget && selectedWallTarget.shapeId === shape.id && shape.type === 'room'
+                ? selectedWallTarget.side
+                : undefined}
               doorsOpen={Boolean(openDoorIds[shape.id])}
               doorConstrained={Boolean(constrainedDoors[shape.id])}
               onToggleDoors={three && (
@@ -528,14 +557,13 @@ export default function Planner({
               )
                 ? () => toggleDoorsForItem(shape.id)
                 : undefined}
-              lockedByLayer={selectedLockedByLayer} close={() => select(undefined)}
+              lockedByLayer={selectedLockedByLayer} close={() => { select(undefined); setSelectedWallTarget(undefined); }}
               apply={apply} remove={remove}
               pickSurface={next => {
-                if (three && next.kind !== 'floor') return;
                 setSurface(next);
               }} />
           )}
-          {surface && !vrMode && (!three || surface.kind === 'floor') && <MaterialPicker shapes={plan.shapes} selection={surface}
+          {surface && !vrMode && <MaterialPicker shapes={plan.shapes} selection={surface}
             onSelect={applyMaterial} onClose={() => setSurface(undefined)} />}
           {three && !loading && !plan.shapes.length && <div className="rp-empty">
             <DraftingCompass />
@@ -561,7 +589,7 @@ export default function Planner({
           <span><CircleHelp /> {vrMode
             ? `Modo Realidade Virtual (olhos a ${meters(settings.eyeHeight)} m): WASD ou Setas caminham, mouse gira a câmera, Shift corre, Q/E ajusta altura e Esc libera o mouse.`
             : three
-              ? 'Clique em pisos para trocar nome/material (fixos) e em móveis, portas ou janelas para editar e arrastar. Paredes são editadas apenas no 2D.'
+              ? 'Clique em pisos ou paredes para editar medidas e acabamento no painel (sem mover). Arraste móveis, portas, janelas e estruturas.'
               : hint}</span>
           <span className={`rp-save-status rp-save-${saveStatus}`}>
             {saveStatus === 'loading'

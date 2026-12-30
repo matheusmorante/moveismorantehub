@@ -88,7 +88,7 @@ function itemRenderOrder(item: Item) {
   if (isAerialFlorencaModel(item.modelId) || item.kind === 'rangeHood') return 3;
   const elev = item.elevation ?? defaultItemElevation(item.kind);
   if (elev >= 1.3) return 3;
-  if (item.kind === 'cooktop' || elev > 0.05) return 2;
+  if (item.kind === 'cooktop' || item.kind === 'inoxSink' || item.kind === 'electricOven' || elev > 0.05) return 2;
   return 1;
 }
 
@@ -122,7 +122,8 @@ export default function Drawing({ shapes, selected, scale, layers }: {
     const hasRendered3D = Boolean(snap?.baseUrl || snap?.overlayUrl);
     const isOverlay = itemRenderOrder(item) === 3;
     const hideShadow = isOverlay || item.kind === 'plant' || item.kind === 'rug'
-      || item.kind === 'cooktop' || item.kind === 'rangeHood' || Boolean(
+      || item.kind === 'cooktop' || item.kind === 'rangeHood' || item.kind === 'inoxSink'
+      || item.kind === 'electricOven' || item.kind === 'microwave' || Boolean(
       florenca?.module.aerial || florenca?.module.corner || florenca?.moduleId === 'cozinha-12p-l',
     );
     const isSelected = selected === item.id;

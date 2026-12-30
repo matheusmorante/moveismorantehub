@@ -64,7 +64,7 @@ describe('Aberturas no planejador', () => {
     expect(planSchema.safeParse(plan([room, placed, door])).success).toBe(false);
   });
 
-  it('permite selecionar e mover portas, janelas, pilares e escadas na maquete 3D mantendo paredes fora do picking 3D', () => {
+  it('permite selecionar e mover portas, janelas, pilares e escadas no 3D e selecionar paredes e pisos sem arraste', () => {
     const door = attach(lines, { x: 1.5, y: 0 }, createOpening('door', 'door-3d', 'single'), 0.25)!;
     const win = attach(lines, { x: 4.5, y: 0 }, createOpening('window', 'win-3d', 'slide2'), 0.25)!;
     const pillar = createItem('pillar', { x: 1, y: 2 }, 'pillar-3d');
@@ -80,12 +80,43 @@ describe('Aberturas no planejador', () => {
       const s = mesh.userData.surface as PickableSurface | undefined;
       return s?.kind === 'opening' && s.openingId === 'win-3d';
     });
+    const wallPickables = built.pickables.filter(mesh => {
+      const s = mesh.userData.surface as PickableSurface | undefined;
+      return s?.kind === 'wall';
+    });
+    const floorPickables = built.pickables.filter(mesh => {
+      const s = mesh.userData.surface as PickableSurface | undefined;
+      return s?.kind === 'floor';
+    });
     expect(doorPickable?.userData.openingGroup).toBeInstanceOf(THREE.Group);
     expect(winPickable?.userData.openingGroup).toBeInstanceOf(THREE.Group);
     expect(surfaces.some(s => s?.kind === 'item' && s.itemId === 'pillar-3d')).toBe(true);
     expect(surfaces.some(s => s?.kind === 'item' && s.itemId === 'stairs-3d')).toBe(true);
-    // Paredes não entram nos pickables do 3D (somente pisos, móveis/estruturas e portas/janelas).
-    expect(surfaces.every(s => s?.kind === 'floor' || s?.kind === 'item' || s?.kind === 'opening')).toBe(true);
+    // Paredes e pisos entram no picking do 3D para edição no modal, mas sem itemGroup/openingGroup (não arrastáveis).
+    expect(wallPickables.length).toBeGreaterThan(0);
+    expect(floorPickables.length).toBe(1);
+    expect(wallPickables.every(m => !m.userData.itemGroup && !m.userData.openingGroup)).toBe(true);
+    expect(floorPickables.every(m => !m.userData.itemGroup && !m.userData.openingGroup)).toBe(true);
+    expect(surfaces.every(s => s?.kind === 'floor' || s?.kind === 'wall' || s?.kind === 'item' || s?.kind === 'opening')).toBe(true);
+
+    // Selecionar uma parede de um ambiente no 3D destaca a parede (azul) sem destacar o piso inteiro.
+    const wallFocused = buildModel([room], true, false, undefined, room.id, { shapeId: room.id, side: 0 });
+    const floorWithOutline = wallFocused.pickables.find(m => {
+      const s = m.userData.surface as PickableSurface | undefined;
+      return s?.kind === 'floor' && s.roomId === room.id;
+    });
+    expect(floorWithOutline?.userData.outline).toBeUndefined();
+    const highlightedCaps: THREE.Mesh[] = [];
+    wallFocused.model.traverse(node => {
+      if (
+        node instanceof THREE.Mesh
+        && node.material instanceof THREE.MeshStandardMaterial
+        && node.material.color.getHex() === 0x2469e6
+      ) {
+        highlightedCaps.push(node);
+      }
+    });
+    expect(highlightedCaps.length).toBeGreaterThan(0);
   });
 
   it('não desenha linhas verticais de corte nas bordas da janela mesmo com flip', () => {

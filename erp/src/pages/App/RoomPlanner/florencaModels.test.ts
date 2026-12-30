@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildFlorencaModelId, FLORENCA_FINISHES, FLORENCA_MODULES, parseFlorencaModelId } from './florencaCatalog';
+import {
+  buildFlorencaModelId, expandFlorencaComposition, FLORENCA_FINISHES, FLORENCA_MODULES, parseFlorencaModelId,
+} from './florencaCatalog';
 import { disposeFlorencaFinishes, florencaReflections, florencaWood } from './florencaFinishes';
-import { buildFlorenca3D, setFlorencaLedEnabled, setFlorencaOpenFactor } from './florencaModels';
+import {
+  buildFlorenca3D, FURNITURE_BACK_BOARD_COLOR, setFlorencaLedEnabled, setFlorencaOpenFactor,
+} from './florencaModels';
 import { buildModel as buildSceneModel } from './model';
 import { createItem } from './plan';
 
@@ -217,7 +221,7 @@ describe('Acabamentos da cozinha Florença', () => {
     expect(fullLArts.filter(a => a.kind === 'hinge-y').length).toBeGreaterThanOrEqual(20);
   });
 
-  it('mantém Balcão 2P 80cm Florença sem cooktop, inclui os dois pares 80cm no jogo em L e separa Cooktop/Suggar na biblioteca geral', () => {
+  it('separa Pia Inox, Forno, Micro-ondas, Cooktop e Suggar no catálogo geral e expande Composições em objetos independentes', () => {
     const balcao80 = buildModel(FLORENCA_MODULES.find(m => m.moduleId === 'balcao-cooktop-80')!, 'canary');
     let balcaoCooktopSurfaces = 0;
     balcao80.traverse(node => {
@@ -225,39 +229,66 @@ describe('Acabamentos da cozinha Florença', () => {
     });
     expect(balcaoCooktopSurfaces).toBe(0);
 
-    const fullL = buildModel(FLORENCA_MODULES.find(m => m.moduleId === 'cozinha-12p-l')!, 'canary');
-    let fullLCooktopSurfaces = 0;
-    let fullLHoods = 0;
-    fullL.traverse(node => {
-      if (!(node instanceof THREE.Mesh)) return;
-      if (node.userData.cooktopSurface) fullLCooktopSurfaces++;
-      if (node.userData.rangeHoodBody) fullLHoods++;
+    // Balcão Pia 1,20 m individual NÃO embute Pia Inox; Torre Quente 70 cm individual NÃO embute forno nem micro-ondas.
+    const balcaoPia = buildModel(FLORENCA_MODULES.find(m => m.moduleId === 'balcao-pia-120')!, 'canary');
+    let hasEmbeddedSink = false;
+    balcaoPia.traverse(node => {
+      if (node.userData.inoxSinkTop) hasEmbeddedSink = true;
     });
-    expect(fullLCooktopSurfaces).toBe(1);
-    expect(fullLHoods).toBe(1);
+    expect(hasEmbeddedSink).toBe(false);
+    expect(new THREE.Box3().setFromObject(balcaoPia).max.y).toBeCloseTo(0.874, 2);
 
+    const torre = buildModel(FLORENCA_MODULES.find(m => m.moduleId === 'torre-quente-70')!, 'canary');
+    let hasEmbeddedOven = false;
+    let hasEmbeddedMicro = false;
+    torre.traverse(node => {
+      if (node.userData.electricOvenUnit) hasEmbeddedOven = true;
+      if (node.userData.microwaveUnit) hasEmbeddedMicro = true;
+    });
+    expect(hasEmbeddedOven).toBe(false);
+    expect(hasEmbeddedMicro).toBe(false);
+
+    // Os 5 itens separados (pia inox, cooktop, depurador, forno elétrico, micro-ondas) existem no catálogo geral e renderizam nas alturas corretas.
+    const sinkItem = createItem('inoxSink', { x: 2, y: 2 }, 'sink-standalone');
     const cooktopItem = createItem('cooktop', { x: 2, y: 2 }, 'ck-standalone');
     const hoodItem = createItem('rangeHood', { x: 2, y: 2 }, 'hd-standalone');
-    const built = buildSceneModel([cooktopItem, hoodItem], true, true);
-    const boxes: { yMin: number; hasCooktop: boolean; hasHood: boolean }[] = [];
-    for (const child of built.model.children) {
-      let hasCooktop = false;
-      let hasHood = false;
-      child.traverse(node => {
-        if (node instanceof THREE.Mesh && node.userData.cooktopSurface) hasCooktop = true;
-        if (node instanceof THREE.Mesh && node.userData.rangeHoodBody) hasHood = true;
-      });
-      if (hasCooktop || hasHood) {
-        const box = new THREE.Box3().setFromObject(child);
-        boxes.push({ yMin: box.min.y, hasCooktop, hasHood });
+    const ovenItem = createItem('electricOven', { x: 2, y: 2 }, 'ov-standalone');
+    const microItem = createItem('microwave', { x: 2, y: 2 }, 'mw-standalone');
+    const built = buildSceneModel([sinkItem, cooktopItem, hoodItem, ovenItem, microItem], true, true);
+    const findBoundsByFlag = (flag: string) => {
+      for (const child of built.model.children) {
+        let matched = false;
+        child.traverse(node => {
+          if (node.userData[flag]) matched = true;
+        });
+        if (matched) return new THREE.Box3().setFromObject(child);
       }
-    }
-    const ckBox = boxes.find(b => b.hasCooktop);
-    const hdBox = boxes.find(b => b.hasHood);
-    expect(ckBox).toBeDefined();
-    expect(hdBox).toBeDefined();
-    expect(ckBox!.yMin).toBeCloseTo(0.9, 2);
-    expect(hdBox!.yMin).toBeCloseTo(1.78, 1);
+      return null;
+    };
+    expect(findBoundsByFlag('inoxSinkTop')!.max.y).toBeGreaterThan(0.9);
+    expect(findBoundsByFlag('cooktopSurface')!.min.y).toBeCloseTo(0.9, 2);
+    expect(findBoundsByFlag('rangeHoodBody')!.min.y).toBeCloseTo(1.78, 1);
+    expect(findBoundsByFlag('electricOvenUnit')!.min.y).toBeCloseTo(0.91, 2);
+    expect(findBoundsByFlag('microwaveUnit')!.min.y).toBeCloseTo(1.32, 2);
+
+    // Composições expandem em itens separados reais (módulos Florença + pia inox + eletrodomésticos independentes).
+    let seq = 1;
+    const comp320 = expandFlorencaComposition('florenca:cozinha-6p-320:canary', { x: 3, y: 2 }, () => `c320-${seq++}`);
+    expect(comp320).toHaveLength(11);
+    expect(comp320!.filter(i => !i.modelId).map(i => i.kind).sort()).toEqual([
+      'cooktop', 'electricOven', 'inoxSink', 'microwave', 'rangeHood',
+    ]);
+    expect(comp320!.find(i => i.modelId === 'florenca:aereo-120:canary')?.label).toContain('(Canary)');
+    expect(comp320!.find(i => i.modelId === 'florenca:balcao-pia-120:canary')?.label).toContain('(Canary / Off-White)');
+
+    seq = 1;
+    const compL = expandFlorencaComposition('florenca:cozinha-12p-l:angelin', { x: 4, y: 3 }, () => `cl-${seq++}`);
+    expect(compL).toHaveLength(18);
+    expect(compL!.filter(i => !i.modelId).map(i => i.kind).sort()).toEqual([
+      'cooktop', 'electricOven', 'inoxSink', 'microwave', 'rangeHood',
+    ]);
+    expect(compL!.find(i => i.modelId === 'florenca:cristaleira-65:angelin')?.label).toContain('(Angelin / Cinza)');
+    expect(compL!.find(i => i.modelId === 'florenca:aereo-80:angelin')?.label).toContain('(Angelin)');
   });
 
   it('modela a nova Cristaleira 65cm 4 portas com perfil metálico champagne, 3 prateleiras superiores, 4 fitas LED próximas às costas e controle liga/desliga', () => {
@@ -362,6 +393,87 @@ describe('Acabamentos da cozinha Florença', () => {
       expect(paneleiro.minY).toBeCloseTo(ref.minY, 3);
       expect(paneleiro.maxY).toBeCloseTo(ref.maxY, 3);
       expect(paneleiro.height).toBeCloseTo(ref.height, 3);
+    }
+  });
+
+  it('aplica forro marrom claro sólido externo de 3 mm por módulo conforme os 12 manuais da Móveis Sul e nos móveis básicos', () => {
+    const expectedSheetsByModule: Record<typeof FLORENCA_MODULES[number]['moduleId'], { sheets: number; profileH: number }> = {
+      'aereo-40': { sheets: 1, profileH: 0 },
+      'aereo-80': { sheets: 2, profileH: 0 },
+      'aereo-basculante-80': { sheets: 1, profileH: 0 },
+      'aereo-120': { sheets: 3, profileH: 0 },
+      'aereo-canto': { sheets: 2, profileH: 0 },
+      'balcao-40': { sheets: 1, profileH: 0 },
+      'balcao-cooktop-80': { sheets: 2, profileH: 1 },
+      'balcao-pia-120': { sheets: 2, profileH: 1 },
+      'balcao-canto': { sheets: 2, profileH: 0 },
+      'paneleiro-vidro-50': { sheets: 1, profileH: 0 },
+      'cristaleira-65': { sheets: 6, profileH: 1 },
+      'torre-quente-70': { sheets: 5, profileH: 1 },
+      // Composições preservam o forro separado de cada módulo (soma exata das chapas e Perfis H individuais).
+      'cozinha-6p-320': { sheets: 1 + 2 + 3 + 2 + 1 + 5, profileH: 1 + 1 + 1 },
+      'cozinha-12p-l': { sheets: 6 + 1 + 2 + 3 + 1 + 1 + 2 + 2 + 2 + 2 + 2 + 1 + 5, profileH: 1 + 1 + 1 + 1 + 1 },
+    };
+
+    for (const mod of FLORENCA_MODULES) {
+      const root = buildModel(mod, 'angelin');
+      root.updateMatrixWorld(true);
+      const backPanels: THREE.Mesh[] = [];
+      let profileHCount = 0;
+      root.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        if (node.userData.furnitureBackBoard) backPanels.push(node);
+        if (node.userData.furnitureProfileH) profileHCount++;
+      });
+
+      const expected = expectedSheetsByModule[mod.moduleId];
+      expect(backPanels).toHaveLength(expected.sheets);
+      expect(profileHCount).toBe(expected.profileH);
+
+      for (const panel of backPanels) {
+        expect(Array.isArray(panel.material)).toBe(true);
+        const mats = panel.material as THREE.MeshStandardMaterial[];
+        const backMat = mats[5]; // Face traseira (-Z) ou bordas (-X nos cantos)
+        const hasWoodInner = mats.some(m => m.map instanceof THREE.DataTexture);
+        expect(backMat).toBeInstanceOf(THREE.MeshStandardMaterial);
+        expect(backMat.name).toBe('furniture-back-board');
+        expect(backMat.color.getHex()).toBe(FURNITURE_BACK_BOARD_COLOR);
+        expect(backMat.map).toBeNull();
+        expect(backMat.roughness).toBeGreaterThanOrEqual(0.9);
+        expect(backMat.metalness).toBe(0);
+        // Face interna permanece com acabamento amadeirado
+        expect(hasWoodInner).toBe(true);
+      }
+
+      // Nos módulos individuais retos, o forro de 3 mm fica pregado por fora em z = -d/2 cobrindo quase toda a largura.
+      if (!mod.corner && mod.moduleId !== 'cozinha-6p-320' && mod.moduleId !== 'cozinha-12p-l') {
+        const union = new THREE.Box3();
+        for (const panel of backPanels) {
+          union.union(new THREE.Box3().setFromObject(panel));
+        }
+        expect(union.min.z).toBeCloseTo(-mod.d / 2, 3);
+        expect(union.max.z - union.min.z).toBeCloseTo(0.003, 3);
+        expect(union.max.x - union.min.x).toBeGreaterThanOrEqual(mod.w - 0.01);
+      }
+    }
+
+    // Móveis básicos de marcenaria/armários também recebem o forro marrom claro sólido atrás
+    const basicCabinetKinds = ['wardrobe', 'bookshelf', 'cabinet', 'dresser', 'nightstand', 'sideboard', 'sink', 'desk'] as const;
+    for (const kind of basicCabinetKinds) {
+      const item = createItem(kind, { x: 2, y: 2 }, `basic-${kind}`);
+      const built = buildSceneModel([item], true, true);
+      const backMeshes: THREE.Mesh[] = [];
+      built.model.traverse(node => {
+        if (node instanceof THREE.Mesh && node.userData.furnitureBackBoard) backMeshes.push(node);
+      });
+      expect(backMeshes.length).toBeGreaterThan(0);
+      const mats = Array.isArray(backMeshes[0].material) ? backMeshes[0].material : [backMeshes[0].material];
+      const backMat = mats.find(
+        (m): m is THREE.MeshStandardMaterial =>
+          m instanceof THREE.MeshStandardMaterial && m.color.getHex() === FURNITURE_BACK_BOARD_COLOR,
+      );
+      expect(backMat).toBeDefined();
+      expect(backMat!.map).toBeNull();
     }
   });
 });

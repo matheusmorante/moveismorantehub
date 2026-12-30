@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { DraftingCompass } from 'lucide-react';
+import { isFlorencaCompositionModel } from './florencaCatalog';
 import {
   attach, bounds, clamp, createItem, createOpening, DEFAULT_ITEM_SNAP, edges, isShapeLocked, kinds, meters,
   newId, replaceShape, round, snap, snapItemPosition,
@@ -18,6 +19,7 @@ type Props = {
   shapes: Shape[]; layers: Layers; locks: PlanSettings['locks']; tool: Tool; selected?: string; hint: string;
   productPreset?: ItemPreset; openingVariant?: OpeningVariant; floorBrush?: string; wallBrush?: string;
   select: (id?: string) => void; apply: (s: Shape) => boolean;
+  onPlaceComposition?: (preset: ItemPreset, pos: Point) => boolean;
   paintFloor: (roomId: string, materialId: string) => void;
   paintWall: (shapeId: string, materialId: string) => void;
   notify: (message: string) => void;
@@ -45,7 +47,7 @@ function Rulers({ x, y, scale, width, height }: Point & { scale: number; width: 
 }
 
 export default function Plan2D({
-  shapes, layers, locks, tool, selected, select, apply, paintFloor, paintWall, notify, hint,
+  shapes, layers, locks, tool, selected, select, apply, onPlaceComposition, paintFloor, paintWall, notify, hint,
   productPreset, openingVariant, floorBrush, wallBrush,
 }: Props) {
   const svg = useRef<SVGSVGElement>(null);
@@ -284,6 +286,10 @@ export default function Plan2D({
     }
     if (s.type === 'guide' && Math.hypot(s.x2 - s.x, s.y2 - s.y) < 0.1) {
       notify('Desenhe uma linha auxiliar de pelo menos 10 cm.');
+      return;
+    }
+    if (!g.shape && tool === 'product' && productPreset?.modelId && isFlorencaCompositionModel(productPreset.modelId) && s.type === 'item') {
+      onPlaceComposition?.(productPreset, { x: s.x, y: s.y });
       return;
     }
     apply(g.shape ? s : { ...s, id: newId() });

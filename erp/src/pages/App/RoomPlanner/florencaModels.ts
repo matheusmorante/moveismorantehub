@@ -19,6 +19,11 @@ let ledStripHaloTextureCache: THREE.CanvasTexture | null | undefined;
 
 const CRISTALEIRA_LED_COUNT = 30;
 const CRISTALEIRA_LIGHT_INTENSITY = 0.82;
+/** Cor de forro/costas de móvel (Eucatex/HDF cru): marrom claro sólido fosco. */
+export const FURNITURE_BACK_BOARD_COLOR = 0xb68f67;
+const BACK_SHEET_T = 0.003; // Chapas reais de costas/forro dos manuais Móveis Sul: 3 mm
+const BACK_SHEET_GAP = 0.002; // Folga sutil entre placas para evidenciar a divisão real do manual
+const PROFILE_H_COLOR = 0x8f7154;
 
 function finalizeSharedTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
@@ -324,6 +329,8 @@ type MaterialSet = {
   wood: THREE.MeshStandardMaterial;
   woodHoriz: THREE.MeshStandardMaterial;
   woodDark: THREE.MeshStandardMaterial;
+  backBoard: THREE.MeshStandardMaterial;
+  profileH: THREE.MeshStandardMaterial;
   woodReveal: THREE.MeshStandardMaterial;
   door: THREE.MeshPhysicalMaterial;
   foot: THREE.MeshStandardMaterial;
@@ -368,24 +375,37 @@ function createMaterials(palette: FlorencaFinishSpec): MaterialSet {
       color: 0xc6bab1,
       roughness: 0.72,
     }),
+    backBoard: new THREE.MeshStandardMaterial({
+      name: 'furniture-back-board',
+      color: FURNITURE_BACK_BOARD_COLOR,
+      roughness: 0.92,
+      metalness: 0,
+      envMapIntensity: 0,
+    }),
+    profileH: new THREE.MeshStandardMaterial({
+      name: 'furniture-profile-h',
+      color: PROFILE_H_COLOR,
+      roughness: 0.85,
+      metalness: 0,
+      envMapIntensity: 0,
+    }),
     woodReveal: new THREE.MeshStandardMaterial({
       map: florencaWood(palette, true),
       vertexColors: true,
-      color: palette.id === 'canary' ? 0x939ba0 : 0xb5aaa4,
-      roughness: 0.65,
+      color: palette.id === 'canary' ? 0xe0d6c2 : 0xb5aaa4,
+      roughness: 0.58,
     }),
     door: new THREE.MeshPhysicalMaterial({
-      // Canary/Off-White usa laca alto brilho (escurecida para compensar o HDR).
-      // Angelin/Cinza é cor sólida fosca sem brilho/envMap: usa albedo cheio (sem multiplyScalar 0.56)
-      // calibrado (#c4beb9) para resultar em ~#938C89–#A19C98 sob ACESFilmic + luzes da cena.
-      color: new THREE.Color(palette.door).multiplyScalar(palette.id === 'canary' ? 0.34 : 1),
+      // Canary/Off-White usa laca alto brilho creme-pérola claro (#EDDFD7/#EADDD3 na foto de referência).
+      // Angelin/Cinza é cor sólida fosca sem brilho/envMap: usa albedo cheio calibrado (#c4beb9).
+      color: new THREE.Color(palette.door).multiplyScalar(palette.id === 'canary' ? 1.32 : 1),
       roughness: palette.doorRoughness,
       metalness: 0,
       clearcoat: palette.doorClearcoat,
       clearcoatRoughness: palette.doorClearcoatRoughness,
-      reflectivity: palette.id === 'canary' ? 0.98 : 0,
+      reflectivity: palette.id === 'canary' ? 0.94 : 0,
       envMap,
-      envMapIntensity: palette.id === 'canary' ? 0.34 : 0,
+      envMapIntensity: palette.id === 'canary' ? 0.28 : 0,
     }),
     foot: new THREE.MeshStandardMaterial({
       color: palette.foot,
@@ -750,7 +770,9 @@ function addGasStrut(
   registerStrut(entry);
 }
 
-// Caixaria interna oca em MDF 15 mm (laterais, base, topo/travessas, fundo recuado e prateleira interna).
+type BackLayout = 'none' | 'single' | 'split-h' | 'split-h-profile' | 'aereo-120';
+
+// Caixaria interna oca em MDF 15 mm (laterais, base, topo/travessas, prateleira e costas externas 3 mm).
 function addHollowBox(
   parent: THREE.Object3D,
   mat: MaterialSet,
@@ -759,35 +781,121 @@ function addHollowBox(
   d: number,
   yBottom: number,
   zCenter: number,
-  options: { shelf?: boolean; topClosed?: boolean; board?: number } = {},
+  options: { shelf?: boolean; topClosed?: boolean; board?: number; backMode?: BackLayout; backMarginX?: number } = {},
 ) {
   const board = options.board ?? 0.015;
   const innerW = Math.max(0.04, w - board * 2);
-  const backT = 0.006;
+  const backMode = options.backMode ?? 'single';
+  const reserveBack = backMode !== 'none';
+  // Reserva 3 mm atrás da caixaria para pregar o forro por fora sem alterar a profundidade total nem a frente.
+  const boxD = reserveBack ? Math.max(0.06, d - BACK_SHEET_T) : d;
+  const boxZ = reserveBack ? zCenter + BACK_SHEET_T / 2 : zCenter;
 
-  // Laterais, base e fundo traseiro recuado em tom levemente mais escuro.
-  addPart(parent, mat.wood, board, h, d, -w / 2 + board / 2, yBottom, zCenter);
-  addPart(parent, mat.wood, board, h, d, w / 2 - board / 2, yBottom, zCenter);
-  addPart(parent, mat.woodHoriz, innerW, board, d, 0, yBottom, zCenter);
-  addPart(parent, mat.woodDark, innerW, h - board, backT, 0, yBottom + board * 0.5, zCenter - d / 2 + backT / 2 + 0.002);
+  addPart(parent, mat.wood, board, h, boxD, -w / 2 + board / 2, yBottom, boxZ);
+  addPart(parent, mat.wood, board, h, boxD, w / 2 - board / 2, yBottom, boxZ);
+  addPart(parent, mat.woodHoriz, innerW, board, boxD, 0, yBottom, boxZ);
 
   if (options.topClosed) {
-    addPart(parent, mat.woodHoriz, innerW, board, d, 0, yBottom + h - board, zCenter);
+    addPart(parent, mat.woodHoriz, innerW, board, boxD, 0, yBottom + h - board, boxZ);
   } else {
     // Balcões usam travessas superiores de MDF (frente e trás) mantendo vão superior aberto sob o tampo.
-    addPart(parent, mat.woodHoriz, innerW, board, 0.065, 0, yBottom + h - board, zCenter - d / 2 + 0.0325);
-    addPart(parent, mat.woodHoriz, innerW, board, 0.055, 0, yBottom + h - board, zCenter + d / 2 - 0.0275);
+    addPart(parent, mat.woodHoriz, innerW, board, 0.065, 0, yBottom + h - board, boxZ - boxD / 2 + 0.0325);
+    addPart(parent, mat.woodHoriz, innerW, board, 0.055, 0, yBottom + h - board, boxZ + boxD / 2 - 0.0275);
   }
 
   if (options.shelf) {
-    const shelfD = Math.max(0.08, d - 0.03);
-    addPart(parent, mat.woodHoriz, innerW - 0.002, 0.015, shelfD, 0, yBottom + h * 0.48, zCenter - 0.008);
+    const shelfD = Math.max(0.08, boxD - 0.03);
+    addPart(parent, mat.woodHoriz, innerW - 0.002, 0.015, shelfD, 0, yBottom + h * 0.48, boxZ - 0.008);
   }
+
+  if (reserveBack) {
+    addModuleBackCover(parent, mat, w, yBottom, h, zCenter - d / 2, backMode, options.backMarginX ?? 0.0025);
+  }
+}
+
+function addProfileH(
+  parent: THREE.Object3D,
+  mat: MaterialSet,
+  w: number,
+  y: number,
+  zOuterBack: number,
+  x = 0,
+) {
+  const bar = addPart(parent, mat.profileH, w, 0.008, BACK_SHEET_T + 0.0012, x, y - 0.004, zOuterBack + BACK_SHEET_T / 2 - 0.0004);
+  bar.castShadow = false;
+  bar.userData.furnitureProfileH = true;
+  return bar;
+}
+
+function addModuleBackCover(
+  parent: THREE.Object3D,
+  mat: MaterialSet,
+  moduleW: number,
+  yBottom: number,
+  totalH: number,
+  zOuterBack: number,
+  layout: Exclude<BackLayout, 'none'>,
+  sideMargin = 0.0025,
+) {
+  const coverW = Math.max(0.05, moduleW - sideMargin * 2);
+  const zCenter = zOuterBack + BACK_SHEET_T / 2;
+
+  if (layout === 'single') {
+    addBackPanel(parent, mat, coverW, totalH - 0.002, BACK_SHEET_T, 0, yBottom + 0.001, zCenter);
+    return;
+  }
+
+  if (layout === 'split-h' || layout === 'split-h-profile') {
+    const halfH = (totalH - 0.002 - BACK_SHEET_GAP) / 2;
+    addBackPanel(parent, mat, coverW, halfH, BACK_SHEET_T, 0, yBottom + 0.001, zCenter);
+    addBackPanel(parent, mat, coverW, halfH, BACK_SHEET_T, 0, yBottom + 0.001 + halfH + BACK_SHEET_GAP, zCenter);
+    if (layout === 'split-h-profile') {
+      addProfileH(parent, mat, coverW, yBottom + 0.001 + halfH + BACK_SHEET_GAP / 2, zOuterBack);
+    }
+    return;
+  }
+
+  // Aéreo 120 cm (Ref. 5551): 2 chapas horizontais no vão esquerdo (80 cm) + 1 inteiriça no vão direito (40 cm).
+  const rightW = Math.min(0.4, coverW * 0.34);
+  const leftW = coverW - rightW - BACK_SHEET_GAP;
+  const leftX = -coverW / 2 + leftW / 2;
+  const rightX = coverW / 2 - rightW / 2;
+  const halfH = (totalH - 0.002 - BACK_SHEET_GAP) / 2;
+  addBackPanel(parent, mat, leftW, halfH, BACK_SHEET_T, leftX, yBottom + 0.001, zCenter);
+  addBackPanel(parent, mat, leftW, halfH, BACK_SHEET_T, leftX, yBottom + 0.001 + halfH + BACK_SHEET_GAP, zCenter);
+  addBackPanel(parent, mat, rightW, totalH - 0.002, BACK_SHEET_T, rightX, yBottom + 0.001, zCenter);
+}
+
+function addBackPanel(
+  parent: THREE.Object3D,
+  mat: MaterialSet,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  backSide: '-z' | '-x' = '-z',
+  innerMat: THREE.Material = mat.woodDark,
+) {
+  // Costas externas em forro marrom claro sólido (verso e bordas); apenas a face voltada para dentro fica amadeirada.
+  const materials: THREE.Material[] = [
+    mat.backBoard,
+    mat.backBoard,
+    mat.backBoard,
+    mat.backBoard,
+    mat.backBoard,
+    mat.backBoard,
+  ];
+  materials[backSide === '-x' ? 0 : 4] = innerMat;
+  const mesh = addPart(parent, materials, w, h, d, x, y, z);
+  mesh.userData.furnitureBackBoard = true;
+  return mesh;
 }
 
 function addPart(
   parent: THREE.Object3D,
-  material: THREE.Material,
+  material: THREE.Material | THREE.Material[],
   w: number,
   h: number,
   d: number,
@@ -1017,11 +1125,18 @@ function addAerialUnit(
   const bodyD = d - 0.02;
   const bodyH = h - capH - passOverhang;
 
-  // Caixaria interna oca em MDF 15 mm com prateleira interna (aéreos 40/80/120) ou pistão a gás (basculante 80).
+  // Costas externas 3 mm conforme manuais: Aéreo 40 (Ref. 5606) e Basculante 80 (Ref. 5555) = 1 peça;
+  // Aéreo 80 (Ref. 5568) = 2 horizontais; Aéreo 120 (Ref. 5551) = 2 esq. + 1 inteiriça dir.
+  const backMode: BackLayout = basculante || doors <= 1
+    ? 'single'
+    : doors === 2
+      ? 'split-h'
+      : 'aereo-120';
   addHollowBox(g, mat, w - 0.002, bodyH, bodyD, passOverhang, -0.01, {
     shelf: !basculante,
     topClosed: true,
     board: 0.015,
+    backMode,
   });
   addPart(g, mat.woodHoriz, w, capH, d + 0.006, 0, h - capH, 0.002, 0.0015);
 
@@ -1148,7 +1263,7 @@ function addMetalGlassDoor(
 }
 
 // Pia inox 3D realista com cuba afundada, ralo, escorredor com frisos, frontão e torneira monocomando (balcao_pia.jpg).
-function addInoxSinkTop(parent: THREE.Object3D, mat: MaterialSet, w: number, d: number, topY: number, topH: number) {
+function addInoxSinkTop(parent: THREE.Object3D, mat: InoxSinkMaterials, w: number, d: number, topY: number, topH: number) {
   const rimY = topY;
   const rimTopY = topY + topH;
   const sinkD = d + 0.012;
@@ -1267,11 +1382,53 @@ type DepuradorMaterials = Pick<
   MaterialSet,
   'whiteGloss' | 'applianceSilver' | 'blackGlass' | 'inoxDark' | 'reflectaGlass' | 'led'
 >;
+type InoxSinkMaterials = Pick<MaterialSet, 'inox' | 'inoxDark' | 'chrome' | 'applianceBody'>;
+type OvenMaterials = Pick<
+  MaterialSet,
+  'applianceBody' | 'applianceSilver' | 'blackGlass' | 'chrome' | 'ovenWindow' | 'digitalLed'
+>;
 
-function createStandaloneApplianceMaterials(): CooktopMaterials & DepuradorMaterials {
+function createStandaloneApplianceMaterials(): CooktopMaterials & DepuradorMaterials & InoxSinkMaterials & OvenMaterials {
   const envMap = florencaReflections();
+  const inoxTex = getInoxTexture();
+  const ovenTex = getOvenGlowTexture();
   const ledTex = getLedStripTexture();
   return {
+    inox: new THREE.MeshStandardMaterial({
+      color: inoxTex ? 0xffffff : 0xdce2e8,
+      map: inoxTex,
+      envMap,
+      envMapIntensity: 0.37,
+      roughness: 0.24,
+      metalness: 0.76,
+    }),
+    chrome: new THREE.MeshStandardMaterial({
+      envMap,
+      envMapIntensity: 0.4,
+      color: 0xf4f7fa,
+      roughness: 0.12,
+      metalness: 0.92,
+    }),
+    applianceBody: new THREE.MeshStandardMaterial({
+      color: 0x222730,
+      roughness: 0.42,
+      metalness: 0.3,
+    }),
+    ovenWindow: new THREE.MeshStandardMaterial({
+      color: ovenTex ? 0xffffff : 0x6b4c24,
+      map: ovenTex,
+      emissive: 0x8a571c,
+      emissiveMap: ovenTex,
+      emissiveIntensity: 0.5,
+      roughness: 0.14,
+      metalness: 0.2,
+    }),
+    digitalLed: new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x34d399,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    }),
     whiteGloss: new THREE.MeshStandardMaterial({
       color: 0xf5f7f9,
       roughness: 0.24,
@@ -1402,13 +1559,42 @@ export function buildStandaloneCooktop3D(parent: THREE.Object3D, w: number, d: n
   return inner;
 }
 
+export function buildStandaloneInoxSink3D(parent: THREE.Object3D, w: number, d: number, h?: number) {
+  const mat = createStandaloneApplianceMaterials();
+  const inner = new THREE.Group();
+  addInoxSinkTop(inner, mat, w, d, 0, h ?? 0.026);
+  inner.userData.inoxSinkTop = true;
+  parent.add(inner);
+  return inner;
+}
+
+export function buildStandaloneElectricOven3D(parent: THREE.Object3D, w: number, d: number, h?: number) {
+  const mat = createStandaloneApplianceMaterials();
+  const inner = new THREE.Group();
+  const ovenH = h ?? 0.285;
+  addElectricOven(inner, mat, w, ovenH, d, 0, d / 2 + 0.012);
+  inner.userData.electricOvenUnit = true;
+  parent.add(inner);
+  return inner;
+}
+
+export function buildStandaloneMicrowave3D(parent: THREE.Object3D, w: number, d: number, h?: number) {
+  const mat = createStandaloneApplianceMaterials();
+  const inner = new THREE.Group();
+  const microH = h ?? 0.265;
+  addMicrowave(inner, mat, w, microH, d, 0, d / 2 + 0.018);
+  inner.userData.microwaveUnit = true;
+  parent.add(inner);
+  return inner;
+}
+
 function addBalcaoBase(
   parent: THREE.Object3D,
   mat: MaterialSet,
   w: number,
   h: number,
   d: number,
-  options: { doors: number; top: 'wood' | 'cooktop' | 'sink'; xOffset?: number; zCenter?: number },
+  options: { doors: number; top: 'wood' | 'cooktop' | 'sink' | 'sink-open'; xOffset?: number; zCenter?: number },
 ) {
   const g = new THREE.Group();
   g.position.set(options.xOffset ?? 0, 0, options.zCenter ?? 0);
@@ -1416,7 +1602,8 @@ function addBalcaoBase(
 
   const footH = 0.14;
   const topH = 0.026;
-  const bodyH = h - footH - topH; // 0.734m -> topo do corpo em 0.874m, tampo/pia em 0.874..0.900m
+  const isOpenSink = options.top === 'sink-open';
+  const bodyH = isOpenSink ? (h - footH) : (h - footH - topH); // 0.734m -> corpo de madeira 0.14..0.874m
   const bodyD = d - 0.02;
   const zFront = d / 2 - 0.009;
   const topRevealH = 0.018; // Travessa/sombra amadeirada contínua logo abaixo da pia/tampo
@@ -1424,13 +1611,16 @@ function addBalcaoBase(
 
   addFourFeet(g, mat, w, d, w >= 1.15);
 
-  if (options.top === 'sink') {
+  if (options.top === 'sink' || isOpenSink) {
     const board = 0.018;
-    // Laterais, fundo e base ocos sob a cuba
-    addPart(g, mat.wood, board, bodyH, bodyD, -w / 2 + board / 2, footH, -0.01);
-    addPart(g, mat.wood, board, bodyH, bodyD, w / 2 - board / 2, footH, -0.01);
-    addPart(g, mat.woodHoriz, w, board, bodyD, 0, footH, -0.01);
-    addPart(g, mat.woodDark, w - board * 2, bodyH, 0.008, 0, footH, -d / 2 + 0.008);
+    const boxD = bodyD - BACK_SHEET_T;
+    const boxZ = -0.01 + BACK_SHEET_T / 2;
+    const zOuterBack = -d / 2;
+    // Laterais e base ocos sob a cuba, reservando 3 mm atrás para as costas externas do manual Ref. 5550.
+    addPart(g, mat.wood, board, bodyH, boxD, -w / 2 + board / 2, footH, boxZ);
+    addPart(g, mat.wood, board, bodyH, boxD, w / 2 - board / 2, footH, boxZ);
+    addPart(g, mat.woodHoriz, w, board, boxD, 0, footH, boxZ);
+    addModuleBackCover(g, mat, w, footH, bodyH, zOuterBack, 'split-h-profile', 0.0025);
 
     // Mantém a cuba centralizada (x = 0, 44 cm) inteiramente livre da divisória e das gavetas à direita.
     const bowlHalfW = Math.min(0.44, w * 0.38) / 2;
@@ -1438,7 +1628,7 @@ function addBalcaoBase(
     const rightW = w - leftW - 0.004;
     const leftX = -w / 2 + leftW / 2;
     const rightX = w / 2 - rightW / 2;
-    addPart(g, mat.wood, board, bodyH - board, bodyD - 0.02, -w / 2 + leftW, footH, -0.015);
+    addPart(g, mat.wood, board, bodyH - board, boxD - 0.02, -w / 2 + leftW, footH, boxZ - 0.005);
     // Prateleira interna do lado esquerdo (abaixo da cuba e com recuo traseiro para encanamento).
     addPart(
       g, mat.woodHoriz, leftW - board * 1.5, 0.015, bodyD - 0.12,
@@ -1486,12 +1676,16 @@ function addBalcaoBase(
       registerArticulation({ target: drawerGroup, kind: 'slide-z', closed: 0, open: 0.32, start, end });
     }
 
-    addInoxSinkTop(g, mat, w, d, footH + bodyH, topH);
+    if (!isOpenSink) {
+      addInoxSinkTop(g, mat, w, d, footH + bodyH, topH);
+    }
   } else {
+    // Balcão 40 (Ref. 5605) = 1 peça inteiriça; Balcão 80 (Ref. 5554) = 2 chapas horizontais + Perfil H.
     addHollowBox(g, mat, w, bodyH, bodyD, footH, -0.01, {
       shelf: true,
       topClosed: false,
       board: 0.015,
+      backMode: options.doors >= 2 ? 'split-h-profile' : 'single',
     });
     addLowerDoors(g, mat, options.doors, w, frontDoorH, 0, footH + 0.002, zFront, topRevealH);
     const topY = footH + bodyH;
@@ -1567,13 +1761,17 @@ function addCornerUnit(
   const xCut = -hw + wing;
   const zCut = -hd + wing;
 
-  // Caixaria pentagonal oca por dentro + 1 prateleira interna (Ref. 5569 e Ref. 5570 Móveis Sul).
+  // Caixaria pentagonal oca + 1 prateleira (Ref. 5569 e Ref. 5570) com 2 chapas externas de forro 3 mm em L.
   addObliquePentagon(parent, mat.woodHoriz, w, d, wing, bodyY, board);
   addObliquePentagon(parent, mat.woodHoriz, w, d, wing, bodyY + bodyH - board, board);
-  addPart(parent, mat.wood, w, bodyH, board, 0, bodyY, -hd + board / 2);
-  addPart(parent, mat.wood, board, bodyH, d, -hw + board / 2, bodyY, 0);
+  const sideInnerT = board - BACK_SHEET_T;
+  addPart(parent, mat.wood, w - BACK_SHEET_T, bodyH, sideInnerT, BACK_SHEET_T / 2, bodyY, -hd + BACK_SHEET_T + sideInnerT / 2);
+  addPart(parent, mat.wood, sideInnerT, bodyH, d - BACK_SHEET_T, -hw + BACK_SHEET_T + sideInnerT / 2, bodyY, BACK_SHEET_T / 2);
   addPart(parent, mat.wood, board, bodyH, wing, hw - board / 2, bodyY, -hd + wing / 2);
   addPart(parent, mat.wood, wing, bodyH, board, -hw + wing / 2, bodyY, hd - board / 2);
+  // 2 chapas externas de 3 mm pregadas por fora nas duas faces traseiras do canto em 90° (-Z e -X), sem sobrepor a quina.
+  addBackPanel(parent, mat, w - 0.002, bodyH - 0.002, BACK_SHEET_T, -0.001, bodyY + 0.001, -hd + BACK_SHEET_T / 2, '-z', mat.wood);
+  addBackPanel(parent, mat, BACK_SHEET_T, bodyH - 0.002, d - BACK_SHEET_T - 0.002, -hw + BACK_SHEET_T / 2, bodyY + 0.001, (BACK_SHEET_T - 0.002) / 2, '-x', mat.wood);
   addObliquePentagon(parent, mat.woodHoriz, w - board * 2, d - board * 2, Math.max(0.12, wing - board * 1.4), bodyY + bodyH * 0.48, 0.015);
   // Tampo pentagonal rente ao envelope w × d para não invadir os módulos vizinhos em L.
   addObliquePentagon(parent, mat.woodHoriz, w, d, wing, h - topH, topH);
@@ -1628,13 +1826,16 @@ function addPaneleiroOrCristaleira(
   const board = 0.018;
   const capH = 0.018;
   const bodyD = d - 0.02;
+  const boxD = bodyD - BACK_SHEET_T;
+  const boxZ = -0.01 + BACK_SHEET_T / 2;
+  const zOuterBack = -d / 2;
   const zFront = d / 2 - 0.009;
 
   addFourFeet(g, mat, w, d);
 
   // Base inferior fechada e oca com 1 prateleira interna + divisória intermediária alinhada em 0,90 m (Ref. 5557).
   const lowerH = counterTopY - counterH - footH; // 0,734 m
-  addHollowBox(g, mat, w, lowerH, bodyD, footH, -0.01, { shelf: true, topClosed: false, board: 0.015 });
+  addHollowBox(g, mat, w, lowerH, boxD, footH, boxZ, { shelf: true, topClosed: false, board: 0.015, backMode: 'none' });
   addPart(g, mat.woodHoriz, w, counterH, d + 0.012, 0, counterTopY - counterH, 0.004, 0.002);
 
   // Porta inferior com a mesma altura dos demais módulos Florença (0,714 m -> 0,142..0,856 m) e cava superior.
@@ -1651,12 +1852,12 @@ function addPaneleiroOrCristaleira(
     0.018,
   );
 
-  // Parte superior com fundo escuro/amadeirado, 2 prateleiras internas visíveis e moldura de vidro reflecta
+  // Parte superior com laterais recuadas 3 mm para costas externas inteiriças (Ref. 5557: 1 chapa 496 × 2070 × 3 mm).
   const upperH = h - glassStartY - capH;
-  addPart(g, mat.wood, board, upperH, bodyD, -w / 2 + board / 2, glassStartY, -0.01);
-  addPart(g, mat.wood, board, upperH, bodyD, w / 2 - board / 2, glassStartY, -0.01);
-  addPart(g, mat.woodDark, w - board * 2, upperH, 0.014, 0, glassStartY, -d / 2 + 0.012);
+  addPart(g, mat.wood, board, upperH, boxD, -w / 2 + board / 2, glassStartY, boxZ);
+  addPart(g, mat.wood, board, upperH, boxD, w / 2 - board / 2, glassStartY, boxZ);
   addPart(g, mat.woodHoriz, w, capH, d + 0.01, 0, h - capH, 0.003, 0.0018);
+  addModuleBackCover(g, mat, w, footH, h - footH - 0.002, zOuterBack, 'single', 0.002);
 
   const innerW = w - board * 2;
   const shelfD = bodyD - 0.036;
@@ -1702,13 +1903,16 @@ function addCristaleira65(
   const counterTopY = 0.9; // Tampo intermediário saliente alinhado com balcões e torre quente
   const counterH = 0.026;
   const bodyD = d - 0.02;
+  const boxD = bodyD - BACK_SHEET_T;
+  const boxZ = -0.01 + BACK_SHEET_T / 2;
+  const zOuterBack = -d / 2;
   const zFront = d / 2 - 0.009;
 
   addFourFeet(g, mat, w, d);
 
   // Base inferior oca em MDF 15 mm com 1 prateleira central (2 vãos iguais como na foto interna)
   const lowerH = counterTopY - counterH - footH;
-  addHollowBox(g, mat, w, lowerH, bodyD, footH, -0.01, { shelf: true, topClosed: false, board: 0.015 });
+  addHollowBox(g, mat, w, lowerH, boxD, footH, boxZ, { shelf: true, topClosed: false, board: 0.015, backMode: 'none' });
   // Tampo intermediário de madeira saliente apenas para frente, rente às laterais dos módulos vizinhos
   addPart(g, mat.woodHoriz, w, counterH, d + 0.012, 0, counterTopY - counterH, 0.004, 0.002);
 
@@ -1716,19 +1920,29 @@ function addCristaleira65(
   const lowerDoorH = lowerH - 0.02;
   addLowerDoors(g, mat, 2, w, lowerDoorH, 0, footH + 0.002, zFront, 0.018);
 
-  // Corpo superior (vitrine 0,90..2,182 m) com laterais, fundo, chapéu superior e 3 prateleiras (4 vãos)
+  // Corpo superior (vitrine 0,90..2,182 m) com laterais, chapéu superior e 3 prateleiras (4 vãos)
   const upperH = h - counterTopY - capH;
-  addPart(g, mat.wood, board, upperH, bodyD, -w / 2 + board / 2, counterTopY, -0.01);
-  addPart(g, mat.wood, board, upperH, bodyD, w / 2 - board / 2, counterTopY, -0.01);
-  addPart(g, mat.woodDark, w - board * 2, upperH, 0.014, 0, counterTopY, -d / 2 + 0.012);
+  addPart(g, mat.wood, board, upperH, boxD, -w / 2 + board / 2, counterTopY, boxZ);
+  addPart(g, mat.wood, board, upperH, boxD, w / 2 - board / 2, counterTopY, boxZ);
   addPart(g, mat.woodHoriz, w, capH, d + 0.01, 0, h - capH, 0.003, 0.0018);
 
   const innerW = w - board * 2;
-  const shelfD = bodyD - 0.028;
+  const shelfD = boxD - 0.028;
   const shelfH = 0.016;
   const shelfYList = [0.25, 0.5, 0.75].map(frac => counterTopY + upperH * frac);
   for (const sy of shelfYList) {
-    addPart(g, mat.woodHoriz, innerW, shelfH, shelfD, 0, sy, -0.014);
+    addPart(g, mat.woodHoriz, innerW, shelfH, shelfD, 0, sy, boxZ - 0.004);
+  }
+
+  // Costas externas 3 mm da Cristaleira 65 (Ref. 5595): 6 chapas (646 mm em 650 mm) —
+  // 2 inferiores com Perfil H + 4 superiores (uma por vão da vitrine até o chapéu).
+  addModuleBackCover(g, mat, w, footH, lowerH + counterH, zOuterBack, 'split-h-profile', 0.002);
+  const backCoverW = w - 0.004;
+  const upperBackBounds = [counterTopY, ...shelfYList.map(sy => sy + shelfH / 2), h - 0.002];
+  for (let i = 0; i < upperBackBounds.length - 1; i++) {
+    const y0 = upperBackBounds[i] + (i > 0 ? BACK_SHEET_GAP / 2 : 0);
+    const y1 = upperBackBounds[i + 1] - (i < upperBackBounds.length - 2 ? BACK_SHEET_GAP / 2 : 0);
+    addBackPanel(g, mat, backCoverW, Math.max(0.05, y1 - y0), BACK_SHEET_T, 0, y0, zOuterBack + BACK_SHEET_T / 2);
   }
 
   // Sistema de iluminação LED fiel à Ref. 5595 do site e manual oficial da Móveis Sul:
@@ -1736,7 +1950,7 @@ function addCristaleira65(
   // próximas às costas, com iluminação real (PointLights) + banho de luz com micro-feixes dos diodos.
   const cristaleiraLedMat = mat.led.clone();
   const cristaleiraGlassMat = mat.reflectaGlass.clone();
-  const zBackInner = -d / 2 + 0.012 + 0.007;
+  const zBackInner = zOuterBack + BACK_SHEET_T;
   const zLed = zBackInner + 0.024;
   const slotFloors = [counterTopY, shelfYList[0] + shelfH, shelfYList[1] + shelfH, shelfYList[2] + shelfH];
   const slotCeilings = [...shelfYList, h - capH];
@@ -1883,10 +2097,10 @@ function addCristaleira65(
   addMetalGlassDoor(g, mat, dw, glassAreaH, dw / 2 + gap / 2, glassY, zFront, 1, cristaleiraGlassMat);
 }
 
-// Forno elétrico inox de bancada (nicho inferior da Torre Quente, fiel a torre_quente.jpg).
+// Forno elétrico inox de bancada (nicho inferior da Torre Quente, também disponível separadamente no catálogo).
 function addElectricOven(
   parent: THREE.Object3D,
-  mat: MaterialSet,
+  mat: OvenMaterials,
   w: number,
   h: number,
   d: number,
@@ -1897,6 +2111,7 @@ function addElectricOven(
   const footH = 0.012;
   const zCenter = zFrontRef - d / 2 - 0.012;
   g.position.set(0, yShelfTop + footH, zCenter);
+  g.userData.electricOvenUnit = true;
   parent.add(g);
 
   for (const sx of [-1, 1]) {
@@ -1940,10 +2155,10 @@ function addElectricOven(
   }
 }
 
-// Micro-ondas preto espelhado com puxador vertical cromado e botão giratório (nicho superior de torre_quente.jpg).
+// Micro-ondas preto espelhado com puxador vertical cromado e botão giratório (nicho superior da Torre Quente / objeto separado).
 function addMicrowave(
   parent: THREE.Object3D,
-  mat: MaterialSet,
+  mat: OvenMaterials,
   w: number,
   h: number,
   d: number,
@@ -1954,6 +2169,7 @@ function addMicrowave(
   const footH = 0.01;
   const zCenter = zFrontRef - d / 2 - 0.018;
   g.position.set(0, yShelfTop + footH, zCenter);
+  g.userData.microwaveUnit = true;
   parent.add(g);
 
   for (const sx of [-1, 1]) {
@@ -1997,6 +2213,7 @@ function addTorreQuente(
   d: number,
   xOffset = 0,
   zCenter = 0,
+  withAppliances = false,
 ) {
   const g = new THREE.Group();
   g.position.set(xOffset, 0, zCenter);
@@ -2006,6 +2223,9 @@ function addTorreQuente(
   const board = 0.018;
   const capH = 0.018;
   const bodyD = d - 0.02;
+  const boxD = bodyD - BACK_SHEET_T;
+  const boxZ = -0.01 + BACK_SHEET_T / 2;
+  const zOuterBack = -d / 2;
   const zFront = d / 2 - 0.009;
 
   // Proporções reais da Torre Quente:
@@ -2022,38 +2242,49 @@ function addTorreQuente(
 
   addFourFeet(g, mat, w, d);
 
-  // Laterais estruturais contínuas e fundo amadeirado profundo nos nichos
-  addPart(g, mat.wood, board, h - footH - capH, bodyD, -w / 2 + board / 2, footH, -0.01);
-  addPart(g, mat.wood, board, h - footH - capH, bodyD, w / 2 - board / 2, footH, -0.01);
-  addPart(g, mat.woodDark, w - board * 2, h - footH - capH, 0.014, 0, footH, -d / 2 + 0.012);
+  // Laterais estruturais contínuas recuadas 3 mm para as 5 chapas externas de costas do manual Ref. 5553.
+  addPart(g, mat.wood, board, h - footH - capH, boxD, -w / 2 + board / 2, footH, boxZ);
+  addPart(g, mat.wood, board, h - footH - capH, boxD, w / 2 - board / 2, footH, boxZ);
 
   // Base inferior, tampo intermediário saliente apenas para frente (0.90m), prateleira divisória, base superior e chapéu
-  addPart(g, mat.woodHoriz, w, board, bodyD, 0, footH, -0.01);
+  addPart(g, mat.woodHoriz, w, board, boxD, 0, footH, boxZ);
   addPart(g, mat.woodHoriz, w, 0.026, d + 0.012, 0, counterTopY - 0.026, 0.004, 0.001);
-  addPart(g, mat.woodHoriz, w - board * 2, board, bodyD - 0.004, 0, midShelfY, -0.01);
-  addPart(g, mat.woodHoriz, w - board * 2, board, bodyD - 0.004, 0, upperBoxY, -0.01);
+  addPart(g, mat.woodHoriz, w - board * 2, board, boxD - 0.004, 0, midShelfY, boxZ);
+  addPart(g, mat.woodHoriz, w - board * 2, board, boxD - 0.004, 0, upperBoxY, boxZ);
   addPart(g, mat.woodHoriz, w, capH, d + 0.01, 0, h - capH, 0.003, 0.0018);
   addPart(g, mat.seam, w - 0.006, 0.005, 0.012, 0, h - capH - 0.004, zFront - 0.001);
 
+  // Costas externas 3 mm da Torre Quente (Ref. 5553: 695 mm em 700 mm) —
+  // 2 chapas inferiores com Perfil H + nicho forno + nicho micro-ondas + armário superior.
+  addModuleBackCover(g, mat, w, footH, counterTopY - footH - 0.026, zOuterBack, 'split-h-profile', 0.0025);
+  const torreBackW = w - 0.005;
+  const torreBounds = [counterTopY - 0.026, midShelfY + board / 2, upperBoxY + board / 2, h - 0.002];
+  for (let i = 0; i < torreBounds.length - 1; i++) {
+    const y0 = torreBounds[i] + BACK_SHEET_GAP / 2;
+    const y1 = torreBounds[i + 1] - (i < torreBounds.length - 2 ? BACK_SHEET_GAP / 2 : 0);
+    addBackPanel(g, mat, torreBackW, Math.max(0.05, y1 - y0), BACK_SHEET_T, 0, y0, zOuterBack + BACK_SHEET_T / 2);
+  }
+
   // Prateleira interna inferior e prateleira interna do armário superior (Ref. 5553 Torre Quente 70 cm).
   const shelfInnerW = w - board * 2 - 0.002;
-  addPart(g, mat.woodHoriz, shelfInnerW, 0.015, bodyD - 0.04, 0, footH + (counterTopY - footH) * 0.48, -0.016);
-  addPart(g, mat.woodHoriz, shelfInnerW, 0.015, bodyD - 0.04, 0, upperBoxY + (h - capH - upperBoxY) * 0.48, -0.016);
+  addPart(g, mat.woodHoriz, shelfInnerW, 0.015, boxD - 0.04, 0, footH + (counterTopY - footH) * 0.48, boxZ - 0.006);
+  addPart(g, mat.woodHoriz, shelfInnerW, 0.015, boxD - 0.04, 0, upperBoxY + (h - capH - upperBoxY) * 0.48, boxZ - 0.006);
 
   // 2 portas inferiores Off-White/Cinza alinhadas com o Balcão Pia e Balcão Cooktop (0.142..0.856m)
   const lowerDoorH = counterTopY - 0.026 - footH - 0.02;
   addLowerDoors(g, mat, 2, w, lowerDoorH, 0, footH + 0.002, zFront, 0.018);
 
-  // Nicho inferior (0.90..1.29 m): Forno elétrico inox com folga ampla visível dentro do nicho
-  const innerW = w - board * 2;
-  const ovenW = innerW - 0.06;
-  const ovenH = Math.min(0.285, midShelfY - counterTopY - 0.09);
-  addElectricOven(g, mat, ovenW, ovenH, bodyD - 0.06, counterTopY, zFront + 0.006);
+  if (withAppliances) {
+    // Nichos preenchidos apenas na renderização legada das composições antigas monolíticas.
+    const innerW = w - board * 2;
+    const ovenW = innerW - 0.06;
+    const ovenH = Math.min(0.285, midShelfY - counterTopY - 0.09);
+    addElectricOven(g, mat, ovenW, ovenH, bodyD - 0.06, counterTopY, zFront + 0.006);
 
-  // Nicho superior (1.31..1.69 m): Micro-ondas preto espelhado com folga ampla visível dentro do nicho
-  const microW = innerW - 0.084;
-  const microH = Math.min(0.265, upperBoxY - (midShelfY + board) - 0.095);
-  addMicrowave(g, mat, microW, microH, bodyD - 0.095, midShelfY + board, zFront + 0.004);
+    const microW = innerW - 0.084;
+    const microH = Math.min(0.265, upperBoxY - (midShelfY + board) - 0.095);
+    addMicrowave(g, mat, microW, microH, bodyD - 0.095, midShelfY + board, zFront + 0.004);
+  }
 
   // Armário superior da Torre: 2 portas passantes de exatamente 50 cm (1,679..2,179 m)
   addUpperWoodDoors(g, mat, 2, w, topDoorH, 0, topDoorY, zFront + 0.002, false, upperPass);
@@ -2155,7 +2386,8 @@ function buildModuleGeometry(
       addBalcaoBase(group, mat, w, h, d, { doors: 2, top: 'wood' });
       break;
     case 'balcao-pia-120':
-      addBalcaoBase(group, mat, w, h, d, { doors: 2, top: 'sink' });
+      // Módulo Florença individual somente em madeira (a Pia inox é objeto separado no catálogo Cozinha).
+      addBalcaoBase(group, mat, w, h, d, { doors: 2, top: 'sink-open' });
       break;
     case 'balcao-canto':
       addCornerUnit(group, mat, w, h, d, Math.min(w * 0.72, 0.53), false);
@@ -2182,7 +2414,7 @@ function buildModuleGeometry(
       addBalcaoBase(group, mat, 0.8, 0.9, d, { doors: 2, top: 'cooktop', xOffset: 0.5, zCenter: 0 });
       addAerialUnit(group, mat, 0.8, 0.34, aerialD, 1, 0.5, aerialTop - 0.34, aerialZ, true);
       addDepurador(group, mat, 0.8, 0.5, aerialTop - 0.34 - 0.074, aerialZ);
-      addTorreQuente(group, mat, 0.7, h, d, 1.25, 0);
+      addTorreQuente(group, mat, 0.7, h, d, 1.25, 0, true);
       break;
     }
     case 'cozinha-12p-l': {
@@ -2260,7 +2492,7 @@ function buildModuleGeometry(
       const torreGroup = new THREE.Group();
       torreGroup.position.set(xRight - 0.53 / 2, 0, zBack + 0.8 + 0.8 + 0.8 + 0.35);
       torreGroup.rotation.y = -Math.PI / 2;
-      addTorreQuente(torreGroup, mat, 0.7, h, 0.53);
+      addTorreQuente(torreGroup, mat, 0.7, h, 0.53, 0, 0, true);
       group.add(torreGroup);
       break;
     }

@@ -126,9 +126,9 @@ function woodImage(palette: FlorencaFinishSpec) {
       const pore = THREE.MathUtils.lerp(fibers[row + i], fibers[row + next], u - i);
       const tone = Math.max(-72, figure + pore + (random() - 0.5) * (angelin ? 9 : 15));
       const offset = (row + x) * 4;
-      data[offset] = base[0] + tone * 0.87;
-      data[offset + 1] = base[1] + tone;
-      data[offset + 2] = base[2] + tone * 0.94;
+      data[offset] = Math.max(0, Math.min(255, base[0] + tone * 0.87));
+      data[offset + 1] = Math.max(0, Math.min(255, base[1] + tone));
+      data[offset + 2] = Math.max(0, Math.min(255, base[2] + tone * 0.94));
       data[offset + 3] = 255;
     }
   }
@@ -149,17 +149,21 @@ function woodImage(palette: FlorencaFinishSpec) {
 // As coordenadas seguem a chapa em metros. A fita de uma prateleira de 16 mm
 // recebe um recorte do mesmo padrão, sem comprimir a textura da porta inteira.
 export function mapFlorencaWood(
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>,
   pivot?: THREE.Vector3,
   frame?: 'rail' | 'stile',
 ) {
   const { geometry, material, position } = mesh;
-  if (!(material instanceof THREE.MeshStandardMaterial) || !isFlorencaWood(material.map)) return;
+  const woodMat = (Array.isArray(material) ? material : [material]).find(
+    (entry): entry is THREE.MeshStandardMaterial =>
+      entry instanceof THREE.MeshStandardMaterial && isFlorencaWood(entry.map),
+  );
+  if (!woodMat) return;
   const vertices = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
   const colors = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-  const angelin = material.map?.userData.finish === 'angelin';
+  const angelin = woodMat.map?.userData.finish === 'angelin';
   // Amostrar a chapa com a folha fechada. O recorte acompanha a dobradiça
   // durante a abertura, sem duplicar o padrão nas folhas de mesmo tamanho.
   const origin = position.clone();

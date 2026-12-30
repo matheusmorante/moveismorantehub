@@ -409,6 +409,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
+.rp-florenca-finishes-stack { grid-template-columns: 1fr; }
+.rp .rp-florenca-scope { flex-direction: column; }
+.rp .rp-florenca-scope button { justify-content: flex-start; padding: 6px 9px; white-space: normal; text-align: left; }
 .rp .rp-florenca-finish-btn {
   justify-content: flex-start;
   padding: 5px 7px;
@@ -422,9 +425,8 @@
   min-width: 0;
 }
 .rp .rp-florenca-finish-btn > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.15;
 }
 .rp .rp-florenca-finish-btn[aria-pressed="true"],
 .rp .rp-florenca-finish-btn[aria-pressed="true"]:hover {

@@ -8,8 +8,9 @@ import {
 } from 'lucide-react';
 import { z } from 'zod';
 import {
-  buildFlorencaModelId, FLORENCA_CATEGORIES, FLORENCA_FINISH_LIST, FLORENCA_FINISHES,
-  FLORENCA_MODULES, type FlorencaCategory, type FlorencaFinish,
+  buildFlorencaModelId, FLORENCA_CATEGORIES, FLORENCA_FINISH_LIST,
+  FLORENCA_MODULES, getFlorencaFinishLabel, getFlorencaFinishNote, getFlorencaFinishSwatch,
+  type FlorencaCategory, type FlorencaFinish,
 } from './florencaCatalog';
 import {
   LOCAL_FURNITURE_CATEGORIES, LOCAL_FURNITURE_MODELS,
@@ -21,7 +22,7 @@ import {
 } from './polyHavenCatalog';
 import {
   FLOOR_MATERIALS, FLOOR_TOPICS, WALL_MATERIALS, WALL_TOPICS,
-  getFloorMaterial, materialSwatchStyle,
+  getFloorMaterial, getWallMaterial, materialSwatchStyle,
 } from './materials';
 import {
   furniture, furnitureCategories, furnitureKinds, meters,
@@ -401,75 +402,87 @@ export default function Sidebar({
                   ) : <p className="rp-erp-status">Nenhum móvel encontrado para esta busca.</p>}
                 </>}
 
-                {furnitureTab === 'florenca' && <>
-                  <div className="rp-florenca-finishes" role="group" aria-label="Acabamento Cozinha Florença">
-                    {FLORENCA_FINISH_LIST.map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="rp-florenca-finish-btn"
-                        title={opt.finishNote}
-                        aria-pressed={florencaFinish === opt.id}
-                        onClick={() => setFlorencaFinish(opt.id)}
-                      >
-                        <span
-                          className="rp-florenca-dot"
-                          style={{ background: `linear-gradient(135deg, ${opt.woodHex} 50%, ${opt.doorHex} 50%)` }}
-                        />
-                        <span>{opt.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="rp-credit">{FLORENCA_FINISHES[florencaFinish].finishNote}.</p>
-                  <div className="rp-sidebar-pills" role="group" aria-label="Categorias Cozinha Florença">
-                    <button type="button" aria-pressed={florencaCategory === 'all'}
-                      onClick={() => setFlorencaCategory('all')}>
-                      Todos ({FLORENCA_MODULES.length})
-                    </button>
-                    {FLORENCA_CATEGORIES.map(cat => (
-                      <button key={cat} type="button" aria-pressed={florencaCategory === cat}
-                        onClick={() => setFlorencaCategory(cat)}>
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                  {visibleFlorencaModels.length ? (
-                    <div className="rp-model-grid">
-                      {visibleFlorencaModels.map(mod => {
-                        const modelId = buildFlorencaModelId(mod.moduleId, florencaFinish);
-                        const finishLabel = FLORENCA_FINISHES[florencaFinish].shortName;
+                {furnitureTab === 'florenca' && (() => {
+                  const aerialOnly = florencaCategory === 'Aéreos';
+                  const filterTarget = { aerial: aerialOnly };
+                  return <>
+                    <div
+                      className={`rp-florenca-finishes${aerialOnly ? '' : ' rp-florenca-finishes-stack'}`}
+                      role="group"
+                      aria-label="Acabamento Cozinha Florença"
+                    >
+                      {FLORENCA_FINISH_LIST.map(opt => {
+                        const finishLabel = getFlorencaFinishLabel(filterTarget, opt.id);
+                        const finishNote = getFlorencaFinishNote(filterTarget, opt.id);
                         return (
                           <button
-                            key={modelId}
+                            key={opt.id}
                             type="button"
-                            className="rp-model-card"
-                            aria-pressed={tool === 'product' && activeProductId === modelId}
-                            title={`${mod.name} — ${FLORENCA_FINISHES[florencaFinish].name} (${meters(mod.w)} × ${meters(mod.d)} × ${meters(mod.h)} m)`}
-                            onClick={() => {
-                              onPickProduct({
-                                kind: mod.kind,
-                                w: mod.w,
-                                d: mod.d,
-                                h: mod.h,
-                                label: `${mod.name} (${finishLabel})`,
-                                modelId,
-                              });
-                              close();
-                            }}
+                            className="rp-florenca-finish-btn"
+                            title={finishNote}
+                            aria-pressed={florencaFinish === opt.id}
+                            onClick={() => setFlorencaFinish(opt.id)}
                           >
-                            <span className="rp-model-thumb rp-model-thumb-front">
-                              <FurnitureFrontPreview kind={mod.kind} modelId={modelId} />
-                              <span className="rp-model-badge">{mod.badge}</span>
-                            </span>
-                            <strong>{mod.shortName}</strong>
-                            <small>{meters(mod.w)} × {meters(mod.d)} × {meters(mod.h)} m</small>
+                            <span
+                              className="rp-florenca-dot"
+                              style={{ background: getFlorencaFinishSwatch(filterTarget, opt.id) }}
+                            />
+                            <span>{finishLabel}</span>
                           </button>
                         );
                       })}
                     </div>
-                  ) : <p className="rp-erp-status">Nenhum módulo Florença encontrado.</p>}
-                  <p className="rp-credit">Cozinha Modulada Florença — Móveis Sul (3D procedural).</p>
-                </>}
+                    <p className="rp-credit">{getFlorencaFinishNote(filterTarget, florencaFinish)}.</p>
+                    <div className="rp-sidebar-pills" role="group" aria-label="Categorias Cozinha Florença">
+                      <button type="button" aria-pressed={florencaCategory === 'all'}
+                        onClick={() => setFlorencaCategory('all')}>
+                        Todos ({FLORENCA_MODULES.length})
+                      </button>
+                      {FLORENCA_CATEGORIES.map(cat => (
+                        <button key={cat} type="button" aria-pressed={florencaCategory === cat}
+                          onClick={() => setFlorencaCategory(cat)}>
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    {visibleFlorencaModels.length ? (
+                      <div className="rp-model-grid">
+                        {visibleFlorencaModels.map(mod => {
+                          const modelId = buildFlorencaModelId(mod.moduleId, florencaFinish);
+                          const finishLabel = getFlorencaFinishLabel(mod, florencaFinish);
+                          return (
+                            <button
+                              key={modelId}
+                              type="button"
+                              className="rp-model-card"
+                              aria-pressed={tool === 'product' && activeProductId === modelId}
+                              title={`${mod.name} — ${finishLabel} (${meters(mod.w)} × ${meters(mod.d)} × ${meters(mod.h)} m)`}
+                              onClick={() => {
+                                onPickProduct({
+                                  kind: mod.kind,
+                                  w: mod.w,
+                                  d: mod.d,
+                                  h: mod.h,
+                                  label: `${mod.name} (${finishLabel})`,
+                                  modelId,
+                                });
+                                close();
+                              }}
+                            >
+                              <span className="rp-model-thumb rp-model-thumb-front">
+                                <FurnitureFrontPreview kind={mod.kind} modelId={modelId} />
+                                <span className="rp-model-badge">{mod.badge}</span>
+                              </span>
+                              <strong>{mod.shortName}</strong>
+                              <small>{meters(mod.w)} × {meters(mod.d)} × {meters(mod.h)} m</small>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : <p className="rp-erp-status">Nenhum módulo Florença encontrado.</p>}
+                    <p className="rp-credit">Cozinha Modulada Florença — Móveis Sul (3D procedural).</p>
+                  </>;
+                })()}
 
                 {furnitureTab === 'free3d' && <>
                   <div className="rp-sidebar-pills rp-source-pills" role="group" aria-label="Origem dos modelos 3D">
@@ -785,27 +798,37 @@ export default function Sidebar({
 
             {three && rail3D === 'materials' && (
               <section>
-                <h3>Pisos por ambiente</h3>
-                <p><MousePointer2 /> Clique direto no piso para trocar material ou arraste móveis, portas, janelas, pilares e escadas na maquete.</p>
-                <p>Edição e materiais de parede ficam disponíveis apenas no 2D.</p>
+                <h3>Pisos e paredes por ambiente</h3>
+                <p><MousePointer2 /> Clique direto em um piso ou parede no 3D para alterar medidas e acabamento no painel (sem mover). Arraste móveis, portas, janelas e estruturas.</p>
                 <div className="rp-3d-mat-list">
                   {rooms.map(room => {
                     const floorMat = getFloorMaterial(room.floorMaterial, room.name);
+                    const wallMat = getWallMaterial(room.wallMaterials?.['0']);
                     return (
                       <div key={room.id} className="rp-3d-mat-room">
                         <strong>{room.name}</strong>
-                        <button
-                          type="button"
-                          className="rp-3d-mat-btn"
-                          onClick={() => { onSelectSurface?.({ kind: 'floor', roomId: room.id }); close(); }}
-                        >
-                          <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(floorMat)} />
-                          <span>Piso — {floorMat.name}</span>
-                        </button>
+                        <div className="rp-3d-mat-actions">
+                          <button
+                            type="button"
+                            className="rp-3d-mat-btn"
+                            onClick={() => { onSelectSurface?.({ kind: 'floor', roomId: room.id }); close(); }}
+                          >
+                            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(floorMat)} />
+                            <span>Piso — {floorMat.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="rp-3d-mat-btn"
+                            onClick={() => { onSelectSurface?.({ kind: 'room-walls', roomId: room.id }); close(); }}
+                          >
+                            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
+                            <span>Paredes — {wallMat.name}</span>
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
-                  {!rooms.length && <p>Crie ambientes no 2D para aplicar pisos.</p>}
+                  {!rooms.length && <p>Crie ambientes no 2D para aplicar pisos e paredes.</p>}
                 </div>
               </section>
             )}

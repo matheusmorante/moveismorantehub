@@ -142,20 +142,14 @@ function FlorencaFront({ parsed }: { parsed: ParsedFlorencaModel }) {
         </g>
       );
     case 'balcao-pia-120':
+      // Somente o móvel de madeira Florença (a Pia inox fica no catálogo geral como objeto separado).
       return (
         <g>
           <ellipse cx="56" cy="76" rx="44" ry="3" fill="#2c3e55" opacity="0.15" />
           {feet(15, 97, 66, 9, true)}
-          {/* Torneira monocomando cromada centralizada */}
-          <path d="M56 23V12.5Q56 9.5 59.5 9.5H64" fill="none" stroke="#64748b" strokeWidth="2.3" strokeLinecap="round" />
-          <path d="M55.4 23V12.5Q55.4 10 59.5 10H63.5" fill="none" stroke="#e2e8f0" strokeWidth="0.9" strokeLinecap="round" />
-          <path d="M52 17.5h4" stroke="#475569" strokeWidth="1.6" strokeLinecap="round" />
-          {/* Frontão e tampo de pia inox */}
-          <rect x="13" y="18.5" width="86" height="3.2" rx="0.6" fill="#9fb0bd" stroke="#52657a" strokeWidth="0.7" />
-          <rect x="12" y="21.5" width="88" height="3.8" rx="0.8" fill="#d8e1e8" stroke="#52657a" strokeWidth="0.8" />
-          <path d="M14 22.7H98" stroke="#ffffff" strokeWidth="1" opacity="0.75" />
-          {/* Corpo */}
+          {/* Corpo oco aberto em cima para encaixar a Pia inox */}
           <rect x="14" y="25.3" width="84" height="40.7" fill={woodDark} />
+          <rect x="16" y="22.8" width="80" height="2.6" fill="#4f3d30" opacity="0.55" />
           <rect x="15" y="25.6" width="82" height="2.4" fill={wood} />
           {/* 2 portas esquerda */}
           {lowerDoorRect(15, 28.4, 26.2, 36.6, 'p1')}
@@ -221,20 +215,14 @@ function FlorencaFront({ parsed }: { parsed: ParsedFlorencaModel }) {
           {/* Armário superior (50 cm) 2 portas passantes */}
           {upperWoodDoor(35, 8.8, 20.4, 15.8, false, 'ul')}
           {upperWoodDoor(56.6, 8.8, 20.4, 15.8, false, 'ur')}
-          {/* Nicho superior: Micro-ondas preto espelhado */}
+          {/* Nichos vazios de madeira (forno elétrico e micro-ondas são objetos separados no catálogo) */}
           <rect x="36.2" y="25.6" width="39.6" height="10.4" fill="#4f3d30" />
-          <rect x="39" y="27.4" width="34" height="8" rx="0.8" fill="#181e27" stroke="#94a3b8" strokeWidth="0.6" />
-          <rect x="40.5" y="28.4" width="24" height="6" fill="#0f172a" />
-          <path d="M63.5 29v4.8" stroke="#e2e8f0" strokeWidth="1" />
-          <rect x="67.5" y="29" width="4" height="1.8" fill="#34d399" />
+          <rect x="36.2" y="25.6" width="39.6" height="1.2" fill="#2e2119" opacity="0.45" />
           {/* Prateleira divisória */}
           <rect x="35.5" y="36" width="41" height="1.6" fill={wood} />
-          {/* Nicho inferior: Forno elétrico inox com visor quente */}
+          {/* Nicho inferior vazio */}
           <rect x="36.2" y="37.6" width="39.6" height="10.4" fill="#4f3d30" />
-          <rect x="38" y="39" width="36" height="8.6" rx="0.8" fill="#cbd5e1" stroke="#475569" strokeWidth="0.6" />
-          <rect x="40.2" y="40.8" width="24.5" height="5.4" rx="0.6" fill="#d99a42" stroke="#1e293b" strokeWidth="0.8" />
-          <rect x="66.5" y="39.5" width="6.5" height="7.6" fill="#1e293b" />
-          <path d="M40.5 40h24" stroke="#f8fafc" strokeWidth="0.9" />
+          <rect x="36.2" y="37.6" width="39.6" height="1.2" fill="#2e2119" opacity="0.45" />
           {/* Tampo intermediário + 2 portas inferiores */}
           <rect x="32.8" y="47.8" width="46.4" height="2.4" rx="0.5" fill={wood} stroke={woodDark} strokeWidth="0.8" />
           {lowerDoorRect(35, 51.2, 20.4, 20.4, 'll')}
@@ -808,6 +796,56 @@ function BasicFront({ kind }: { kind: Kind }) {
           <path d="M36 45H76" stroke="#fde68a" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
           {/* Linha guia de bancada abaixo */}
           <path d="M18 72H94" stroke="#9aaabf" strokeWidth="1" strokeDasharray="3 3" />
+        </g>
+      );
+    case 'electricOven':
+      return (
+        <g>
+          <ellipse cx="56" cy="68" rx="34" ry="3" fill="#2c3e55" opacity="0.15" />
+          <rect x="20" y="61" width="6" height="5" fill="#1e293b" />
+          <rect x="86" y="61" width="6" height="5" fill="#1e293b" />
+          <rect x="17" y="25" width="78" height="37" rx="2.5" fill="#222730" stroke="#0f172a" strokeWidth="1.2" />
+          <rect x="19" y="27" width="58" height="33" rx="1.6" fill="#cbd5e1" stroke="#475569" strokeWidth="0.9" />
+          <rect x="23" y="33" width="50" height="21" rx="1.2" fill="#d99a42" stroke="#1e293b" strokeWidth="1.1" />
+          <path d="M24 30h48" stroke="#f8fafc" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="79" y="27" width="14" height="33" rx="1.2" fill="#0f172a" />
+          <rect x="81.5" y="31" width="9" height="4.5" rx="0.8" fill="#34d399" />
+          {[40, 45, 50, 55].map(y => (
+            <path key={y} d={`M82 ${y}h2.8M87 ${y}h2.8`} stroke="#cbd5e1" strokeWidth="1.6" strokeLinecap="round" />
+          ))}
+        </g>
+      );
+    case 'microwave':
+      return (
+        <g>
+          <ellipse cx="56" cy="68" rx="34" ry="3" fill="#2c3e55" opacity="0.15" />
+          <rect x="20" y="61" width="6" height="5" fill="#1e293b" />
+          <rect x="86" y="61" width="6" height="5" fill="#1e293b" />
+          <rect x="17" y="26" width="78" height="36" rx="2.5" fill="#cbd5e1" stroke="#475569" strokeWidth="1" />
+          <rect x="19" y="28" width="56" height="32" rx="1.5" fill="#151920" stroke="#64748b" strokeWidth="0.8" />
+          <polygon points="22,30 46,30 30,58 21,58" fill="#ffffff" opacity="0.09" />
+          <path d="M70 33v22" stroke="#e2e8f0" strokeWidth="2.6" strokeLinecap="round" />
+          <rect x="77" y="28" width="16" height="32" rx="1.2" fill="#0f172a" />
+          <rect x="80" y="31.5" width="10" height="4.5" rx="0.8" fill="#34d399" />
+          {[40, 44.5, 49].map(y => <path key={y} d={`M80.5 ${y}h9`} stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" />)}
+          <circle cx="85" cy="55" r="3.2" fill="#cbd5e1" stroke="#334155" strokeWidth="0.8" />
+        </g>
+      );
+    case 'inoxSink':
+      return (
+        <g>
+          <ellipse cx="56" cy="64" rx="44" ry="3.4" fill="#2c3e55" opacity="0.14" />
+          {/* Torneira monocomando cromada centralizada */}
+          <path d="M56 44V26Q56 20 62 20H70" fill="none" stroke="#64748b" strokeWidth="3" strokeLinecap="round" />
+          <path d="M55.2 44V26Q55.2 21 62 21H69" fill="none" stroke="#e2e8f0" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M50 35h6" stroke="#475569" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Frontão e borda inox */}
+          <rect x="11" y="38" width="90" height="5.5" rx="0.9" fill="#9fb0bd" stroke="#52657a" strokeWidth="0.9" />
+          <rect x="10" y="43.5" width="92" height="5.8" rx="1.1" fill="#d8e1e8" stroke="#52657a" strokeWidth="1" />
+          <path d="M13 45.4H99" stroke="#ffffff" strokeWidth="1.2" opacity="0.8" />
+          {/* Cuba centralizada projetada sob o tampo */}
+          <path d="M40 49.3h32l-2 12H42Z" fill="#94a3b8" stroke="#475569" strokeWidth="1" />
+          <path d="M16 74H96" stroke="#9aaabf" strokeWidth="1" strokeDasharray="3 3" />
         </g>
       );
     case 'sink':

@@ -179,8 +179,8 @@ describe('Plantas e ambientes', () => {
   });
 
   it('cobre biblioteca expandida de móveis e converte produtos do ERP com medidas reais', () => {
-    expect(furnitureKinds.length).toBe(38);
-    expect(kinds.length).toBe(40);
+    expect(furnitureKinds.length).toBe(41);
+    expect(kinds.length).toBe(43);
     for (const kind of kinds) {
       if (isStructuralKind(kind)) expect(furniture[kind][3]).toBe('Estrutura');
       else expect(furnitureCategories).toContain(furniture[kind][3]);
@@ -190,10 +190,19 @@ describe('Plantas e ambientes', () => {
 
     const standaloneCooktop = createItem('cooktop', { x: 2, y: 2 }, 'ck-1');
     const standaloneHood = createItem('rangeHood', { x: 2, y: 2 }, 'hd-1');
+    const standaloneOven = createItem('electricOven', { x: 2, y: 2 }, 'ov-1');
+    const standaloneMicro = createItem('microwave', { x: 2, y: 2 }, 'mw-1');
+    const standaloneInoxSink = createItem('inoxSink', { x: 2, y: 2 }, 'sk-1');
     expect(standaloneCooktop.elevation).toBeCloseTo(0.9);
     expect(standaloneHood.elevation).toBeCloseTo(1.786);
+    expect(standaloneOven.elevation).toBeCloseTo(0.912);
+    expect(standaloneMicro.elevation).toBeCloseTo(1.318);
+    expect(standaloneInoxSink.elevation).toBeCloseTo(0.874);
     expect(standaloneCooktop.modelId).toBeUndefined();
     expect(standaloneHood.modelId).toBeUndefined();
+    expect(standaloneOven.modelId).toBeUndefined();
+    expect(standaloneMicro.modelId).toBeUndefined();
+    expect(standaloneInoxSink.modelId).toBeUndefined();
 
     expect(toMeters(240)).toBe(2.4);
     expect(toMeters('95,5')).toBe(0.955);
@@ -204,6 +213,9 @@ describe('Plantas e ambientes', () => {
     expect(inferFurnitureKind('Mesa de Jantar Redonda 4 Lugares')).toBe('roundTable');
     expect(inferFurnitureKind('Cooktop 5 Bocas Vidro Temperado')).toBe('cooktop');
     expect(inferFurnitureKind('Depurador Suggar Slim 80cm')).toBe('rangeHood');
+    expect(inferFurnitureKind('Forno Elétrico Inox 50L')).toBe('electricOven');
+    expect(inferFurnitureKind('Micro-ondas Preto Espelhado 30L')).toBe('microwave');
+    expect(inferFurnitureKind('Pia Inox 1,20m Cuba Central')).toBe('inoxSink');
 
     const mapped = mapErpProductRow({
       id: 'prod-1',
@@ -401,10 +413,11 @@ describe('Plantas e ambientes', () => {
       hasRealMeasures: true,
     });
 
-    // Jogo completo em L (todos os módulos Florença + Pia Inox = 14 peças, 3,55 × 3,10 m)
-    expect(inferFlorencaProduct('Cozinha Florença Completa 14 Peças L')).toMatchObject({
+    // Composição em L (3,55 × 3,10 m)
+    expect(FLORENCA_CATEGORIES).toContain('Composição');
+    expect(inferFlorencaProduct('Composição Florença L 3,55×3,10m')).toMatchObject({
       modelId: 'florenca:cozinha-12p-l:canary',
-      module: expect.objectContaining({ w: 3.55, d: 3.1, h: 2.2 }),
+      module: expect.objectContaining({ w: 3.55, d: 3.1, h: 2.2, category: 'Composição' }),
     });
     expect(inferFlorencaProduct('Aéreo Suggar 80cm Florença Angelin')).toMatchObject({
       modelId: 'florenca:aereo-basculante-80:angelin',

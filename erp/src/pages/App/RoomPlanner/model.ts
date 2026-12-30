@@ -7,7 +7,11 @@ import {
 } from './plan';
 import { getFloorMaterial, getWallMaterial, type MaterialOption } from './materials';
 import { FLORENCA_AERIAL_TOP, parseFlorencaModelId } from './florencaCatalog';
-import { buildFlorenca3D, buildStandaloneCooktop3D, buildStandaloneDepurador3D } from './florencaModels';
+import {
+  buildFlorenca3D, buildStandaloneCooktop3D, buildStandaloneDepurador3D,
+  buildStandaloneElectricOven3D, buildStandaloneInoxSink3D, buildStandaloneMicrowave3D,
+  FURNITURE_BACK_BOARD_COLOR,
+} from './florencaModels';
 import { resolveSceneDoorLimits } from './doorCollision';
 import { addOpeningModel } from './openingModels';
 import { openingDefaults } from './openingCatalog';
@@ -297,11 +301,14 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
       part(0x3a4759, w * 0.85, 0.1, d * 0.8, 0, 0.43, 0, 0.04);
       part(0x3a4759, w * 0.82, 0.56, d * 0.16, 0, 0.48, -d * 0.36, 0.04);
       break;
-    case 'desk':
-      part(oak, w, item.h ? Math.min(0.7, item.h * 0.55) : 0.45, d, 0, 0.02, 0, 0.022);
+    case 'desk': {
+      const bodyH = item.h ? Math.min(0.7, item.h * 0.55) : 0.45;
+      part(oak, w, bodyH, d, 0, 0.02, 0, 0.022);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), Math.max(0.06, bodyH - 0.02), 0.004, 0, 0.03, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       part(slate, w * 0.22, 0.1, d * 0.45, 0, 0.47, 0);
       part(0x222d3f, w * 0.78, w * 0.44, 0.06, 0, 0.55, 0, 0.02);
       break;
+    }
     case 'workDesk': {
       const h = item.h ?? 0.75;
       legs(h, slate);
@@ -321,6 +328,7 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
       const h = item.h ?? 0.82;
       legs(0.18, walnut);
       part(oak, w, h - 0.18, d, 0, 0.18, 0, 0.015);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), Math.max(0.06, h - 0.2), 0.004, 0, 0.19, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       for (const x of [-0.32, 0, 0.32]) part(ivory, w * 0.3, (h - 0.24) * 0.86, 0.02, w * x, 0.22, d / 2);
       break;
     }
@@ -328,7 +336,22 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
       const h = item.h ?? 1.95;
       part(walnut, 0.04, h, d, -w / 2 + 0.02, 0, 0);
       part(walnut, 0.04, h, d, w / 2 - 0.02, 0, 0);
-      part(walnut, w, h, 0.02, 0, 0, -d / 2 + 0.01);
+      const innerBackMat = new THREE.MeshStandardMaterial({ color: walnut, roughness: 0.78 });
+      const backBoardMat = new THREE.MeshStandardMaterial({
+        name: 'furniture-back-board',
+        color: FURNITURE_BACK_BOARD_COLOR,
+        roughness: 0.92,
+        metalness: 0,
+      });
+      const backPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, 0.02),
+        [innerBackMat, innerBackMat, innerBackMat, innerBackMat, innerBackMat, backBoardMat],
+      );
+      backPanel.position.set(0, h / 2, -d / 2 + 0.01);
+      backPanel.castShadow = true;
+      backPanel.receiveShadow = true;
+      backPanel.userData.furnitureBackBoard = true;
+      group.add(backPanel);
       for (let i = 0; i < 6; i++) {
         part(oak, w, 0.035, d, 0, i * ((h - 0.04) / 5), 0);
       }
@@ -337,6 +360,7 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
     case 'wardrobe': {
       const h = item.h ?? 2.2;
       part(0xd4c7b8, w, h, d, 0, 0, 0, 0.01);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), Math.max(0.06, h - 0.02), 0.004, 0, 0.01, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       for (const x of [-0.33, 0, 0.33]) {
         part(ivory, w * 0.31, h * 0.94, 0.02, w * x, 0.04, d / 2);
       }
@@ -347,6 +371,7 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
       const h = item.h ?? (kind === 'nightstand' ? 0.54 : 0.92);
       const rows = kind === 'nightstand' ? 2 : 4;
       part(oak, w, h, d, 0, 0, 0, 0.015);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), Math.max(0.06, h - 0.02), 0.004, 0, 0.01, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       const dh = (h - 0.08) / rows;
       for (let i = 0; i < rows; i++) {
         part(ivory, w * 0.92, dh * 0.84, 0.02, 0, 0.04 + i * dh, d / 2);
@@ -356,6 +381,7 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
     case 'cabinet': {
       const h = item.h ?? (w < 0.76 ? 0.55 : 0.86);
       part(0xc7b7a4, w, h - 0.05, d, 0, 0, 0);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), Math.max(0.06, h - 0.07), 0.004, 0, 0.01, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       part(oak, w, 0.05, d, 0, h - 0.05, 0);
       for (const x of [-0.25, 0.25]) part(ivory, w * 0.48, h * 0.82, 0.02, w * x, 0.07, d / 2);
       break;
@@ -376,6 +402,7 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
     }
     case 'sink':
       part(ivory, w, 0.83, d, 0, 0, 0);
+      part(FURNITURE_BACK_BOARD_COLOR, Math.max(0.06, w - 0.024), 0.81, 0.004, 0, 0.01, -d / 2 - 0.002, 0, 0.92).userData.furnitureBackBoard = true;
       part(0xccd3d6, w, 0.055, d, 0, 0.83, 0);
       part(0x8a9da9, w * 0.57, 0.026, d * 0.72, -w * 0.09, 0.88, 0, 0.01);
       part(slate, 0.04, 0.23, 0.04, -w * 0.09, 0.88, d * 0.41);
@@ -393,6 +420,15 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
       break;
     case 'rangeHood':
       buildStandaloneDepurador3D(group, w, d, item.h);
+      break;
+    case 'electricOven':
+      buildStandaloneElectricOven3D(group, w, d, item.h);
+      break;
+    case 'microwave':
+      buildStandaloneMicrowave3D(group, w, d, item.h);
+      break;
+    case 'inoxSink':
+      buildStandaloneInoxSink3D(group, w, d, item.h);
       break;
     case 'washer': {
       const h = item.h ?? 0.86;
@@ -533,8 +569,45 @@ export type ExternalModelBinding = {
 };
 export type PickableSurface =
   | { kind: 'floor'; roomId: string }
+  | { kind: 'wall'; posTarget: WallTarget | null; negTarget: WallTarget | null }
   | { kind: 'item'; itemId: string }
   | { kind: 'opening'; openingId: string };
+
+function matchesWallHighlight(
+  posTarget: WallTarget | null,
+  negTarget: WallTarget | null,
+  selectedId?: string,
+  selectedSurface?: SurfaceSelection,
+  selectedWallTarget?: WallTarget,
+  shapesById?: Map<string, Shape>,
+) {
+  const targets = [posTarget, negTarget].filter((t): t is WallTarget => Boolean(t));
+  if (!targets.length) return false;
+  if (selectedWallTarget && targets.some(t => t.shapeId === selectedWallTarget.shapeId && t.side === selectedWallTarget.side)) {
+    return true;
+  }
+  if (selectedId && targets.some(t => t.shapeId === selectedId && shapesById?.get(t.shapeId)?.type === 'wall')) {
+    return true;
+  }
+  if (selectedSurface?.kind === 'wall') {
+    return targets.some(t => t.shapeId === selectedSurface.shapeId && t.side === selectedSurface.side);
+  }
+  if (selectedSurface?.kind === 'room-walls') {
+    return targets.some(t => t.shapeId === selectedSurface.roomId);
+  }
+  return false;
+}
+
+function markWallPickable(
+  mesh: THREE.Mesh,
+  posTarget: WallTarget | null,
+  negTarget: WallTarget | null,
+  pickables: THREE.Mesh[],
+) {
+  if (!posTarget && !negTarget) return;
+  mesh.userData.surface = { kind: 'wall', posTarget, negTarget } satisfies PickableSurface;
+  pickables.push(mesh);
+}
 
 export function buildModel(
   shapes: Shape[],
@@ -542,6 +615,7 @@ export function buildModel(
   showItems: boolean,
   selectedSurface?: SurfaceSelection,
   selectedId?: string,
+  selectedWallTarget?: WallTarget,
 ) {
   const model = new THREE.Group();
   const walls: WallEntry[] = [];
@@ -603,7 +677,8 @@ export function buildModel(
     model.add(floor);
     pickables.push(floor);
     const floorSelected =
-      selectedId === s.id || (selectedSurface?.kind === 'floor' && selectedSurface.roomId === s.id);
+      (selectedId === s.id && selectedWallTarget?.shapeId !== s.id)
+      || (selectedSurface?.kind === 'floor' && selectedSurface.roomId === s.id);
     if (floorSelected) {
       const floorOutline = addSelectionOutline(model, s.w, s.d, 0.008);
       floorOutline.position.set(s.x + s.w / 2, 0.008, s.y + s.d / 2);
@@ -625,7 +700,8 @@ export function buildModel(
     const posOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.posTarget ?? seg.negTarget));
     const negOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.negTarget ?? seg.posTarget));
     const alongStart = pointAlong(seg.x, seg.y, seg.angle);
-    wallBox(group, seg.length, h + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+    const wallMesh = wallBox(group, seg.length, h + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+    markWallPickable(wallMesh, seg.posTarget, seg.negTarget, pickables);
     // Só desenha arestas verticais nas quinas externas reais da parede (nunca nos cortes de janelas/portas).
     const joinsLeft = segments.some(o => o !== seg && Math.hypot(along(o, o.length).x - seg.x, along(o, o.length).y - seg.y) < 0.02 && sameLine(o.angle, seg.angle))
       || cuts.some(c => Math.hypot(c.x + Math.cos(c.angle) * c.w / 2 - seg.x, c.y + Math.sin(c.angle) * c.w / 2 - seg.y) < 0.02 && sameLine(c.angle, seg.angle));
@@ -633,7 +709,18 @@ export function buildModel(
       || cuts.some(c => Math.hypot(c.x - Math.cos(c.angle) * c.w / 2 - end.x, c.y - Math.sin(c.angle) * c.w / 2 - end.y) < 0.02 && sameLine(c.angle, seg.angle));
     addWallEdges(group, seg.length, h + 0.15, thickness, -0.15, !joinsLeft, !joinsRight, 0.14, 0x364559);
     const capOffset = Math.abs(Math.sin(seg.angle)) > 0.7 ? 0.0004 : 0;
-    box(group, 0x3c4b60, seg.length, 0.025, thickness, 0, h + capOffset, 0, 0, 0.84);
+    const isSelectedWall = matchesWallHighlight(
+      seg.posTarget, seg.negTarget, selectedId, selectedSurface, selectedWallTarget, shapesById,
+    );
+    box(group, isSelectedWall ? 0x2469e6 : 0x3c4b60, seg.length, 0.025, thickness, 0, h + capOffset, 0, 0, 0.84);
+    if (isSelectedWall) {
+      const wallOutline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(seg.length + 0.014, h + 0.03, thickness + 0.02)),
+        new THREE.LineBasicMaterial({ color: 0x2469e6 }),
+      );
+      wallOutline.position.set(0, h / 2 + 0.005, 0);
+      group.add(wallOutline);
+    }
     addBaseboard(group, inward, seg.length, thickness);
     model.add(group);
     walls.push({ object: group, inward });
@@ -660,12 +747,16 @@ export function buildModel(
     // O corte não deve rebaixar a janela nem criar um vão abaixo do peitoril.
     const sill = cut.kind === 'door' ? 0 : Math.min(cut.sill ?? defaults.sill ?? 0, h);
     const top = Math.min(sill + (cut.h ?? defaults.h), h);
+    const isSelectedCutWall = matchesWallHighlight(
+      rawTargets.posTarget, rawTargets.negTarget, selectedId, selectedSurface, selectedWallTarget, shapesById,
+    );
     if (sill > 0) {
-      wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+      const sillMesh = wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+      markWallPickable(sillMesh, rawTargets.posTarget, rawTargets.negTarget, pickables);
       addBaseboard(group, inward, w, thickness, Math.min(sill, 0.09));
     }
     if (sill >= h) {
-      box(group, 0x3c4b60, w, 0.025, thickness, 0, h, 0);
+      box(group, isSelectedCutWall ? 0x2469e6 : 0x3c4b60, w, 0.025, thickness, 0, h, 0);
       continue;
     }
     const openingRoot = new THREE.Group();
@@ -691,8 +782,9 @@ export function buildModel(
       group.add(outline);
     }
     if (h > top + 0.005) {
-      wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt, alongStart);
-      box(group, 0x3c4b60, w, 0.025, thickness, 0, h, 0);
+      const headerMesh = wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt, alongStart);
+      markWallPickable(headerMesh, rawTargets.posTarget, rawTargets.negTarget, pickables);
+      box(group, isSelectedCutWall ? 0x2469e6 : 0x3c4b60, w, 0.025, thickness, 0, h, 0);
     }
   }
   const constrainedDoors = resolveSceneDoorLimits({

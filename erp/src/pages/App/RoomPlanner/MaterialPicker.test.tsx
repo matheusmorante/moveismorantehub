@@ -186,50 +186,45 @@ describe('Seletor de materiais de piso e parede', () => {
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', locked: true }));
   });
 
-  it('no 3D permite mexer em pisos e móveis mas restringe edição e material de paredes ao 2D', async () => {
+  it('no 3D permite editar medidas e acabamentos de paredes e pisos pelo modal sem mover o piso', async () => {
     const room = example.shapes[0];
     if (room.type !== 'room') throw new Error('Esperava ambiente');
 
     const apply = vi.fn(() => true);
-    const { rerender } = render(
+    const pickSurface = vi.fn();
+    render(
       <Properties
         shape={room}
-        allowWallEdit={false}
+        allowWallEdit={true}
+        focusedWallSide={0}
         close={vi.fn()}
         apply={apply}
         remove={vi.fn()}
-        pickSurface={vi.fn()}
+        pickSurface={pickSurface}
       />,
     );
     expect(screen.getByRole('button', { name: /Piso/i })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Paredes/i })).toBeNull();
-    // Piso/ambiente não pode ser redimensionado nem ter pé-direito editado: apenas nome e materiais.
-    expect(screen.queryByLabelText(/Largura/i)).toBeNull();
-    expect(screen.queryByLabelText(/Profundidade/i)).toBeNull();
-    expect(screen.queryByLabelText(/Pé-direito/i)).toBeNull();
-    expect(screen.getByText(/Dimensões fixas/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Parede Norte/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Todas as paredes/i })).toBeTruthy();
+    expect(screen.getByText(/Posição do piso fixa/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Parede Norte/i }));
+    expect(pickSurface).toHaveBeenCalledWith({ kind: 'wall', shapeId: room.id, side: 0 });
 
     fireEvent.input(screen.getByLabelText(/Nome do ambiente/i), { target: { value: 'Sala Nova' } });
+    fireEvent.input(screen.getByLabelText(/Largura/i), { target: { value: '6,5' } });
+    fireEvent.input(screen.getByLabelText(/Profundidade/i), { target: { value: '4,2' } });
+    fireEvent.input(screen.getByLabelText(/Altura das paredes/i), { target: { value: '2,8' } });
     fireEvent.click(screen.getByRole('button', { name: /Aplicar/i }));
     await waitFor(() => expect(apply).toHaveBeenCalledWith(expect.objectContaining({
       id: room.id,
       name: 'Sala Nova',
-      w: room.w,
-      d: room.d,
+      x: room.x,
+      y: room.y,
+      w: 6.5,
+      d: 4.2,
+      ceilingHeight: 2.8,
     })));
-
-    rerender(
-      <Properties
-        shape={room}
-        allowWallEdit={true}
-        close={vi.fn()}
-        apply={vi.fn(() => true)}
-        remove={vi.fn()}
-        pickSurface={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('button', { name: /Piso/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Paredes/i })).toBeTruthy();
 
     cleanup();
     const onSelectSurface = vi.fn();
@@ -258,12 +253,12 @@ describe('Seletor de materiais de piso e parede', () => {
 
     expect(screen.getByRole('button', { name: 'Móveis' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Materiais' }));
-    expect(screen.getByText(/apenas no 2D/i)).toBeTruthy();
     const drawer = document.querySelector('.rp-drawer')!;
-    expect(drawer.querySelectorAll('.rp-3d-mat-btn')).toHaveLength(1);
-    expect(drawer.textContent).not.toContain('Paredes');
+    expect(drawer.querySelectorAll('.rp-3d-mat-btn')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: /Piso —/i }));
     expect(onSelectSurface).toHaveBeenCalledWith({ kind: 'floor', roomId: room.id });
+    fireEvent.click(screen.getByRole('button', { name: /Paredes —/i }));
+    expect(onSelectSurface).toHaveBeenCalledWith({ kind: 'room-walls', roomId: room.id });
   });
 
   it('oferece os módulos procedurais da Cozinha Florença na barra lateral e permite trocar o acabamento nas propriedades', () => {
@@ -296,16 +291,26 @@ describe('Seletor de materiais de piso e parede', () => {
     expect(screen.getByRole('button', { name: `Todos (${FLORENCA_MODULES.length})` })).toBeTruthy();
     expect(document.querySelectorAll('.rp-model-grid [data-preview="front"]').length).toBe(FLORENCA_MODULES.length);
 
-    fireEvent.click(screen.getByRole('button', { name: /Angelin \/ Cinza/i }));
+    // Em "Aéreos", os botões mostram apenas Canary e Angelin; nos demais, mostram Canary / Off-White e Angelin / Cinza.
+    fireEvent.click(screen.getByRole('button', { name: 'Aéreos' }));
+    expect(screen.getByRole('button', { name: 'Canary' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Angelin' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Canary / Off-White' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Angelin / Cinza' })).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: 'Balcões' }));
+    fireEvent.click(screen.getByRole('button', { name: /Angelin \/ Cinza/i }));
     fireEvent.click(screen.getByRole('button', { name: /Balcão Pia 1,20m/i }));
     expect(onPickProduct).toHaveBeenCalledWith(expect.objectContaining({
-      kind: 'sink',
+      kind: 'cabinet',
       w: 1.2,
       d: 0.53,
-      h: 0.9,
+      h: 0.874,
+      label: expect.stringContaining('(Angelin / Cinza)'),
       modelId: 'florenca:balcao-pia-120:angelin',
     }));
+    // Categoria de composições chama-se exatamente "Composição".
+    expect(screen.getByRole('button', { name: 'Composição' })).toBeTruthy();
 
     // Renderiza todos os símbolos 2D (planta) e prévias frontais (seleção) da linha Florença sem erros
     for (const mod of FLORENCA_MODULES) {
@@ -325,10 +330,10 @@ describe('Seletor de materiais de piso e parede', () => {
       w: 0.7,
       d: 0.53,
       h: 2.2,
-      label: 'Torre Quente 70cm Forno/Micro Florença (Canary)',
+      label: 'Torre Quente 70cm Forno/Micro Florença (Canary / Off-White)',
       modelId: 'florenca:torre-quente-70:canary',
     });
-    render(
+    const { rerender: rerenderProp } = render(
       <Properties
         shape={torre}
         close={vi.fn()}
@@ -338,13 +343,65 @@ describe('Seletor de materiais de piso e parede', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Canary' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Canary / Off-White' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: /LEDs/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Angelin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Angelin / Cinza' }));
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({
       id: 'fl-torre',
       modelId: 'florenca:torre-quente-70:angelin',
-      label: 'Torre Quente 70cm Forno/Micro Florença (Angelin)',
+      label: 'Torre Quente 70cm Forno/Micro Florença (Angelin / Cinza)',
+    }));
+
+    // Aéreo individual no modal exibe apenas Canary e Angelin (sem Off-White / Cinza).
+    const aereo = createItem('cabinet', { x: 1, y: 1 }, 'fl-aereo', 0, {
+      w: 0.8,
+      d: 0.32,
+      h: 0.61,
+      label: 'Aéreo 2 Portas 80cm Florença (Canary)',
+      modelId: 'florenca:aereo-80:canary',
+    });
+    const applyAereo = vi.fn(() => true);
+    rerenderProp(
+      <Properties
+        shape={aereo}
+        close={vi.fn()}
+        apply={applyAereo}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Canary' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Canary / Off-White' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Angelin' }));
+    expect(applyAereo).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'fl-aereo',
+      modelId: 'florenca:aereo-80:angelin',
+      label: 'Aéreo 2 Portas 80cm Florença (Angelin)',
+    }));
+
+    // Composição exibe Canary / Off-White e Angelin / Cinza.
+    const composicao = createItem('cabinet', { x: 0, y: 0 }, 'fl-comp', 0, {
+      w: 3.55,
+      d: 3.1,
+      h: 2.2,
+      label: 'Composição Florença L 3,55×3,10m (Canary)',
+      modelId: 'florenca:cozinha-12p-l:canary',
+    });
+    const applyComp = vi.fn(() => true);
+    rerenderProp(
+      <Properties
+        shape={composicao}
+        close={vi.fn()}
+        apply={applyComp}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Angelin / Cinza' }));
+    expect(applyComp).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'fl-comp',
+      modelId: 'florenca:cozinha-12p-l:angelin',
+      label: 'Composição Florença L 3,55×3,10m (Angelin / Cinza)',
     }));
 
     // Modal da Cristaleira 65cm exibe o botão de ligar/desligar LEDs e salva o estado no item.

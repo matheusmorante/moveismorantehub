@@ -6,14 +6,15 @@ import {
 } from 'lucide-react';
 import { z } from 'zod';
 import {
-  buildFlorencaModelId, FLORENCA_FINISH_LIST, hasFlorencaLed, parseFlorencaModelId,
+  buildFlorencaModelId, FLORENCA_FINISH_LIST, getFlorencaFinishLabel, getFlorencaFinishNote,
+  getFlorencaFinishSwatch, hasFlorencaLed, parseFlorencaModelId,
 } from './florencaCatalog';
 import { getFloorMaterial, getWallMaterial, materialSwatchStyle } from './materials';
 import { openingDefaults, openingModel, openingModels, openingVariantSchema } from './openingCatalog';
 import { OpeningThumbnail } from './OpeningGallery';
 import {
-  defaultItemElevation, furniture, HEIGHT, isItemSnapEnabled, isStructuralKind, meters, names, round, WALL,
-  type Shape, type SurfaceSelection,
+  defaultItemElevation, furniture, HEIGHT, isItemSnapEnabled, isStructuralKind, meters, names, round, WALL, wallSideLabel,
+  type Shape, type SurfaceSelection, type WallSide,
 } from './plan';
 
 const snapOptions: readonly [boolean, string, string][] = [
@@ -82,12 +83,13 @@ const dimensionsSchema = z.object({
 const numberText = (n: number) => String(round(n)).replace('.', ',');
 
 export default function Properties({
-  shape, lockedByLayer = false, allowWallEdit = true, doorsOpen = false, doorConstrained = false, onToggleDoors,
+  shape, lockedByLayer = false, allowWallEdit = true, focusedWallSide, doorsOpen = false, doorConstrained = false, onToggleDoors,
   close, apply, remove, pickSurface,
 }: {
   shape: Shape;
   lockedByLayer?: boolean;
   allowWallEdit?: boolean;
+  focusedWallSide?: WallSide;
   doorsOpen?: boolean;
   doorConstrained?: boolean;
   onToggleDoors?: () => void;
@@ -184,10 +186,13 @@ export default function Properties({
       });
     }
     if (s.type === 'room') {
-      // Pisos/ambientes são fixos: permite alterar apenas nome e materiais (sem mover ou redimensionar).
+      // Posição do piso é fixa (x, y não mudam); medidas são ajustadas apenas pelos campos do modal.
       return apply({
         ...s,
         name: values.name!,
+        w: Math.max(0.5, values.w!),
+        d: Math.max(0.5, values.d!),
+        ceilingHeight: values.ceilingHeight ?? HEIGHT,
       });
     }
     return apply({
@@ -228,7 +233,7 @@ export default function Properties({
     {s.type === 'room' && <>
       <label>Nome do ambiente<input {...register('name')} maxLength={48} /></label>
       <p className="rp-room-meta" role="note">
-        Dimensões fixas: <strong>{meters(s.w)} × {meters(s.d)} m</strong> ({meters(s.w * s.d)} m²)
+        Posição do piso fixa (altere as medidas pelos campos abaixo).
       </p>
     </>}
 
@@ -266,13 +271,17 @@ export default function Properties({
       </label>
     </div>}
 
-    {(s.type === 'item' || s.type === 'wall' || s.type === 'opening') && (
+    {(s.type === 'room' || s.type === 'item' || s.type === 'wall' || s.type === 'opening') && (
       <div className="rp-row">
         <label>{s.type === 'wall' ? 'Comprimento' : 'Largura'} (m)<input inputMode="decimal" {...register('w')} /></label>
         {'d' in s && <label>Profundidade (m)<input inputMode="decimal" {...register('d')} /></label>}
         {s.type === 'wall' && <label>Espessura (m)<input inputMode="decimal" {...register('thickness')} /></label>}
         {s.type === 'opening' && <label>Altura (m)<input inputMode="decimal" {...register('h')} /></label>}
       </div>
+    )}
+
+    {s.type === 'room' && (
+      <label>Altura das paredes (m)<input inputMode="decimal" {...register('ceilingHeight')} /></label>
     )}
 
     {s.type === 'wall' && (
@@ -306,32 +315,39 @@ export default function Properties({
         if (!florenca) return null;
         return <div className="rp-snap-control">
           <span className="rp-snap-title">Acabamento Florença</span>
-          <div className="rp-scope" role="group" aria-label="Acabamento do módulo Florença">
-            {FLORENCA_FINISH_LIST.map(opt => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={florenca.finish === opt.id}
-                onClick={() => {
-                  const nextLabel = s.label
-                    ? s.label.replace(/\((Canary|Angelin)\)$/, `(${opt.shortName})`)
-                    : undefined;
-                  apply({
-                    ...s,
-                    modelId: buildFlorencaModelId(florenca.moduleId, opt.id),
-                    ...(nextLabel ? { label: nextLabel } : {}),
-                  });
-                }}
-              >
-                <span
-                  className="rp-florenca-dot"
-                  style={{ background: `linear-gradient(135deg, ${opt.woodHex} 50%, ${opt.doorHex} 50%)` }}
-                />
-                {opt.shortName}
-              </button>
-            ))}
+          <div
+            className={`rp-scope${florenca.module.aerial ? '' : ' rp-florenca-scope'}`}
+            role="group"
+            aria-label="Acabamento do módulo Florença"
+          >
+            {FLORENCA_FINISH_LIST.map(opt => {
+              const finishLabel = getFlorencaFinishLabel(florenca.module, opt.id);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={florenca.finish === opt.id}
+                  onClick={() => {
+                    const nextLabel = s.label
+                      ? s.label.replace(/\((Canary(?: \/ Off-White)?|Angelin(?: \/ Cinza)?)\)$/, `(${finishLabel})`)
+                      : undefined;
+                    apply({
+                      ...s,
+                      modelId: buildFlorencaModelId(florenca.moduleId, opt.id),
+                      ...(nextLabel ? { label: nextLabel } : {}),
+                    });
+                  }}
+                >
+                  <span
+                    className="rp-florenca-dot"
+                    style={{ background: getFlorencaFinishSwatch(florenca.module, opt.id) }}
+                  />
+                  <span>{finishLabel}</span>
+                </button>
+              );
+            })}
           </div>
-          <small>{florenca.palette.finishNote}</small>
+          <small>{getFlorencaFinishNote(florenca.module, florenca.finish)}</small>
           {hasFlorencaLed(s.modelId) && (() => {
             const ledOn = s.ledOn ?? true;
             return (
@@ -389,16 +405,30 @@ export default function Properties({
     {s.type === 'room' && (() => {
       const floorMat = getFloorMaterial(s.floorMaterial, s.name);
       const wallMat = getWallMaterial(s.wallMaterials?.['0']);
+      const focusedWallMat = focusedWallSide !== undefined
+        ? getWallMaterial(s.wallMaterials?.[String(focusedWallSide) as '0' | '1' | '2' | '3'])
+        : undefined;
       return <div className="rp-finish-actions">
         <button type="button" className="rp-finish-btn" onClick={() => pickSurface({ kind: 'floor', roomId: s.id })}>
           <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(floorMat)} />
           <span><small>Piso</small><strong>{floorMat.name}</strong></span>
           <PaintRoller />
         </button>
+        {allowWallEdit && focusedWallSide !== undefined && focusedWallMat && (
+          <button
+            type="button"
+            className="rp-finish-btn"
+            onClick={() => pickSurface({ kind: 'wall', shapeId: s.id, side: focusedWallSide })}
+          >
+            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(focusedWallMat)} />
+            <span><small>Parede {wallSideLabel(focusedWallSide)}</small><strong>{focusedWallMat.name}</strong></span>
+            <PaintRoller />
+          </button>
+        )}
         {allowWallEdit && (
           <button type="button" className="rp-finish-btn" onClick={() => pickSurface({ kind: 'room-walls', roomId: s.id })}>
             <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
-            <span><small>Paredes</small><strong>{wallMat.name}</strong></span>
+            <span><small>{focusedWallSide !== undefined ? 'Todas as paredes' : 'Paredes'}</small><strong>{wallMat.name}</strong></span>
             <PaintRoller />
           </button>
         )}

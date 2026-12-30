@@ -71,6 +71,8 @@ export function inferFurnitureKind(name: string, category = ''): Kind {
   if (/geladeira|refrigerador|freezer/.test(text)) return 'fridge';
   if (/cooktop/.test(text)) return 'cooktop';
   if (/depurador|suggar|sugar|coifa|exaustor/.test(text)) return 'rangeHood';
+  if (/micro.?ondas/.test(text)) return 'microwave';
+  if (/forno.*eletric|forno.*embut|\bforno\b/.test(text) && !/fogao|torre/.test(text)) return 'electricOven';
   if (/fogao|forno/.test(text)) return 'stove';
   if (/lava.?roupa|lavadora|maquina.*lavar/.test(text)) return 'washer';
   if (/tanque/.test(text)) return 'laundryTub';
@@ -78,6 +80,7 @@ export function inferFurnitureKind(name: string, category = ''): Kind {
   if (/chuveiro|box.*banheiro/.test(text)) return 'shower';
   if (/vaso.*sanitario|bacia.*sanitaria/.test(text)) return 'toilet';
   if (/gabinete.*banheiro|pia.*banheiro|lavatorio/.test(text)) return 'bathSink';
+  if (/(pia|tampo|cuba).*inox/.test(text)) return 'inoxSink';
   if (/pia|cuba/.test(text)) return 'sink';
   if (/tapete/.test(text)) return 'rug';
   if (/planta|vaso\b/.test(text)) return 'plant';

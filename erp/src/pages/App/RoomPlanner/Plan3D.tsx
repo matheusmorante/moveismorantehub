@@ -9,7 +9,7 @@ import { disposeFlorencaFinishes, isFlorencaWood } from './florencaFinishes';
 import { setOpeningOpenFactor } from './openingModels';
 import {
   along, attach, bounds, clamp, DEFAULT_ITEM_SNAP, edges, HEIGHT, isShapeLocked, isWallVisible, snapItemPosition,
-  type Item, type Opening, type PlanSettings, type Shape, type SurfaceSelection, type WallView,
+  type Item, type Opening, type PlanSettings, type Shape, type SurfaceSelection, type WallTarget, type WallView,
 } from './plan';
 import { openingDefaults } from './openingCatalog';
 import {
@@ -160,11 +160,11 @@ type SceneHandle = {
 };
 
 export default function Plan3D({
-  shapes, fullHeight, showItems, wallView, locks, selectedId, selectedSurface,
+  shapes, fullHeight, showItems, wallView, locks, selectedId, selectedSurface, selectedWallTarget,
   vrMode = false, eyeHeight = 1.65, vrTeleport,
   openDoorIds, allDoorsOpen = false, openDoorsCount = 0, florencaCount = 0,
   onToggleDoors, onToggleAllDoors, onConstrainedDoorsChange,
-  onSelectShape, onMoveShape, onChangeEyeHeight, onExitVr,
+  onSelectShape, onSelectWall, onMoveShape, onChangeEyeHeight, onExitVr,
 }: {
   shapes: Shape[];
   fullHeight: boolean;
@@ -173,6 +173,7 @@ export default function Plan3D({
   locks: PlanSettings['locks'];
   selectedId?: string;
   selectedSurface?: SurfaceSelection;
+  selectedWallTarget?: WallTarget;
   vrMode?: boolean;
   eyeHeight?: number;
   vrTeleport?: { roomId: string; seq: number };
@@ -184,6 +185,7 @@ export default function Plan3D({
   onToggleAllDoors?: () => void;
   onConstrainedDoorsChange?: (constrained: Record<string, boolean>) => void;
   onSelectShape: (id?: string) => void;
+  onSelectWall?: (target: WallTarget) => void;
   onMoveShape: (shape: Shape) => boolean | void;
   onChangeEyeHeight?: (height: number) => void;
   onExitVr?: () => void;
@@ -193,6 +195,7 @@ export default function Plan3D({
   const locksRef = useRef(locks);
   const selectedIdRef = useRef(selectedId);
   const selectRef = useRef(onSelectShape);
+  const selectWallRef = useRef(onSelectWall);
   const moveRef = useRef(onMoveShape);
   const changeEyeHeightRef = useRef(onChangeEyeHeight);
   const shapesRef = useRef(shapes);
@@ -233,6 +236,7 @@ export default function Plan3D({
   locksRef.current = locks;
   selectedIdRef.current = selectedId;
   selectRef.current = onSelectShape;
+  selectWallRef.current = onSelectWall;
   moveRef.current = onMoveShape;
   changeEyeHeightRef.current = onChangeEyeHeight;
   shapesRef.current = shapes;
@@ -611,6 +615,17 @@ export default function Plan3D({
         selectRef.current(undefined);
         return;
       }
+      if (surface.kind === 'wall') {
+        const nz = hit.face?.normal.z ?? 1;
+        const target = nz < -0.5
+          ? (surface.negTarget ?? surface.posTarget)
+          : (surface.posTarget ?? surface.negTarget);
+        if (target) {
+          if (selectWallRef.current) selectWallRef.current(target);
+          else selectRef.current(target.shapeId);
+        }
+        return;
+      }
       selectRef.current(
         surface.kind === 'item'
           ? surface.itemId
@@ -730,6 +745,7 @@ export default function Plan3D({
       showItems,
       vrMode ? undefined : selectedSurface,
       vrMode ? undefined : selectedId,
+      vrMode ? undefined : selectedWallTarget,
     );
     handle.model = built.model;
     handle.walls = built.walls;
@@ -798,7 +814,7 @@ export default function Plan3D({
     return () => {
       cancelled = true;
     };
-  }, [shapes, effectiveFullHeight, showItems, selectedSurface, selectedId, vrMode]);
+  }, [shapes, effectiveFullHeight, showItems, selectedSurface, selectedId, selectedWallTarget, vrMode]);
 
   // Transição entre modo orbital e modo Realidade Virtual (FPS) + loop de caminhada WASD.
   useEffect(() => {

@@ -529,6 +529,41 @@ export function FurnitureSymbol({ kind, modelId }: { kind: Kind; modelId?: strin
           <rect x="5" y="84" width="90" height="13" rx="2" fill="#94b0c2" fillOpacity="0.45" stroke="#475569" strokeWidth="1.4" />
           <path d="M34 90h32" stroke="#1e293b" strokeWidth="2.2" strokeLinecap="round" />
         </>;
+      case 'electricOven':
+        return <>
+          <rect x="2" y="2" width="96" height="90" rx="4" fill="#334155" stroke="#0f172a" strokeWidth="1.6" />
+          <rect x="6" y="8" width="88" height="72" rx="2" fill="#cbd5e1" fillOpacity="0.22" stroke="#94a3b8" strokeWidth="0.9" />
+          {/* Frente inox escovado + puxador frontal + painel direito */}
+          <rect x="3" y="84" width="73" height="12" rx="2" fill="#cbd5e1" stroke="#475569" strokeWidth="1.1" />
+          <rect x="10" y="92" width="58" height="5" rx="1.5" fill="#f8fafc" stroke="#475569" strokeWidth="0.9" />
+          <rect x="78" y="84" width="19" height="12" rx="2" fill="#1e293b" />
+          <rect x="82" y="87.5" width="11" height="4.5" rx="1" fill="#34d399" />
+        </>;
+      case 'microwave':
+        return <>
+          <rect x="2" y="4" width="96" height="86" rx="4" fill="#1e293b" stroke="#0b0f16" strokeWidth="1.6" />
+          <rect x="7" y="10" width="86" height="70" rx="2" fill="#334155" fillOpacity="0.65" stroke="#64748b" strokeWidth="0.9" />
+          {/* Frente vidro preto espelhado + painel direito com LED */}
+          <rect x="3" y="84" width="72" height="12" rx="2" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+          <rect x="77" y="84" width="20" height="12" rx="2" fill="#111827" stroke="#94a3b8" strokeWidth="0.8" />
+          <rect x="81" y="87.5" width="11" height="4.5" rx="1" fill="#34d399" />
+        </>;
+      case 'inoxSink':
+        return <>
+          {/* Tampo de aço inox com frontão traseiro */}
+          <rect x="1.5" y="1.5" width="97" height="97" rx="3" fill="#dce3ea" stroke="#52657a" strokeWidth="1.6" />
+          <rect x="2" y="2" width="96" height="8" rx="1" fill="#9fb0bd" stroke="#52657a" strokeWidth="0.9" />
+          {/* Escorredores laterais frisos simétricos */}
+          {[22, 32, 42, 52, 62, 72].map(y => (
+            <path key={y} d={`M7 ${y}H27M73 ${y}H93`} stroke="#7c8f9f" strokeWidth="1.4" strokeLinecap="round" />
+          ))}
+          {/* Cuba centralizada + ralo + torneira monocomando */}
+          <rect x="31" y="18" width="38" height="66" rx="5" fill="#9fb2c2" stroke="#475569" strokeWidth="1.5" />
+          <circle cx="50" cy="51" r="4.8" fill="#475569" stroke="#e2e8f0" strokeWidth="1.2" />
+          <circle cx="50" cy="11" r="3.6" fill="#f8fafc" stroke="#334155" strokeWidth="1.2" />
+          <path d="M50 11V29" stroke="#475569" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M50 11V29" stroke="#e2e8f0" strokeWidth="1.2" strokeLinecap="round" />
+        </>;
       case 'washer':
         return <>
           <rect x="2" y="2" width="96" height="94" rx="4" fill={ceramic} stroke="#52657a" strokeWidth="1.4" />

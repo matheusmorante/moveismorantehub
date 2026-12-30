@@ -1,8 +1,8 @@
-import type { Kind } from './plan';
+import type { Item, Kind, Point } from './plan';
 
 export type FlorencaFinish = 'canary' | 'angelin';
 
-export type FlorencaCategory = 'Aéreos' | 'Balcões' | 'Torres e Paneleiros' | 'Completa';
+export type FlorencaCategory = 'Aéreos' | 'Balcões' | 'Torres e Paneleiros' | 'Composição';
 
 export type FlorencaModuleId =
   | 'aereo-40'
@@ -49,20 +49,20 @@ export const FLORENCA_FINISHES: Record<FlorencaFinish, FlorencaFinishSpec> = {
     id: 'canary',
     name: 'Canary / Off-White',
     shortName: 'Canary',
-    finishNote: 'Madeira clara Canary + Off-White alto brilho',
-    wood: 0xaf967f,
-    woodDark: 0x866650,
-    woodLight: 0xd5bba3,
-    door: 0xeeece6,
+    finishNote: 'Madeira dourada Canary + Off-White alto brilho',
+    wood: 0x816d47,
+    woodDark: 0x675637,
+    woodLight: 0xa68f64,
+    door: 0xffd2bc,
     doorRoughness: 0.095,
     doorClearcoat: 1,
-    doorClearcoatRoughness: 0.055,
+    doorClearcoatRoughness: 0.05,
     foot: 0xaca173,
     glass: 0x53544b,
-    woodHex: '#af967f',
-    woodDarkHex: '#866650',
-    woodLightHex: '#d5bba3',
-    doorHex: '#eeece6',
+    woodHex: '#967f55',
+    woodDarkHex: '#766340',
+    woodLightHex: '#b29b71',
+    doorHex: '#eddfd7',
     footHex: '#aca173',
     glassHex: '#53544b',
   },
@@ -94,11 +94,40 @@ export const FLORENCA_FINISH_LIST: readonly FlorencaFinishSpec[] = [
   FLORENCA_FINISHES.angelin,
 ];
 
+/** Retorna o rótulo correto do acabamento: aéreos usam apenas Canary/Angelin; os demais usam Canary / Off-White e Angelin / Cinza. */
+export function getFlorencaFinishLabel(
+  mod: Pick<FlorencaModuleSpec, 'aerial'>,
+  finish: FlorencaFinish,
+): string {
+  const spec = FLORENCA_FINISHES[finish];
+  return mod.aerial ? spec.shortName : spec.name;
+}
+
+/** Retorna a descrição curta do acabamento coerente com o tipo de módulo (aéreo monocolor vs. módulo bicolor). */
+export function getFlorencaFinishNote(
+  mod: Pick<FlorencaModuleSpec, 'aerial'>,
+  finish: FlorencaFinish,
+): string {
+  if (mod.aerial) {
+    return finish === 'angelin' ? 'Marrom amadeirado Angelin' : 'Madeira dourada Canary';
+  }
+  return FLORENCA_FINISHES[finish].finishNote;
+}
+
+/** Retorna o background da bolinha de cor (sólida nos aéreos; dividida madeira/porta nos demais módulos). */
+export function getFlorencaFinishSwatch(
+  mod: Pick<FlorencaModuleSpec, 'aerial'>,
+  finish: FlorencaFinish,
+): string {
+  const spec = FLORENCA_FINISHES[finish];
+  return mod.aerial ? spec.woodHex : `linear-gradient(135deg, ${spec.woodHex} 50%, ${spec.doorHex} 50%)`;
+}
+
 export const FLORENCA_CATEGORIES: readonly FlorencaCategory[] = [
   'Aéreos',
   'Balcões',
   'Torres e Paneleiros',
-  'Completa',
+  'Composição',
 ];
 
 export type FlorencaModuleSpec = {
@@ -221,12 +250,12 @@ export const FLORENCA_MODULES: readonly FlorencaModuleSpec[] = [
     moduleId: 'balcao-pia-120',
     name: 'Balcão Pia 1,20m 2P 3G Florença',
     shortName: 'Balcão Pia 1,20m',
-    badge: 'Pia',
+    badge: 'Balcão',
     category: 'Balcões',
-    kind: 'sink',
+    kind: 'cabinet',
     w: 1.2,
     d: 0.53,
-    h: 0.9,
+    h: 0.874,
     elevation: 0,
     erpCodes: ['000217'],
   },
@@ -286,10 +315,10 @@ export const FLORENCA_MODULES: readonly FlorencaModuleSpec[] = [
   },
   {
     moduleId: 'cozinha-6p-320',
-    name: 'Cozinha Florença 6 Peças 3,20m',
-    shortName: 'Completa 3,20m',
-    badge: '6 Peças',
-    category: 'Completa',
+    name: 'Composição Florença 3,20m',
+    shortName: 'Composição 3,20m',
+    badge: 'Composição',
+    category: 'Composição',
     kind: 'cabinet',
     w: 3.2,
     d: 0.53,
@@ -299,10 +328,10 @@ export const FLORENCA_MODULES: readonly FlorencaModuleSpec[] = [
   },
   {
     moduleId: 'cozinha-12p-l',
-    name: 'Cozinha Florença Completa L 14 Peças (3,55×3,10m)',
-    shortName: 'Completa L 14P',
-    badge: '14 Peças',
-    category: 'Completa',
+    name: 'Composição Florença L 3,55×3,10m',
+    shortName: 'Composição L',
+    badge: 'Composição',
+    category: 'Composição',
     kind: 'cabinet',
     w: 3.55,
     d: 3.1,
@@ -361,6 +390,103 @@ export function isAerialFlorencaModel(modelId?: string): boolean {
 export function isFlorencaCompositionModel(modelId?: string): boolean {
   const id = parseFlorencaModelId(modelId)?.moduleId;
   return id === 'cozinha-6p-320' || id === 'cozinha-12p-l';
+}
+
+type CompositionEntry =
+  | { moduleId: FlorencaModuleId; x: number; z: number; rot?: number }
+  | { kind: Kind; label: string; x: number; z: number; rot?: number; w: number; d: number; h: number; elevation: number };
+
+const COMPOSITION_LAYOUTS: Record<'cozinha-6p-320' | 'cozinha-12p-l', readonly CompositionEntry[]> = {
+  // Composição linear 3,20 m (costas em z = -0,265 m; frente em +Z).
+  'cozinha-6p-320': [
+    { moduleId: 'paneleiro-vidro-50', x: -1.35, z: -0.265 + 0.52 / 2 },
+    { moduleId: 'balcao-pia-120', x: -0.5, z: 0 },
+    { kind: 'inoxSink', label: 'Pia inox 1,20m', x: -0.5, z: 0, w: 1.2, d: 0.53, h: 0.026, elevation: 0.874 },
+    { moduleId: 'aereo-120', x: -0.5, z: -0.265 + 0.32 / 2 },
+    { moduleId: 'balcao-cooktop-80', x: 0.5, z: 0 },
+    { kind: 'cooktop', label: 'Cooktop 5 bocas', x: 0.5, z: 0.008, w: 0.68, d: 0.45, h: 0.05, elevation: 0.9 },
+    { moduleId: 'aereo-basculante-80', x: 0.5, z: -0.265 + 0.32 / 2 },
+    { kind: 'rangeHood', label: 'Depurador / Suggar 80cm', x: 0.5, z: -0.265 + 0.44 / 2, w: 0.79, d: 0.44, h: 0.074, elevation: 1.786 },
+    { moduleId: 'torre-quente-70', x: 1.25, z: 0 },
+    { kind: 'electricOven', label: 'Forno elétrico', x: 1.25, z: 0.015, w: 0.604, d: 0.45, h: 0.285, elevation: 0.912 },
+    { kind: 'microwave', label: 'Micro-ondas', x: 1.25, z: 0.028, w: 0.58, d: 0.415, h: 0.265, elevation: 1.318 },
+  ],
+  // Composição em L 3,55 × 3,10 m (canto traseiro-direito em +1,775 / -1,55).
+  'cozinha-12p-l': [
+    // Parede de fundo (frentes voltadas para +Z)
+    { moduleId: 'cristaleira-65', x: -1.775 + 0.325, z: -1.55 + 0.53 / 2 },
+    { moduleId: 'paneleiro-vidro-50', x: -1.775 + 0.65 + 0.25, z: -1.55 + 0.52 / 2 },
+    { moduleId: 'balcao-pia-120', x: -1.775 + 0.65 + 0.5 + 0.6, z: -1.55 + 0.53 / 2 },
+    { kind: 'inoxSink', label: 'Pia inox 1,20m', x: -1.775 + 0.65 + 0.5 + 0.6, z: -1.55 + 0.53 / 2, w: 1.2, d: 0.53, h: 0.026, elevation: 0.874 },
+    { moduleId: 'aereo-120', x: -1.775 + 0.65 + 0.5 + 0.6, z: -1.55 + 0.32 / 2 },
+    { moduleId: 'balcao-40', x: -1.775 + 0.65 + 0.5 + 1.2 + 0.2, z: -1.55 + 0.53 / 2 },
+    { moduleId: 'aereo-40', x: -1.775 + 0.65 + 0.5 + 1.2 + 0.2, z: -1.55 + 0.325 / 2 },
+    // Cantos oblíquos 80×80 (rotação 90° -> rotation.y = -PI/2)
+    { moduleId: 'balcao-canto', x: 1.775 - 0.4, z: -1.55 + 0.4, rot: 90 },
+    { moduleId: 'aereo-canto', x: 1.775 - 0.4, z: -1.55 + 0.4, rot: 90 },
+    // Parede direita (rotação 90° -> frentes voltadas para -X)
+    { moduleId: 'balcao-cooktop-80', x: 1.775 - 0.53 / 2, z: -1.55 + 0.8 + 0.4, rot: 90 },
+    { moduleId: 'aereo-80', x: 1.775 - 0.32 / 2, z: -1.55 + 0.8 + 0.4, rot: 90 },
+    { moduleId: 'balcao-cooktop-80', x: 1.775 - 0.53 / 2, z: -1.55 + 0.8 + 0.8 + 0.4, rot: 90 },
+    { kind: 'cooktop', label: 'Cooktop 5 bocas', x: 1.775 - 0.53 / 2 - 0.008, z: -1.55 + 0.8 + 0.8 + 0.4, rot: 90, w: 0.68, d: 0.45, h: 0.05, elevation: 0.9 },
+    { moduleId: 'aereo-basculante-80', x: 1.775 - 0.32 / 2, z: -1.55 + 0.8 + 0.8 + 0.4, rot: 90 },
+    { kind: 'rangeHood', label: 'Depurador / Suggar 80cm', x: 1.775 - 0.44 / 2, z: -1.55 + 0.8 + 0.8 + 0.4, rot: 90, w: 0.79, d: 0.44, h: 0.074, elevation: 1.786 },
+    { moduleId: 'torre-quente-70', x: 1.775 - 0.53 / 2, z: -1.55 + 0.8 + 0.8 + 0.8 + 0.35, rot: 90 },
+    { kind: 'electricOven', label: 'Forno elétrico', x: 1.775 - 0.53 / 2 - 0.015, z: -1.55 + 0.8 + 0.8 + 0.8 + 0.35, rot: 90, w: 0.604, d: 0.45, h: 0.285, elevation: 0.912 },
+    { kind: 'microwave', label: 'Micro-ondas', x: 1.775 - 0.53 / 2 - 0.028, z: -1.55 + 0.8 + 0.8 + 0.8 + 0.35, rot: 90, w: 0.58, d: 0.415, h: 0.265, elevation: 1.318 },
+  ],
+};
+
+/** Expande uma Composição Florença em objetos independentes (módulos + pia inox + eletrodomésticos). */
+export function expandFlorencaComposition(
+  modelId: string,
+  anchor: Point,
+  makeId: () => string,
+  rotation = 0,
+): Item[] | null {
+  const parsed = parseFlorencaModelId(modelId);
+  if (!parsed || (parsed.moduleId !== 'cozinha-6p-320' && parsed.moduleId !== 'cozinha-12p-l')) return null;
+  const entries = COMPOSITION_LAYOUTS[parsed.moduleId];
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+
+  return entries.map((entry): Item => {
+    const x = r(anchor.x + entry.x * cos - entry.z * sin);
+    const y = r(anchor.y + entry.x * sin + entry.z * cos);
+    const itemRot = (((rotation + (entry.rot ?? 0)) % 360) + 360) % 360;
+    if ('moduleId' in entry) {
+      const mod = modulesById.get(entry.moduleId)!;
+      const finishLabel = getFlorencaFinishLabel(mod, parsed.finish);
+      return {
+        id: makeId(),
+        type: 'item',
+        kind: mod.kind,
+        x,
+        y,
+        w: mod.w,
+        d: mod.d,
+        h: mod.h,
+        rotation: itemRot,
+        label: `${mod.name} (${finishLabel})`,
+        modelId: buildFlorencaModelId(mod.moduleId, parsed.finish),
+      };
+    }
+    return {
+      id: makeId(),
+      type: 'item',
+      kind: entry.kind,
+      x,
+      y,
+      w: entry.w,
+      d: entry.d,
+      h: entry.h,
+      elevation: entry.elevation,
+      rotation: itemRot,
+      label: entry.label,
+    };
+  });
 }
 
 // Restaura dimensões moduladas reais em plantas antigas ou importadas com medidas desatualizadas
@@ -422,9 +548,9 @@ export function inferFlorencaProduct(name: string, code?: string): {
   if (!text.includes('florenca')) return null;
 
   let matched: FlorencaModuleId | null = null;
-  if (/14\s*pecas|12\s*pecas|9\s*pecas|10\s*pecas|completa.*\bl\b|3[,.]?55/.test(text)) {
+  if (/14\s*pecas|12\s*pecas|9\s*pecas|10\s*pecas|composicao.*\bl\b|completa.*\bl\b|3[,.]?55/.test(text)) {
     matched = 'cozinha-12p-l';
-  } else if (/6\s*pecas|completa|3[,.]?20\s*m|320\s*cm/.test(text)) {
+  } else if (/6\s*pecas|composicao|completa|3[,.]?20\s*m|320\s*cm/.test(text)) {
     matched = 'cozinha-6p-320';
   } else if (/torre\s*quente|forno.*micro|micro.*forno/.test(text)) {
     matched = 'torre-quente-70';

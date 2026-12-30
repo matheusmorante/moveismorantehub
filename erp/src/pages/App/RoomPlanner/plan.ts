@@ -32,6 +32,9 @@ export const furniture = {
   stove: ['Fogão', 0.65, 0.65, 'Cozinha'],
   cooktop: ['Cooktop 5 bocas', 0.68, 0.46, 'Cozinha'],
   rangeHood: ['Depurador / Suggar', 0.8, 0.48, 'Cozinha'],
+  electricOven: ['Forno elétrico', 0.6, 0.45, 'Cozinha'],
+  microwave: ['Micro-ondas', 0.58, 0.42, 'Cozinha'],
+  inoxSink: ['Pia inox', 1.2, 0.53, 'Cozinha'],
   sink: ['Pia', 1.2, 0.64, 'Cozinha'],
   washer: ['Máq. de lavar', 0.62, 0.64, 'Cozinha'],
   laundryTub: ['Tanque', 0.6, 0.55, 'Cozinha'],
@@ -146,7 +149,10 @@ export const area = (rooms: Room[]) => meters(rooms.reduce((sum, room) => sum + 
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
 
 export function defaultItemElevation(kind: Kind): number {
+  if (kind === 'inoxSink') return 0.874;
   if (kind === 'cooktop') return 0.9;
+  if (kind === 'electricOven') return 0.912;
+  if (kind === 'microwave') return 1.318;
   if (kind === 'rangeHood') return 1.786;
   return 0;
 }
@@ -683,7 +689,11 @@ export function snapItemPosition(
     }
   }
 
-  const preferCenter = item.kind === 'cooktop' || item.kind === 'rangeHood';
+  const preferCenter = item.kind === 'cooktop'
+    || item.kind === 'rangeHood'
+    || item.kind === 'electricOven'
+    || item.kind === 'microwave'
+    || item.kind === 'inoxSink';
   for (const s of shapes) {
     if (s.type !== 'item' || s.id === item.id) continue;
     const other = itemHalfExtents(s);
