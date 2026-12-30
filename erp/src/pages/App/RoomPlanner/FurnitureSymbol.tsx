@@ -17,13 +17,13 @@ function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
       return <>
         <rect x="2" y="2" width="96" height="96" rx="2" fill={wood} fillOpacity="0.68"
           stroke={woodDark} strokeWidth="2.2" strokeDasharray="7 4" />
-        <path d="M2 84H98" stroke={woodDark} strokeWidth="1.6" />
+        <rect x="3" y="88" width="94" height="8" fill={wood} fillOpacity="0.88" stroke={woodDark} strokeWidth="1.2" />
         {doors > 1 && Array.from({ length: doors - 1 }, (_, i) => {
           const x = ((i + 1) * 100) / doors;
-          return <path key={i} d={`M${x} 4V96`} stroke={woodDark} strokeDasharray="5 3" />;
+          return <path key={i} d={`M${x} 4V96`} stroke={woodDark} strokeWidth="1.6" strokeDasharray="5 3" />;
         })}
         {spec.moduleId === 'aereo-basculante-80' && (
-          <path d="M18 32L50 62L82 32" fill="none" stroke={woodDark} strokeWidth="1.8" />
+          <path d="M16 28L50 64L84 28" fill="none" stroke={woodDark} strokeWidth="1.8" />
         )}
       </>;
     }
@@ -59,13 +59,18 @@ function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
       return <>
         <rect x="1" y="1" width="98" height="98" rx="2" fill="#d3dbe2" />
         <rect x="1" y="1" width="98" height="9" fill="#9fb0bd" />
-        <rect x="15" y="16" width="38" height="62" rx="7" fill="#f3f6f8" stroke="#5b6d80" />
-        <circle cx="34" cy="46" r="4" fill="#64748b" />
-        <path d="M34 8V32" stroke="#334155" strokeWidth="2.4" />
+        <rect x="12" y="17" width="40" height="60" rx="6" fill="#eef3f7" stroke="#52657a" strokeWidth="1.6" />
+        <rect x="16" y="21" width="32" height="52" rx="4" fill="#dde6ee" stroke="#7c8f9f" strokeWidth="1" />
+        <circle cx="32" cy="45" r="4.5" fill="#94a3b8" stroke="#334155" strokeWidth="1.1" />
+        <circle cx="32" cy="11" r="3" fill="#475569" />
+        <path d="M26 11h6V34" fill="none" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
+        <rect x="58" y="18" width="36" height="58" rx="3" fill="#c6d0d9" stroke="#8595a4" strokeWidth="1" />
+        {[26, 35, 44, 53, 62, 70].map(y => (
+          <path key={y} d={`M62 ${y}h28`} stroke="#64748b" strokeWidth="1.2" />
+        ))}
         <rect x="2" y="88" width="64" height="10" fill={door} />
         <rect x="66" y="88" width="32" height="10" fill={door} />
-        <path d="M34 88V98M66 12V98M2 88H98" stroke={woodDark} strokeWidth="1.5" />
-        <path d="M72 24h20M72 44h20M72 64h20" stroke="#7c8b99" />
+        <path d="M34 88V98M66 88V98M2 88H98" stroke={woodDark} strokeWidth="1.5" />
       </>;
     case 'paneleiro-vidro-50':
       return <>
@@ -84,10 +89,12 @@ function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
     case 'torre-quente-70':
       return <>
         <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
-        <rect x="12" y="14" width="76" height="64" rx="3" fill="#232a33" stroke="#0f172a" />
-        <rect x="22" y="28" width="56" height="36" rx="2" fill="#473322" stroke="#d97706" strokeWidth="1.4" />
+        <rect x="10" y="12" width="80" height="66" rx="3" fill="#202630" stroke="#0f172a" />
+        <rect x="15" y="18" width="54" height="54" rx="2" fill="#5c4223" stroke="#cbd5e1" strokeWidth="1.4" />
+        <rect x="72" y="18" width="13" height="54" rx="1.5" fill="#111827" />
+        <rect x="75" y="24" width="7" height="8" fill="#34d399" />
         <rect x="2" y="86" width="96" height="12" fill={door} />
-        <path d="M50 86V98" stroke={woodDark} strokeWidth="1.5" />
+        <path d="M50 86V98M50 2V12" stroke={woodDark} strokeWidth="1.5" />
       </>;
     case 'cozinha-6p-320':
       return <>

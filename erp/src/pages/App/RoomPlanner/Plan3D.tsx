@@ -35,6 +35,35 @@ function disposeObject(root: THREE.Object3D) {
   }
 }
 
+function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xdce6f2);
+  const addPanel = (
+    color: number,
+    w: number,
+    h: number,
+    pos: [number, number, number],
+    rot: [number, number, number],
+  ) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+    );
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    envScene.add(mesh);
+  };
+  addPanel(0xffffff, 18, 18, [0, 9, 0], [Math.PI / 2, 0, 0]);
+  addPanel(0xfff4e2, 14, 10, [-9, 5, 8], [0, Math.PI / 4, 0]);
+  addPanel(0xe2eefc, 14, 10, [9, 5, -6], [0, -Math.PI * 0.65, 0]);
+  addPanel(0xc8bfb2, 22, 22, [0, -4, 0], [-Math.PI / 2, 0, 0]);
+  const target = pmrem.fromScene(envScene, 0.04);
+  disposeObject(envScene);
+  pmrem.dispose();
+  return target;
+}
+
 function isHierarchyVisible(object: THREE.Object3D) {
   let current: THREE.Object3D | null = object;
   while (current) {
@@ -189,6 +218,9 @@ export default function Plan3D({
     root.appendChild(canvas);
 
     const scene = new THREE.Scene();
+    const studioEnv = createStudioEnvironment(renderer);
+    scene.environment = studioEnv.texture;
+    scene.environmentIntensity = 0.45;
     const camera = new THREE.PerspectiveCamera(ORBIT_FOV, 1, 0.1, 200);
     const controls = new OrbitControls(camera, canvas);
     controls.maxPolarAngle = Math.PI * 0.485;
@@ -572,6 +604,8 @@ export default function Plan3D({
       controls.removeEventListener('change', handle.draw);
       controls.dispose();
       handleRef.current = null;
+      scene.environment = null;
+      studioEnv.dispose();
       disposeObject(scene);
       sun.shadow.dispose();
       renderer.dispose();
