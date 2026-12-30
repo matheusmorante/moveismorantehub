@@ -1016,12 +1016,15 @@ function addTorreQuente(
 
   // Proporções reais da Torre Quente:
   // - Base 0,14..0,90 m (tampo alinhado com os balcões)
-  // - Nicho inferior 0,90..1,29 m (39 cm) + divisória 1,29..1,31 m
-  // - Nicho superior 1,31..1,69 m (38 cm) — com os aéreos rentes no topo (2,20 m), a base dos aéreos (~1,59 m) fica em ~75% deste nicho!
-  // - Armário superior 1,69..2,20 m com portas passantes (20 mm) indo de 1,67 até 2,182 m
+  // - Nicho inferior 0,90..1,29 m (39 cm) + divisória 1,29..1,308 m
+  // - Nicho superior 1,308..1,699 m (39,1 cm) — base do aéreo 61 cm (1,59 m) fica em ~72–75% deste nicho!
+  // - Portas superiores com exatamente 50 cm de altura (1,679..2,179 m), passantes 20 mm abaixo de 1,699 m
   const counterTopY = 0.9;
   const midShelfY = 1.29;
-  const upperBoxY = 1.69;
+  const topDoorH = 0.5;
+  const upperPass = 0.02;
+  const topDoorY = h - capH - 0.003 - topDoorH; // 1,679 m -> altura exata de 50 cm
+  const upperBoxY = topDoorY + upperPass; // 1,699 m -> 20 mm de aba passante abaixo da base superior
 
   addFourFeet(g, mat, w, d);
 
@@ -1053,10 +1056,7 @@ function addTorreQuente(
   const microH = Math.min(0.265, upperBoxY - (midShelfY + board) - 0.095);
   addMicrowave(g, mat, microW, microH, bodyD - 0.095, midShelfY + board, zFront + 0.004);
 
-  // Armário superior da Torre: 2 portas passantes de 20 mm abaixo da base superior (1,67..2,182 m)
-  const upperPass = 0.02;
-  const topDoorY = upperBoxY - upperPass;
-  const topDoorH = h - capH - topDoorY - 0.003;
+  // Armário superior da Torre: 2 portas passantes de exatamente 50 cm (1,679..2,179 m)
   addUpperWoodDoors(g, mat, 2, w, topDoorH, 0, topDoorY, zFront + 0.002, false, upperPass);
 }
 
