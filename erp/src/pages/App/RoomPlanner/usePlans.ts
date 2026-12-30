@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useZodForm } from '../../../hooks/useZodForm';
 import { example } from './example';
-import { planSchema, type Plan } from './plan';
+import { planSchema, resolvePlanSettings, type Plan, type PlanSettings } from './plan';
+
+export type PlanSettingsPatch = Partial<Omit<PlanSettings, 'layers' | 'locks'>> & {
+  layers?: Partial<PlanSettings['layers']>;
+  locks?: Partial<PlanSettings['locks']>;
+};
 
 const projectSchema = z.object({ id: z.string().min(1), plan: planSchema });
 type Project = z.infer<typeof projectSchema>;
@@ -52,6 +57,18 @@ export function usePlans(owner: string, notify: (message: string) => void) {
   function update(next: Plan) {
     setProjects([{ ...current, plan: next }, ...projects.slice(1)]);
   }
+  function updateSettings(patch: PlanSettingsPatch) {
+    const currentSettings = resolvePlanSettings(plan.settings);
+    update({
+      ...plan,
+      settings: {
+        ...currentSettings,
+        ...patch,
+        layers: patch.layers ? { ...currentSettings.layers, ...patch.layers } : currentSettings.layers,
+        locks: patch.locks ? { ...currentSettings.locks, ...patch.locks } : currentSettings.locks,
+      },
+    });
+  }
   function commit(next: Plan) {
     const result = planSchema.safeParse(next);
     if (!result.success) {
@@ -67,7 +84,8 @@ export function usePlans(owner: string, notify: (message: string) => void) {
   function step(redo: boolean) {
     const list = redo ? future : past;
     if (!list.length) return;
-    update(list[list.length - 1]);
+    const target = list[list.length - 1];
+    update(plan.settings ? { ...target, settings: plan.settings } : { ...target, settings: undefined });
     setPast(redo ? [...past, plan] : past.slice(0, -1));
     setFuture(redo ? future.slice(0, -1) : [...future, plan]);
   }
@@ -93,5 +111,8 @@ export function usePlans(owner: string, notify: (message: string) => void) {
       notify('Arquivo inválido. Abra uma planta JSON de até 1 MB salva neste editor.');
     }
   }
-  return { plan, projects, saved, activate, commit, step, download, readFile, canUndo: !!past.length, canRedo: !!future.length };
+  return {
+    plan, projects, saved, activate, commit, updateSettings, step, download, readFile,
+    canUndo: !!past.length, canRedo: !!future.length,
+  };
 }

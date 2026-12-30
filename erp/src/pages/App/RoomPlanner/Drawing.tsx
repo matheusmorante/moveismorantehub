@@ -1,10 +1,13 @@
 import { Fragment } from 'react';
 import { FurnitureSymbol } from './FurnitureSymbol';
+import { getFloorMaterial, type MaterialOption } from './materials';
+import { getMaterialDataUrl } from './materialCanvas';
 import {
-  bounds, edges, locateOpenings, meters, WALL, type Cut, type Room, type Shape, type Item,
+  bounds, edges, isStructuralKind, locateOpenings, meters, WALL,
+  type Cut, type Guide, type Item, type Note, type Room, type Shape,
 } from './plan';
 
-export type Layers = { items: boolean; labels: boolean; dimensions: boolean; grid: boolean };
+export type Layers = { items: boolean; labels: boolean; dimensions: boolean; grid: boolean; annotations: boolean };
 
 function Dimension({ x, y, length, vertical = false, scale }: {
   x: number; y: number; length: number; vertical?: boolean; scale: number;
@@ -92,46 +95,104 @@ function RoomLabel({ room, items, scale }: { room: Room; items: Item[]; scale: n
 export default function Drawing({ shapes, selected, scale, layers }: {
   shapes: Shape[]; selected?: string; scale: number; layers: Layers;
 }) {
-  const rooms = shapes.filter(s => s.type === 'room');
-  const items = layers.items ? shapes.filter(s => s.type === 'item') : [];
+  const rooms = shapes.filter((s): s is Room => s.type === 'room');
+  const items = shapes
+    .filter((s): s is Item => s.type === 'item' && (layers.items || isStructuralKind(s.kind)))
+    .sort((a, b) => Number(b.kind === 'rug') - Number(a.kind === 'rug'));
+  const notes = layers.annotations ? shapes.filter((s): s is Note => s.type === 'note') : [];
+  const guides = layers.annotations ? shapes.filter((s): s is Guide => s.type === 'guide') : [];
+  const wallThicknessById = new Map(
+    shapes.filter(s => s.type === 'wall').map(s => [s.id, s.thickness ?? WALL]),
+  );
   const lines = edges(shapes);
   const cuts = locateOpenings(shapes, lines);
+  const floorPatterns = new Map<string, { mat: MaterialOption; url: string | null }>();
+  for (const r of rooms) {
+    const mat = getFloorMaterial(r.floorMaterial, r.name);
+    if (!floorPatterns.has(mat.id)) {
+      floorPatterns.set(mat.id, { mat, url: getMaterialDataUrl(mat) });
+    }
+  }
   return <>
     <defs>
-      <pattern id="rp-tiles" width=".55" height=".55" patternUnits="userSpaceOnUse">
-        <rect width=".55" height=".55" fill="#f0f4f7" />
-        <path d="M0 .55V0H.55" stroke="#dce4ea" strokeWidth=".018" fill="none" />
-      </pattern>
-      <pattern id="rp-wood" width="2.4" height=".54" patternUnits="userSpaceOnUse">
-        <rect width="2.4" height=".54" fill="#faf9f6" />
-        <path d="M0 0H2.4M0 .27H2.4M.1 0v.27M1.3 .27V.54" stroke="#e9e6e0" strokeWidth=".009" />
-      </pattern>
+      {Array.from(floorPatterns.values()).map(({ mat, url }) => {
+        if (!url) return null;
+        const [tileW, tileH] = mat.tileSize ?? [1.5, 1.5];
+        return (
+          <pattern key={mat.id} id={`rp-floor-${mat.id}`} width={tileW} height={tileH} patternUnits="userSpaceOnUse">
+            <image href={url} width={tileW} height={tileH} preserveAspectRatio="none" />
+          </pattern>
+        );
+      })}
     </defs>
-    {rooms.map(r => <g key={r.id} data-shape={r.id}>
-      <rect x={r.x} y={r.y} width={r.w} height={r.d}
-        fill={/cozinha|banheiro|lavanderia/i.test(r.name) ? 'url(#rp-tiles)' : 'url(#rp-wood)'} />
-      {selected === r.id && <rect x={r.x} y={r.y} width={r.w} height={r.d} fill="#2388ff" opacity=".12" />}
-    </g>)}
+    {rooms.map(r => {
+      const mat = getFloorMaterial(r.floorMaterial, r.name);
+      const entry = floorPatterns.get(mat.id);
+      return <g key={r.id} data-shape={r.id}>
+        <rect x={r.x} y={r.y} width={r.w} height={r.d}
+          fill={entry?.url ? `url(#rp-floor-${mat.id})` : mat.color} />
+        {selected === r.id && <rect x={r.x} y={r.y} width={r.w} height={r.d} fill="#2388ff" opacity=".16" />}
+      </g>;
+    })}
     {items.map(item => <g key={item.id} data-shape={item.id}
       transform={`translate(${item.x} ${item.y}) rotate(${item.rotation}) translate(${-item.w / 2} ${-item.d / 2})`}>
-      <rect x=".045" y=".055" width={item.w} height={item.d} rx=".05" fill="#233850" opacity={item.kind === 'plant' ? 0 : 0.12} />
+      {item.label && <title>{item.label}</title>}
+      <rect x=".045" y=".055" width={item.w} height={item.d} rx=".05" fill="#233850"
+        opacity={item.kind === 'plant' || item.kind === 'rug' ? 0 : 0.12} />
       <svg width={item.w} height={item.d} overflow="visible"><FurnitureSymbol kind={item.kind} /></svg>
       <rect width={item.w} height={item.d} fill="transparent"
         stroke={selected === item.id ? '#1476ed' : 'none'} strokeWidth={2 / scale} />
     </g>)}
-    {[...lines].sort((a, b) => Number(a.host === selected) - Number(b.host === selected)).map(l => (
-      <g key={l.host + '-' + l.side} data-shape={l.host}
-        transform={`translate(${l.x} ${l.y}) rotate(${l.angle * 180 / Math.PI})`}>
-        <rect x={-WALL / 2} y={-WALL / 2} width={l.length + WALL} height={WALL}
-          fill={l.host === selected ? '#1878ed' : '#2a384a'} />
-        <rect x={0} y={-0.14} width={l.length} height={0.28} fill="transparent" />
-      </g>
-    ))}
+    {[...lines].sort((a, b) => Number(a.host === selected) - Number(b.host === selected)).map(l => {
+      const thickness = wallThicknessById.get(l.host) ?? WALL;
+      return (
+        <g key={l.host + '-' + l.side} data-shape={l.host}
+          transform={`translate(${l.x} ${l.y}) rotate(${l.angle * 180 / Math.PI})`}>
+          <rect x={-thickness / 2} y={-thickness / 2} width={l.length + thickness} height={thickness}
+            fill={l.host === selected ? '#1878ed' : '#2a384a'} />
+          <rect x={0} y={-Math.max(0.14, thickness)} width={l.length} height={Math.max(0.28, thickness * 2)} fill="transparent" />
+        </g>
+      );
+    })}
     {cuts.map(cut => <OpeningSymbol key={cut.id} cut={cut} active={cut.id === selected} />)}
+    {guides.map(g => {
+      const length = Math.hypot(g.x2 - g.x, g.y2 - g.y);
+      const midX = (g.x + g.x2) / 2;
+      const midY = (g.y + g.y2) / 2;
+      const stroke = selected === g.id ? '#1476ed' : (g.color || '#2563eb');
+      const text = g.label ? `${g.label} (${meters(length)} m)` : `${meters(length)} m`;
+      return (
+        <g key={g.id} data-shape={g.id}>
+          <line x1={g.x} y1={g.y} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={14 / scale} />
+          <line x1={g.x} y1={g.y} x2={g.x2} y2={g.y2} stroke={stroke}
+            strokeWidth={(selected === g.id ? 2.2 : 1.6) / scale}
+            strokeDasharray={`${6 / scale} ${4 / scale}`} />
+          <circle cx={g.x} cy={g.y} r={3 / scale} fill={stroke} />
+          <circle cx={g.x2} cy={g.y2} r={3 / scale} fill={stroke} />
+          <g transform={`translate(${midX} ${midY}) scale(${1 / scale})`} pointerEvents="none">
+            <text y={-7} fontSize="11" fontWeight="650" textAnchor="middle" fill={stroke}
+              stroke="#ffffff" strokeWidth="4" paintOrder="stroke">{text}</text>
+          </g>
+        </g>
+      );
+    })}
+    {notes.map(note => {
+      const accent = selected === note.id ? '#1476ed' : (note.color || '#1e2f46');
+      const widthPx = Math.min(220, Math.max(64, note.text.length * 7.2 + 20));
+      return (
+        <g key={note.id} data-shape={note.id} transform={`translate(${note.x} ${note.y}) scale(${1 / scale})`}>
+          <rect x={-widthPx / 2} y={-14} width={widthPx} height={28} rx={6}
+            fill="#ffffffeb" stroke={accent} strokeWidth={selected === note.id ? 2 : 1.2} />
+          <text y={4} fontSize="12" fontWeight="600" textAnchor="middle" fill={accent}>
+            {note.text.length > 30 ? note.text.slice(0, 29) + '…' : note.text}
+          </text>
+        </g>
+      );
+    })}
     {layers.labels && rooms.map(r => <RoomLabel key={r.id} room={r} items={items} scale={scale} />)}
     {layers.dimensions && shapes.some(s => s.type === 'wall' || s.type === 'room') &&
       <Dimensions rooms={rooms} shapes={shapes} scale={scale} />}
-    {shapes.map(s => s.id === selected && (s.type === 'room' || s.type === 'wall') &&
+    {shapes.map(s => s.id === selected && (s.type === 'room' || s.type === 'wall' || s.type === 'guide') &&
       <Fragment key={s.id}>
         {(s.type === 'room' ? [{ x: s.x + s.w, y: s.y + s.d }] : [s, { x: s.x2, y: s.y2 }]).map((p, i) =>
           <circle key={i} data-handle={i} data-shape={s.id} cx={p.x} cy={p.y} r={6 / scale} fill="white"

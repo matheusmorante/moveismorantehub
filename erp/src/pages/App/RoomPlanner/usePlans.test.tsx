@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usePlans } from './usePlans';
 import { example } from './example';
+import { resolvePlanSettings } from './plan';
 
 afterEach(() => {
   cleanup();
@@ -56,5 +57,83 @@ describe('Rascunhos locais de ambientes', () => {
       expect(await result.current.readFile(bad)).toBeUndefined();
     });
     expect(notify).toHaveBeenCalledWith(expect.stringContaining('Arquivo inválido'));
+  });
+
+  it('persiste configurações de parede e camadas isoladamente por projeto sem desfazer no Ctrl+Z', async () => {
+    const notify = vi.fn();
+    const editor = renderHook(() => usePlans('operador-cfg', notify));
+    act(() => editor.result.current.updateSettings({
+      wallView: 'facing',
+      fullHeight: false,
+      layers: { grid: false, dimensions: false },
+    }));
+    act(() => editor.result.current.commit({ ...editor.result.current.plan, name: 'Projeto A' }));
+    act(() => editor.result.current.step(false));
+    expect(editor.result.current.plan.name).toBe(example.name);
+    expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
+      wallView: 'facing',
+      fullHeight: false,
+      layers: { items: true, labels: true, dimensions: false, grid: false, annotations: true },
+      locks: { structure: false, items: false, annotations: false },
+    });
+
+    await waitFor(() => expect(localStorage.getItem('morantehub:ambientes:v1:operador-cfg')).toContain('"wallView":"facing"'));
+
+    act(() => editor.result.current.activate({ id: 'projeto-b', plan: { ...example, name: 'Projeto B', shapes: [] } }));
+    expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
+      wallView: 'none',
+      fullHeight: true,
+      layers: { items: true, labels: true, dimensions: true, grid: true, annotations: true },
+      locks: { structure: false, items: false, annotations: false },
+    });
+    act(() => editor.result.current.updateSettings({ wallView: 'all', layers: { labels: false }, locks: { structure: true } }));
+    await waitFor(() => expect(localStorage.getItem('morantehub:ambientes:v1:operador-cfg')).toContain('"wallView":"all"'));
+    editor.unmount();
+
+    const reopened = renderHook(() => usePlans('operador-cfg', notify));
+    expect(reopened.result.current.plan.name).toBe('Projeto B');
+    expect(resolvePlanSettings(reopened.result.current.plan.settings)).toEqual({
+      wallView: 'all',
+      fullHeight: true,
+      layers: { items: true, labels: false, dimensions: true, grid: true, annotations: true },
+      locks: { structure: true, items: false, annotations: false },
+    });
+    const projectA = reopened.result.current.projects.find(p => p.id === 'example')!;
+    expect(resolvePlanSettings(projectA.plan.settings)).toEqual({
+      wallView: 'facing',
+      fullHeight: false,
+      layers: { items: true, labels: true, dimensions: false, grid: false, annotations: true },
+      locks: { structure: false, items: false, annotations: false },
+    });
+
+    await act(async () => {
+      const legacy = new File([JSON.stringify(example)], 'legado.json', { type: 'application/json' });
+      const parsedLegacy = await reopened.result.current.readFile(legacy);
+      expect(parsedLegacy?.settings).toBeUndefined();
+      const saved = new File([JSON.stringify(projectA.plan)], 'salvo.json', { type: 'application/json' });
+      const parsedSaved = await reopened.result.current.readFile(saved);
+      expect(parsedSaved?.settings).toEqual(projectA.plan.settings);
+    });
+  });
+
+  it('persiste materiais escolhidos de piso e parede apenas para o projeto correspondente', async () => {
+    const notify = vi.fn();
+    const editor = renderHook(() => usePlans('operador-mat', notify));
+    const room0 = editor.result.current.plan.shapes[0];
+    if (room0.type !== 'room') throw new Error('Esperava ambiente');
+    act(() => editor.result.current.commit({
+      ...editor.result.current.plan,
+      shapes: [
+        { ...room0, floorMaterial: 'piso-marmore-calacatta', wallMaterials: { '0': 'parede-ripado-freijo' } },
+        ...editor.result.current.plan.shapes.slice(1),
+      ],
+    }));
+    await waitFor(() => expect(localStorage.getItem('morantehub:ambientes:v1:operador-mat')).toContain('parede-ripado-freijo'));
+    editor.unmount();
+
+    const reopened = renderHook(() => usePlans('operador-mat', notify));
+    const savedRoom = reopened.result.current.plan.shapes[0];
+    expect(savedRoom.type === 'room' && savedRoom.floorMaterial).toBe('piso-marmore-calacatta');
+    expect(savedRoom.type === 'room' && savedRoom.wallMaterials?.['0']).toBe('parede-ripado-freijo');
   });
 });

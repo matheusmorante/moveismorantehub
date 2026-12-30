@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import MaterialPicker from './MaterialPicker';
+import Properties from './Properties';
+import Sidebar from './Sidebar';
+import { FurnitureSymbol } from './FurnitureSymbol';
+import { example } from './example';
+import { FLOOR_MATERIALS, WALL_MATERIALS } from './materials';
+import { createItem, furnitureKinds, kinds } from './plan';
+
+afterEach(cleanup);
+
+describe('Seletor de materiais de piso e parede', () => {
+  it('exibe mais de 50 opções de piso separadas por tópicos, filtra por tópico e aplica no escopo escolhido', () => {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <MaterialPicker
+        shapes={example.shapes}
+        selection={{ kind: 'floor', roomId: 'living' }}
+        onSelect={onSelect}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByText(/Piso — Sala de estar/i)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: `Todos (${FLOOR_MATERIALS.length})` })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /Mármore e Pedras/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Todos os ambientes' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mármore Carrara/i }));
+    expect(onSelect).toHaveBeenCalledWith('piso-marmore-carrara', 'all');
+  });
+
+  it('exibe mais de 50 opções de parede separadas por tópicos e permite aplicar só na parede clicada', () => {
+    const onSelect = vi.fn();
+    render(
+      <MaterialPicker
+        shapes={example.shapes}
+        selection={{ kind: 'wall', shapeId: 'living', side: 0 }}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Parede Norte — Sala de estar/i)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: `Todos (${WALL_MATERIALS.length})` })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /Tijolos e Pedras/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tijolinho Inglês/i }));
+    expect(onSelect).toHaveBeenCalledWith('parede-tijolinho-ingles', 'single');
+  });
+
+  it('organiza a barra lateral 2D em 5 categorias (Construir com Pilar/Escada, Móveis com busca, Materiais, Anotações e Camadas com bloqueio)', () => {
+    const onPickFloor = vi.fn();
+    const onPickWallMaterial = vi.fn();
+    const onPickProduct = vi.fn();
+    const toggleLock = vi.fn();
+    const choose = vi.fn();
+    render(
+      <Sidebar
+        open={false}
+        close={vi.fn()}
+        tool="select"
+        choose={choose}
+        layers={{ items: true, labels: true, dimensions: true, grid: true, annotations: true }}
+        toggle={vi.fn()}
+        locks={{ structure: false, items: false, annotations: false }}
+        toggleLock={toggleLock}
+        rooms={[]}
+        three={false}
+        fullHeight={true}
+        setFullHeight={vi.fn()}
+        wallView="none"
+        setWallView={vi.fn()}
+        onPickFloor={onPickFloor}
+        onPickWallMaterial={onPickWallMaterial}
+        onPickProduct={onPickProduct}
+      />,
+    );
+
+    // Começa em Construir (Parede, Ambiente, Pilar, Escada, Porta, Janela)
+    fireEvent.click(screen.getByRole('button', { name: 'Parede' }));
+    expect(choose).toHaveBeenCalledWith('wall');
+    fireEvent.click(screen.getByRole('button', { name: 'Pilar' }));
+    expect(choose).toHaveBeenCalledWith('pillar');
+    fireEvent.click(screen.getByRole('button', { name: 'Escada' }));
+    expect(choose).toHaveBeenCalledWith('stairs');
+
+    // Abre Móveis com busca e 3D Grátis
+    fireEvent.click(screen.getByRole('button', { name: 'Móveis' }));
+    expect(screen.getByRole('button', { name: `Todos (${furnitureKinds.length})` })).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('Pesquisar móveis'), { target: { value: 'Guarda' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guarda-roupa' }));
+    expect(choose).toHaveBeenCalledWith('wardrobe');
+
+    fireEvent.input(screen.getByLabelText('Pesquisar móveis'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('tab', { name: /3D Grátis/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sofás' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sofá Moderno 2 Lugares/i }));
+    expect(onPickProduct).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'sofa',
+      modelId: 'polyhaven:sofa_02',
+      w: 1.81,
+      d: 0.82,
+    }));
+
+    // Abre Materiais (60 pisos + 60 paredes)
+    fireEvent.click(screen.getByRole('button', { name: 'Materiais' }));
+    expect(screen.getByRole('button', { name: `Todos (${FLOOR_MATERIALS.length})` })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mármore e Pedras' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mármore Calacatta Ouro/i }));
+    expect(onPickFloor).toHaveBeenCalledWith('piso-marmore-calacatta');
+
+    fireEvent.click(screen.getByRole('tab', { name: `Paredes (${WALL_MATERIALS.length})` }));
+    fireEvent.click(screen.getByRole('button', { name: /Tijolos e Pedras/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tijolinho Inglês/i }));
+    expect(onPickWallMaterial).toHaveBeenCalledWith('parede-tijolinho-ingles');
+
+    // Abre Anotações
+    fireEvent.click(screen.getByRole('button', { name: 'Anotações' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Texto / Nota' }));
+    expect(choose).toHaveBeenCalledWith('note');
+    fireEvent.click(screen.getByRole('button', { name: 'Linha auxiliar' }));
+    expect(choose).toHaveBeenCalledWith('guide');
+
+    // Abre Camadas e trava Estrutura
+    fireEvent.click(screen.getByRole('button', { name: 'Camadas' }));
+    fireEvent.click(screen.getByRole('button', { name: /Travar estrutura e paredes/i }));
+    expect(toggleLock).toHaveBeenCalledWith('structure');
+
+    // Recolhe o painel contextual
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher painel' }));
+    expect(screen.queryByRole('button', { name: 'Recolher painel' })).toBeNull();
+
+    for (const kind of kinds) {
+      const { unmount } = render(<FurnitureSymbol kind={kind} />);
+      unmount();
+    }
+  });
+
+  it('mostra o controle de encaixe magnético ao selecionar um móvel, iniciando em Paredes (médio)', () => {
+    const apply = vi.fn(() => true);
+    const sofa = createItem('sofa', { x: 2, y: 2 }, 'sofa-1');
+    render(
+      <Properties
+        shape={sofa}
+        close={vi.fn()}
+        apply={apply}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Paredes' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Máximo' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Desligado' }).getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Máximo' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', snap: 'all' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desligado' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', snap: 'off' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Travar elemento' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', locked: true }));
+  });
+});

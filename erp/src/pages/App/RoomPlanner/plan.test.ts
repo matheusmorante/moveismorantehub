@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { example } from './example';
+import { inferFurnitureKind, mapErpProductRow, toMeters } from './erpProducts';
+import { FLOOR_MATERIALS, FLOOR_TOPICS, WALL_MATERIALS, WALL_TOPICS } from './materials';
 import {
-  area, attach, bounds, createItem, edges, locateOpenings, planSchema, removeShape,
-  replaceShape, WALL, wallPieces, type Opening, type Room, type Shape,
+  computeExternalModelFit, EXTERNAL_FURNITURE_MODELS, EXTERNAL_MODEL_CATEGORIES,
+  getExternalModel, parsePolyHavenAssetId, resolvePolyHavenUrl,
+} from './polyHavenCatalog';
+import {
+  applySurfaceMaterial, area, attach, bounds, createItem, DEFAULT_ITEM_SNAP, duplicateShape, edges,
+  furniture, furnitureCategories, furnitureKinds, HEIGHT, isShapeLocked, isStructuralKind,
+  isWallVisible, kinds, locateOpenings, planSchema, removeShape, replaceShape, snapItemPosition,
+  WALL, wallInwardNormal, wallPieces, wallSegments, wallTargetMaterialId,
+  type Opening, type Room, type Shape,
 } from './plan';
 
 const room: Room = { type: 'room', id: 'a', x: 0, y: 0, w: 5, d: 4, name: 'Sala' };
@@ -30,6 +39,8 @@ describe('Plantas e ambientes', () => {
   });
 
   it('abre uma passagem de 90 cm na parede compartilhada sem duplicar o trecho em 3D', () => {
+    expect(WALL).toBe(0.15);
+    expect(HEIGHT).toBe(2.4);
     const shapes = [room, neighbor, door];
     const lines = edges(shapes);
     const cuts = locateOpenings(shapes, lines);
@@ -77,5 +88,216 @@ describe('Plantas e ambientes', () => {
     expect(planSchema.safeParse({ ...example, version: 2 }).success).toBe(false);
     const item = createItem('sofa', { x: 0, y: 0 }, 'sofa');
     expect(planSchema.safeParse({ ...example, shapes: [{ ...item, kind: 'unknown' }] }).success).toBe(false);
+  });
+
+  it('controla a visibilidade das paredes conforme o modo escolhido e a posição da câmera', () => {
+    const rooms = [room, neighbor];
+    const north = wallInwardNormal({ x: -WALL / 2, y: 0, angle: 0, length: 10 + WALL }, rooms);
+    const south = wallInwardNormal({ x: -WALL / 2, y: 4, angle: 0, length: 10 + WALL }, rooms);
+    const west = wallInwardNormal({ x: 0, y: -WALL / 2, angle: Math.PI / 2, length: 4 + WALL }, rooms);
+    const east = wallInwardNormal({ x: 10, y: -WALL / 2, angle: Math.PI / 2, length: 4 + WALL }, rooms);
+    const shared = wallInwardNormal({ x: 5, y: 0, angle: Math.PI / 2, length: 4 }, rooms);
+    const cornerStub = wallInwardNormal({ x: 5 - 0.075, y: 0, angle: 0, length: 0.15 }, [room]);
+    expect(north!.x).toBeCloseTo(0);
+    expect(north!.y).toBeCloseTo(1);
+    expect(south!.x).toBeCloseTo(0);
+    expect(south!.y).toBeCloseTo(-1);
+    expect(west!.x).toBeCloseTo(1);
+    expect(west!.y).toBeCloseTo(0);
+    expect(east!.x).toBeCloseTo(-1);
+    expect(east!.y).toBeCloseTo(0);
+    expect(shared).toBeNull();
+    expect(cornerStub!.x).toBeCloseTo(0);
+    expect(cornerStub!.y).toBeCloseTo(1);
+
+    const southeast = { x: 0.35, y: 0.94 };
+    expect(isWallVisible('none', north, southeast)).toBe(false);
+    expect(isWallVisible('none', shared, southeast)).toBe(false);
+    expect(isWallVisible('all', south, southeast)).toBe(true);
+    expect(isWallVisible('facing', north, southeast)).toBe(true);
+    expect(isWallVisible('facing', west, southeast)).toBe(true);
+    expect(isWallVisible('facing', south, southeast)).toBe(false);
+    expect(isWallVisible('facing', east, southeast)).toBe(false);
+    expect(isWallVisible('facing', shared, southeast)).toBe(true);
+
+    const straightSouth = { x: 0, y: 10 };
+    expect(isWallVisible('facing', north, straightSouth)).toBe(true);
+    expect(isWallVisible('facing', west, straightSouth)).toBe(true);
+    expect(isWallVisible('facing', east, straightSouth)).toBe(true);
+    expect(isWallVisible('facing', south, straightSouth)).toBe(false);
+  });
+
+  it('oferece mais de 50 materiais para piso e parede agrupados por tópicos e aplica por superfície/escopo', () => {
+    expect(FLOOR_MATERIALS.length).toBeGreaterThan(50);
+    expect(WALL_MATERIALS.length).toBeGreaterThan(50);
+    expect(new Set(FLOOR_MATERIALS.map(m => m.id)).size).toBe(FLOOR_MATERIALS.length);
+    expect(new Set(WALL_MATERIALS.map(m => m.id)).size).toBe(WALL_MATERIALS.length);
+    expect(FLOOR_TOPICS.length).toBeGreaterThanOrEqual(5);
+    expect(WALL_TOPICS.length).toBeGreaterThanOrEqual(5);
+
+    const freeWall: Shape = { id: 'w1', type: 'wall', x: 0, y: 6, x2: 4, y2: 6 };
+    const base: Shape[] = [room, neighbor, freeWall];
+
+    const floorSingle = applySurfaceMaterial(base, { kind: 'floor', roomId: room.id }, 'piso-marmore-carrara', 'single');
+    expect((floorSingle[0] as Room).floorMaterial).toBe('piso-marmore-carrara');
+    expect((floorSingle[1] as Room).floorMaterial).toBeUndefined();
+
+    const floorAll = applySurfaceMaterial(base, { kind: 'floor', roomId: room.id }, 'piso-cimento-claro', 'all');
+    expect((floorAll[0] as Room).floorMaterial).toBe('piso-cimento-claro');
+    expect((floorAll[1] as Room).floorMaterial).toBe('piso-cimento-claro');
+
+    const wallSingle = applySurfaceMaterial(base, { kind: 'wall', shapeId: room.id, side: 1 }, 'parede-tijolinho-ingles', 'single');
+    expect(wallTargetMaterialId(wallSingle, { shapeId: room.id, side: 1 })).toBe('parede-tijolinho-ingles');
+    expect(wallTargetMaterialId(wallSingle, { shapeId: room.id, side: 0 })).toBeUndefined();
+    expect(wallTargetMaterialId(wallSingle, { shapeId: neighbor.id, side: 3 })).toBeUndefined();
+
+    const wallAll = applySurfaceMaterial(wallSingle, { kind: 'wall', shapeId: room.id, side: 1 }, 'parede-azul-petroleo', 'all');
+    expect(wallTargetMaterialId(wallAll, { shapeId: neighbor.id, side: 2 })).toBe('parede-azul-petroleo');
+    expect(wallTargetMaterialId(wallAll, { shapeId: 'w1', side: 0 })).toBe('parede-azul-petroleo');
+    expect(valid(wallAll)).toBe(true);
+
+    const segs = wallSegments([room, neighbor], edges([room, neighbor]), []);
+    const northSegs = segs.filter(s => Math.abs(s.y) < 0.01 && Math.abs(s.angle) < 0.01);
+    expect(northSegs).toHaveLength(2);
+    expect(northSegs.map(s => s.posTarget?.shapeId).sort()).toEqual(['a', 'b']);
+
+    const sharedSeg = segs.find(s => Math.abs(s.x - 5) < 0.01 && Math.abs(s.angle - Math.PI / 2) < 0.01)!;
+    expect(sharedSeg.posTarget).toEqual({ shapeId: 'a', side: 1 });
+    expect(sharedSeg.negTarget).toEqual({ shapeId: 'b', side: 3 });
+  });
+
+  it('cobre biblioteca expandida de móveis e converte produtos do ERP com medidas reais', () => {
+    expect(furnitureKinds.length).toBe(36);
+    expect(kinds.length).toBe(38);
+    for (const kind of kinds) {
+      if (isStructuralKind(kind)) expect(furniture[kind][3]).toBe('Estrutura');
+      else expect(furnitureCategories).toContain(furniture[kind][3]);
+      const item = createItem(kind, { x: 1, y: 1 }, 'id-' + kind);
+      expect(valid([item])).toBe(true);
+    }
+
+    expect(toMeters(240)).toBe(2.4);
+    expect(toMeters('95,5')).toBe(0.955);
+    expect(toMeters(undefined)).toBeUndefined();
+    expect(inferFurnitureKind('Guarda-Roupa 6 Portas Casal')).toBe('wardrobe');
+    expect(inferFurnitureKind('Sofá de Canto Retrátil 5 Lugares')).toBe('sofaL');
+    expect(inferFurnitureKind('Cômoda Sapateira 5 Gavetas')).toBe('dresser');
+    expect(inferFurnitureKind('Mesa de Jantar Redonda 4 Lugares')).toBe('roundTable');
+
+    const mapped = mapErpProductRow({
+      id: 'prod-1',
+      name: 'Guarda-Roupa Verona 6 Portas',
+      code: 'GR-001',
+      width: 240,
+      depth: 58,
+      height: 230,
+      category_details: { name: 'Guarda-Roupas' },
+    });
+    expect(mapped).toMatchObject({
+      kind: 'wardrobe',
+      w: 2.4,
+      d: 0.58,
+      h: 2.3,
+      hasRealMeasures: true,
+      code: 'GR-001',
+    });
+
+    const erpItem = createItem(mapped.kind, { x: 2, y: 2 }, 'erp-1', 0, mapped);
+    expect(valid([erpItem])).toBe(true);
+  });
+
+  it('aplica encaixe magnético por nível: padrão paredes (médio), máximo (paredes e objetos) e desligado', () => {
+    expect(DEFAULT_ITEM_SNAP).toBe('walls');
+    const bed = createItem('bed', { x: 2.5, y: 1.5 }, 'bed-1'); // w=1.65, d=2.1
+    const nightstand = createItem('nightstand', { x: 0.42, y: 0.38 }, 'ns-1'); // w=0.5, d=0.42 -> halfW=0.25, halfD=0.21
+    const shapes: Shape[] = [room, bed];
+
+    // Padrão ('walls'): encosta rente à face interna das paredes Norte (y=0+WALL/2) e Oeste (x=0+WALL/2)
+    const wallSnap = snapItemPosition(shapes, nightstand);
+    expect(wallSnap.x).toBeCloseTo(WALL / 2 + 0.25);
+    expect(wallSnap.y).toBeCloseTo(WALL / 2 + 0.21);
+    expect(wallSnap.guides).toEqual({ x: WALL / 2, y: WALL / 2 });
+
+    // Em 'walls', perto de outro móvel (longe de paredes) NÃO gruda no móvel
+    const nearBed = { ...nightstand, x: 2.5 + 1.65 / 2 + 0.25 + 0.12, y: 1.5 };
+    const wallsOnly = snapItemPosition(shapes, nearBed, 'walls');
+    expect(wallsOnly.guides.x).toBeUndefined();
+
+    // Em 'all' (Máximo), gruda lateralmente rente à cama sem sobrepor
+    const maxSnap = snapItemPosition(shapes, nearBed, 'all');
+    expect(maxSnap.x).toBeCloseTo(2.5 + 1.65 / 2 + 0.25);
+    expect(maxSnap.y).toBeCloseTo(1.5);
+    expect(maxSnap.guides.x).toBeCloseTo(2.5 + 1.65 / 2);
+
+    // Em 'off' (Desligado), mantém movimento livre (sem puxar para parede ou móvel)
+    const free = snapItemPosition(shapes, { ...nightstand, x: 0.423, y: 0.384 }, 'off');
+    expect(free).toEqual({ x: 0.42, y: 0.38, guides: {} });
+    expect(valid([room, { ...nightstand, snap: 'all' }])).toBe(true);
+  });
+
+  it('duplica móveis, paredes e ambientes sem gerar sobreposição inválida', () => {
+    const sofa = createItem('sofa', { x: 2, y: 2 }, 'sofa-1', 90, { label: 'Sofá Retrátil' });
+    const sofaCopy = duplicateShape([room, sofa], 'sofa-1', 'sofa-2');
+    expect(sofaCopy).toMatchObject({ id: 'sofa-2', x: 2.4, y: 2.4, rotation: 90, label: 'Sofá Retrátil' });
+
+    const roomCopy = duplicateShape([room, neighbor], room.id, 'room-copy');
+    expect(roomCopy?.type).toBe('room');
+    expect(valid([room, neighbor, roomCopy!])).toBe(true);
+
+    expect(duplicateShape([room, door], door.id, 'door-copy')).toBeNull();
+  });
+
+  it('valida os 84 modelos 3D CC0 do Poly Haven, mapeamento de texturas e normalização de escala', () => {
+    expect(EXTERNAL_FURNITURE_MODELS.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(EXTERNAL_FURNITURE_MODELS.map(m => m.modelId)).size).toBe(EXTERNAL_FURNITURE_MODELS.length);
+    for (const model of EXTERNAL_FURNITURE_MODELS) {
+      expect(EXTERNAL_MODEL_CATEGORIES).toContain(model.category);
+      expect(parsePolyHavenAssetId(model.modelId)).toBe(model.assetId);
+      const item = createItem(model.kind, { x: 2, y: 2 }, 'ext-' + model.assetId, 0, model);
+      expect(valid([item])).toBe(true);
+    }
+
+    const sofa = getExternalModel('polyhaven:sofa_02')!;
+    expect(sofa.name).toBe('Sofá Moderno 2 Lugares');
+    expect(parsePolyHavenAssetId('polyhaven:../invalido')).toBeNull();
+
+    const gltfUrl = 'https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sofa_02/sofa_02_1k.gltf';
+    const resolvedTex = resolvePolyHavenUrl(
+      'https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sofa_02/textures/sofa_02_diff_1k.jpg',
+      gltfUrl,
+      { 'textures/sofa_02_diff_1k.jpg': { url: 'https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_diff_1k.jpg' } },
+    );
+    expect(resolvedTex).toBe('https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_diff_1k.jpg');
+
+    const fit = computeExternalModelFit({ x: 0, y: -0.3, z: -1 }, { x: 2, y: 0.7, z: 0 }, { w: 1.8, d: 0.9, h: 0.8 })!;
+    expect(fit.scale[0]).toBeCloseTo(0.9);
+    expect(fit.scale[1]).toBeCloseTo(0.8);
+    expect(fit.scale[2]).toBeCloseTo(0.9);
+    // Base apoiada em y=0 e centro alinhado em x=0, z=0
+    expect(-0.3 * fit.scale[1] + fit.position[1]).toBeCloseTo(0);
+    expect(1 * fit.scale[0] + fit.position[0]).toBeCloseTo(0);
+    expect(-0.5 * fit.scale[2] + fit.position[2]).toBeCloseTo(0);
+  });
+
+  it('suporta Pilar, Escada, Anotações, propriedades avançadas e bloqueios por elemento ou camada', () => {
+    const pillar = createItem('pillar', { x: 1, y: 1 }, 'pil-1', 0, { h: 2.8 });
+    const stairs = createItem('stairs', { x: 3, y: 2 }, 'esc-1', 0, { h: 2.8 });
+    const customRoom: Room = { ...room, ceilingHeight: 2.8 };
+    const customWall: Shape = { id: 'w-esp', type: 'wall', x: 0, y: 6, x2: 3, y2: 6, thickness: 0.2, height: 2.8 };
+    const customWindow: Opening = {
+      type: 'opening', kind: 'window', id: 'win-1', host: customRoom.id,
+      side: 0, offset: 2.5, w: 1.5, flip: false, h: 1.1, sill: 1.0,
+    };
+    const note: Shape = { id: 'n-1', type: 'note', x: 2, y: 2, text: 'Ponto elétrico 220V', color: '#2563eb' };
+    const guide: Shape = { id: 'g-1', type: 'guide', x: 0, y: 0, x2: 2.5, y2: 0, label: 'Circulação', color: '#059669' };
+
+    expect(valid([customRoom, customWall, customWindow, pillar, stairs, note, guide])).toBe(true);
+    expect(duplicateShape([note], 'n-1', 'n-2')).toMatchObject({ id: 'n-2', text: 'Ponto elétrico 220V', x: 2.4, y: 2.4 });
+    expect(duplicateShape([guide], 'g-1', 'g-2')).toMatchObject({ id: 'g-2', x: 0.4, x2: 2.9 });
+
+    expect(isShapeLocked(customRoom, { structure: true, items: false, annotations: false })).toBe(true);
+    expect(isShapeLocked(pillar, { structure: true, items: false, annotations: false })).toBe(true);
+    expect(isShapeLocked(note, { structure: false, items: false, annotations: true })).toBe(true);
+    expect(isShapeLocked({ ...note, locked: true }, { structure: false, items: false, annotations: false })).toBe(true);
   });
 });
