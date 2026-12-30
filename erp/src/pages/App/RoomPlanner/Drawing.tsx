@@ -1,11 +1,13 @@
 import { Fragment } from 'react';
 import { isAerialFlorencaModel, parseFlorencaModelId } from './florencaCatalog';
 import { FurnitureSymbol } from './FurnitureSymbol';
+import { OpeningSymbol } from './OpeningSymbol';
 import { getFloorMaterial, type MaterialOption } from './materials';
 import { getMaterialDataUrl } from './materialCanvas';
+import { getTopDownCacheKey, useTopDownSnapshots } from './topDownSnapshot';
 import {
-  bounds, edges, isStructuralKind, locateOpenings, meters, WALL,
-  type Cut, type Guide, type Item, type Note, type Room, type Shape,
+  bounds, defaultItemElevation, edges, isStructuralKind, locateOpenings, meters, WALL,
+  type Guide, type Item, type Note, type Room, type Shape,
 } from './plan';
 
 export type Layers = { items: boolean; labels: boolean; dimensions: boolean; grid: boolean; annotations: boolean };
@@ -47,24 +49,6 @@ function Dimensions({ shapes, rooms, scale }: { shapes: Shape[]; rooms: Room[]; 
   </>;
 }
 
-function OpeningSymbol({ cut, active }: { cut: Cut; active: boolean }) {
-  const w = cut.w;
-  const half = w / 2;
-  return <g data-shape={cut.id} transform={`translate(${cut.x} ${cut.y}) rotate(${cut.angle * 180 / Math.PI + (cut.flip ? 180 : 0)})`}
-    stroke={active ? '#1476ed' : '#35485d'} strokeWidth={active ? 0.042 : 0.021} fill="none">
-    <rect x={-half} y={-WALL / 2 - 0.014} width={w} height={WALL + 0.028} stroke="none" fill="#f8fafc" />
-    {cut.kind === 'window' ? <>
-      <rect x={-half} y={-0.056} width={w} height={0.112} fill={active ? '#93c5fd' : '#d1eef9'} />
-      <path d={`M${-half} 0h${w}M0 -.056v.112`} />
-    </> : <>
-      <path d={`M${half} 0A${w} ${w} 0 0 1 ${-half} ${w}`} />
-      <rect x={-half} y={0} width={0.052} height={w} fill="#f5efe4" />
-      <path d={`M${half} -.09v.18M${-half} -.09v.18`} />
-    </>}
-    <rect x={-half} y={-0.17} width={w} height={0.34} fill="transparent" stroke="none" />
-  </g>;
-}
-
 function RoomLabel({ room, items, scale }: { room: Room; items: Item[]; scale: number }) {
   const font = Math.min(15, Math.max(10, scale * 0.32), scale * room.w / 4, scale * room.d / 2);
   if (font < 8) return null;
@@ -93,9 +77,18 @@ function RoomLabel({ room, items, scale }: { room: Room; items: Item[]; scale: n
   </g>;
 }
 
+function itemTopY(item: Item) {
+  const elev = item.elevation ?? defaultItemElevation(item.kind);
+  const h = item.h ?? parseFlorencaModelId(item.modelId)?.module.h ?? 0;
+  return elev + h;
+}
+
 function itemRenderOrder(item: Item) {
   if (item.kind === 'rug') return 0;
-  if (isAerialFlorencaModel(item.modelId)) return 2;
+  if (isAerialFlorencaModel(item.modelId) || item.kind === 'rangeHood') return 3;
+  const elev = item.elevation ?? defaultItemElevation(item.kind);
+  if (elev >= 1.3) return 3;
+  if (item.kind === 'cooktop' || elev > 0.05) return 2;
   return 1;
 }
 
@@ -103,9 +96,12 @@ export default function Drawing({ shapes, selected, scale, layers }: {
   shapes: Shape[]; selected?: string; scale: number; layers: Layers;
 }) {
   const rooms = shapes.filter((s): s is Room => s.type === 'room');
-  const items = shapes
+  const allItems = shapes
     .filter((s): s is Item => s.type === 'item' && (layers.items || isStructuralKind(s.kind)))
-    .sort((a, b) => itemRenderOrder(a) - itemRenderOrder(b));
+    .sort((a, b) => itemRenderOrder(a) - itemRenderOrder(b) || itemTopY(a) - itemTopY(b));
+  const items = allItems.filter(item => !isStructuralKind(item.kind));
+  const structuralItems = allItems.filter(item => isStructuralKind(item.kind));
+  const snapshots = useTopDownSnapshots(allItems);
   const notes = layers.annotations ? shapes.filter((s): s is Note => s.type === 'note') : [];
   const guides = layers.annotations ? shapes.filter((s): s is Guide => s.type === 'guide') : [];
   const wallThicknessById = new Map(
@@ -120,6 +116,71 @@ export default function Drawing({ shapes, selected, scale, layers }: {
       floorPatterns.set(mat.id, { mat, url: getMaterialDataUrl(mat) });
     }
   }
+  function renderItemNode(item: Item) {
+    const florenca = parseFlorencaModelId(item.modelId);
+    const snap = snapshots.get(getTopDownCacheKey(item));
+    const hasRendered3D = Boolean(snap?.baseUrl || snap?.overlayUrl);
+    const isOverlay = itemRenderOrder(item) === 3;
+    const hideShadow = isOverlay || item.kind === 'plant' || item.kind === 'rug'
+      || item.kind === 'cooktop' || item.kind === 'rangeHood' || Boolean(
+      florenca?.module.aerial || florenca?.module.corner || florenca?.moduleId === 'cozinha-12p-l',
+    );
+    const isSelected = selected === item.id;
+    const frontIndicatorSize = Math.min(0.11, item.w * 0.22, 10 / scale);
+    return <g key={item.id} data-shape={item.id}
+      transform={`translate(${item.x} ${item.y}) rotate(${item.rotation}) translate(${-item.w / 2} ${-item.d / 2})`}>
+      {item.label && <title>{item.label}</title>}
+      {!hideShadow && (
+        <rect x=".035" y=".045" width={item.w} height={item.d} rx=".04" fill="#18273a" opacity="0.14" />
+      )}
+      {hasRendered3D && snap ? (
+        <>
+          {snap.baseUrl && (
+            <image
+              href={snap.baseUrl}
+              x={snap.minX + item.w / 2}
+              y={snap.minZ + item.d / 2}
+              width={snap.width}
+              height={snap.depth}
+              preserveAspectRatio="none"
+              pointerEvents="none"
+            />
+          )}
+          {snap.overlayUrl && (
+            <image
+              href={snap.overlayUrl}
+              x={snap.minX + item.w / 2}
+              y={snap.minZ + item.d / 2}
+              width={snap.width}
+              height={snap.depth}
+              opacity="0.62"
+              preserveAspectRatio="none"
+              pointerEvents="none"
+            />
+          )}
+          {isOverlay && !isSelected && (
+            <rect width={item.w} height={item.d} fill="none"
+              stroke="#334155" strokeOpacity="0.55" strokeWidth={1.1 / scale}
+              strokeDasharray={`${5 / scale} ${3.5 / scale}`} pointerEvents="none" />
+          )}
+        </>
+      ) : (
+        <svg width={item.w} height={item.d} overflow="visible">
+          <FurnitureSymbol kind={item.kind} modelId={item.modelId} />
+        </svg>
+      )}
+      <rect width={item.w} height={item.d} fill="transparent"
+        stroke={isSelected ? '#1476ed' : 'none'} strokeWidth={2 / scale} />
+      {isSelected && (
+        <polygon
+          points={`${item.w / 2 - frontIndicatorSize},${item.d + 2 / scale} ${item.w / 2 + frontIndicatorSize},${item.d + 2 / scale} ${item.w / 2},${item.d + 2 / scale + frontIndicatorSize * 1.15}`}
+          fill="#1476ed"
+          pointerEvents="none"
+        />
+      )}
+    </g>;
+  }
+
   return <>
     <defs>
       {Array.from(floorPatterns.values()).map(({ mat, url }) => {
@@ -141,21 +202,7 @@ export default function Drawing({ shapes, selected, scale, layers }: {
         {selected === r.id && <rect x={r.x} y={r.y} width={r.w} height={r.d} fill="#2388ff" opacity=".16" />}
       </g>;
     })}
-    {items.map(item => {
-      const florenca = parseFlorencaModelId(item.modelId);
-      const hideShadow = item.kind === 'plant' || item.kind === 'rug' || Boolean(florenca?.module.aerial || florenca?.module.corner);
-      return <g key={item.id} data-shape={item.id}
-        transform={`translate(${item.x} ${item.y}) rotate(${item.rotation}) translate(${-item.w / 2} ${-item.d / 2})`}>
-        {item.label && <title>{item.label}</title>}
-        <rect x=".045" y=".055" width={item.w} height={item.d} rx=".05" fill="#233850"
-          opacity={hideShadow ? 0 : 0.12} />
-        <svg width={item.w} height={item.d} overflow="visible">
-          <FurnitureSymbol kind={item.kind} modelId={item.modelId} />
-        </svg>
-        <rect width={item.w} height={item.d} fill="transparent"
-          stroke={selected === item.id ? '#1476ed' : 'none'} strokeWidth={2 / scale} />
-      </g>;
-    })}
+    {items.map(renderItemNode)}
     {[...lines].sort((a, b) => Number(a.host === selected) - Number(b.host === selected)).map(l => {
       const thickness = wallThicknessById.get(l.host) ?? WALL;
       return (
@@ -167,7 +214,9 @@ export default function Drawing({ shapes, selected, scale, layers }: {
         </g>
       );
     })}
-    {cuts.map(cut => <OpeningSymbol key={cut.id} cut={cut} active={cut.id === selected} />)}
+    {structuralItems.map(renderItemNode)}
+    {cuts.map(cut => <OpeningSymbol key={cut.id} cut={cut} active={cut.id === selected}
+      thickness={wallThicknessById.get(cut.host) ?? WALL} />)}
     {guides.map(g => {
       const length = Math.hypot(g.x2 - g.x, g.y2 - g.y);
       const midX = (g.x + g.x2) / 2;
@@ -202,12 +251,12 @@ export default function Drawing({ shapes, selected, scale, layers }: {
         </g>
       );
     })}
-    {layers.labels && rooms.map(r => <RoomLabel key={r.id} room={r} items={items} scale={scale} />)}
+    {layers.labels && rooms.map(r => <RoomLabel key={r.id} room={r} items={allItems} scale={scale} />)}
     {layers.dimensions && shapes.some(s => s.type === 'wall' || s.type === 'room') &&
       <Dimensions rooms={rooms} shapes={shapes} scale={scale} />}
-    {shapes.map(s => s.id === selected && (s.type === 'room' || s.type === 'wall' || s.type === 'guide') &&
+    {shapes.map(s => s.id === selected && (s.type === 'wall' || s.type === 'guide') &&
       <Fragment key={s.id}>
-        {(s.type === 'room' ? [{ x: s.x + s.w, y: s.y + s.d }] : [s, { x: s.x2, y: s.y2 }]).map((p, i) =>
+        {[s, { x: s.x2, y: s.y2 }].map((p, i) =>
           <circle key={i} data-handle={i} data-shape={s.id} cx={p.x} cy={p.y} r={6 / scale} fill="white"
             stroke="#1579f4" strokeWidth={2 / scale} style={{ cursor: 'nwse-resize' }} />)}
       </Fragment>)}

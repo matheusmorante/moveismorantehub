@@ -24,7 +24,7 @@ export function useLayoutRoutes(): LayoutRoutesState {
     ['/templates/posts', '/marketing/posts', '/marketing'].includes(location.pathname);
 
   const isCustomerSupport = location.pathname.startsWith('/atendimento');
-  const isRoomPlanner = location.pathname === '/ambientes' || location.pathname === '/ambientes/';
+  const isRoomPlanner = location.pathname === '/ambientes' || location.pathname.startsWith('/ambientes/');
 
   const isProductsPage = location.pathname === '/products';
   const isAssistancePage = location.pathname === '/assistance-orders';

@@ -1,20 +1,22 @@
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import {
-  Box, Check, ChevronDown, Copy, DraftingCompass, Eye, EyeOff, FilePenLine, FolderOpen,
-  Glasses, Grid2X2, Hand, LayoutTemplate, Magnet, Menu, MousePointer2, PenLine, Plus, Redo2,
-  RotateCw, Ruler, Save, Scan, SquareDashed, Trash2, Undo2, User,
+  Box, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Download, DraftingCompass, Eye, EyeOff, FilePenLine,
+  FolderOpen, Glasses, Grid2X2, Hand, LayoutTemplate, Link2, Loader2, Magnet, Menu, MousePointer2, PenLine, Plus,
+  Redo2, RotateCw, Ruler, Save, Scan, SquareDashed, Trash2, Undo2, User, X,
 } from 'lucide-react';
-import type { ReactNode, RefObject } from 'react';
 import type { Layers } from './Drawing';
 import {
-  DEFAULT_ITEM_SNAP, meters, type ItemSnap, type Plan, type Shape, type Tool, type WallView,
+  isItemSnapEnabled, meters, type Plan, type Shape, type Tool, type WallView,
 } from './plan';
-
-type ProjectItem = { id: string; plan: Plan };
+import type { RoomPlannerProjectSummary } from './roomPlannerService';
+import type { SaveStatus } from './usePlans';
 
 type Props = {
   back?: ReactNode;
   plan: Plan;
-  projects: ProjectItem[];
+  activeProjectId: string | null;
+  projects: RoomPlannerProjectSummary[];
+  saveStatus: SaveStatus;
   menu: boolean;
   setMenu: (v: boolean) => void;
   projectMenuRef: RefObject<HTMLDivElement>;
@@ -23,8 +25,11 @@ type Props = {
   onRename: () => void;
   onNew: () => void;
   onOpenExample: () => void;
-  onOpenProject: (plan: Plan, id: string) => void;
+  onOpenProject: (id: string) => void;
+  onDeleteProject: (id: string) => void;
+  onCopyLink: () => void;
   onImportFile: (file: File) => void;
+  onSaveNow: () => void;
   onDownload: () => void;
   three: boolean;
   switchView: (three: boolean) => void;
@@ -48,26 +53,42 @@ type Props = {
   setWallView: (v: WallView) => void;
   fullHeight: boolean;
   setFullHeight: (v: boolean) => void;
-};
-
-const snapLabels: Record<ItemSnap, string> = {
-  off: 'Imã: Desligado',
-  walls: 'Imã: Paredes',
-  all: 'Imã: Máximo',
+  allDoorsOpen?: boolean;
+  openDoorsCount?: number;
+  florencaCount?: number;
+  hasFlorenca?: boolean;
+  onToggleAllDoors?: () => void;
 };
 
 export default function Toolbar({
-  back, plan, projects, menu, setMenu, projectMenuRef, pickerRef, openDrawer, onRename, onNew,
-  onOpenExample, onOpenProject, onImportFile, onDownload, three, switchView, vrMode, onSwitchVr,
+  back, plan, activeProjectId, projects, saveStatus, menu, setMenu, projectMenuRef, pickerRef, openDrawer, onRename, onNew,
+  onOpenExample, onOpenProject, onDeleteProject, onCopyLink, onImportFile, onSaveNow, onDownload, three, switchView, vrMode, onSwitchVr,
   eyeHeight, tool, choose,
   canUndo, canRedo, onHistory, selectedShape, selectedLocked, onDuplicate, onRotate, onDelete, onCycleSnap,
   layers, toggleLayer, wallView, setWallView, fullHeight, setFullHeight,
+  allDoorsOpen = false, openDoorsCount = 0, florencaCount = 0, hasFlorenca = false, onToggleAllDoors,
 }: Props) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!menu) setConfirmDeleteId(null);
+  }, [menu]);
+  const partialDoorsLabel = !allDoorsOpen && openDoorsCount > 0 && florencaCount > 1
+    ? ` (${openDoorsCount}/${florencaCount})`
+    : '';
   const canDuplicate = Boolean(selectedShape && selectedShape.type !== 'opening');
   const canRotate = selectedShape?.type === 'item';
-  const currentSnap: ItemSnap = selectedShape?.type === 'item'
-    ? (selectedShape.snap ?? DEFAULT_ITEM_SNAP)
-    : DEFAULT_ITEM_SNAP;
+  const snapEnabled = selectedShape?.type === 'item'
+    ? isItemSnapEnabled(selectedShape.snap)
+    : true;
+  const snapLabel = snapEnabled ? 'Imã: Ligado' : 'Imã: Desligado';
+  const saveBusy = saveStatus === 'loading' || saveStatus === 'saving';
+  const saveLabel = saveStatus === 'saving'
+    ? 'Salvando…'
+    : saveStatus === 'saved'
+      ? 'Salvo'
+      : saveStatus === 'error'
+        ? 'Tentar salvar'
+        : 'Salvar';
 
   return (
     <div className="rp-topbar">
@@ -76,29 +97,74 @@ export default function Toolbar({
           {back}
           <button type="button" className="rp-mobile" aria-label="Abrir painel" onClick={openDrawer}><Menu /></button>
           <div className="rp-mark"><DraftingCompass /></div>
-          <h1>Ambientes</h1>
+          <h1>Projetos</h1>
         </div>
         <div className="rp-project" ref={projectMenuRef}>
-          <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} title="Opções da planta">
+          <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} title="Opções do projeto">
             <span>{plan.name}</span><ChevronDown />
           </button>
           {menu && <div className="rp-menu">
-            <button type="button" onClick={() => { setMenu(false); onRename(); }}><FilePenLine /> Renomear planta</button>
-            <button type="button" onClick={() => { setMenu(false); pickerRef.current?.click(); }}><FolderOpen /> Abrir arquivo</button>
-            <button type="button" onClick={onOpenExample}><LayoutTemplate /> Abrir exemplo</button>
-            <h2>Neste navegador</h2>
-            {projects.map((p, i) => <button type="button" key={p.id} onClick={() => onOpenProject(p.plan, p.id)}>
-              {i ? <PenLine /> : <Check />}<span>{p.plan.name}</span>
-            </button>)}
+            <button type="button" onClick={() => { setMenu(false); onRename(); }}><FilePenLine /> Renomear projeto</button>
+            <button type="button" disabled={!activeProjectId} onClick={onCopyLink}><Link2 /> Copiar link do projeto</button>
+            <button type="button" onClick={() => { setMenu(false); pickerRef.current?.click(); }}><FolderOpen /> Importar JSON</button>
+            <button type="button" onClick={() => { setMenu(false); onDownload(); }}><Download /> Exportar JSON</button>
+            <button type="button" onClick={onOpenExample}><LayoutTemplate /> Novo a partir do exemplo</button>
+            <h2>Projetos salvos ({projects.length})</h2>
+            {projects.map(p => (
+              <div key={p.id} className="rp-menu-project-row">
+                <button
+                  type="button"
+                  className="rp-menu-project-open"
+                  onClick={() => onOpenProject(p.id)}
+                  aria-current={p.id === activeProjectId ? 'page' : undefined}
+                >
+                  {p.id === activeProjectId ? <Check /> : <PenLine />}
+                  <span>{p.name}</span>
+                </button>
+                {confirmDeleteId === p.id ? (
+                  <div className="rp-menu-confirm-group">
+                    <button
+                      type="button"
+                      className="rp-menu-confirm-del"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        setMenu(false);
+                        onDeleteProject(p.id);
+                      }}
+                    >
+                      Excluir
+                    </button>
+                    <button
+                      type="button"
+                      className="rp-menu-cancel-del"
+                      aria-label="Cancelar exclusão"
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="rp-menu-del"
+                    aria-label={`Excluir projeto ${p.name}`}
+                    title="Excluir projeto"
+                    onClick={() => setConfirmDeleteId(p.id)}
+                  >
+                    <Trash2 />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>}
-          <input ref={pickerRef} type="file" aria-label="Importar planta" accept=".json,application/json" hidden
+          <input ref={pickerRef} type="file" aria-label="Importar projeto" accept=".json,application/json" hidden
             onChange={e => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (file) onImportFile(file);
             }} />
         </div>
-        <div role="group" aria-label="Vista da planta" className="rp-modes">
+        <div role="group" aria-label="Vista do projeto" className="rp-modes">
           <button type="button" aria-pressed={!three} onClick={() => switchView(false)}><Grid2X2 /> 2D</button>
           <button type="button" aria-pressed={three && !vrMode} onClick={() => { switchView(true); onSwitchVr(false); }}>
             <Box /> 3D
@@ -110,11 +176,19 @@ export default function Toolbar({
           </button>
         </div>
         <div className="rp-actions">
-          <button type="button" className="rp-new" onClick={onNew} aria-label="Nova planta" title="Nova planta">
-            <Plus /><span>Nova planta</span>
+          <button type="button" className="rp-new" onClick={onNew} aria-label="Novo projeto" title="Novo projeto">
+            <Plus /><span>Novo projeto</span>
           </button>
-          <button type="button" className="rp-primary" onClick={onDownload} aria-label="Salvar" title="Salvar arquivo JSON (Ctrl+S)">
-            <Save /><span>Salvar</span>
+          <button
+            type="button"
+            className="rp-primary"
+            disabled={saveBusy}
+            onClick={onSaveNow}
+            aria-label="Salvar projeto"
+            title="Salvar projeto no banco de dados (Ctrl+S)"
+          >
+            {saveStatus === 'saving' ? <Loader2 className="rp-spin" /> : saveStatus === 'saved' ? <Check /> : <Save />}
+            <span>{saveLabel}</span>
           </button>
         </div>
       </header>
@@ -165,13 +239,13 @@ export default function Toolbar({
           <div className="rp-edit-group">
             <button
               type="button"
-              title={canRotate ? 'Alternar nível de encaixe magnético (Desligado / Paredes / Máximo)' : 'Selecione um móvel para alterar o encaixe magnético'}
+              title={canRotate ? 'Ligar ou desligar encaixe magnético' : 'Selecione um móvel para alterar o encaixe magnético'}
               aria-label="Encaixe magnético"
               disabled={!canRotate}
-              aria-pressed={canRotate && currentSnap !== 'off'}
+              aria-pressed={canRotate && snapEnabled}
               onClick={onCycleSnap}
             >
-              <Magnet /><span>{snapLabels[currentSnap]}</span>
+              <Magnet /><span>{snapLabel}</span>
             </button>
             <button type="button" title="Exibir ou ocultar grade" aria-label="Grade"
               aria-pressed={layers.grid} onClick={() => toggleLayer('grid')}>
@@ -187,13 +261,20 @@ export default function Toolbar({
             <button type="button" onClick={() => onSwitchVr(false)}>
               <Box /><span>Voltar ao 3D</span>
             </button>
+            {hasFlorenca && onToggleAllDoors && (
+              <button type="button" aria-pressed={allDoorsOpen} onClick={onToggleAllDoors}
+                title="Abrir ou fechar portas do ambiente e da Cozinha Florença (O)">
+                {allDoorsOpen ? <DoorClosed /> : <DoorOpen />}
+                <span>{allDoorsOpen ? 'Fechar portas' : `Abrir portas${partialDoorsLabel}`}</span>
+              </button>
+            )}
           </div>
           <span className="rp-sep" aria-hidden="true" />
           <div className="rp-edit-group rp-vr-bar-tip">
             <User />
             <span>Olhos: <strong>{meters(eyeHeight)} m</strong></span>
             <span className="rp-sep" aria-hidden="true" />
-            <span>WASD / Setas caminham · Mouse gira câmera · Shift corre · Q/E altura · Esc solta mouse</span>
+            <span>WASD / Setas caminham · Mouse gira câmera · Shift corre · Q/E altura · O portas · Esc solta mouse</span>
           </div>
         </> : <>
           <div className="rp-edit-group">
@@ -201,6 +282,13 @@ export default function Toolbar({
               onClick={() => onSwitchVr(true)}>
               <Glasses /><span>Passeio RV</span>
             </button>
+            {hasFlorenca && onToggleAllDoors && (
+              <button type="button" aria-pressed={allDoorsOpen} onClick={onToggleAllDoors}
+                title="Abrir ou fechar portas do ambiente e da Cozinha Florença">
+                {allDoorsOpen ? <DoorClosed /> : <DoorOpen />}
+                <span>{allDoorsOpen ? 'Fechar portas' : `Abrir portas${partialDoorsLabel}`}</span>
+              </button>
+            )}
           </div>
           <span className="rp-sep" aria-hidden="true" />
           <div className="rp-edit-group">
@@ -229,13 +317,13 @@ export default function Toolbar({
             </button>
             <button
               type="button"
-              title={canRotate ? 'Alternar nível de encaixe magnético (Desligado / Paredes / Máximo)' : 'Selecione um móvel para alterar o encaixe magnético'}
+              title={canRotate ? 'Ligar ou desligar encaixe magnético' : 'Selecione um móvel para alterar o encaixe magnético'}
               aria-label="Encaixe magnético"
               disabled={!canRotate}
-              aria-pressed={canRotate && currentSnap !== 'off'}
+              aria-pressed={canRotate && snapEnabled}
               onClick={onCycleSnap}
             >
-              <Magnet /><span>{snapLabels[currentSnap]}</span>
+              <Magnet /><span>{snapLabel}</span>
             </button>
           </div>
           <span className="rp-sep" aria-hidden="true" />

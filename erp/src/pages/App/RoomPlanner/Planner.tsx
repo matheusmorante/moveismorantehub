@@ -1,11 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, DraftingCompass, HardDrive, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CircleHelp, Cloud, CloudOff, DraftingCompass, Loader2, X } from 'lucide-react';
 import { getFloorMaterial, getWallMaterial } from './materials';
+import { parseFlorencaModelId } from './florencaCatalog';
+import { openingModel, type OpeningVariant } from './openingCatalog';
 import {
-  applySurfaceMaterial, area, bounds, createItem, DEFAULT_ITEM_SNAP, duplicateShape, furniture,
-  isShapeLocked, isStructuralKind, kinds, meters, newId, removeShape, replaceShape,
+  applySurfaceMaterial, area, bounds, createItem, duplicateShape, furniture,
+  isItemSnapEnabled, isShapeLocked, isStructuralKind, kinds, meters, newId, removeShape, replaceShape,
   resolvePlanSettings,
-  type Guide, type ItemPreset, type ItemSnap, type Kind, type Note, type Plan, type PlanSettings,
+  type Guide, type ItemPreset, type Kind, type Note, type Plan, type PlanSettings,
   type Shape, type SurfaceSelection, type Tool,
 } from './plan';
 import { example } from './example';
@@ -23,23 +25,22 @@ const shortcuts: Record<string, Tool> = {
 };
 const instructions = {
   select: 'Clique para editar ou arraste para mover. Role para ampliar.',
-  pan: 'Arraste a planta para mover a vista.',
+  pan: 'Arraste o projeto para mover a vista.',
   measure: 'Arraste ou clique em dois pontos para medir a distância livremente (Esc limpa).',
   room: 'Arraste de um canto ao outro para criar um ambiente.',
   wall: 'Arraste ou clique nos dois pontos da parede.',
-  door: 'Clique sobre a parede para inserir uma porta.',
-  window: 'Clique sobre a parede para inserir uma janela.',
-  note: 'Clique na planta para inserir uma anotação de texto.',
+  note: 'Clique no projeto para inserir uma anotação de texto.',
   guide: 'Arraste ou clique em dois pontos para criar uma linha auxiliar com medida.',
 };
-const snapOrder: readonly ItemSnap[] = ['walls', 'all', 'off'];
-const snapNotice: Record<ItemSnap, string> = {
-  off: 'Encaixe magnético desligado (movimento livre).',
-  walls: 'Encaixe magnético em Paredes (nível médio).',
-  all: 'Encaixe magnético no Máximo (paredes e objetos).',
-};
 
-export default function Planner({ owner, back }: { owner: string; back?: ReactNode }) {
+export default function Planner({
+  owner, projectId, onNavigateProject, back,
+}: {
+  owner: string;
+  projectId?: string;
+  onNavigateProject?: (id: string, opts?: { replace?: boolean }) => void;
+  back?: ReactNode;
+}) {
   const [message, setMessage] = useState('');
   const timer = useRef<number>();
   const notify = useCallback((text: string) => {
@@ -48,7 +49,11 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     timer.current = window.setTimeout(() => setMessage(''), 3800);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const { plan, projects, activate, saved, commit, updateSettings, step, canUndo, canRedo, download, readFile } = usePlans(owner, notify);
+  const {
+    activeId, plan, projects, loading, saveStatus,
+    selectProject, createProject, deleteProject, saveNow,
+    commit, updateSettings, step, canUndo, canRedo, download, readFile,
+  } = usePlans(owner, notify, { projectId, onNavigateProject });
   const settings = resolvePlanSettings(plan.settings);
   const [selected, select] = useState<string>();
   const [surface, setSurface] = useState<SurfaceSelection>();
@@ -57,27 +62,70 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
   const [wallBrush, setWallBrush] = useState<string>();
   const [three, setThree] = useState(false);
   const [vrMode, setVrMode] = useState(false);
+  const [constrainedDoors, setConstrainedDoors] = useState<Record<string, boolean>>({});
   const [vrTeleport, setVrTeleport] = useState<{ roomId: string; seq: number }>();
   const [tool, setTool] = useState<Tool>('select');
+  const [openingVariant, setOpeningVariant] = useState<OpeningVariant>();
   const [menu, setMenu] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [naming, setNaming] = useState<'new' | 'rename'>();
   const picker = useRef<HTMLInputElement>(null);
   const projectMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    select(undefined);
+    setSurface(undefined);
+    setConstrainedDoors({});
+    setVrTeleport(undefined);
+  }, [activeId]);
   const rooms = plan.shapes.filter(s => s.type === 'room');
+  const doorTargetIds = useMemo(
+    () => plan.shapes
+      .filter(s =>
+        (s.type === 'item' && Boolean(parseFlorencaModelId(s.modelId)))
+        || (s.type === 'opening' && s.kind === 'door'),
+      )
+      .map(s => s.id),
+    [plan.shapes],
+  );
+  const openDoorIds = settings.openDoors;
+  const hasFlorenca = doorTargetIds.length > 0;
+  const openDoorsCount = doorTargetIds.reduce((count, id) => count + (openDoorIds[id] ? 1 : 0), 0);
+  const allDoorsOpen = hasFlorenca && openDoorsCount === doorTargetIds.length;
   const annotations = plan.shapes.filter((s): s is Note | Guide => s.type === 'note' || s.type === 'guide');
+  const toggleDoorsForItem = useCallback((targetId: string) => {
+    const next: Record<string, boolean> = {};
+    for (const id of doorTargetIds) {
+      if (openDoorIds[id]) next[id] = true;
+    }
+    if (next[targetId]) delete next[targetId];
+    else next[targetId] = true;
+    updateSettings({ openDoors: next });
+  }, [doorTargetIds, openDoorIds, updateSettings]);
+  const toggleAllDoors = useCallback(() => {
+    if (!doorTargetIds.length) return;
+    const everyOpen = doorTargetIds.every(id => Boolean(openDoorIds[id]));
+    if (everyOpen) {
+      updateSettings({ openDoors: {} });
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const id of doorTargetIds) next[id] = true;
+    updateSettings({ openDoors: next });
+  }, [doorTargetIds, openDoorIds, updateSettings]);
   const shape = plan.shapes.find(s => s.id === selected);
   const selectedLocked = Boolean(shape && isShapeLocked(shape, settings.locks));
   const selectedLockedByLayer = Boolean(shape && !shape.locked && isShapeLocked(shape, settings.locks));
-  const hint = tool === 'floor' && floorBrush
+  const hint = tool === 'door' || tool === 'window'
+    ? `${tool === 'door' ? 'Porta' : 'Janela'} · ${openingModel(tool, openingVariant).name}. Clique na parede para inserir.`
+    : tool === 'floor' && floorBrush
     ? `Clique em um ambiente para aplicar o piso “${getFloorMaterial(floorBrush).name}”.`
     : tool === 'wall-paint' && wallBrush
       ? `Clique em uma parede ou ambiente para aplicar “${getWallMaterial(wallBrush).name}”.`
       : tool === 'product' && productPreset
-        ? `Clique na planta para posicionar “${productPreset.label || furniture[productPreset.kind][0]}”.`
+        ? `Clique no projeto para posicionar “${productPreset.label || furniture[productPreset.kind][0]}”.`
         : tool in instructions
           ? instructions[tool as keyof typeof instructions]
-          : `Clique na planta para posicionar o item “${furniture[tool as Kind][0]}”.`;
+          : `Clique no projeto para posicionar o item “${furniture[tool as Kind][0]}”.`;
 
   function insertItemIn3D(kind: Kind, extra?: Partial<ItemPreset>) {
     const firstRoom = rooms[0];
@@ -93,7 +141,7 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     }
   }
 
-  function choose(next: Tool) {
+  function choose(next: Tool, variant?: OpeningVariant) {
     if (three && kinds.includes(next as Kind)) {
       insertItemIn3D(next as Kind);
       setDrawer(false);
@@ -101,6 +149,7 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       return;
     }
     setTool(next);
+    setOpeningVariant(variant);
     if (next !== 'product') setProductPreset(undefined);
     if (next !== 'floor') setFloorBrush(undefined);
     if (next !== 'wall-paint') setWallBrush(undefined);
@@ -112,7 +161,8 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     }
     select(undefined);
     setSurface(undefined);
-    setDrawer(false);
+    // No celular, o primeiro toque abre a lista. A escolha do modelo libera a planta.
+    if (variant || (next !== 'door' && next !== 'window')) setDrawer(false);
     setMenu(false);
     setMessage('');
   }
@@ -188,8 +238,8 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     setMessage('');
     if (!next) setVrMode(false);
     if (next) {
-      // No 3D, paredes/aberturas não podem ser selecionadas nem editadas.
-      if (shape && (shape.type === 'wall' || shape.type === 'opening' || shape.type === 'note' || shape.type === 'guide')) {
+      // No 3D, paredes e anotações ficam restritas ao 2D; portas, janelas, estruturas e móveis seguem editáveis.
+      if (shape && (shape.type === 'wall' || shape.type === 'note' || shape.type === 'guide')) {
         select(undefined);
       }
       if (surface && surface.kind !== 'floor') setSurface(undefined);
@@ -219,18 +269,33 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     setThree(true);
     setVrMode(true);
   }
-  function open(next: Plan, id = newId()) {
-    if (id === projects[0].id) {
-      setMenu(false);
-      return;
-    }
-    activate({ id, plan: next });
+  async function openExistingProject(id: string) {
+    setMenu(false);
+    if (id === activeId) return;
+    await selectProject(id);
     switchView(false);
-    if (!next.shapes.length) choose('room');
+  }
+  async function createAndOpenProject(next: Plan) {
+    setMenu(false);
+    const created = await createProject(next);
+    if (!created) return;
+    switchView(false);
+    if (!created.plan.shapes.length) choose('room');
+  }
+  async function copyProjectLink() {
+    setMenu(false);
+    if (!activeId) return;
+    const url = `${window.location.origin}/ambientes/${activeId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      notify('Link do projeto copiado.');
+    } catch {
+      notify(`Link do projeto: ${url}`);
+    }
   }
   function apply(next: Shape) {
-    if (three && (next.type === 'wall' || next.type === 'opening')) {
-      notify('Paredes e aberturas podem ser editadas apenas no 2D.');
+    if (three && next.type === 'wall') {
+      notify('Paredes podem ser editadas apenas no 2D.');
       return false;
     }
     if (!commit({ ...plan, shapes: replaceShape(plan.shapes, next) })) return false;
@@ -265,9 +330,12 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
   }
   function cycleSnap() {
     if (shape?.type !== 'item') return;
-    const current = shape.snap ?? DEFAULT_ITEM_SNAP;
-    const next = snapOrder[(snapOrder.indexOf(current) + 1) % snapOrder.length];
-    if (apply({ ...shape, snap: next })) notify(snapNotice[next]);
+    const nextEnabled = !isItemSnapEnabled(shape.snap);
+    if (apply({ ...shape, snap: nextEnabled ? 'all' : 'off' })) {
+      notify(nextEnabled
+        ? 'Encaixe magnético ligado (paredes e objetos).'
+        : 'Encaixe magnético desligado (movimento livre).');
+    }
   }
   function remove() {
     if (!selected || !shape) return;
@@ -298,10 +366,10 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       if (!projectMenu.current?.contains(e.target as Node)) setMenu(false);
     }
     function keydown(e: KeyboardEvent) {
-      if (naming || (e.target as Element)?.matches?.('input, textarea, [contenteditable]')) return;
+      if (naming || (e.target as Element)?.matches?.('input, textarea, select, [contenteditable]')) return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
-        if (key === 's') { e.preventDefault(); void download(); return; }
+        if (key === 's') { e.preventDefault(); void saveNow(); return; }
         if (vrMode) return;
         if (key === 'z' || key === 'y') { e.preventDefault(); history(key === 'y' || e.shiftKey); }
         if (key === 'd') { e.preventDefault(); duplicate(); }
@@ -330,7 +398,9 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     <Toolbar
       back={back}
       plan={plan}
+      activeProjectId={activeId}
       projects={projects}
+      saveStatus={saveStatus}
       menu={menu}
       setMenu={setMenu}
       projectMenuRef={projectMenu}
@@ -338,12 +408,15 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       openDrawer={() => setDrawer(true)}
       onRename={() => setNaming('rename')}
       onNew={() => setNaming('new')}
-      onOpenExample={() => open(example)}
-      onOpenProject={(nextPlan, id) => open(nextPlan, id)}
+      onOpenExample={() => void createAndOpenProject({ ...example, name: 'Apartamento exemplo' })}
+      onOpenProject={id => void openExistingProject(id)}
+      onDeleteProject={id => void deleteProject(id)}
+      onCopyLink={() => void copyProjectLink()}
       onImportFile={async file => {
         const parsed = await readFile(file);
-        if (parsed) open(parsed);
+        if (parsed) await createAndOpenProject(parsed);
       }}
+      onSaveNow={() => void saveNow()}
       onDownload={() => void download()}
       three={three}
       switchView={switchView}
@@ -367,6 +440,11 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       setWallView={wallView => updateSettings({ wallView })}
       fullHeight={settings.fullHeight}
       setFullHeight={fullHeight => updateSettings({ fullHeight })}
+      allDoorsOpen={allDoorsOpen}
+      openDoorsCount={openDoorsCount}
+      florencaCount={doorTargetIds.length}
+      hasFlorenca={hasFlorenca}
+      onToggleAllDoors={toggleAllDoors}
     />
 
     <div className="rp-body">
@@ -374,6 +452,7 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
         open={drawer}
         close={() => setDrawer(false)}
         tool={tool}
+        openingVariant={openingVariant}
         choose={choose}
         layers={settings.layers}
         toggle={toggleLayer}
@@ -402,7 +481,7 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
             notify(`Posicionado em “${target.name}”.`);
             return;
           }
-          if (three && target && (target.type === 'wall' || target.type === 'opening')) return;
+          if (three && target && target.type === 'wall') return;
           setSurface(undefined);
           select(shapeId);
         }}
@@ -413,27 +492,42 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       />
       <div className="rp-main">
         <div className="rp-board">
-          <div className="rp-plan" hidden={three}>
-            <Plan2D key={projects[0].id} shapes={plan.shapes} layers={settings.layers} locks={settings.locks}
-              tool={tool} selected={selected} productPreset={productPreset} floorBrush={floorBrush}
-              wallBrush={wallBrush} select={id => { select(id); setSurface(undefined); }} apply={apply}
-              paintFloor={paintFloor} paintWall={paintWall} notify={notify} hint={hint} />
-          </div>
-          {three && !!plan.shapes.length && <Suspense fallback={<div className="rp-empty">Preparando a maquete…</div>}>
-            <Plan3D key={projects[0].id} shapes={plan.shapes} fullHeight={settings.fullHeight}
+          {(!loading || activeId) && (
+            <div className="rp-plan" hidden={three}>
+              <Plan2D key={activeId ?? 'initial'} shapes={plan.shapes} layers={settings.layers} locks={settings.locks}
+                tool={tool} selected={selected} productPreset={productPreset} openingVariant={openingVariant} floorBrush={floorBrush}
+                wallBrush={wallBrush} select={id => { select(id); setSurface(undefined); }} apply={apply}
+                paintFloor={paintFloor} paintWall={paintWall} notify={notify} hint={hint} />
+            </div>
+          )}
+          {three && (!loading || activeId) && !!plan.shapes.length && <Suspense fallback={<div className="rp-empty">Preparando a maquete…</div>}>
+            <Plan3D key={activeId ?? 'initial'} shapes={plan.shapes} fullHeight={settings.fullHeight}
               showItems={settings.layers.items} wallView={settings.wallView}
               locks={settings.locks} selectedId={selected} selectedSurface={surface}
               vrMode={vrMode} eyeHeight={settings.eyeHeight} vrTeleport={vrTeleport}
+              openDoorIds={openDoorIds} allDoorsOpen={allDoorsOpen}
+              openDoorsCount={openDoorsCount} florencaCount={doorTargetIds.length}
+              onToggleDoors={toggleDoorsForItem} onToggleAllDoors={toggleAllDoors}
+              onConstrainedDoorsChange={setConstrainedDoors}
               onChangeEyeHeight={eyeHeight => updateSettings({ eyeHeight })}
               onExitVr={() => setVrMode(false)}
               onSelectShape={id => { setSurface(undefined); select(id); }}
               onMoveShape={next => {
-                if (!commit({ ...plan, shapes: replaceShape(plan.shapes, next) })) return;
-                select(next.id);
+                const ok = commit({ ...plan, shapes: replaceShape(plan.shapes, next) });
+                if (ok) select(next.id);
+                return ok;
               }} />
           </Suspense>}
-          {shape && !surface && !vrMode && (!three || (shape.type !== 'wall' && shape.type !== 'opening' && shape.type !== 'note' && shape.type !== 'guide')) && (
+          {shape && !surface && !vrMode && (!three || (shape.type !== 'wall' && shape.type !== 'note' && shape.type !== 'guide')) && (
             <Properties key={JSON.stringify(shape)} shape={shape} allowWallEdit={!three}
+              doorsOpen={Boolean(openDoorIds[shape.id])}
+              doorConstrained={Boolean(constrainedDoors[shape.id])}
+              onToggleDoors={three && (
+                (shape.type === 'item' && Boolean(parseFlorencaModelId(shape.modelId)))
+                || (shape.type === 'opening' && shape.kind === 'door')
+              )
+                ? () => toggleDoorsForItem(shape.id)
+                : undefined}
               lockedByLayer={selectedLockedByLayer} close={() => select(undefined)}
               apply={apply} remove={remove}
               pickSurface={next => {
@@ -443,15 +537,22 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
           )}
           {surface && !vrMode && (!three || surface.kind === 'floor') && <MaterialPicker shapes={plan.shapes} selection={surface}
             onSelect={applyMaterial} onClose={() => setSurface(undefined)} />}
-          {three && !plan.shapes.length && <div className="rp-empty">
+          {three && !loading && !plan.shapes.length && <div className="rp-empty">
             <DraftingCompass />
-            <strong>A planta está vazia</strong>
+            <strong>O projeto está vazio</strong>
             <button type="button" className="rp-primary" onClick={() => { switchView(false); choose('room'); }}>Criar ambiente em 2D</button>
+          </div>}
+          {loading && <div className="rp-loading" role="status" aria-live="polite">
+            <Loader2 className="rp-spin" />
+            <span>Carregando projeto…</span>
           </div>}
           {message && <div className="rp-notice" role="status">{message}
             <button type="button" aria-label="Fechar aviso" onClick={() => setMessage('')}><X /></button>
           </div>}
-          {!saved && <div className="rp-warning" role="alert">Não foi possível salvar neste navegador. Use Salvar para baixar o arquivo.</div>}
+          {saveStatus === 'error' && <div className="rp-warning" role="alert">
+            <span>Não foi possível sincronizar este projeto com o banco de dados.</span>
+            <button type="button" onClick={() => void saveNow()}>Tentar novamente</button>
+          </div>}
           <div className="rp-metrics">
             <strong>{area(rooms)} m²</strong><span>{rooms.length} {rooms.length === 1 ? 'ambiente' : 'ambientes'}</span>
           </div>
@@ -460,17 +561,31 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
           <span><CircleHelp /> {vrMode
             ? `Modo Realidade Virtual (olhos a ${meters(settings.eyeHeight)} m): WASD ou Setas caminham, mouse gira a câmera, Shift corre, Q/E ajusta altura e Esc libera o mouse.`
             : three
-              ? 'Clique em pisos e móveis para editar e arrastar. Paredes são editadas apenas no 2D.'
+              ? 'Clique em pisos para trocar nome/material (fixos) e em móveis, portas ou janelas para editar e arrastar. Paredes são editadas apenas no 2D.'
               : hint}</span>
-          {saved && <span><HardDrive /> Salvo neste navegador</span>}
+          <span className={`rp-save-status rp-save-${saveStatus}`}>
+            {saveStatus === 'loading'
+              ? <><Loader2 className="rp-spin" /> Carregando projeto…</>
+              : saveStatus === 'saving'
+                ? <><Loader2 className="rp-spin" /> Salvando no banco…</>
+                : saveStatus === 'error'
+                  ? <><CloudOff /> Erro ao salvar no banco</>
+                  : saveStatus === 'dirty'
+                    ? <><Cloud /> Alterações pendentes…</>
+                    : <><Cloud /> Salvo no banco</>}
+          </span>
         </footer>
       </div>
     </div>
     {naming && <ProjectName name={naming === 'rename' ? plan.name : undefined} onClose={() => setNaming(undefined)}
       onSave={name => {
-        if (naming === 'new') open({ name, version: 1, shapes: [] });
-        else commit({ ...plan, name });
+        const mode = naming;
         setNaming(undefined);
+        if (mode === 'new') {
+          void createAndOpenProject({ name, version: 1, shapes: [] });
+        } else if (commit({ ...plan, name })) {
+          void saveNow();
+        }
       }} />}
   </div>;
 }

@@ -179,14 +179,21 @@ describe('Plantas e ambientes', () => {
   });
 
   it('cobre biblioteca expandida de móveis e converte produtos do ERP com medidas reais', () => {
-    expect(furnitureKinds.length).toBe(36);
-    expect(kinds.length).toBe(38);
+    expect(furnitureKinds.length).toBe(38);
+    expect(kinds.length).toBe(40);
     for (const kind of kinds) {
       if (isStructuralKind(kind)) expect(furniture[kind][3]).toBe('Estrutura');
       else expect(furnitureCategories).toContain(furniture[kind][3]);
       const item = createItem(kind, { x: 1, y: 1 }, 'id-' + kind);
       expect(valid([item])).toBe(true);
     }
+
+    const standaloneCooktop = createItem('cooktop', { x: 2, y: 2 }, 'ck-1');
+    const standaloneHood = createItem('rangeHood', { x: 2, y: 2 }, 'hd-1');
+    expect(standaloneCooktop.elevation).toBeCloseTo(0.9);
+    expect(standaloneHood.elevation).toBeCloseTo(1.786);
+    expect(standaloneCooktop.modelId).toBeUndefined();
+    expect(standaloneHood.modelId).toBeUndefined();
 
     expect(toMeters(240)).toBe(2.4);
     expect(toMeters('95,5')).toBe(0.955);
@@ -195,6 +202,8 @@ describe('Plantas e ambientes', () => {
     expect(inferFurnitureKind('Sofá de Canto Retrátil 5 Lugares')).toBe('sofaL');
     expect(inferFurnitureKind('Cômoda Sapateira 5 Gavetas')).toBe('dresser');
     expect(inferFurnitureKind('Mesa de Jantar Redonda 4 Lugares')).toBe('roundTable');
+    expect(inferFurnitureKind('Cooktop 5 Bocas Vidro Temperado')).toBe('cooktop');
+    expect(inferFurnitureKind('Depurador Suggar Slim 80cm')).toBe('rangeHood');
 
     const mapped = mapErpProductRow({
       id: 'prod-1',
@@ -218,33 +227,33 @@ describe('Plantas e ambientes', () => {
     expect(valid([erpItem])).toBe(true);
   });
 
-  it('aplica encaixe magnético por nível: padrão paredes (médio), máximo (paredes e objetos) e desligado', () => {
-    expect(DEFAULT_ITEM_SNAP).toBe('walls');
+  it('aplica encaixe magnético ligado (padrão: paredes e objetos) e desligado (movimento livre)', () => {
+    expect(DEFAULT_ITEM_SNAP).toBe('all');
     const bed = createItem('bed', { x: 2.5, y: 1.5 }, 'bed-1'); // w=1.65, d=2.1
     const nightstand = createItem('nightstand', { x: 0.42, y: 0.38 }, 'ns-1'); // w=0.5, d=0.42 -> halfW=0.25, halfD=0.21
     const shapes: Shape[] = [room, bed];
 
-    // Padrão ('walls'): encosta rente à face interna das paredes Norte (y=0+WALL/2) e Oeste (x=0+WALL/2)
+    // Padrão (Ligado): encosta rente à face interna das paredes Norte (y=0+WALL/2) e Oeste (x=0+WALL/2)
     const wallSnap = snapItemPosition(shapes, nightstand);
     expect(wallSnap.x).toBeCloseTo(WALL / 2 + 0.25);
     expect(wallSnap.y).toBeCloseTo(WALL / 2 + 0.21);
     expect(wallSnap.guides).toEqual({ x: WALL / 2, y: WALL / 2 });
 
-    // Em 'walls', perto de outro móvel (longe de paredes) NÃO gruda no móvel
+    // Ligado também gruda lateralmente rente a outros móveis/objetos sem sobrepor (inclusive projetos legados com 'walls')
     const nearBed = { ...nightstand, x: 2.5 + 1.65 / 2 + 0.25 + 0.12, y: 1.5 };
-    const wallsOnly = snapItemPosition(shapes, nearBed, 'walls');
-    expect(wallsOnly.guides.x).toBeUndefined();
+    const defaultSnap = snapItemPosition(shapes, nearBed);
+    expect(defaultSnap.x).toBeCloseTo(2.5 + 1.65 / 2 + 0.25);
+    expect(defaultSnap.y).toBeCloseTo(1.5);
+    expect(defaultSnap.guides.x).toBeCloseTo(2.5 + 1.65 / 2);
 
-    // Em 'all' (Máximo), gruda lateralmente rente à cama sem sobrepor
-    const maxSnap = snapItemPosition(shapes, nearBed, 'all');
-    expect(maxSnap.x).toBeCloseTo(2.5 + 1.65 / 2 + 0.25);
-    expect(maxSnap.y).toBeCloseTo(1.5);
-    expect(maxSnap.guides.x).toBeCloseTo(2.5 + 1.65 / 2);
+    const legacyWallsSnap = snapItemPosition(shapes, nearBed, 'walls');
+    expect(legacyWallsSnap.x).toBeCloseTo(2.5 + 1.65 / 2 + 0.25);
 
     // Em 'off' (Desligado), mantém movimento livre (sem puxar para parede ou móvel)
     const free = snapItemPosition(shapes, { ...nightstand, x: 0.423, y: 0.384 }, 'off');
     expect(free).toEqual({ x: 0.42, y: 0.38, guides: {} });
     expect(valid([room, { ...nightstand, snap: 'all' }])).toBe(true);
+    expect(valid([room, { ...nightstand, snap: 'off' }])).toBe(true);
   });
 
   it('duplica móveis, paredes e ambientes sem gerar sobreposição inválida', () => {
@@ -329,9 +338,9 @@ describe('Plantas e ambientes', () => {
     expect(resolveLocalFurnitureUrl('local:kenney/../hack', '/')).toBeNull();
   });
 
-  it('valida os 13 módulos procedurais da Cozinha Florença (Móveis Sul), acabamentos e vínculo automático com ERP', () => {
-    expect(FLORENCA_MODULES).toHaveLength(13);
-    expect(new Set(FLORENCA_MODULES.map(m => m.moduleId)).size).toBe(13);
+  it('valida os 14 módulos procedurais da Cozinha Florença (Móveis Sul), acabamentos e vínculo automático com ERP', () => {
+    expect(FLORENCA_MODULES).toHaveLength(14);
+    expect(new Set(FLORENCA_MODULES.map(m => m.moduleId)).size).toBe(14);
 
     for (const mod of FLORENCA_MODULES) {
       expect(FLORENCA_CATEGORIES).toContain(mod.category);
@@ -390,6 +399,19 @@ describe('Plantas e ambientes', () => {
       d: 0.8,
       h: 0.9,
       hasRealMeasures: true,
+    });
+
+    // Jogo completo em L (todos os módulos Florença + Pia Inox = 14 peças, 3,55 × 3,10 m)
+    expect(inferFlorencaProduct('Cozinha Florença Completa 14 Peças L')).toMatchObject({
+      modelId: 'florenca:cozinha-12p-l:canary',
+      module: expect.objectContaining({ w: 3.55, d: 3.1, h: 2.2 }),
+    });
+    expect(inferFlorencaProduct('Aéreo Suggar 80cm Florença Angelin')).toMatchObject({
+      modelId: 'florenca:aereo-basculante-80:angelin',
+    });
+    expect(inferFlorencaProduct('Balcão 2 Portas 80cm Florença', '000216')).toMatchObject({
+      modelId: 'florenca:balcao-cooktop-80:canary',
+      module: expect.objectContaining({ kind: 'cabinet', w: 0.8, d: 0.53, h: 0.9 }),
     });
   });
 

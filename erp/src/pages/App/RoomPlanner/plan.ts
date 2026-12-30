@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { openingDefaults, openingModel, openingVariantSchema, type OpeningKind, type OpeningVariant } from './openingCatalog';
+export { DOOR_HEIGHT, WINDOW_HEIGHT, WINDOW_SILL } from './openingCatalog';
 
 export const furniture = {
   sofa: ['Sofá', 2.4, 0.95, 'Sala'],
@@ -28,6 +30,8 @@ export const furniture = {
   island: ['Ilha / Bancada', 1.8, 0.85, 'Cozinha'],
   fridge: ['Geladeira', 0.75, 0.72, 'Cozinha'],
   stove: ['Fogão', 0.65, 0.65, 'Cozinha'],
+  cooktop: ['Cooktop 5 bocas', 0.68, 0.46, 'Cozinha'],
+  rangeHood: ['Depurador / Suggar', 0.8, 0.48, 'Cozinha'],
   sink: ['Pia', 1.2, 0.64, 'Cozinha'],
   washer: ['Máq. de lavar', 0.62, 0.64, 'Cozinha'],
   laundryTub: ['Tanque', 0.6, 0.55, 'Cozinha'],
@@ -53,11 +57,12 @@ export type Tool =
   | 'select' | 'pan' | 'measure' | 'room' | 'wall' | 'window' | 'door'
   | 'note' | 'guide' | 'floor' | 'wall-paint' | 'product' | Kind;
 export type ItemPreset = {
-  kind: Kind; w: number; d: number; h?: number; label?: string; productId?: string; modelId?: string;
+  kind: Kind; w: number; d: number; h?: number; elevation?: number; label?: string; productId?: string; modelId?: string;
 };
 export type WallView = 'none' | 'facing' | 'all';
 export type ItemSnap = 'off' | 'walls' | 'all';
-export const DEFAULT_ITEM_SNAP: ItemSnap = 'walls';
+export const DEFAULT_ITEM_SNAP: ItemSnap = 'all';
+export const isItemSnapEnabled = (snap?: ItemSnap) => snap !== 'off';
 export type Point = { x: number; y: number };
 export const names = z.string().trim().min(1, 'Informe um nome.').max(48, 'Use até 48 caracteres.');
 const id = z.string().min(1).max(80);
@@ -91,14 +96,17 @@ const shapeSchema = z.discriminatedUnion('type', [
     ...position, type: z.literal('item'), kind: z.enum(kinds), w: size, d: size,
     rotation: z.number().min(0).max(360),
     h: z.number().min(0.01).max(100).optional(),
+    elevation: z.number().min(0).max(5).optional(),
     label: z.string().trim().min(1).max(80).optional(),
     productId: z.string().min(1).max(80).optional(),
     modelId: z.string().min(1).max(80).optional(),
     snap: z.enum(['off', 'walls', 'all']).optional(),
+    ledOn: z.boolean().optional(),
     locked: z.boolean().optional(),
   }),
   z.object({
     id, type: z.literal('opening'), kind: z.enum(['door', 'window']), host: id,
+    variant: openingVariantSchema.optional(),
     side: z.number().int().min(0).max(3), offset: z.number().nonnegative(),
     w: size.min(0.3).max(8), flip: z.boolean(),
     h: z.number().min(0.3).max(5).optional(),
@@ -127,9 +135,6 @@ export type Note = Extract<Shape, { type: 'note' }>;
 export type Guide = Extract<Shape, { type: 'guide' }>;
 export const WALL = 0.15;
 export const HEIGHT = 2.4;
-export const DOOR_HEIGHT = 2.12;
-export const WINDOW_HEIGHT = 1.22;
-export const WINDOW_SILL = 0.9;
 export const DEFAULT_EYE_HEIGHT = 1.65;
 export const MIN_EYE_HEIGHT = 0.8;
 export const MAX_EYE_HEIGHT = 2.2;
@@ -140,23 +145,33 @@ export const meters = (n: number) => n.toFixed(2).replace('.', ',');
 export const area = (rooms: Room[]) => meters(rooms.reduce((sum, room) => sum + room.w * room.d, 0));
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
 
+export function defaultItemElevation(kind: Kind): number {
+  if (kind === 'cooktop') return 0.9;
+  if (kind === 'rangeHood') return 1.786;
+  return 0;
+}
+
 export function createItem(
   kind: Kind,
   { x, y }: Point,
   id: string,
   rotation = 0,
-  extra?: Partial<Pick<Item, 'w' | 'd' | 'h' | 'label' | 'productId' | 'modelId'>>,
+  extra?: Partial<Pick<Item, 'w' | 'd' | 'h' | 'elevation' | 'label' | 'productId' | 'modelId' | 'ledOn'>>,
 ): Item {
   const [, w, d] = furniture[kind];
+  const defaultElev = extra?.modelId ? 0 : defaultItemElevation(kind);
+  const elevation = extra?.elevation !== undefined ? extra.elevation : (defaultElev > 0 ? defaultElev : undefined);
   return {
     id, type: 'item', x, y,
     w: extra?.w ?? w,
     d: extra?.d ?? d,
     kind, rotation,
     ...(extra?.h ? { h: extra.h } : {}),
+    ...(elevation !== undefined ? { elevation } : {}),
     ...(extra?.label ? { label: extra.label } : {}),
     ...(extra?.productId ? { productId: extra.productId } : {}),
     ...(extra?.modelId ? { modelId: extra.modelId } : {}),
+    ...(extra?.ledOn !== undefined ? { ledOn: extra.ledOn } : {}),
   };
 }
 
@@ -180,6 +195,12 @@ export function along(line: Edge, offset: number) {
 function project(line: Edge, p: Point) {
   return (p.x - line.x) * Math.cos(line.angle) + (p.y - line.y) * Math.sin(line.angle);
 }
+export function createOpening(kind: OpeningKind, id: string, variant?: OpeningVariant): Opening {
+  return {
+    type: 'opening', id, kind, host: '', side: 0, offset: 0, flip: false, ...openingDefaults(kind, variant),
+  };
+}
+
 export function attach(lines: Edge[], p: Point, opening: Opening, tolerance: number) {
   let result: Opening | null = null;
   for (const line of lines) {
@@ -456,7 +477,7 @@ export function wallPieces(lines: Edge[], cuts: Cut[]) {
 }
 
 function geometryIssue(shapes: Shape[]) {
-  if (new Set(shapes.map(s => s.id)).size !== shapes.length) return 'Há itens repetidos na planta.';
+  if (new Set(shapes.map(s => s.id)).size !== shapes.length) return 'Há itens repetidos no projeto.';
   const rooms = shapes.filter(s => s.type === 'room');
   if (rooms.some((r, i) => rooms.slice(i + 1).some(b =>
     r.x < b.x + b.w - 0.001 && b.x < r.x + r.w - 0.001 &&
@@ -468,6 +489,9 @@ function geometryIssue(shapes: Shape[]) {
   const cuts = locateOpenings(shapes, lines);
   if (cuts.length !== shapes.filter(s => s.type === 'opening').length) return 'A abertura precisa de uma parede.';
   for (const cut of cuts) {
+    if (cut.variant && openingModel(cut.kind, cut.variant).id !== cut.variant) {
+      return 'O modelo escolhido não corresponde ao tipo de abertura.';
+    }
     const line = lines.find(e => e.host === cut.host && e.side === cut.side)!;
     const clearance = Math.min(cut.offset, line.length - cut.offset) - cut.w / 2;
     if (clearance < WALL / 2 - 0.001) return 'A abertura não cabe na parede. Mova ou reduza a abertura.';
@@ -484,6 +508,7 @@ export const planSettingsSchema = z.object({
   wallView: z.enum(['none', 'facing', 'all']).default('none'),
   fullHeight: z.boolean().default(true),
   eyeHeight: z.number().min(MIN_EYE_HEIGHT).max(MAX_EYE_HEIGHT).default(DEFAULT_EYE_HEIGHT),
+  openDoors: z.record(z.string(), z.boolean()).default({}),
   layers: z.object({
     items: z.boolean().default(true),
     labels: z.boolean().default(true),
@@ -502,6 +527,7 @@ export const defaultPlanSettings: PlanSettings = {
   wallView: 'none',
   fullHeight: true,
   eyeHeight: DEFAULT_EYE_HEIGHT,
+  openDoors: {},
   layers: defaultLayers,
   locks: defaultLocks,
 };
@@ -510,6 +536,7 @@ export function resolvePlanSettings(settings?: Partial<PlanSettings>): PlanSetti
     wallView: settings?.wallView ?? defaultPlanSettings.wallView,
     fullHeight: settings?.fullHeight ?? defaultPlanSettings.fullHeight,
     eyeHeight: clamp(settings?.eyeHeight ?? defaultPlanSettings.eyeHeight, MIN_EYE_HEIGHT, MAX_EYE_HEIGHT),
+    openDoors: settings?.openDoors ? { ...settings.openDoors } : {},
     layers: { ...defaultLayers, ...settings?.layers },
     locks: { ...defaultLocks, ...settings?.locks },
   };
@@ -525,7 +552,7 @@ export function isShapeLocked(shape: Shape, locks: PlanSettings['locks'] = defau
 export const planSchema = z.object({
   version: z.literal(1),
   name: names,
-  shapes: z.array(shapeSchema).max(500, 'Limite de 500 elementos por planta.'),
+  shapes: z.array(shapeSchema).max(500, 'Limite de 500 elementos por projeto.'),
   settings: planSettingsSchema.optional(),
 }).superRefine(({ shapes }, ctx) => {
   const message = geometryIssue(shapes);
@@ -609,27 +636,27 @@ export function snapItemPosition(
   item: Item,
   mode: ItemSnap = item.snap ?? DEFAULT_ITEM_SNAP,
 ): { x: number; y: number; guides: SnapGuides } {
-  if (mode === 'off') {
+  if (!isItemSnapEnabled(mode)) {
     return { x: round(Math.round(item.x * 100) / 100), y: round(Math.round(item.y * 100) / 100), guides: {} };
   }
 
   const { halfW, halfD } = itemHalfExtents(item);
   const wallThreshold = 0.24;
   const objThreshold = 0.2;
-  let bestX: { value: number; score: number; guide: number } | null = null;
-  let bestY: { value: number; score: number; guide: number } | null = null;
+  type Candidate = { value: number; score: number; guide: number };
+  const best: { x?: Candidate; y?: Candidate } = {};
 
   function considerX(value: number, guide: number, limit: number, bias = 0) {
     const dist = Math.abs(value - item.x);
     if (dist > limit) return;
     const score = dist + bias;
-    if (!bestX || score < bestX.score) bestX = { value, score, guide };
+    if (!best.x || score < best.x.score) best.x = { value, score, guide };
   }
   function considerY(value: number, guide: number, limit: number, bias = 0) {
     const dist = Math.abs(value - item.y);
     if (dist > limit) return;
     const score = dist + bias;
-    if (!bestY || score < bestY.score) bestY = { value, score, guide };
+    if (!best.y || score < best.y.score) best.y = { value, score, guide };
   }
 
   const lines = edges(shapes);
@@ -656,29 +683,33 @@ export function snapItemPosition(
     }
   }
 
-  if (mode === 'all') {
-    for (const s of shapes) {
-      if (s.type !== 'item' || s.id === item.id) continue;
-      const other = itemHalfExtents(s);
-      const nearY = item.y + halfD >= s.y - other.halfD - objThreshold && item.y - halfD <= s.y + other.halfD + objThreshold;
-      const nearX = item.x + halfW >= s.x - other.halfW - objThreshold && item.x - halfW <= s.x + other.halfW + objThreshold;
-      if (nearY) {
+  const preferCenter = item.kind === 'cooktop' || item.kind === 'rangeHood';
+  for (const s of shapes) {
+    if (s.type !== 'item' || s.id === item.id) continue;
+    const other = itemHalfExtents(s);
+    const nearY = item.y + halfD >= s.y - other.halfD - objThreshold && item.y - halfD <= s.y + other.halfD + objThreshold;
+    const nearX = item.x + halfW >= s.x - other.halfW - objThreshold && item.x - halfW <= s.x + other.halfW + objThreshold;
+    if (nearY) {
+      if (!preferCenter) {
         considerX(s.x + other.halfW + halfW, s.x + other.halfW, objThreshold, 0.01);
         considerX(s.x - other.halfW - halfW, s.x - other.halfW, objThreshold, 0.01);
         considerX(s.x - other.halfW + halfW, s.x - other.halfW, objThreshold * 0.75, 0.025);
         considerX(s.x + other.halfW - halfW, s.x + other.halfW, objThreshold * 0.75, 0.025);
-        considerX(s.x, s.x, objThreshold * 0.6, 0.03);
       }
-      if (nearX) {
+      considerX(s.x, s.x, preferCenter ? objThreshold * 1.2 : objThreshold * 0.6, preferCenter ? 0 : 0.03);
+    }
+    if (nearX) {
+      if (!preferCenter) {
         considerY(s.y + other.halfD + halfD, s.y + other.halfD, objThreshold, 0.01);
         considerY(s.y - other.halfD - halfD, s.y - other.halfD, objThreshold, 0.01);
         considerY(s.y - other.halfD + halfD, s.y - other.halfD, objThreshold * 0.75, 0.025);
         considerY(s.y + other.halfD - halfD, s.y + other.halfD, objThreshold * 0.75, 0.025);
-        considerY(s.y, s.y, objThreshold * 0.6, 0.03);
       }
+      considerY(s.y, s.y, preferCenter ? objThreshold * 1.2 : objThreshold * 0.6, preferCenter ? 0 : 0.03);
     }
   }
 
+  const { x: bestX, y: bestY } = best;
   let nextX = bestX ? bestX.value : snap(item.x);
   let nextY = bestY ? bestY.value : snap(item.y);
   const guides: SnapGuides = {

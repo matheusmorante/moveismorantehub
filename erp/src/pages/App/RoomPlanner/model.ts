@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  along, bounds, cutWallTargets, DOOR_HEIGHT, edges, HEIGHT, isStructuralKind, locateOpenings,
-  wallInwardNormal, wallSegments, wallTargetMaterialId, WALL, WINDOW_HEIGHT, WINDOW_SILL,
+  along, bounds, cutWallTargets, defaultItemElevation, edges, HEIGHT, isStructuralKind, locateOpenings,
+  wallInwardNormal, wallSegments, wallTargetMaterialId, WALL,
   type Item, type Point, type Shape, type SurfaceSelection, type WallTarget,
 } from './plan';
 import { getFloorMaterial, getWallMaterial, type MaterialOption } from './materials';
 import { FLORENCA_AERIAL_TOP, parseFlorencaModelId } from './florencaCatalog';
-import { buildFlorenca3D } from './florencaModels';
+import { buildFlorenca3D, buildStandaloneCooktop3D, buildStandaloneDepurador3D } from './florencaModels';
+import { resolveSceneDoorLimits } from './doorCollision';
+import { addOpeningModel } from './openingModels';
+import { openingDefaults } from './openingCatalog';
 import { createMaterialTexture } from './textures';
 
 const oak = 0xc99563;
@@ -36,13 +39,47 @@ function addEdges(parent: THREE.Object3D, mesh: THREE.Mesh, opacity = 0.14, colo
   parent.add(edges);
 }
 
-function createSurfaceMaterial(option: MaterialOption, width: number, height: number) {
-  const texture = createMaterialTexture(option, width, height);
+function createSurfaceMaterial(
+  option: MaterialOption,
+  width: number,
+  height: number,
+  uv?: { alongStart: number; yBottom: number; flipX?: boolean },
+) {
+  const texture = createMaterialTexture(option, width, height, uv);
   return new THREE.MeshStandardMaterial({
     color: texture ? 0xffffff : option.color,
     map: texture ?? undefined,
     roughness: option.roughness,
   });
+}
+
+function addWallEdges(
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  yBottom: number,
+  drawLeft: boolean,
+  drawRight: boolean,
+  opacity = 0.14,
+  color = 0x364559,
+) {
+  const verts: number[] = [];
+  const y0 = yBottom;
+  const y1 = yBottom + h;
+  const x0 = -w / 2;
+  const x1 = w / 2;
+  const z0 = -d / 2;
+  const z1 = d / 2;
+  // Desenha apenas arestas verticais nas extremidades reais da parede, nunca nos cortes de janelas/portas.
+  for (const z of [z0, z1]) {
+    if (drawLeft) verts.push(x0, y0, z, x0, y1, z);
+    if (drawRight) verts.push(x1, y0, z, x1, y1, z);
+  }
+  if (!verts.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  parent.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
 }
 
 function wallBox(
@@ -55,12 +92,15 @@ function wallBox(
   z: number,
   posOption: MaterialOption,
   negOption: MaterialOption,
+  alongStart?: number,
 ) {
   const geo = new THREE.BoxGeometry(w, h, d);
-  const posMat = createSurfaceMaterial(posOption, w, h);
+  const posUv = alongStart !== undefined ? { alongStart, yBottom: y, flipX: false } : undefined;
+  const negUv = alongStart !== undefined ? { alongStart, yBottom: y, flipX: true } : undefined;
+  const posMat = createSurfaceMaterial(posOption, w, h, posUv);
   let material: THREE.Material | THREE.Material[] = posMat;
-  if (posOption.id !== negOption.id) {
-    const negMat = createSurfaceMaterial(negOption, w, h);
+  if (posOption.id !== negOption.id || alongStart !== undefined) {
+    const negMat = createSurfaceMaterial(negOption, w, h, negUv);
     const edgeMat = new THREE.MeshStandardMaterial({ color: posOption.color, roughness: posOption.roughness });
     material = [edgeMat, edgeMat, edgeMat, edgeMat, posMat, negMat];
   }
@@ -80,9 +120,25 @@ function markItemPickable(
 ) {
   const surface: PickableSurface = { kind: 'item', itemId };
   root.traverse(node => {
-    if (node instanceof THREE.Mesh) {
+    if (node instanceof THREE.Mesh && !node.userData.collisionIgnore) {
       node.userData.surface = surface;
       node.userData.itemGroup = itemGroup;
+      pickables.push(node);
+    }
+  });
+}
+
+function markOpeningPickable(
+  root: THREE.Object3D,
+  openingId: string,
+  openingGroup: THREE.Group,
+  pickables: THREE.Mesh[],
+) {
+  const surface: PickableSurface = { kind: 'opening', openingId };
+  root.traverse(node => {
+    if (node instanceof THREE.Mesh) {
+      node.userData.surface = surface;
+      node.userData.openingGroup = openingGroup;
       pickables.push(node);
     }
   });
@@ -99,12 +155,16 @@ function addSelectionOutline(parent: THREE.Object3D, w: number, d: number, y = 0
   return outline;
 }
 
-function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
+export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
   const { w, d, kind } = item;
+  const root = new THREE.Group();
+  root.position.set(item.x, 0, item.y);
+  root.rotation.y = -item.rotation * Math.PI / 180;
+  parent.add(root);
+  const elevation = item.elevation ?? defaultItemElevation(kind);
   const group = new THREE.Group();
-  group.position.set(item.x, 0, item.y);
-  group.rotation.y = -item.rotation * Math.PI / 180;
-  parent.add(group);
+  group.position.y = elevation;
+  root.add(group);
   const part = box.bind(null, group);
   function legs(height: number, color: number) {
     for (const x of [-w * 0.41, w * 0.41]) {
@@ -328,6 +388,12 @@ function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
         part(0x75808d, w * 0.33, 0.027, d * 0.33, w * a, 0.895, d * b, 0.01);
       }
       break;
+    case 'cooktop':
+      buildStandaloneCooktop3D(group, w, d, item.h);
+      break;
+    case 'rangeHood':
+      buildStandaloneDepurador3D(group, w, d, item.h);
+      break;
     case 'washer': {
       const h = item.h ?? 0.86;
       part(0xf2f4f7, w, h, d, 0, 0, 0, 0.02);
@@ -422,7 +488,18 @@ function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
       break;
     }
   }
-  return group;
+  return root;
+}
+
+function addBaseboard(group: THREE.Group, inward: Point | null, length: number, thickness: number, height = 0.09) {
+  const projection = 0.015;
+  if (!inward) {
+    box(group, 0xc7b9a9, length, height, thickness + projection * 2, 0, 0, 0, 0, 0.72);
+    return;
+  }
+  const angle = group.rotation.y;
+  const side = inward.x * Math.sin(angle) + inward.y * Math.cos(angle) >= 0 ? 1 : -1;
+  box(group, 0xc7b9a9, length, height, projection, 0, 0, side * (thickness + projection) / 2, 0, 0.72);
 }
 
 function resolveWallDimensions(
@@ -456,7 +533,8 @@ export type ExternalModelBinding = {
 };
 export type PickableSurface =
   | { kind: 'floor'; roomId: string }
-  | { kind: 'item'; itemId: string };
+  | { kind: 'item'; itemId: string }
+  | { kind: 'opening'; openingId: string };
 
 export function buildModel(
   shapes: Shape[],
@@ -469,6 +547,8 @@ export function buildModel(
   const walls: WallEntry[] = [];
   const pickables: THREE.Mesh[] = [];
   const externalBindings: ExternalModelBinding[] = [];
+  const florencaRoots = new Map<string, THREE.Group>();
+  const openingRoots = new Map<string, THREE.Group>();
   const { cx, cy } = bounds(shapes);
   model.position.set(-cx, 0, -cy);
   const shapesById = new Map(shapes.map(s => [s.id, s]));
@@ -480,6 +560,7 @@ export function buildModel(
       const florenca = parseFlorencaModelId(s.modelId);
       if (florenca) {
         const itemGroup = buildFlorenca3D(model, s, florenca);
+        florencaRoots.set(s.id, itemGroup);
         if (selectedId === s.id) {
           addSelectionOutline(itemGroup, s.w, s.d, 0.015);
           if (florenca.module.aerial) {
@@ -500,7 +581,10 @@ export function buildModel(
         externalBindings.push({ holder, fallback, item: s, modelId: s.modelId });
       } else {
         const itemGroup = furnishing(model, s, fullHeight);
-        if (selectedId === s.id) addSelectionOutline(itemGroup, s.w, s.d, 0.015);
+        if (selectedId === s.id) {
+          const elev = s.elevation ?? defaultItemElevation(s.kind);
+          addSelectionOutline(itemGroup, s.w, s.d, elev > 0 ? elev + 0.008 : 0.015);
+        }
         markItemPickable(itemGroup, s.id, itemGroup, pickables);
       }
     }
@@ -526,8 +610,13 @@ export function buildModel(
       floor.userData.outline = floorOutline;
     }
   }
-  for (const seg of wallSegments(shapes, lines, cuts)) {
+  const segments = wallSegments(shapes, lines, cuts);
+  const pointAlong = (px: number, py: number, angle: number) => px * Math.cos(angle) + py * Math.sin(angle);
+  const sameLine = (a: number, b: number) => Math.abs(Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b)) < 0.02;
+
+  for (const seg of segments) {
     const p = along(seg, seg.length / 2);
+    const end = along(seg, seg.length);
     const inward = wallInwardNormal(seg, rooms);
     const { h, thickness } = resolveWallDimensions(shapesById, seg.posTarget, seg.negTarget, fullHeight);
     const group = new THREE.Group();
@@ -535,79 +624,82 @@ export function buildModel(
     group.rotation.y = -seg.angle;
     const posOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.posTarget ?? seg.negTarget));
     const negOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.negTarget ?? seg.posTarget));
-    const body = wallBox(group, seg.length, h + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt);
-    // Paredes são apenas visualizadas no 3D; edição e seleção ficam restritas ao 2D.
-    addEdges(group, body, 0.14, 0x364559);
+    const alongStart = pointAlong(seg.x, seg.y, seg.angle);
+    wallBox(group, seg.length, h + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+    // Só desenha arestas verticais nas quinas externas reais da parede (nunca nos cortes de janelas/portas).
+    const joinsLeft = segments.some(o => o !== seg && Math.hypot(along(o, o.length).x - seg.x, along(o, o.length).y - seg.y) < 0.02 && sameLine(o.angle, seg.angle))
+      || cuts.some(c => Math.hypot(c.x + Math.cos(c.angle) * c.w / 2 - seg.x, c.y + Math.sin(c.angle) * c.w / 2 - seg.y) < 0.02 && sameLine(c.angle, seg.angle));
+    const joinsRight = segments.some(o => o !== seg && Math.hypot(o.x - end.x, o.y - end.y) < 0.02 && sameLine(o.angle, seg.angle))
+      || cuts.some(c => Math.hypot(c.x - Math.cos(c.angle) * c.w / 2 - end.x, c.y - Math.sin(c.angle) * c.w / 2 - end.y) < 0.02 && sameLine(c.angle, seg.angle));
+    addWallEdges(group, seg.length, h + 0.15, thickness, -0.15, !joinsLeft, !joinsRight, 0.14, 0x364559);
     const capOffset = Math.abs(Math.sin(seg.angle)) > 0.7 ? 0.0004 : 0;
     box(group, 0x3c4b60, seg.length, 0.025, thickness, 0, h + capOffset, 0, 0, 0.84);
-    if (inward) {
-      const localDot = inward.x * -Math.sin(seg.angle) + inward.y * Math.cos(seg.angle);
-      const side = localDot >= 0 ? 1 : -1;
-      const baseboardDepth = 0.015;
-      box(group, 0xc7b9a9, seg.length, 0.09, baseboardDepth, 0, 0, side * (thickness / 2 + baseboardDepth / 2), 0, 0.72);
-    } else {
-      box(group, 0xc7b9a9, seg.length, 0.09, thickness + 0.03, 0, 0, 0, 0, 0.72);
-    }
+    addBaseboard(group, inward, seg.length, thickness);
     model.add(group);
     walls.push({ object: group, inward });
   }
   for (const cut of cuts) {
+    // Mantém a parede e o rodapé no referencial original da parede (sem +PI em flip) para alinhar textura e lado.
     const group = new THREE.Group();
     group.position.set(cut.x, 0, cut.y);
-    group.rotation.y = -cut.angle + (cut.flip ? Math.PI : 0);
+    group.rotation.y = -cut.angle;
     model.add(group);
     const startX = cut.x - Math.cos(cut.angle) * cut.w / 2;
     const startY = cut.y - Math.sin(cut.angle) * cut.w / 2;
-    walls.push({
-      object: group,
-      inward: wallInwardNormal({ x: startX, y: startY, angle: cut.angle, length: cut.w }, rooms),
-    });
+    const alongStart = pointAlong(startX, startY, cut.angle);
+    const inward = wallInwardNormal({ x: startX, y: startY, angle: cut.angle, length: cut.w }, rooms);
+    walls.push({ object: group, inward });
     const rawTargets = cutWallTargets(shapes, lines, cut);
     const { h, thickness } = resolveWallDimensions(shapesById, rawTargets.posTarget, rawTargets.negTarget, fullHeight);
-    const posTarget = cut.flip ? rawTargets.negTarget : rawTargets.posTarget;
-    const negTarget = cut.flip ? rawTargets.posTarget : rawTargets.negTarget;
-    const effectivePos = posTarget ?? negTarget;
-    const effectiveNeg = negTarget ?? posTarget;
+    const effectivePos = rawTargets.posTarget ?? rawTargets.negTarget;
+    const effectiveNeg = rawTargets.negTarget ?? rawTargets.posTarget;
     const posOpt = getWallMaterial(wallTargetMaterialId(shapes, effectivePos));
     const negOpt = getWallMaterial(wallTargetMaterialId(shapes, effectiveNeg));
     const w = cut.w;
-    const isDoor = cut.kind === 'door';
-    const rawSill = isDoor ? 0 : (cut.sill ?? WINDOW_SILL);
-    const sill = isDoor ? 0 : Math.min(rawSill, h * 0.75);
-    const rawTop = isDoor ? (cut.h ?? DOOR_HEIGHT) : (rawSill + (cut.h ?? WINDOW_HEIGHT));
-    const top = Math.min(rawTop, h);
-    if (sill > 0.01) {
-      wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt);
-      box(group, slate, w, 0.045, thickness + 0.02, 0, sill, 0);
-      if (top > sill + 0.05) {
-        const glass = box(group, 0x93cce3, w, top - sill, 0.03, 0, sill, 0);
-        glass.material.transparent = true;
-        glass.material.opacity = 0.5;
-        glass.castShadow = false;
-        box(group, slate, 0.04, top - sill, 0.065, 0, sill, 0);
-        box(group, slate, w, 0.045, 0.08, 0, top - 0.045, 0);
-      }
-    } else if (isDoor) {
-      box(group, oak, w, 0.14, thickness, 0, -0.14, 0);
-      box(group, oak, 0.048, top, w - 0.04, -w / 2 + 0.035, 0, w / 2, 0.01);
-      box(group, slate, 0.12, 0.04, 0.04, -w / 2 + 0.035, 0.86, w - 0.12);
-    } else {
-      const glass = box(group, 0x93cce3, w, top, 0.03, 0, 0, 0);
-      glass.material.transparent = true;
-      glass.material.opacity = 0.5;
-      glass.castShadow = false;
-      box(group, slate, 0.04, top, 0.065, 0, 0, 0);
-      box(group, slate, w, 0.045, 0.08, 0, Math.max(0, top - 0.045), 0);
+    const defaults = openingDefaults(cut.kind, cut.variant);
+    // O corte não deve rebaixar a janela nem criar um vão abaixo do peitoril.
+    const sill = cut.kind === 'door' ? 0 : Math.min(cut.sill ?? defaults.sill ?? 0, h);
+    const top = Math.min(sill + (cut.h ?? defaults.h), h);
+    if (sill > 0) {
+      wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt, alongStart);
+      addBaseboard(group, inward, w, thickness, Math.min(sill, 0.09));
     }
-    for (const side of [-1, 1]) {
-      if (top > sill) {
-        box(group, isDoor ? walnut : slate, 0.04, top - sill, thickness + 0.01, (w / 2 - 0.02) * side, sill, 0);
-      }
+    if (sill >= h) {
+      box(group, 0x3c4b60, w, 0.025, thickness, 0, h, 0);
+      continue;
+    }
+    const openingRoot = new THREE.Group();
+    openingRoot.rotation.y = cut.flip ? Math.PI : 0;
+    group.add(openingRoot);
+    addOpeningModel(openingRoot, cut, sill, top, thickness, cut.kind === 'door' ? 0 : 1);
+    if (cut.kind === 'door') openingRoots.set(cut.id, openingRoot);
+    const hitH = Math.max(0.1, top - sill);
+    const hitMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, hitH, thickness + 0.05),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
+    );
+    hitMesh.userData.collisionIgnore = true;
+    hitMesh.position.set(0, sill + hitH / 2, 0);
+    openingRoot.add(hitMesh);
+    markOpeningPickable(openingRoot, cut.id, group, pickables);
+    if (selectedId === cut.id) {
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.04, hitH + 0.04, thickness + 0.07)),
+        new THREE.LineBasicMaterial({ color: 0x2469e6 }),
+      );
+      outline.position.set(0, sill + hitH / 2, 0);
+      group.add(outline);
     }
     if (h > top + 0.005) {
-      wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt);
+      wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt, alongStart);
       box(group, 0x3c4b60, w, 0.025, thickness, 0, h, 0);
     }
   }
-  return { model, walls, pickables, externalBindings, offset: { cx, cy } };
+  const constrainedDoors = resolveSceneDoorLimits({
+    model,
+    florencaRoots,
+    openingRoots,
+    wallGroups: walls.map(w => w.object),
+  });
+  return { model, walls, pickables, externalBindings, florencaRoots, openingRoots, constrainedDoors, offset: { cx, cy } };
 }

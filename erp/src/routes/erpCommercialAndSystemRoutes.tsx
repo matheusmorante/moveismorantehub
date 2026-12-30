@@ -27,6 +27,10 @@ export function renderErpCommercialAndSystemRoutes(fallback: JSX.Element) {
         path="/ambientes"
         element={<Suspense fallback={fallback}><RoomPlannerPage /></Suspense>}
       />
+      <Route
+        path="/ambientes/:projectId"
+        element={<Suspense fallback={fallback}><RoomPlannerPage /></Suspense>}
+      />
       <Route element={<PermissionRoute action="viewOrders" />}>
         <Route path="/sales-order" element={<SalesOrder />} />
         <Route path="/credit-applications" element={<CreditApplicationsPage />} />

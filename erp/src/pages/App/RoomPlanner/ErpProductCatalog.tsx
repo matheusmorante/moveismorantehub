@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, Search } from 'lucide-react';
 import { z } from 'zod';
 import { fetchErpFurnitureProducts, type ErpFurnitureProduct } from './erpProducts';
-import { FurnitureSymbol } from './FurnitureSymbol';
+import { FurnitureFrontPreview } from './FurnitureFrontPreview';
 import { meters, type ItemPreset } from './plan';
 
 const searchSchema = z.object({
@@ -75,41 +75,36 @@ export default function ErpProductCatalog({
         <p className="rp-erp-status">Nenhum móvel encontrado.</p>
       )}
       <div className="rp-erp-list">
-        {items.map(item => {
-          const ratio = Math.min(34 / item.w, 26 / item.d);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className="rp-erp-item"
-              aria-pressed={activeProductId === item.id}
-              title={`${item.name} — ${meters(item.w)} × ${meters(item.d)} m`}
-              onClick={() => onSelect({
-                kind: item.kind,
-                w: item.w,
-                d: item.d,
-                h: item.h,
-                label: item.name,
-                productId: item.id,
-                ...(item.modelId ? { modelId: item.modelId } : {}),
-              })}
-            >
-              <span className="rp-erp-icon">
-                <span style={{ width: Math.max(12, item.w * ratio), height: Math.max(12, item.d * ratio) }}>
-                  <FurnitureSymbol kind={item.kind} modelId={item.modelId} />
-                </span>
-              </span>
-              <span className="rp-erp-meta">
-                <strong>{item.name}</strong>
-                <small>
-                  {meters(item.w)} × {meters(item.d)} m{item.hasRealMeasures ? '' : ' (padrão)'}
-                  {item.code ? ` · ${item.code}` : ''}
-                  {item.modelId?.startsWith('florenca:') ? ' · 3D Florença' : ''}
-                </small>
-              </span>
-            </button>
-          );
-        })}
+        {items.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            className="rp-erp-item"
+            aria-pressed={activeProductId === item.id}
+            title={`${item.name} — ${meters(item.w)} × ${meters(item.d)} m`}
+            onClick={() => onSelect({
+              kind: item.kind,
+              w: item.w,
+              d: item.d,
+              h: item.h,
+              label: item.name,
+              productId: item.id,
+              ...(item.modelId ? { modelId: item.modelId } : {}),
+            })}
+          >
+            <span className="rp-erp-icon">
+              <FurnitureFrontPreview kind={item.kind} modelId={item.modelId} />
+            </span>
+            <span className="rp-erp-meta">
+              <strong>{item.name}</strong>
+              <small>
+                {meters(item.w)} × {meters(item.d)} m{item.hasRealMeasures ? '' : ' (padrão)'}
+                {item.code ? ` · ${item.code}` : ''}
+                {item.modelId?.startsWith('florenca:') ? ' · 3D Florença' : ''}
+              </small>
+            </span>
+          </button>
+        ))}
       </div>
       {hasMore && (
         <button

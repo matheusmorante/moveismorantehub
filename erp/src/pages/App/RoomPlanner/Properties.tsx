@@ -1,21 +1,24 @@
 import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, FlipHorizontal2, Lock, Magnet, PaintRoller, RotateCw, Trash2, Unlock, X } from 'lucide-react';
+import {
+  Check, DoorClosed, DoorOpen, FlipHorizontal2, Lightbulb, LightbulbOff, Lock, Magnet, PaintRoller, RotateCw, Trash2, Unlock, X,
+} from 'lucide-react';
 import { z } from 'zod';
 import {
-  buildFlorencaModelId, FLORENCA_FINISH_LIST, parseFlorencaModelId,
+  buildFlorencaModelId, FLORENCA_FINISH_LIST, hasFlorencaLed, parseFlorencaModelId,
 } from './florencaCatalog';
 import { getFloorMaterial, getWallMaterial, materialSwatchStyle } from './materials';
+import { openingDefaults, openingModel, openingModels, openingVariantSchema } from './openingCatalog';
+import { OpeningThumbnail } from './OpeningGallery';
 import {
-  DEFAULT_ITEM_SNAP, DOOR_HEIGHT, furniture, HEIGHT, meters, names, round, WALL, WINDOW_HEIGHT,
-  WINDOW_SILL, type ItemSnap, type Shape, type SurfaceSelection,
+  defaultItemElevation, furniture, HEIGHT, isItemSnapEnabled, isStructuralKind, meters, names, round, WALL,
+  type Shape, type SurfaceSelection,
 } from './plan';
 
-const snapOptions: readonly [ItemSnap, string, string][] = [
-  ['off', 'Desligado', 'Movimento livre sem atração'],
-  ['walls', 'Paredes', 'Encosta apenas nas paredes (médio)'],
-  ['all', 'Máximo', 'Encosta em paredes e outros objetos'],
+const snapOptions: readonly [boolean, string, string][] = [
+  [true, 'Ligado', 'Encosta em paredes e outros móveis/objetos'],
+  [false, 'Desligado', 'Movimento livre sem atração'],
 ];
 
 const noteColors = ['#1e2f46', '#2563eb', '#059669', '#d97706', '#dc2626'] as const;
@@ -37,14 +40,14 @@ export function ProjectName({ name, onClose, onSave }: {
   return <dialog className="rp-dialog" ref={ref} onCancel={onClose} aria-labelledby="rp-title">
     <form onSubmit={handleSubmit(values => onSave(values.name))}>
       <div className="rp-row">
-        <h2 id="rp-title">{name ? 'Renomear planta' : 'Nova planta'}</h2>
+        <h2 id="rp-title">{name ? 'Renomear projeto' : 'Novo projeto'}</h2>
         <button type="button" aria-label="Fechar" onClick={onClose}><X /></button>
       </div>
       <label>Nome do projeto<input placeholder="Ex. Apartamento 102" maxLength={48} {...register('name')} /></label>
       {errors.name && <p role="alert">{errors.name.message}</p>}
       <div className="rp-row">
         <button type="button" onClick={onClose}>Cancelar</button>
-        <button className="rp-primary" type="submit">{name ? 'Renomear' : 'Criar planta'}</button>
+        <button className="rp-primary" type="submit">{name ? 'Renomear' : 'Criar projeto'}</button>
       </div>
     </form>
   </dialog>;
@@ -62,12 +65,14 @@ const optionalMeasure = (min: number, max: number) =>
   ]).optional().transform(v => (typeof v === 'number' ? v : undefined));
 
 const dimensionsSchema = z.object({
+  variant: openingVariantSchema.optional(),
   name: names.optional(),
   text: z.string().trim().min(1, 'Informe o texto da anotação.').max(120, 'Use até 120 caracteres.').optional(),
   guideLabel: z.string().trim().max(48, 'Use até 48 caracteres.').optional(),
   w: positiveMeasure(0.1, 100).optional(),
   d: positiveMeasure(0.1, 100).optional(),
   h: optionalMeasure(0.01, 8),
+  elevation: optionalMeasure(0, 5),
   thickness: optionalMeasure(0.05, 1),
   ceilingHeight: optionalMeasure(1.5, 8),
   sill: optionalMeasure(0, 4),
@@ -77,17 +82,22 @@ const dimensionsSchema = z.object({
 const numberText = (n: number) => String(round(n)).replace('.', ',');
 
 export default function Properties({
-  shape, lockedByLayer = false, allowWallEdit = true, close, apply, remove, pickSurface,
+  shape, lockedByLayer = false, allowWallEdit = true, doorsOpen = false, doorConstrained = false, onToggleDoors,
+  close, apply, remove, pickSurface,
 }: {
   shape: Shape;
   lockedByLayer?: boolean;
   allowWallEdit?: boolean;
+  doorsOpen?: boolean;
+  doorConstrained?: boolean;
+  onToggleDoors?: () => void;
   close: () => void;
   apply: (shape: Shape) => boolean;
   remove: () => void;
   pickSurface: (surface: SurfaceSelection) => void;
 }) {
   const s = shape;
+  const initialOpening = s.type === 'opening' ? openingDefaults(s.kind, s.variant) : undefined;
   const isLocked = Boolean(s.locked || lockedByLayer);
   const length = s.type === 'wall' || s.type === 'guide'
     ? Math.hypot(s.x2 - s.x, s.y2 - s.y)
@@ -95,24 +105,34 @@ export default function Properties({
 
   const defaultH = s.type === 'wall'
     ? numberText(s.height ?? HEIGHT)
-    : s.type === 'opening'
-      ? numberText(s.h ?? (s.kind === 'door' ? DOOR_HEIGHT : WINDOW_HEIGHT))
+    : s.type === 'opening' && initialOpening
+      ? numberText(s.h ?? initialOpening.h)
       : s.type === 'item' && s.h
         ? numberText(s.h)
         : '';
 
-  const { register, handleSubmit, setValue, getValues, formState: { errors } } = useForm({
+  const defaultElevation = s.type === 'item'
+    ? (s.elevation !== undefined
+      ? numberText(s.elevation)
+      : defaultItemElevation(s.kind) > 0
+        ? numberText(defaultItemElevation(s.kind))
+        : '')
+    : '';
+
+  const { register, handleSubmit, setValue, getValues, watch, formState: { errors } } = useForm({
     resolver: zodResolver(dimensionsSchema),
     defaultValues: {
+      variant: initialOpening?.variant,
       name: s.type === 'room' ? s.name : undefined,
       text: s.type === 'note' ? s.text : undefined,
       guideLabel: s.type === 'guide' ? (s.label ?? '') : undefined,
       w: length !== undefined ? numberText(length) : undefined,
       d: 'd' in s ? numberText(s.d) : undefined,
       h: defaultH,
+      elevation: defaultElevation,
       thickness: s.type === 'wall' ? numberText(s.thickness ?? WALL) : undefined,
       ceilingHeight: s.type === 'room' ? numberText(s.ceilingHeight ?? HEIGHT) : undefined,
-      sill: s.type === 'opening' && s.kind === 'window' ? numberText(s.sill ?? WINDOW_SILL) : undefined,
+      sill: s.type === 'opening' && initialOpening?.sill !== undefined ? numberText(s.sill ?? initialOpening.sill) : undefined,
       rotation: s.type === 'item' ? s.rotation : undefined,
     },
   });
@@ -129,7 +149,7 @@ export default function Properties({
             ? 'Linha auxiliar'
             : 'Parede';
 
-  function change(values: z.output<typeof dimensionsSchema>) {
+  function change(values: z.output<typeof dimensionsSchema>, invertOpening = false) {
     if (s.type === 'note') {
       return apply({ ...s, text: values.text! });
     }
@@ -153,20 +173,21 @@ export default function Properties({
       });
     }
     if (s.type === 'opening') {
+      const defaults = openingDefaults(s.kind, values.variant);
       return apply({
         ...s,
+        variant: values.variant,
+        flip: invertOpening ? !s.flip : s.flip,
         w: values.w!,
-        h: values.h ?? (s.kind === 'door' ? DOOR_HEIGHT : WINDOW_HEIGHT),
-        ...(s.kind === 'window' ? { sill: values.sill ?? WINDOW_SILL } : {}),
+        h: values.h ?? defaults.h,
+        ...(s.kind === 'window' ? { sill: values.sill ?? defaults.sill } : {}),
       });
     }
     if (s.type === 'room') {
+      // Pisos/ambientes são fixos: permite alterar apenas nome e materiais (sem mover ou redimensionar).
       return apply({
         ...s,
         name: values.name!,
-        w: values.w!,
-        d: values.d!,
-        ceilingHeight: values.ceilingHeight ?? HEIGHT,
       });
     }
     return apply({
@@ -174,6 +195,7 @@ export default function Properties({
       w: values.w!,
       d: values.d!,
       h: values.h,
+      elevation: values.elevation,
       rotation: (values.rotation ?? 0) % 360,
     });
   }
@@ -203,7 +225,12 @@ export default function Properties({
       </p>
     )}
 
-    {s.type === 'room' && <label>Nome do ambiente<input {...register('name')} maxLength={48} /></label>}
+    {s.type === 'room' && <>
+      <label>Nome do ambiente<input {...register('name')} maxLength={48} /></label>
+      <p className="rp-room-meta" role="note">
+        Dimensões fixas: <strong>{meters(s.w)} × {meters(s.d)} m</strong> ({meters(s.w * s.d)} m²)
+      </p>
+    </>}
 
     {s.type === 'note' && <>
       <label>Texto da anotação<input {...register('text')} maxLength={120} /></label>
@@ -230,17 +257,22 @@ export default function Properties({
       </div>
     </>}
 
-    {(s.type === 'room' || s.type === 'item' || s.type === 'wall' || s.type === 'opening') && (
+    {s.type === 'opening' && <div className="rp-row rp-opening-picker">
+      <OpeningThumbnail model={openingModel(s.kind, watch('variant'))} />
+      <label>Modelo
+        <select {...register('variant')}>
+          {openingModels[s.kind].map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+        </select>
+      </label>
+    </div>}
+
+    {(s.type === 'item' || s.type === 'wall' || s.type === 'opening') && (
       <div className="rp-row">
         <label>{s.type === 'wall' ? 'Comprimento' : 'Largura'} (m)<input inputMode="decimal" {...register('w')} /></label>
         {'d' in s && <label>Profundidade (m)<input inputMode="decimal" {...register('d')} /></label>}
         {s.type === 'wall' && <label>Espessura (m)<input inputMode="decimal" {...register('thickness')} /></label>}
         {s.type === 'opening' && <label>Altura (m)<input inputMode="decimal" {...register('h')} /></label>}
       </div>
-    )}
-
-    {s.type === 'room' && (
-      <label>Pé-direito (m)<input inputMode="decimal" {...register('ceilingHeight')} /></label>
     )}
 
     {s.type === 'wall' && (
@@ -257,9 +289,18 @@ export default function Properties({
         <label>Rotação (°)<input type="number" min="0" max="360" {...register('rotation', { valueAsNumber: true })} /></label>
         <button type="button" className="rp-secondary" onClick={() => {
           setValue('rotation', ((getValues('rotation') || 0) + 90) % 360);
-          void handleSubmit(change)();
+          void handleSubmit(values => change(values))();
         }}><RotateCw /> Girar</button>
       </div>
+      {!parseFlorencaModelId(s.modelId) && !isStructuralKind(s.kind) && (
+        <label>Altura do piso (m)
+          <input
+            placeholder={defaultItemElevation(s.kind) > 0 ? numberText(defaultItemElevation(s.kind)) : '0'}
+            inputMode="decimal"
+            {...register('elevation')}
+          />
+        </label>
+      )}
       {(() => {
         const florenca = parseFlorencaModelId(s.modelId);
         if (!florenca) return null;
@@ -291,20 +332,50 @@ export default function Properties({
             ))}
           </div>
           <small>{florenca.palette.finishNote}</small>
+          {hasFlorencaLed(s.modelId) && (() => {
+            const ledOn = s.ledOn ?? true;
+            return (
+              <button
+                type="button"
+                className={`rp-secondary rp-led-toggle${ledOn ? ' rp-led-on' : ''}`}
+                aria-pressed={ledOn}
+                onClick={() => apply({ ...s, ledOn: !ledOn })}
+              >
+                {ledOn ? <Lightbulb /> : <LightbulbOff />}
+                <span>{ledOn ? 'Desligar LEDs' : 'Ligar LEDs'}</span>
+              </button>
+            );
+          })()}
+          {onToggleDoors && (
+            <>
+              <button
+                type="button"
+                className="rp-secondary"
+                aria-pressed={doorsOpen}
+                onClick={onToggleDoors}
+              >
+                {doorsOpen ? <DoorClosed /> : <DoorOpen />}
+                <span>{doorsOpen ? 'Fechar portas e gavetas' : 'Abrir portas e gavetas'}</span>
+              </button>
+              {doorsOpen && doorConstrained && (
+                <small role="status">Abertura ajustada automaticamente para não encostar em parede ou objeto próximo.</small>
+              )}
+            </>
+          )}
         </div>;
       })()}
       {(() => {
-        const currentSnap = s.snap ?? DEFAULT_ITEM_SNAP;
-        const desc = snapOptions.find(([key]) => key === currentSnap)?.[2];
+        const snapEnabled = isItemSnapEnabled(s.snap);
+        const desc = snapOptions.find(([enabled]) => enabled === snapEnabled)?.[2];
         return <div className="rp-snap-control">
           <span className="rp-snap-title"><Magnet /> Encaixe magnético</span>
-          <div className="rp-scope" role="group" aria-label="Nível de encaixe magnético">
-            {snapOptions.map(([key, title]) => (
+          <div className="rp-scope" role="group" aria-label="Encaixe magnético">
+            {snapOptions.map(([enabled, title]) => (
               <button
-                key={key}
+                key={title}
                 type="button"
-                aria-pressed={currentSnap === key}
-                onClick={() => apply({ ...s, snap: key })}
+                aria-pressed={snapEnabled === enabled}
+                onClick={() => apply({ ...s, snap: enabled ? 'all' : 'off' })}
               >
                 {title}
               </button>
@@ -343,8 +414,25 @@ export default function Properties({
       </button>;
     })()}
 
-    {s.type === 'opening' && s.kind === 'door' &&
-      <button type="button" onClick={() => apply({ ...s, flip: !s.flip })}><FlipHorizontal2 /> Inverter abertura</button>}
+    {s.type === 'opening' && s.kind === 'door' && onToggleDoors && (
+      <div className="rp-snap-control">
+        <button
+          type="button"
+          className="rp-secondary"
+          aria-pressed={doorsOpen}
+          onClick={onToggleDoors}
+        >
+          {doorsOpen ? <DoorClosed /> : <DoorOpen />}
+          <span>{doorsOpen ? 'Fechar porta' : 'Abrir porta'}</span>
+        </button>
+        {doorsOpen && doorConstrained && (
+          <small role="status">Abertura ajustada automaticamente para não encostar em parede ou móvel próximo.</small>
+        )}
+      </div>
+    )}
+
+    {s.type === 'opening' && (s.kind === 'door' || ['awning', 'casement', 'tilt'].includes(watch('variant') ?? '')) &&
+      <button type="button" onClick={handleSubmit(values => { change(values, true); })}><FlipHorizontal2 /> Inverter abertura</button>}
 
     {Object.values(errors).map(error => <p key={error.message} role="alert">{error.message}</p>)}
 

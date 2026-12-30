@@ -1,5 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
-import { inferFlorencaProduct } from './florencaCatalog';
+import { inferFlorencaProduct, isFlorencaCompositionModel } from './florencaCatalog';
 import { clamp, furniture, round, type ItemPreset, type Kind } from './plan';
 
 export const ROOM_PLANNER_PRODUCT_COLUMNS =
@@ -69,7 +69,9 @@ export function inferFurnitureKind(name: string, category = ''): Kind {
   if (/estante|livreiro|prateleira/.test(text)) return 'bookshelf';
   if (/ilha|bancada/.test(text)) return 'island';
   if (/geladeira|refrigerador|freezer/.test(text)) return 'fridge';
-  if (/fogao|cooktop|forno/.test(text)) return 'stove';
+  if (/cooktop/.test(text)) return 'cooktop';
+  if (/depurador|suggar|sugar|coifa|exaustor/.test(text)) return 'rangeHood';
+  if (/fogao|forno/.test(text)) return 'stove';
   if (/lava.?roupa|lavadora|maquina.*lavar/.test(text)) return 'washer';
   if (/tanque/.test(text)) return 'laundryTub';
   if (/banheira/.test(text)) return 'bathtub';
@@ -99,6 +101,7 @@ export function mapErpProductRow(row: ErpProductRow): ErpFurnitureProduct {
     [realD, realH] = [realH, realD];
   }
 
+  const isComposition = Boolean(florenca && isFlorencaCompositionModel(florenca.modelId));
   return {
     id: String(row.id),
     productId: String(row.id),
@@ -107,9 +110,9 @@ export function mapErpProductRow(row: ErpProductRow): ErpFurnitureProduct {
     code,
     category,
     kind,
-    w: realW ?? florenca?.module.w ?? defaultW,
-    d: realD ?? florenca?.module.d ?? defaultD,
-    h: realH ?? florenca?.module.h,
+    w: isComposition ? florenca!.module.w : (realW ?? florenca?.module.w ?? defaultW),
+    d: isComposition ? florenca!.module.d : (realD ?? florenca?.module.d ?? defaultD),
+    h: isComposition ? florenca!.module.h : (realH ?? florenca?.module.h),
     ...(florenca ? { modelId: florenca.modelId } : {}),
     hasRealMeasures: Boolean((realW && realD) || florenca),
   };

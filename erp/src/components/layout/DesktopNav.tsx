@@ -168,7 +168,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
               label="Ambientes 2D/3D"
               icon="bi-box"
               collapsed={collapsed}
-              active={location.pathname === '/ambientes'}
+              active={isPathWithin(location.pathname, '/ambientes')}
             />
           </SidebarNavTooltip>
 

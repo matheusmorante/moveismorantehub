@@ -7,6 +7,6 @@ export default function ZoomBar({ zoom, onZoom, onFit }: {
     <button title="Diminuir zoom" aria-label="Diminuir zoom" onClick={() => onZoom(0.8)}><Minus /></button>
     <span>{Math.round(zoom * 100)}%</span>
     <button title="Aumentar zoom" aria-label="Aumentar zoom" onClick={() => onZoom(1.25)}><Plus /></button>
-    <button title="Enquadrar planta" aria-label="Enquadrar planta" onClick={onFit}><Maximize /></button>
+    <button title="Enquadrar projeto" aria-label="Enquadrar projeto" onClick={onFit}><Maximize /></button>
   </div>;
 }

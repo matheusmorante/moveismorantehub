@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { DraftingCompass } from 'lucide-react';
 import {
-  attach, bounds, clamp, createItem, DEFAULT_ITEM_SNAP, edges, isShapeLocked, kinds, meters,
+  attach, bounds, clamp, createItem, createOpening, DEFAULT_ITEM_SNAP, edges, isShapeLocked, kinds, meters,
   newId, replaceShape, round, snap, snapItemPosition,
   type ItemPreset, type Kind, type PlanSettings, type Point, type Shape, type SnapGuides, type Tool,
 } from './plan';
 import Drawing, { type Layers } from './Drawing';
+import type { OpeningVariant } from './openingCatalog';
 import ZoomBar from './ZoomBar';
 
 type View = { cx: number; cy: number; zoom: number };
@@ -15,7 +16,7 @@ type Gesture = {
 };
 type Props = {
   shapes: Shape[]; layers: Layers; locks: PlanSettings['locks']; tool: Tool; selected?: string; hint: string;
-  productPreset?: ItemPreset; floorBrush?: string; wallBrush?: string;
+  productPreset?: ItemPreset; openingVariant?: OpeningVariant; floorBrush?: string; wallBrush?: string;
   select: (id?: string) => void; apply: (s: Shape) => boolean;
   paintFloor: (roomId: string, materialId: string) => void;
   paintWall: (shapeId: string, materialId: string) => void;
@@ -45,7 +46,7 @@ function Rulers({ x, y, scale, width, height }: Point & { scale: number; width: 
 
 export default function Plan2D({
   shapes, layers, locks, tool, selected, select, apply, paintFloor, paintWall, notify, hint,
-  productPreset, floorBrush, wallBrush,
+  productPreset, openingVariant, floorBrush, wallBrush,
 }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -93,7 +94,7 @@ export default function Plan2D({
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('blur', blur);
     };
-  }, [tool, shapes]);
+  }, [tool, openingVariant, shapes]);
   useLayoutEffect(() => {
     const el = svg.current!;
     function measure() {
@@ -159,13 +160,23 @@ export default function Plan2D({
       select(shape?.id);
       if (lockedShape) return;
     }
+    const isFixedRoom = tool === 'select' && shape?.type === 'room';
+    const nextPan = pan || isFixedRoom;
     e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current = { pixel: p, origin: anchor ?? model(p), view, shape, handle: node?.dataset.handle, pan, pointer: e.pointerId };
-    if (tool === 'measure' && !pan) {
+    gesture.current = {
+      pixel: p,
+      origin: anchor ?? model(p),
+      view,
+      shape: isFixedRoom ? undefined : shape,
+      handle: isFixedRoom ? undefined : node?.dataset.handle,
+      pan: nextPan,
+      pointer: e.pointerId,
+    };
+    if (tool === 'measure' && !nextPan) {
       const a = quantize(anchor ?? model(p));
       setRuler({ a, b: a });
     }
-    if (pan) setPreview(undefined);
+    if (nextPan) setPreview(undefined);
   }
 
   function candidateWithGuides(point: Point, g: Gesture | null): { shape: Shape | null; guides: SnapGuides } {
@@ -182,11 +193,8 @@ export default function Plan2D({
       const snapped = snapItemPosition(shapes, raw, DEFAULT_ITEM_SNAP);
       return { shape: { ...raw, x: snapped.x, y: snapped.y }, guides: snapped.guides };
     }
-    if (tool === 'door' || tool === 'window' || s?.type === 'opening') {
-      const opening = s?.type === 'opening' ? s : {
-        type: 'opening' as const, kind: tool as 'door' | 'window', id, host: '', side: 0,
-        offset: 0, w: tool === 'door' ? 0.9 : 1.4, flip: false,
-      };
+    if (s?.type === 'opening' || tool === 'door' || tool === 'window') {
+      const opening = s?.type === 'opening' ? s : createOpening(tool === 'door' ? 'door' : 'window', id, openingVariant);
       return { shape: attach(edges(shapes), point, opening, Math.max(0.55, 24 / scale)), guides: {} };
     }
     if (kinds.includes(tool as Kind)) {
@@ -206,10 +214,7 @@ export default function Plan2D({
     }
     if (tool === 'wall') return { shape: { id, type: 'wall', ...a, x2: p.x, y2: p.y }, guides: {} };
     if (tool === 'guide') return { shape: { id, type: 'guide', ...a, x2: p.x, y2: p.y, color: '#2563eb' }, guides: {} };
-    if (!s) return { shape: null, guides: {} };
-    if (g?.handle && s.type === 'room') {
-      return { shape: { ...s, w: Math.max(0.5, round(p.x - s.x)), d: Math.max(0.5, round(p.y - s.y)) }, guides: {} };
-    }
+    if (!s || s.type === 'room') return { shape: null, guides: {} };
     if (g?.handle && (s.type === 'wall' || s.type === 'guide')) {
       return { shape: g.handle === '0' ? { ...s, ...p } : { ...s, x2: p.x, y2: p.y }, guides: {} };
     }
@@ -224,10 +229,7 @@ export default function Plan2D({
     const dx = snap(point.x - origin.x);
     const dy = snap(point.y - origin.y);
     const to = { x: round(s.x + dx), y: round(s.y + dy) };
-    if (s.type === 'wall' || s.type === 'guide') {
-      return { shape: { ...s, ...to, x2: round(s.x2 + dx), y2: round(s.y2 + dy) }, guides: {} };
-    }
-    return { shape: { ...s, ...to }, guides: {} };
+    return { shape: { ...s, ...to, x2: round(s.x2 + dx), y2: round(s.y2 + dy) }, guides: {} };
   }
 
   function move(e: PointerEvent<SVGSVGElement>) {
@@ -290,7 +292,7 @@ export default function Plan2D({
   const display = preview ? replaceShape(shapes, preview) : shapes;
   const step = scale < 10 ? 10 : scale < 28 ? 5 : 1;
   return <>
-    <svg ref={svg} className="rp-viewport" aria-label="Planta baixa em 2D" role="application"
+    <svg ref={svg} className="rp-viewport" aria-label="Projeto em 2D" role="application"
       data-tool={space ? 'pan' : tool} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={resetGesture} onPointerLeave={() => { if (!gesture.current) { setPreview(undefined); setGuides({}); } }}>
       <defs>
@@ -334,7 +336,7 @@ export default function Plan2D({
       <Rulers x={x} y={y} scale={scale} width={width} height={height} />
     </svg>
     {!shapes.length && !preview && !anchor && <div className="rp-empty">
-      <DraftingCompass /><strong>Comece sua planta</strong>{hint}
+      <DraftingCompass /><strong>Comece seu projeto</strong>{hint}
     </div>}
     {preview?.type === 'room' && <div className="rp-hint">{meters(preview.w)} × {meters(preview.d)} m</div>}
     {ruler && Math.hypot(ruler.b.x - ruler.a.x, ruler.b.y - ruler.a.y) > 0.01 && (

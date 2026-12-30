@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Crosshair, Glasses, LogOut, RotateCcw, Shield, ShieldOff, User } from 'lucide-react';
+import { Crosshair, DoorClosed, DoorOpen, Glasses, LogOut, RotateCcw, Shield, ShieldOff, User } from 'lucide-react';
 import { z } from 'zod';
 import { MAX_EYE_HEIGHT, meters, MIN_EYE_HEIGHT } from './plan';
 import { clampEyeHeight, VR_EYE_HEIGHT_PRESETS } from './vrNavigation';
@@ -28,6 +28,10 @@ type Props = {
   pointerLocked: boolean;
   wallCollision: boolean;
   onToggleWallCollision: () => void;
+  allDoorsOpen?: boolean;
+  openDoorsCount?: number;
+  florencaCount?: number;
+  onToggleAllDoors?: () => void;
   onRequestLock: () => void;
   onResetPosition: () => void;
   onExit: () => void;
@@ -39,6 +43,10 @@ export default function VrControlsHud({
   pointerLocked,
   wallCollision,
   onToggleWallCollision,
+  allDoorsOpen = false,
+  openDoorsCount = 0,
+  florencaCount = 0,
+  onToggleAllDoors,
   onRequestLock,
   onResetPosition,
   onExit,
@@ -65,7 +73,7 @@ export default function VrControlsHud({
           </div>
           <div className="rp-vr-locked-banner" role="status">
             <strong>Modo FPS ativo</strong>
-            <span>WASD / Setas caminham · Shift corre · Q / E altura ({meters(eyeHeight)} m) · Esc libera o mouse</span>
+            <span>WASD / Setas caminham · Shift corre · Q / E altura ({meters(eyeHeight)} m) · O portas · Esc libera o mouse</span>
           </div>
         </>
       ) : (
@@ -137,6 +145,21 @@ export default function VrControlsHud({
               {wallCollision ? <Shield /> : <ShieldOff />}
               <span>{wallCollision ? 'Colisão ativa' : 'Atravessar paredes'}</span>
             </button>
+            {onToggleAllDoors && (
+              <button
+                type="button"
+                aria-pressed={allDoorsOpen}
+                title="Abrir ou fechar portas e gavetas da Cozinha Florença (tecla O)"
+                onClick={onToggleAllDoors}
+              >
+                {allDoorsOpen ? <DoorClosed /> : <DoorOpen />}
+                <span>{allDoorsOpen
+                  ? 'Fechar'
+                  : openDoorsCount > 0 && florencaCount > 1
+                    ? `Abrir (${openDoorsCount}/${florencaCount})`
+                    : 'Abrir'}</span>
+              </button>
+            )}
             <button type="button" title="Voltar ao ponto inicial" onClick={onResetPosition}>
               <RotateCcw /><span>Centralizar</span>
             </button>

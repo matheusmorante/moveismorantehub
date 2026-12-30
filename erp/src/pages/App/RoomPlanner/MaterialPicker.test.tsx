@@ -5,6 +5,7 @@ import MaterialPicker from './MaterialPicker';
 import Properties from './Properties';
 import Sidebar from './Sidebar';
 import VrControlsHud from './VrControlsHud';
+import { FurnitureFrontPreview } from './FurnitureFrontPreview';
 import { FurnitureSymbol } from './FurnitureSymbol';
 import { example } from './example';
 import { buildFlorencaModelId, FLORENCA_MODULES } from './florencaCatalog';
@@ -147,13 +148,17 @@ describe('Seletor de materiais de piso e parede', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Recolher painel' }));
     expect(screen.queryByRole('button', { name: 'Recolher painel' })).toBeNull();
 
+    // Renderiza todos os símbolos 2D (planta) e prévias frontais (seleção) sem erros
     for (const kind of kinds) {
       const { unmount } = render(<FurnitureSymbol kind={kind} />);
       unmount();
+      const { container, unmount: unmountFront } = render(<FurnitureFrontPreview kind={kind} />);
+      expect(container.querySelector('[data-preview="front"]')).toBeTruthy();
+      unmountFront();
     }
   });
 
-  it('mostra o controle de encaixe magnético ao selecionar um móvel, iniciando em Paredes (médio)', () => {
+  it('mostra o controle de encaixe magnético com opções Ligado (padrão) e Desligado ao selecionar um móvel', () => {
     const apply = vi.fn(() => true);
     const sofa = createItem('sofa', { x: 2, y: 2 }, 'sofa-1');
     render(
@@ -166,36 +171,52 @@ describe('Seletor de materiais de piso e parede', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Paredes' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Máximo' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Ligado' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Desligado' }).getAttribute('aria-pressed')).toBe('false');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Máximo' }));
-    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', snap: 'all' }));
+    expect(screen.queryByRole('button', { name: 'Paredes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Máximo' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Desligado' }));
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', snap: 'off' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligado' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', snap: 'all' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Travar elemento' }));
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', locked: true }));
   });
 
-  it('no 3D permite mexer em pisos e móveis mas restringe edição e material de paredes ao 2D', () => {
+  it('no 3D permite mexer em pisos e móveis mas restringe edição e material de paredes ao 2D', async () => {
     const room = example.shapes[0];
     if (room.type !== 'room') throw new Error('Esperava ambiente');
 
+    const apply = vi.fn(() => true);
     const { rerender } = render(
       <Properties
         shape={room}
         allowWallEdit={false}
         close={vi.fn()}
-        apply={vi.fn(() => true)}
+        apply={apply}
         remove={vi.fn()}
         pickSurface={vi.fn()}
       />,
     );
     expect(screen.getByRole('button', { name: /Piso/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Paredes/i })).toBeNull();
+    // Piso/ambiente não pode ser redimensionado nem ter pé-direito editado: apenas nome e materiais.
+    expect(screen.queryByLabelText(/Largura/i)).toBeNull();
+    expect(screen.queryByLabelText(/Profundidade/i)).toBeNull();
+    expect(screen.queryByLabelText(/Pé-direito/i)).toBeNull();
+    expect(screen.getByText(/Dimensões fixas/i)).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText(/Nome do ambiente/i), { target: { value: 'Sala Nova' } });
+    fireEvent.click(screen.getByRole('button', { name: /Aplicar/i }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+      id: room.id,
+      name: 'Sala Nova',
+      w: room.w,
+      d: room.d,
+    })));
 
     rerender(
       <Properties
@@ -270,8 +291,10 @@ describe('Seletor de materiais de piso e parede', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Móveis' }));
+    expect(document.querySelectorAll('.rp-library [data-preview="front"]').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: /Florença/i }));
     expect(screen.getByRole('button', { name: `Todos (${FLORENCA_MODULES.length})` })).toBeTruthy();
+    expect(document.querySelectorAll('.rp-model-grid [data-preview="front"]').length).toBe(FLORENCA_MODULES.length);
 
     fireEvent.click(screen.getByRole('button', { name: /Angelin \/ Cinza/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Balcões' }));
@@ -284,12 +307,16 @@ describe('Seletor de materiais de piso e parede', () => {
       modelId: 'florenca:balcao-pia-120:angelin',
     }));
 
-    // Renderiza todos os símbolos 2D da linha Florença sem erros
+    // Renderiza todos os símbolos 2D (planta) e prévias frontais (seleção) da linha Florença sem erros
     for (const mod of FLORENCA_MODULES) {
-      const { unmount } = render(
-        <FurnitureSymbol kind={mod.kind} modelId={buildFlorencaModelId(mod.moduleId, 'canary')} />,
-      );
-      unmount();
+      for (const finish of ['canary', 'angelin'] as const) {
+        const modelId = buildFlorencaModelId(mod.moduleId, finish);
+        const { unmount } = render(<FurnitureSymbol kind={mod.kind} modelId={modelId} />);
+        unmount();
+        const { container, unmount: unmountFront } = render(<FurnitureFrontPreview kind={mod.kind} modelId={modelId} />);
+        expect(container.querySelector('[data-preview="front"]')).toBeTruthy();
+        unmountFront();
+      }
     }
 
     cleanup();
@@ -312,11 +339,56 @@ describe('Seletor de materiais de piso e parede', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Canary' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: /LEDs/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Angelin' }));
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({
       id: 'fl-torre',
       modelId: 'florenca:torre-quente-70:angelin',
       label: 'Torre Quente 70cm Forno/Micro Florença (Angelin)',
+    }));
+
+    // Modal da Cristaleira 65cm exibe o botão de ligar/desligar LEDs e salva o estado no item.
+    cleanup();
+    const applyLed = vi.fn(() => true);
+    const cristaleira = createItem('sideboard', { x: 2, y: 2 }, 'fl-crist', 0, {
+      w: 0.65,
+      d: 0.53,
+      h: 2.2,
+      label: 'Cristaleira Dupla 65cm c/ LED Florença (Canary)',
+      modelId: 'florenca:cristaleira-65:canary',
+    });
+    const { rerender } = render(
+      <Properties
+        shape={cristaleira}
+        close={vi.fn()}
+        apply={applyLed}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    const ledBtn = screen.getByRole('button', { name: 'Desligar LEDs' });
+    expect(ledBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(ledBtn);
+    expect(applyLed).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'fl-crist',
+      ledOn: false,
+    }));
+
+    rerender(
+      <Properties
+        shape={{ ...cristaleira, ledOn: false }}
+        close={vi.fn()}
+        apply={applyLed}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    const ledBtnOff = screen.getByRole('button', { name: 'Ligar LEDs' });
+    expect(ledBtnOff.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(ledBtnOff);
+    expect(applyLed).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'fl-crist',
+      ledOn: true,
     }));
   });
 

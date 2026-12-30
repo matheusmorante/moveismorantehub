@@ -59,6 +59,20 @@ describe('useLayoutRoutes Hook', () => {
     expect(result.current.mainContentClassName).toBe('p-0 overflow-hidden flex flex-col');
   });
 
+  it('reserva a tela também para rotas individuais de projeto (/ambientes/:projectId)', () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/ambientes/550e8400-e29b-41d4-a716-446655440000'] },
+        children,
+      );
+    const { result } = renderHook(() => useLayoutRoutes(), { wrapper });
+    expect(result.current.isRoomPlanner).toBe(true);
+    expect(result.current.isTemplateEditor).toBe(false);
+    expect(result.current.isCustomerSupport).toBe(false);
+    expect(result.current.mainContentClassName).toBe('p-0 overflow-hidden flex flex-col');
+  });
+
   it('deve identificar páginas de produtos com padding específico', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(MemoryRouter, { initialEntries: ['/products'] }, children);

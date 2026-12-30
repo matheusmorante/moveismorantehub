@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { instantiateExternalModel, loadExternalModelTemplate } from './gltfLibrary';
+import { setFlorencaOpenFactor } from './florencaModels';
+import { resolveSceneDoorLimits, stepSpringDoor, type DoorSpringState } from './doorCollision';
 import { buildModel, type PickableSurface, type WallEntry } from './model';
+import { disposeFlorencaFinishes, isFlorencaWood } from './florencaFinishes';
+import { setOpeningOpenFactor } from './openingModels';
 import {
-  bounds, clamp, DEFAULT_ITEM_SNAP, HEIGHT, isShapeLocked, isWallVisible, round, snap,
-  snapItemPosition,
-  type Item, type PlanSettings, type Room, type Shape, type SurfaceSelection, type WallView,
+  along, attach, bounds, clamp, DEFAULT_ITEM_SNAP, edges, HEIGHT, isShapeLocked, isWallVisible, snapItemPosition,
+  type Item, type Opening, type PlanSettings, type Shape, type SurfaceSelection, type WallView,
 } from './plan';
+import { openingDefaults } from './openingCatalog';
 import {
   applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, stepVrPosition,
   type VrInputState, type VrWallCollider,
@@ -29,8 +33,18 @@ function disposeObject(root: THREE.Object3D) {
     }
   });
   for (const m of materials) {
-    const withMap = m as THREE.Material & { map?: THREE.Texture };
-    withMap.map?.dispose();
+    const withMap = m as THREE.Material & { map?: THREE.Texture | null; emissiveMap?: THREE.Texture | null };
+    if (withMap.map && !isFlorencaWood(withMap.map) && !withMap.map.userData?.sharedCache) {
+      withMap.map.dispose();
+    }
+    if (
+      withMap.emissiveMap &&
+      withMap.emissiveMap !== withMap.map &&
+      !isFlorencaWood(withMap.emissiveMap) &&
+      !withMap.emissiveMap.userData?.sharedCache
+    ) {
+      withMap.emissiveMap.dispose();
+    }
     m.dispose();
   }
 }
@@ -80,25 +94,29 @@ function isTextInput(target: EventTarget | null) {
 
 type DragState =
   | {
-    kind: 'item';
-    pointerId: number;
-    startClient: { x: number; y: number };
-    moved: boolean;
-    offset: { x: number; y: number };
-    item: Item;
-    group: THREE.Group;
-    lastShape: Item;
-  }
+      kind: 'item';
+      pointerId: number;
+      startClient: { x: number; y: number };
+      moved: boolean;
+      offset: { x: number; y: number };
+      initialPos: THREE.Vector3;
+      initialRotY: number;
+      item: Item;
+      group: THREE.Group;
+      lastShape: Item;
+    }
   | {
-    kind: 'floor';
-    pointerId: number;
-    startClient: { x: number; y: number };
-    moved: boolean;
-    offset: { x: number; y: number };
-    room: Room;
-    floor: THREE.Mesh;
-    lastShape: Room;
-  };
+      kind: 'opening';
+      pointerId: number;
+      startClient: { x: number; y: number };
+      moved: boolean;
+      planeY: number;
+      initialPos: THREE.Vector3;
+      initialRotY: number;
+      opening: Opening;
+      group: THREE.Group;
+      lastShape: Opening;
+    };
 
 type VrDragLook = {
   pointerId: number;
@@ -130,6 +148,8 @@ type SceneHandle = {
   model: THREE.Group | null;
   walls: WallEntry[];
   pickables: THREE.Mesh[];
+  florencaRoots: Map<string, THREE.Group>;
+  openingRoots: Map<string, THREE.Group>;
   modelOffset: { cx: number; cy: number };
   fit: (shapes: Shape[], fullHeight: boolean) => void;
   draw: () => void;
@@ -142,6 +162,8 @@ type SceneHandle = {
 export default function Plan3D({
   shapes, fullHeight, showItems, wallView, locks, selectedId, selectedSurface,
   vrMode = false, eyeHeight = 1.65, vrTeleport,
+  openDoorIds, allDoorsOpen = false, openDoorsCount = 0, florencaCount = 0,
+  onToggleDoors, onToggleAllDoors, onConstrainedDoorsChange,
   onSelectShape, onMoveShape, onChangeEyeHeight, onExitVr,
 }: {
   shapes: Shape[];
@@ -154,8 +176,15 @@ export default function Plan3D({
   vrMode?: boolean;
   eyeHeight?: number;
   vrTeleport?: { roomId: string; seq: number };
+  openDoorIds?: Record<string, boolean>;
+  allDoorsOpen?: boolean;
+  openDoorsCount?: number;
+  florencaCount?: number;
+  onToggleDoors?: (itemId: string) => void;
+  onToggleAllDoors?: () => void;
+  onConstrainedDoorsChange?: (constrained: Record<string, boolean>) => void;
   onSelectShape: (id?: string) => void;
-  onMoveShape: (shape: Shape) => void;
+  onMoveShape: (shape: Shape) => boolean | void;
   onChangeEyeHeight?: (height: number) => void;
   onExitVr?: () => void;
 }) {
@@ -181,10 +210,23 @@ export default function Plan3D({
     savedOrbit: null,
   });
   const handleRef = useRef<SceneHandle | null>(null);
+  const openDoorIdsRef = useRef<Record<string, boolean>>(openDoorIds ?? {});
+  const allDoorsOpenRef = useRef(allDoorsOpen);
+  const onToggleDoorsRef = useRef(onToggleDoors);
+  const onToggleAllDoorsRef = useRef(onToggleAllDoors);
+  const onConstrainedDoorsChangeRef = useRef(onConstrainedDoorsChange);
+  const doorMotionRef = useRef(new Map<string, DoorSpringState>());
+  const doorRafRef = useRef<number>(0);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [wallCollision, setWallCollision] = useState(true);
+
+  openDoorIdsRef.current = openDoorIds ?? {};
+  allDoorsOpenRef.current = allDoorsOpen;
+  onToggleDoorsRef.current = onToggleDoors;
+  onToggleAllDoorsRef.current = onToggleAllDoors;
+  onConstrainedDoorsChangeRef.current = onConstrainedDoorsChange;
 
   const effectiveFullHeight = vrMode ? true : fullHeight;
   wallViewRef.current = vrMode ? 'all' : wallView;
@@ -258,6 +300,8 @@ export default function Plan3D({
       model: null,
       walls: [],
       pickables: [],
+      florencaRoots: new Map(),
+      openingRoots: new Map(),
       modelOffset: { cx: 0, cy: 0 },
       syncVrCamera() {
         const st = vrStateRef.current;
@@ -351,7 +395,7 @@ export default function Plan3D({
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitPoint = new THREE.Vector3();
     let down: { x: number; y: number; button: number } | null = null;
     let dragging: DragState | null = null;
@@ -366,9 +410,10 @@ export default function Plan3D({
       return true;
     }
 
-    function projectToModelXZ(e: PointerEvent) {
+    function projectToModelXZ(e: PointerEvent, yPlane = 0) {
       if (!setPointerFromEvent(e)) return null;
-      if (!raycaster.ray.intersectPlane(floorPlane, hitPoint)) return null;
+      dragPlane.constant = -yPlane;
+      if (!raycaster.ray.intersectPlane(dragPlane, hitPoint)) return null;
       return {
         x: hitPoint.x + handle.modelOffset.cx,
         y: hitPoint.z + handle.modelOffset.cy,
@@ -397,12 +442,13 @@ export default function Plan3D({
       if (!hit) return;
       const surface = hit.object.userData.surface as PickableSurface | undefined;
       if (!surface) return;
-      const planPt = raycaster.ray.intersectPlane(floorPlane, hitPoint)
-        ? { x: hitPoint.x + handle.modelOffset.cx, y: hitPoint.z + handle.modelOffset.cy }
-        : null;
-      if (!planPt) return;
 
       if (surface.kind === 'item') {
+        dragPlane.constant = 0;
+        const planPt = raycaster.ray.intersectPlane(dragPlane, hitPoint)
+          ? { x: hitPoint.x + handle.modelOffset.cx, y: hitPoint.z + handle.modelOffset.cy }
+          : null;
+        if (!planPt) return;
         const item = shapesRef.current.find((s): s is Item => s.type === 'item' && s.id === surface.itemId);
         const group = hit.object.userData.itemGroup as THREE.Group | undefined;
         if (item && group && !isShapeLocked(item, locksRef.current)) {
@@ -412,6 +458,8 @@ export default function Plan3D({
             startClient: { x: e.clientX, y: e.clientY },
             moved: false,
             offset: { x: item.x - planPt.x, y: item.y - planPt.y },
+            initialPos: group.position.clone(),
+            initialRotY: group.rotation.y,
             item,
             group,
             lastShape: item,
@@ -422,24 +470,32 @@ export default function Plan3D({
         return;
       }
 
-      // Para piso/ambiente: arrasta somente se já estiver selecionado (preserva o giro normal da câmera).
-      if (surface.kind === 'floor' && selectedIdRef.current === surface.roomId) {
-        const room = shapesRef.current.find((s): s is Room => s.type === 'room' && s.id === surface.roomId);
-        if (room && !isShapeLocked(room, locksRef.current)) {
+      if (surface.kind === 'opening') {
+        const opening = shapesRef.current.find((s): s is Opening => s.type === 'opening' && s.id === surface.openingId);
+        const group = hit.object.userData.openingGroup as THREE.Group | undefined;
+        if (opening && group && !isShapeLocked(opening, locksRef.current)) {
+          const defaults = openingDefaults(opening.kind, opening.variant);
+          const sill = opening.kind === 'door' ? 0 : (opening.sill ?? defaults.sill ?? 0);
+          const openingH = opening.h ?? defaults.h;
           dragging = {
-            kind: 'floor',
+            kind: 'opening',
             pointerId: e.pointerId,
             startClient: { x: e.clientX, y: e.clientY },
             moved: false,
-            offset: { x: room.x - planPt.x, y: room.y - planPt.y },
-            room,
-            floor: hit.object as THREE.Mesh,
-            lastShape: room,
+            planeY: sill + openingH / 2,
+            initialPos: group.position.clone(),
+            initialRotY: group.rotation.y,
+            opening,
+            group,
+            lastShape: opening,
           };
           controls.enabled = false;
           canvas.setPointerCapture(e.pointerId);
         }
+        return;
       }
+
+      // Pisos/ambientes são fixos no 3D: clique apenas seleciona (para trocar nome/material), preservando a câmera ao arrastar.
     }
 
     function onPointerMove(e: PointerEvent) {
@@ -467,30 +523,34 @@ export default function Plan3D({
         dragging.moved = true;
       }
       if (!dragging.moved) return;
-      const planPt = projectToModelXZ(e);
-      if (!planPt) return;
 
-      if (dragging.kind === 'item') {
-        const raw: Item = {
-          ...dragging.item,
-          x: planPt.x + dragging.offset.x,
-          y: planPt.y + dragging.offset.y,
-        };
-        const snapped = snapItemPosition(shapesRef.current, raw, dragging.item.snap ?? DEFAULT_ITEM_SNAP);
-        dragging.lastShape = { ...dragging.item, x: snapped.x, y: snapped.y };
-        dragging.group.position.set(snapped.x, 0, snapped.y);
+      if (dragging.kind === 'opening') {
+        const planPt = projectToModelXZ(e, dragging.planeY);
+        if (!planPt) return;
+        const lines = edges(shapesRef.current);
+        const attached = attach(lines, planPt, dragging.opening, 0.9);
+        if (!attached) return;
+        const line = lines.find(l => l.host === attached.host && l.side === attached.side);
+        if (!line) return;
+        const pos = along(line, attached.offset);
+        dragging.lastShape = attached;
+        dragging.group.position.set(pos.x, 0, pos.y);
+        dragging.group.rotation.y = -line.angle;
         handle.draw();
         return;
       }
 
-      const nextX = round(snap(planPt.x + dragging.offset.x));
-      const nextY = round(snap(planPt.y + dragging.offset.y));
-      dragging.lastShape = { ...dragging.room, x: nextX, y: nextY };
-      dragging.floor.position.set(nextX + dragging.room.w / 2, -0.01, nextY + dragging.room.d / 2);
-      const slab = dragging.floor.userData.slab as THREE.Mesh | undefined;
-      if (slab) slab.position.set(nextX + dragging.room.w / 2, -0.085, nextY + dragging.room.d / 2);
-      const outline = dragging.floor.userData.outline as THREE.LineSegments | undefined;
-      if (outline) outline.position.set(nextX + dragging.room.w / 2, 0.008, nextY + dragging.room.d / 2);
+      const planPt = projectToModelXZ(e, 0);
+      if (!planPt) return;
+
+      const raw: Item = {
+        ...dragging.item,
+        x: planPt.x + dragging.offset.x,
+        y: planPt.y + dragging.offset.y,
+      };
+      const snapped = snapItemPosition(shapesRef.current, raw, dragging.item.snap ?? DEFAULT_ITEM_SNAP);
+      dragging.lastShape = { ...dragging.item, x: snapped.x, y: snapped.y };
+      dragging.group.position.set(snapped.x, 0, snapped.y);
       handle.draw();
     }
 
@@ -521,10 +581,15 @@ export default function Plan3D({
         cancelDrag();
         down = null;
         if (finished.moved) {
-          moveRef.current(finished.lastShape);
+          const accepted = moveRef.current(finished.lastShape);
+          if (accepted === false) {
+            finished.group.position.copy(finished.initialPos);
+            finished.group.rotation.y = finished.initialRotY;
+            handle.draw();
+          }
           return;
         }
-        selectRef.current(finished.kind === 'item' ? finished.item.id : finished.room.id);
+        selectRef.current(finished.kind === 'item' ? finished.item.id : finished.opening.id);
         return;
       }
 
@@ -546,7 +611,13 @@ export default function Plan3D({
         selectRef.current(undefined);
         return;
       }
-      selectRef.current(surface.kind === 'item' ? surface.itemId : surface.roomId);
+      selectRef.current(
+        surface.kind === 'item'
+          ? surface.itemId
+          : surface.kind === 'opening'
+            ? surface.openingId
+            : surface.roomId,
+      );
     }
 
     function onMouseMoveLocked(e: MouseEvent) {
@@ -582,10 +653,27 @@ export default function Plan3D({
       }
     }
 
+    function onDoubleClick(e: MouseEvent) {
+      if (vrModeRef.current) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(handle.pickables.filter(isHierarchyVisible), false)[0];
+      const surface = hit?.object.userData.surface as PickableSurface | undefined;
+      if (surface?.kind === 'item' && handle.florencaRoots.has(surface.itemId)) {
+        onToggleDoorsRef.current?.(surface.itemId);
+      } else if (surface?.kind === 'opening' && handle.openingRoots.has(surface.openingId)) {
+        onToggleDoorsRef.current?.(surface.openingId);
+      }
+    }
+
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', cancelDrag);
+    canvas.addEventListener('dblclick', onDoubleClick);
     document.addEventListener('mousemove', onMouseMoveLocked);
     document.addEventListener('pointerlockchange', onPointerLockChange);
     controls.addEventListener('change', handle.draw);
@@ -600,6 +688,7 @@ export default function Plan3D({
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', cancelDrag);
+      canvas.removeEventListener('dblclick', onDoubleClick);
       document.removeEventListener('mousemove', onMouseMoveLocked);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       controls.removeEventListener('change', handle.draw);
@@ -608,6 +697,7 @@ export default function Plan3D({
       scene.environment = null;
       studioEnv.dispose();
       disposeObject(scene);
+      disposeFlorencaFinishes();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -644,7 +734,27 @@ export default function Plan3D({
     handle.model = built.model;
     handle.walls = built.walls;
     handle.pickables = built.pickables;
+    handle.florencaRoots = built.florencaRoots;
+    handle.openingRoots = built.openingRoots;
     handle.modelOffset = built.offset;
+    onConstrainedDoorsChangeRef.current?.(built.constrainedDoors);
+    for (const id of Array.from(doorMotionRef.current.keys())) {
+      if (!built.florencaRoots.has(id) && !built.openingRoots.has(id)) {
+        doorMotionRef.current.delete(id);
+      }
+    }
+    for (const [itemId, root] of built.florencaRoots) {
+      const target = (allDoorsOpenRef.current || openDoorIdsRef.current[itemId]) ? 1 : 0;
+      const current = doorMotionRef.current.get(itemId) ?? { value: target, velocity: 0 };
+      doorMotionRef.current.set(itemId, current);
+      setFlorencaOpenFactor(root, current.value);
+    }
+    for (const [openingId, root] of built.openingRoots) {
+      const target = (allDoorsOpenRef.current || openDoorIdsRef.current[openingId]) ? 1 : 0;
+      const current = doorMotionRef.current.get(openingId) ?? { value: target, velocity: 0 };
+      doorMotionRef.current.set(openingId, current);
+      setOpeningOpenFactor(root, current.value);
+    }
     collidersRef.current = buildVrWallColliders(shapes);
     handle.scene.add(built.model);
     if (vrModeRef.current) handle.syncVrCamera();
@@ -667,6 +777,20 @@ export default function Plan3D({
           }
         });
         binding.holder.add(instance);
+        // Recalcula limites anti-colisão usando a geometria GLB real carregada.
+        const updatedConstrained = resolveSceneDoorLimits({
+          model: built.model,
+          florencaRoots: built.florencaRoots,
+          openingRoots: built.openingRoots,
+          wallGroups: built.walls.map(w => w.object),
+        });
+        onConstrainedDoorsChangeRef.current?.(updatedConstrained);
+        for (const [itemId, root] of built.florencaRoots) {
+          setFlorencaOpenFactor(root, doorMotionRef.current.get(itemId)?.value ?? 0);
+        }
+        for (const [openingId, root] of built.openingRoots) {
+          setOpeningOpenFactor(root, doorMotionRef.current.get(openingId)?.value ?? 0);
+        }
         handle.renderer.shadowMap.needsUpdate = true;
         handle.draw();
       });
@@ -736,6 +860,11 @@ export default function Plan3D({
         changeEyeHeightRef.current?.(clampEyeHeight(eyeHeightRef.current + 0.05));
         return;
       }
+      if (e.code === 'KeyO' || e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        onToggleAllDoorsRef.current?.();
+        return;
+      }
       if (updateKey(e.code, e.key, true)) e.preventDefault();
     }
 
@@ -755,7 +884,7 @@ export default function Plan3D({
 
     let rafId = 0;
     let lastTime = performance.now();
-    function tick(now: number) {
+    const tick = (now: number) => {
       const dt = (now - lastTime) / 1000;
       lastTime = now;
       const st = vrStateRef.current;
@@ -774,7 +903,7 @@ export default function Plan3D({
         handle.draw();
       }
       rafId = requestAnimationFrame(tick);
-    }
+    };
     rafId = requestAnimationFrame(tick);
 
     return () => {
@@ -798,6 +927,60 @@ export default function Plan3D({
   }, [vrTeleport, vrMode]);
 
   useEffect(() => {
+    const handle = handleRef.current;
+    if (!handle || (!handle.florencaRoots.size && !handle.openingRoots.size)) return;
+    cancelAnimationFrame(doorRafRef.current);
+    let lastTime = performance.now();
+
+    function step(now: number) {
+      const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      let animating = false;
+      let changed = false;
+
+      for (const [itemId, root] of handle!.florencaRoots) {
+        const target = (allDoorsOpenRef.current || openDoorIdsRef.current[itemId]) ? 1 : 0;
+        const current = doorMotionRef.current.get(itemId) ?? { value: 0, velocity: 0 };
+        if (Math.abs(target - current.value) > 0.0012 || Math.abs(current.velocity) > 0.004) {
+          const { state: next, settled } = stepSpringDoor(current, target, dt);
+          doorMotionRef.current.set(itemId, next);
+          setFlorencaOpenFactor(root, next.value);
+          changed = true;
+          if (!settled) animating = true;
+        } else if (current.value !== target || current.velocity !== 0) {
+          doorMotionRef.current.set(itemId, { value: target, velocity: 0 });
+          setFlorencaOpenFactor(root, target);
+          changed = true;
+        }
+      }
+
+      for (const [openingId, root] of handle!.openingRoots) {
+        const target = (allDoorsOpenRef.current || openDoorIdsRef.current[openingId]) ? 1 : 0;
+        const current = doorMotionRef.current.get(openingId) ?? { value: 0, velocity: 0 };
+        if (Math.abs(target - current.value) > 0.0012 || Math.abs(current.velocity) > 0.004) {
+          const { state: next, settled } = stepSpringDoor(current, target, dt);
+          doorMotionRef.current.set(openingId, next);
+          setOpeningOpenFactor(root, next.value);
+          changed = true;
+          if (!settled) animating = true;
+        } else if (current.value !== target || current.velocity !== 0) {
+          doorMotionRef.current.set(openingId, { value: target, velocity: 0 });
+          setOpeningOpenFactor(root, target);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        handle!.renderer.shadowMap.needsUpdate = true;
+        handle!.draw();
+      }
+      if (animating) doorRafRef.current = requestAnimationFrame(step);
+    }
+    doorRafRef.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(doorRafRef.current);
+  }, [openDoorIds, allDoorsOpen, shapes, effectiveFullHeight, showItems, selectedId, selectedSurface, vrMode]);
+
+  useEffect(() => {
     handleRef.current?.draw();
   }, [wallView]);
 
@@ -818,7 +1001,7 @@ export default function Plan3D({
     />
     {error ? <div className="rp-empty" role="alert">
       <strong>O navegador não conseguiu iniciar o 3D.</strong>
-      Ative a aceleração gráfica em um navegador com WebGL 2. A planta continua disponível em 2D.
+      Ative a aceleração gráfica em um navegador com WebGL 2. O projeto continua disponível em 2D.
     </div> : vrMode ? (
       <VrControlsHud
         eyeHeight={eyeHeight}
@@ -826,6 +1009,10 @@ export default function Plan3D({
         pointerLocked={pointerLocked}
         wallCollision={wallCollision}
         onToggleWallCollision={() => setWallCollision(v => !v)}
+        allDoorsOpen={allDoorsOpen}
+        openDoorsCount={openDoorsCount}
+        florencaCount={florencaCount}
+        onToggleAllDoors={onToggleAllDoors}
         onRequestLock={handleRequestLock}
         onResetPosition={handleResetPosition}
         onExit={() => onExitVr?.()}

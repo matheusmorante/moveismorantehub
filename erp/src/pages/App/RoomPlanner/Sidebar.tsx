@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  Box, Columns3, DoorOpen, Eye, EyeOff, Glasses, Grid2X2, Hand, Layers, Lock, Mouse, MousePointer2,
+  ArrowLeft, Box, Columns3, DoorOpen, Eye, EyeOff, Glasses, Grid2X2, Hand, Layers, Lock, Mouse, MousePointer2,
   Move3D, Package, PaintRoller, PanelLeftClose, PanelsTopLeft, PencilRuler, Ruler, Scan, Search,
   Sofa, SquareDashed, StickyNote, TrendingUp, Type, Unlock, User, UtensilsCrossed, X,
 } from 'lucide-react';
@@ -28,7 +28,9 @@ import {
   type FurnitureCategory, type Guide, type ItemPreset, type Note, type PlanSettings,
   type Room, type SurfaceSelection, type Tool, type WallView,
 } from './plan';
-import { FurnitureSymbol } from './FurnitureSymbol';
+import { FurnitureFrontPreview } from './FurnitureFrontPreview';
+import { OpeningGallery } from './OpeningGallery';
+import { openingModel, type OpeningKind, type OpeningVariant } from './openingCatalog';
 import ErpProductCatalog from './ErpProductCatalog';
 import type { Layers as Visibility } from './Drawing';
 
@@ -111,7 +113,8 @@ type Props = {
   open: boolean;
   close: () => void;
   tool: Tool;
-  choose: (tool: Tool) => void;
+  choose: (tool: Tool, variant?: OpeningVariant) => void;
+  openingVariant?: OpeningVariant;
   layers: Visibility;
   toggle: (layer: keyof Visibility) => void;
   locks: PlanSettings['locks'];
@@ -137,14 +140,22 @@ type Props = {
 };
 
 export default function Sidebar({
-  open, close, tool, choose, layers, toggle, locks, toggleLock, rooms, annotations = [], three,
+  open, close, tool, choose, openingVariant, layers, toggle, locks, toggleLock, rooms, annotations = [], three,
   vrMode = false, onToggleVr, eyeHeight = 1.65,
   fullHeight, setFullHeight, wallView, setWallView, floorBrush, onPickFloor, wallBrush,
   onPickWallMaterial, activeProductId, onPickProduct, onSelectShape, onSelectSurface,
 }: Props) {
-  const [rail2D, setRail2D] = useState<Rail2D>('build');
+  const [rail2D, setRail2D] = useState<Rail2D | OpeningKind>('build');
   const [rail3D, setRail3D] = useState<Rail3D>('walls');
   const [collapsed, setCollapsed] = useState(false);
+  const openingMenu = !three && (rail2D === 'door' || rail2D === 'window') ? rail2D : undefined;
+  useEffect(() => {
+    // Os atalhos D e J também mostram o catálogo correspondente.
+    if (tool === 'door' || tool === 'window') {
+      setRail2D(tool);
+      setCollapsed(false);
+    }
+  }, [tool]);
   const [furnitureTab, setFurnitureTab] = useState<'library' | 'florenca' | 'free3d' | 'erp'>('library');
   const [category, setCategory] = useState<'all' | FurnitureCategory>('all');
   const [florencaFinish, setFlorencaFinish] = useState<FlorencaFinish>('canary');
@@ -213,7 +224,8 @@ export default function Sidebar({
 
   const panelTitle = three
     ? rail3DItems.find(([id]) => id === rail3D)?.[1] ?? 'Paredes'
-    : rail2DItems.find(([id]) => id === rail2D)?.[1] ?? 'Construir';
+    : openingMenu ? (openingMenu === 'window' ? 'Janela' : 'Porta')
+      : rail2DItems.find(([id]) => id === rail2D)?.[1] ?? 'Construir';
 
   return <>
     {open && <button type="button" className="rp-shade" aria-label="Fechar painel" onClick={close} />}
@@ -240,7 +252,7 @@ export default function Sidebar({
               key={key}
               type="button"
               className="rp-rail-btn"
-              aria-pressed={!collapsed && rail2D === key}
+              aria-pressed={!collapsed && (openingMenu ? key === 'build' : rail2D === key)}
               onClick={() => selectRail2D(key)}
             >
               <Icon />
@@ -252,7 +264,11 @@ export default function Sidebar({
       {!collapsed && (
         <div className="rp-drawer">
           <div className="rp-drawer-head">
-            <h2>{panelTitle}</h2>
+            <div className="rp-row rp-drawer-title">
+              {openingMenu && <button type="button" aria-label="Voltar para Construir"
+                onClick={() => selectRail2D('build')}><ArrowLeft /></button>}
+              <h2>{panelTitle}</h2>
+            </div>
             <div className="rp-drawer-controls">
               <button
                 type="button"
@@ -298,7 +314,7 @@ export default function Sidebar({
                       type="button"
                       className="rp-build-card"
                       aria-pressed={tool === key}
-                      onClick={() => choose(key)}
+                      onClick={() => { setRail2D(key); choose(key); }}
                     >
                       <Icon />
                       <span>{title}</span>
@@ -308,6 +324,11 @@ export default function Sidebar({
                 </div>
               </section>
             </>}
+
+            {openingMenu && <OpeningGallery kind={openingMenu}
+              active={tool === openingMenu ? openingModel(openingMenu, openingVariant).id : undefined}
+              onSwitch={kind => { setRail2D(kind); choose(kind); }}
+              onPick={variant => choose(openingMenu, variant)} />}
 
             {((!three && rail2D === 'furniture') || (three && rail3D === 'furniture')) && (
               <section className="rp-catalog">
@@ -358,20 +379,21 @@ export default function Sidebar({
                     <div className="rp-library">
                       {visibleKinds.map(kind => {
                         const [name, w, d] = furniture[kind];
-                        const ratio = Math.min(40 / w, 26 / d);
                         return (
                           <button
                             key={kind}
                             type="button"
+                            className="rp-model-card rp-basic-card"
                             title={`${name} (${meters(w)} × ${meters(d)} m)`}
                             aria-label={name}
                             aria-pressed={tool === kind}
                             onClick={() => choose(kind)}
                           >
-                            <span style={{ width: Math.max(12, w * ratio), height: Math.max(12, d * ratio) }}>
-                              <FurnitureSymbol kind={kind} />
+                            <span className="rp-model-thumb rp-model-thumb-front">
+                              <FurnitureFrontPreview kind={kind} />
                             </span>
-                            <span>{name}</span>
+                            <strong>{name}</strong>
+                            <small>{meters(w)} × {meters(d)} m</small>
                           </button>
                         );
                       })}
@@ -416,7 +438,6 @@ export default function Sidebar({
                       {visibleFlorencaModels.map(mod => {
                         const modelId = buildFlorencaModelId(mod.moduleId, florencaFinish);
                         const finishLabel = FLORENCA_FINISHES[florencaFinish].shortName;
-                        const ratio = Math.min(54 / mod.w, 40 / mod.d);
                         return (
                           <button
                             key={modelId}
@@ -436,10 +457,8 @@ export default function Sidebar({
                               close();
                             }}
                           >
-                            <span className="rp-model-thumb rp-model-thumb-local">
-                              <span style={{ width: Math.max(18, mod.w * ratio), height: Math.max(18, mod.d * ratio) }}>
-                                <FurnitureSymbol kind={mod.kind} modelId={modelId} />
-                              </span>
+                            <span className="rp-model-thumb rp-model-thumb-front">
+                              <FurnitureFrontPreview kind={mod.kind} modelId={modelId} />
                               <span className="rp-model-badge">{mod.badge}</span>
                             </span>
                             <strong>{mod.shortName}</strong>
@@ -476,38 +495,33 @@ export default function Sidebar({
                     </div>
                     {visibleLocalModels.length ? (
                       <div className="rp-model-grid">
-                        {visibleLocalModels.map(model => {
-                          const ratio = Math.min(54 / model.w, 40 / model.d);
-                          return (
-                            <button
-                              key={model.modelId}
-                              type="button"
-                              className="rp-model-card"
-                              aria-pressed={tool === 'product' && activeProductId === model.modelId}
-                              title={`${model.name} (${meters(model.w)} × ${meters(model.d)} m) · ${model.source}`}
-                              onClick={() => {
-                                onPickProduct({
-                                  kind: model.kind,
-                                  w: model.w,
-                                  d: model.d,
-                                  h: model.h,
-                                  label: model.name,
-                                  modelId: model.modelId,
-                                });
-                                close();
-                              }}
-                            >
-                              <span className="rp-model-thumb rp-model-thumb-local">
-                                <span style={{ width: Math.max(18, model.w * ratio), height: Math.max(18, model.d * ratio) }}>
-                                  <FurnitureSymbol kind={model.kind} />
-                                </span>
-                                <span className="rp-model-badge">{model.pack === 'kenney' ? 'Kenney' : 'Quat.'}</span>
-                              </span>
-                              <strong>{model.name}</strong>
-                              <small>{meters(model.w)} × {meters(model.d)} m</small>
-                            </button>
-                          );
-                        })}
+                        {visibleLocalModels.map(model => (
+                          <button
+                            key={model.modelId}
+                            type="button"
+                            className="rp-model-card"
+                            aria-pressed={tool === 'product' && activeProductId === model.modelId}
+                            title={`${model.name} (${meters(model.w)} × ${meters(model.d)} m) · ${model.source}`}
+                            onClick={() => {
+                              onPickProduct({
+                                kind: model.kind,
+                                w: model.w,
+                                d: model.d,
+                                h: model.h,
+                                label: model.name,
+                                modelId: model.modelId,
+                              });
+                              close();
+                            }}
+                          >
+                            <span className="rp-model-thumb rp-model-thumb-front">
+                              <FurnitureFrontPreview kind={model.kind} />
+                              <span className="rp-model-badge">{model.pack === 'kenney' ? 'Kenney' : 'Quat.'}</span>
+                            </span>
+                            <strong>{model.name}</strong>
+                            <small>{meters(model.w)} × {meters(model.d)} m</small>
+                          </button>
+                        ))}
                       </div>
                     ) : <p className="rp-erp-status">Nenhum móvel 3D local encontrado.</p>}
                     <p className="rp-credit">Modelos GLB instalados localmente (CC0) — Kenney &amp; Quaternius.</p>
@@ -657,7 +671,7 @@ export default function Sidebar({
                 </div>
               </section>
               <section>
-                <h3>Na planta ({annotations.length})</h3>
+                <h3>No projeto ({annotations.length})</h3>
                 {annotations.map(item => (
                   <button
                     key={item.id}
@@ -673,7 +687,7 @@ export default function Sidebar({
                     <span>{item.type === 'note' ? 'Nota' : 'Linha'}</span>
                   </button>
                 ))}
-                {!annotations.length && <p>Adicione notas ou linhas auxiliares clicando na planta.</p>}
+                {!annotations.length && <p>Adicione notas ou linhas auxiliares clicando no projeto.</p>}
               </section>
             </>}
 
@@ -772,7 +786,7 @@ export default function Sidebar({
             {three && rail3D === 'materials' && (
               <section>
                 <h3>Pisos por ambiente</h3>
-                <p><MousePointer2 /> Clique direto no piso ou em um móvel no 3D para mover e editar.</p>
+                <p><MousePointer2 /> Clique direto no piso para trocar material ou arraste móveis, portas, janelas, pilares e escadas na maquete.</p>
                 <p>Edição e materiais de parede ficam disponíveis apenas no 2D.</p>
                 <div className="rp-3d-mat-list">
                   {rooms.map(room => {
@@ -809,7 +823,7 @@ export default function Sidebar({
                     <span>{room.name}</span><span>{meters(room.w * room.d)} m²</span>
                   </button>
                 ))}
-                {!rooms.length && <p>Crie ambientes na planta 2D.</p>}
+                {!rooms.length && <p>Crie ambientes no projeto 2D.</p>}
               </section>
               <section>
                 <h3>Navegação</h3>
@@ -822,7 +836,7 @@ export default function Sidebar({
                   <p><Move3D /> Arraste para girar.</p>
                   <p><Mouse /> Role para ampliar.</p>
                   <p><Hand /> Arraste com o botão direito para mover.</p>
-                  <p><MousePointer2 /> Clique em pisos e móveis para editar e arrastar. Paredes são editadas apenas no 2D.</p>
+                  <p><MousePointer2 /> Clique em pisos para trocar nome/material e arraste móveis, portas, janelas, pilares e escadas. Paredes são editadas apenas no 2D.</p>
                 </>}
               </section>
             </>}
