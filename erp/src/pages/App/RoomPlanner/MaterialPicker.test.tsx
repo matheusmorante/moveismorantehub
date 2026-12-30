@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MaterialPicker from './MaterialPicker';
 import Properties from './Properties';
 import Sidebar from './Sidebar';
+import VrControlsHud from './VrControlsHud';
 import { FurnitureSymbol } from './FurnitureSymbol';
 import { example } from './example';
+import { buildFlorencaModelId, FLORENCA_MODULES } from './florencaCatalog';
 import { FLOOR_MATERIALS, WALL_MATERIALS } from './materials';
 import { createItem, furnitureKinds, kinds } from './plan';
 
@@ -95,6 +97,19 @@ describe('Seletor de materiais de piso e parede', () => {
 
     fireEvent.input(screen.getByLabelText('Pesquisar móveis'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('tab', { name: /3D Grátis/i }));
+    // Inicia nos modelos locais (Kenney + Quaternius)
+    expect(screen.getByRole('button', { name: 'Locais (135)' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Sofás' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sofá Lounge 3 Lugares/i }));
+    expect(onPickProduct).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'sofa',
+      modelId: 'local:kenney/loungeSofa',
+      w: 2.2,
+      d: 0.9,
+    }));
+
+    // Alterna para Poly Haven (CDN)
+    fireEvent.click(screen.getByRole('button', { name: 'Poly Haven (84)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sofás' }));
     fireEvent.click(screen.getByRole('button', { name: /Sofá Moderno 2 Lugares/i }));
     expect(onPickProduct).toHaveBeenCalledWith(expect.objectContaining({
@@ -163,5 +178,192 @@ describe('Seletor de materiais de piso e parede', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Travar elemento' }));
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ id: 'sofa-1', locked: true }));
+  });
+
+  it('no 3D permite mexer em pisos e móveis mas restringe edição e material de paredes ao 2D', () => {
+    const room = example.shapes[0];
+    if (room.type !== 'room') throw new Error('Esperava ambiente');
+
+    const { rerender } = render(
+      <Properties
+        shape={room}
+        allowWallEdit={false}
+        close={vi.fn()}
+        apply={vi.fn(() => true)}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Piso/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Paredes/i })).toBeNull();
+
+    rerender(
+      <Properties
+        shape={room}
+        allowWallEdit={true}
+        close={vi.fn()}
+        apply={vi.fn(() => true)}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Piso/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Paredes/i })).toBeTruthy();
+
+    cleanup();
+    const onSelectSurface = vi.fn();
+    render(
+      <Sidebar
+        open={false}
+        close={vi.fn()}
+        tool="select"
+        choose={vi.fn()}
+        layers={{ items: true, labels: true, dimensions: true, grid: true, annotations: true }}
+        toggle={vi.fn()}
+        locks={{ structure: false, items: false, annotations: false }}
+        toggleLock={vi.fn()}
+        rooms={[room]}
+        three={true}
+        fullHeight={true}
+        setFullHeight={vi.fn()}
+        wallView="facing"
+        setWallView={vi.fn()}
+        onPickFloor={vi.fn()}
+        onPickWallMaterial={vi.fn()}
+        onPickProduct={vi.fn()}
+        onSelectSurface={onSelectSurface}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Móveis' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Materiais' }));
+    expect(screen.getByText(/apenas no 2D/i)).toBeTruthy();
+    const drawer = document.querySelector('.rp-drawer')!;
+    expect(drawer.querySelectorAll('.rp-3d-mat-btn')).toHaveLength(1);
+    expect(drawer.textContent).not.toContain('Paredes');
+    fireEvent.click(screen.getByRole('button', { name: /Piso —/i }));
+    expect(onSelectSurface).toHaveBeenCalledWith({ kind: 'floor', roomId: room.id });
+  });
+
+  it('oferece os módulos procedurais da Cozinha Florença na barra lateral e permite trocar o acabamento nas propriedades', () => {
+    const onPickProduct = vi.fn();
+    render(
+      <Sidebar
+        open={false}
+        close={vi.fn()}
+        tool="select"
+        choose={vi.fn()}
+        layers={{ items: true, labels: true, dimensions: true, grid: true, annotations: true }}
+        toggle={vi.fn()}
+        locks={{ structure: false, items: false, annotations: false }}
+        toggleLock={vi.fn()}
+        rooms={[]}
+        three={false}
+        fullHeight={true}
+        setFullHeight={vi.fn()}
+        wallView="none"
+        setWallView={vi.fn()}
+        onPickFloor={vi.fn()}
+        onPickWallMaterial={vi.fn()}
+        onPickProduct={onPickProduct}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Móveis' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Florença/i }));
+    expect(screen.getByRole('button', { name: `Todos (${FLORENCA_MODULES.length})` })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Angelin \/ Cinza/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Balcões' }));
+    fireEvent.click(screen.getByRole('button', { name: /Balcão Pia 1,20m/i }));
+    expect(onPickProduct).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'sink',
+      w: 1.2,
+      d: 0.53,
+      h: 0.9,
+      modelId: 'florenca:balcao-pia-120:angelin',
+    }));
+
+    // Renderiza todos os símbolos 2D da linha Florença sem erros
+    for (const mod of FLORENCA_MODULES) {
+      const { unmount } = render(
+        <FurnitureSymbol kind={mod.kind} modelId={buildFlorencaModelId(mod.moduleId, 'canary')} />,
+      );
+      unmount();
+    }
+
+    cleanup();
+    const apply = vi.fn(() => true);
+    const torre = createItem('cabinet', { x: 2, y: 2 }, 'fl-torre', 0, {
+      w: 0.7,
+      d: 0.53,
+      h: 2.2,
+      label: 'Torre Quente 70cm Forno/Micro Florença (Canary)',
+      modelId: 'florenca:torre-quente-70:canary',
+    });
+    render(
+      <Properties
+        shape={torre}
+        close={vi.fn()}
+        apply={apply}
+        remove={vi.fn()}
+        pickSurface={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Canary' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Angelin' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'fl-torre',
+      modelId: 'florenca:torre-quente-70:angelin',
+      label: 'Torre Quente 70cm Forno/Micro Florença (Angelin)',
+    }));
+  });
+
+  it('permite configurar a altura da câmera na cabeça e controles do modo Realidade Virtual (FPS)', async () => {
+    const onChangeEyeHeight = vi.fn();
+    const onToggleWallCollision = vi.fn();
+    const onRequestLock = vi.fn();
+    const onResetPosition = vi.fn();
+    const onExit = vi.fn();
+
+    render(
+      <VrControlsHud
+        eyeHeight={1.65}
+        onChangeEyeHeight={onChangeEyeHeight}
+        pointerLocked={false}
+        wallCollision={true}
+        onToggleWallCollision={onToggleWallCollision}
+        onRequestLock={onRequestLock}
+        onResetPosition={onResetPosition}
+        onExit={onExit}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Controlar câmera com o mouse/i }));
+    expect(onRequestLock).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: '1,80 m' }));
+    expect(onChangeEyeHeight).toHaveBeenCalledWith(1.8);
+
+    fireEvent.change(screen.getByLabelText(/Altura da câmera na cabeça/i), { target: { value: '1.55' } });
+    expect(onChangeEyeHeight).toHaveBeenCalledWith(1.55);
+
+    // Validação Zod no formulário de altura exata: rejeita fora da faixa e aplica valor válido
+    const heightInput = screen.getByLabelText(/Altura exata em metros/i);
+    fireEvent.input(heightInput, { target: { value: '3,50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/máximo/i));
+
+    fireEvent.input(heightInput, { target: { value: '1,72' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await waitFor(() => expect(onChangeEyeHeight).toHaveBeenCalledWith(1.72));
+
+    fireEvent.click(screen.getByRole('button', { name: /Colisão ativa/i }));
+    expect(onToggleWallCollision).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: /Centralizar/i }));
+    expect(onResetPosition).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: /Sair RV/i }));
+    expect(onExit).toHaveBeenCalledOnce();
   });
 });

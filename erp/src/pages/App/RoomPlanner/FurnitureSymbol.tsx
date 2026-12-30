@@ -1,7 +1,136 @@
 import type { Kind } from './plan';
+import { parseFlorencaModelId, type ParsedFlorencaModel } from './florencaCatalog';
+
+function renderFlorencaSymbol(parsed: ParsedFlorencaModel) {
+  const { module: spec, palette } = parsed;
+  const wood = palette.woodHex;
+  const woodDark = palette.woodDarkHex;
+  const door = palette.doorHex;
+  const glass = palette.glassHex;
+
+  switch (spec.moduleId) {
+    case 'aereo-40':
+    case 'aereo-80':
+    case 'aereo-120':
+    case 'aereo-basculante-80': {
+      const doors = spec.moduleId === 'aereo-120' ? 3 : spec.moduleId === 'aereo-80' ? 2 : 1;
+      return <>
+        <rect x="2" y="2" width="96" height="96" rx="2" fill={wood} fillOpacity="0.68"
+          stroke={woodDark} strokeWidth="2.2" strokeDasharray="7 4" />
+        <path d="M2 84H98" stroke={woodDark} strokeWidth="1.6" />
+        {doors > 1 && Array.from({ length: doors - 1 }, (_, i) => {
+          const x = ((i + 1) * 100) / doors;
+          return <path key={i} d={`M${x} 4V96`} stroke={woodDark} strokeDasharray="5 3" />;
+        })}
+        {spec.moduleId === 'aereo-basculante-80' && (
+          <path d="M18 32L50 62L82 32" fill="none" stroke={woodDark} strokeWidth="1.8" />
+        )}
+      </>;
+    }
+    case 'aereo-canto':
+      return <>
+        <path d="M2 2H98V40L40 98H2Z" fill={wood} fillOpacity="0.68"
+          stroke={woodDark} strokeWidth="2.2" strokeDasharray="7 4" />
+        <path d="M36 90L90 36" stroke={woodDark} strokeWidth="2.2" />
+      </>;
+    case 'balcao-canto':
+      return <>
+        <path d="M2 2H98V66L66 98H2Z" fill={wood} stroke={woodDark} strokeWidth="1.6" />
+        <path d="M62 92L92 62" stroke={door} strokeWidth="6" strokeLinecap="round" />
+        <path d="M62 92L92 62" stroke="#425268" strokeWidth="1.4" />
+      </>;
+    case 'balcao-40':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
+        <rect x="2" y="84" width="96" height="14" fill={door} />
+        <path d="M2 84H98" stroke={woodDark} strokeWidth="1.8" />
+      </>;
+    case 'balcao-cooktop-80':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
+        <rect x="2" y="88" width="96" height="10" fill={door} />
+        <path d="M50 88V98M2 88H98" stroke={woodDark} strokeWidth="1.5" />
+        <rect x="10" y="10" width="80" height="72" rx="4" fill="#1e242c" stroke="#0f172a" />
+        {[[28, 28, 9], [72, 28, 8], [28, 62, 8], [72, 62, 7], [50, 45, 11]].map(([cx, cy, r], i) => (
+          <circle key={i} cx={cx} cy={cy} r={r} fill="#374151" stroke="#cbd5e1" strokeWidth="1.2" />
+        ))}
+      </>;
+    case 'balcao-pia-120':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill="#d3dbe2" />
+        <rect x="1" y="1" width="98" height="9" fill="#9fb0bd" />
+        <rect x="15" y="16" width="38" height="62" rx="7" fill="#f3f6f8" stroke="#5b6d80" />
+        <circle cx="34" cy="46" r="4" fill="#64748b" />
+        <path d="M34 8V32" stroke="#334155" strokeWidth="2.4" />
+        <rect x="2" y="88" width="64" height="10" fill={door} />
+        <rect x="66" y="88" width="32" height="10" fill={door} />
+        <path d="M34 88V98M66 12V98M2 88H98" stroke={woodDark} strokeWidth="1.5" />
+        <path d="M72 24h20M72 44h20M72 64h20" stroke="#7c8b99" />
+      </>;
+    case 'paneleiro-vidro-50':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
+        <rect x="12" y="12" width="76" height="68" rx="2" fill={glass} fillOpacity="0.45" stroke={woodDark} />
+        <rect x="2" y="85" width="96" height="13" fill={door} />
+        <path d="M12 12L88 80M88 12L12 80" stroke="#ffffff55" />
+      </>;
+    case 'cristaleira-65':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
+        <rect x="8" y="10" width="84" height="72" rx="2" fill={glass} fillOpacity="0.42" stroke="#f59e0b" strokeWidth="1.6" />
+        <path d="M50 8V98" stroke={woodDark} strokeWidth="1.8" />
+        <rect x="2" y="86" width="96" height="12" fill={door} />
+      </>;
+    case 'torre-quente-70':
+      return <>
+        <rect x="1" y="1" width="98" height="98" rx="2" fill={wood} />
+        <rect x="12" y="14" width="76" height="64" rx="3" fill="#232a33" stroke="#0f172a" />
+        <rect x="22" y="28" width="56" height="36" rx="2" fill="#473322" stroke="#d97706" strokeWidth="1.4" />
+        <rect x="2" y="86" width="96" height="12" fill={door} />
+        <path d="M50 86V98" stroke={woodDark} strokeWidth="1.5" />
+      </>;
+    case 'cozinha-6p-320':
+      return <>
+        {/* Paneleiro 50cm (0..15.6) */}
+        <rect x="0.5" y="1" width="15.2" height="98" fill={wood} />
+        <rect x="2" y="12" width="12" height="68" fill={glass} fillOpacity="0.45" />
+        <rect x="1" y="86" width="14.2" height="12" fill={door} />
+        {/* Balcão Pia 1,20m (15.7..53.2) */}
+        <rect x="15.8" y="1" width="37.4" height="98" fill="#d3dbe2" />
+        <rect x="21" y="14" width="15" height="62" rx="4" fill="#f3f6f8" />
+        <path d="M28.5 6V30" stroke="#334155" strokeWidth="1.6" />
+        <rect x="16" y="87" width="37" height="11" fill={door} />
+        {/* Aéreo 1,20m sobreposto tracejado */}
+        <rect x="16.2" y="2" width="36.6" height="58" fill={wood} fillOpacity="0.45"
+          stroke={woodDark} strokeWidth="1.4" strokeDasharray="4 3" />
+        {/* Balcão Cooktop 80cm (53.2..78.2) */}
+        <rect x="53.3" y="1" width="24.8" height="98" fill={wood} />
+        <rect x="56" y="12" width="19.5" height="66" rx="2" fill="#1e242c" />
+        <circle cx="61.5" cy="30" r="3.2" fill="#4b5563" />
+        <circle cx="70" cy="30" r="3.2" fill="#4b5563" />
+        <circle cx="61.5" cy="60" r="3.2" fill="#4b5563" />
+        <circle cx="70" cy="60" r="3.2" fill="#4b5563" />
+        <rect x="53.5" y="87" width="24.4" height="11" fill={door} />
+        {/* Torre Quente 70cm (78.2..100) */}
+        <rect x="78.2" y="1" width="21.3" height="98" fill={wood} />
+        <rect x="81" y="14" width="15.8" height="64" rx="2" fill="#232a33" />
+        <rect x="83.5" y="28" width="10.8" height="36" fill="#473322" stroke="#d97706" />
+        <rect x="78.5" y="87" width="20.8" height="11" fill={door} />
+      </>;
+  }
+}
 
 // Os símbolos usam o mesmo retângulo e o mesmo eixo de rotação da maquete.
-export function FurnitureSymbol({ kind }: { kind: Kind }) {
+export function FurnitureSymbol({ kind, modelId }: { kind: Kind; modelId?: string }) {
+  const florenca = parseFlorencaModelId(modelId);
+  if (florenca) {
+    return (
+      <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible"
+        stroke="#425268" strokeWidth="1.1" strokeLinejoin="round" aria-hidden="true">
+        {renderFlorencaSymbol(florenca)}
+      </svg>
+    );
+  }
   const linen = '#e1e6eb';
   const inset = '#b8c4ce';
   const wood = '#dfd5c7';

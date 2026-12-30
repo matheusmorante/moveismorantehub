@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { isAerialFlorencaModel, parseFlorencaModelId } from './florencaCatalog';
 import { FurnitureSymbol } from './FurnitureSymbol';
 import { getFloorMaterial, type MaterialOption } from './materials';
 import { getMaterialDataUrl } from './materialCanvas';
@@ -92,13 +93,19 @@ function RoomLabel({ room, items, scale }: { room: Room; items: Item[]; scale: n
   </g>;
 }
 
+function itemRenderOrder(item: Item) {
+  if (item.kind === 'rug') return 0;
+  if (isAerialFlorencaModel(item.modelId)) return 2;
+  return 1;
+}
+
 export default function Drawing({ shapes, selected, scale, layers }: {
   shapes: Shape[]; selected?: string; scale: number; layers: Layers;
 }) {
   const rooms = shapes.filter((s): s is Room => s.type === 'room');
   const items = shapes
     .filter((s): s is Item => s.type === 'item' && (layers.items || isStructuralKind(s.kind)))
-    .sort((a, b) => Number(b.kind === 'rug') - Number(a.kind === 'rug'));
+    .sort((a, b) => itemRenderOrder(a) - itemRenderOrder(b));
   const notes = layers.annotations ? shapes.filter((s): s is Note => s.type === 'note') : [];
   const guides = layers.annotations ? shapes.filter((s): s is Guide => s.type === 'guide') : [];
   const wallThicknessById = new Map(
@@ -134,15 +141,21 @@ export default function Drawing({ shapes, selected, scale, layers }: {
         {selected === r.id && <rect x={r.x} y={r.y} width={r.w} height={r.d} fill="#2388ff" opacity=".16" />}
       </g>;
     })}
-    {items.map(item => <g key={item.id} data-shape={item.id}
-      transform={`translate(${item.x} ${item.y}) rotate(${item.rotation}) translate(${-item.w / 2} ${-item.d / 2})`}>
-      {item.label && <title>{item.label}</title>}
-      <rect x=".045" y=".055" width={item.w} height={item.d} rx=".05" fill="#233850"
-        opacity={item.kind === 'plant' || item.kind === 'rug' ? 0 : 0.12} />
-      <svg width={item.w} height={item.d} overflow="visible"><FurnitureSymbol kind={item.kind} /></svg>
-      <rect width={item.w} height={item.d} fill="transparent"
-        stroke={selected === item.id ? '#1476ed' : 'none'} strokeWidth={2 / scale} />
-    </g>)}
+    {items.map(item => {
+      const florenca = parseFlorencaModelId(item.modelId);
+      const hideShadow = item.kind === 'plant' || item.kind === 'rug' || Boolean(florenca?.module.aerial || florenca?.module.corner);
+      return <g key={item.id} data-shape={item.id}
+        transform={`translate(${item.x} ${item.y}) rotate(${item.rotation}) translate(${-item.w / 2} ${-item.d / 2})`}>
+        {item.label && <title>{item.label}</title>}
+        <rect x=".045" y=".055" width={item.w} height={item.d} rx=".05" fill="#233850"
+          opacity={hideShadow ? 0 : 0.12} />
+        <svg width={item.w} height={item.d} overflow="visible">
+          <FurnitureSymbol kind={item.kind} modelId={item.modelId} />
+        </svg>
+        <rect width={item.w} height={item.d} fill="transparent"
+          stroke={selected === item.id ? '#1476ed' : 'none'} strokeWidth={2 / scale} />
+      </g>;
+    })}
     {[...lines].sort((a, b) => Number(a.host === selected) - Number(b.host === selected)).map(l => {
       const thickness = wallThicknessById.get(l.host) ?? WALL;
       return (

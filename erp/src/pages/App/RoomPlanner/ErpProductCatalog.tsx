@@ -91,11 +91,12 @@ export default function ErpProductCatalog({
                 h: item.h,
                 label: item.name,
                 productId: item.id,
+                ...(item.modelId ? { modelId: item.modelId } : {}),
               })}
             >
               <span className="rp-erp-icon">
                 <span style={{ width: Math.max(12, item.w * ratio), height: Math.max(12, item.d * ratio) }}>
-                  <FurnitureSymbol kind={item.kind} />
+                  <FurnitureSymbol kind={item.kind} modelId={item.modelId} />
                 </span>
               </span>
               <span className="rp-erp-meta">
@@ -103,6 +104,7 @@ export default function ErpProductCatalog({
                 <small>
                   {meters(item.w)} × {meters(item.d)} m{item.hasRealMeasures ? '' : ' (padrão)'}
                   {item.code ? ` · ${item.code}` : ''}
+                  {item.modelId?.startsWith('florenca:') ? ' · 3D Florença' : ''}
                 </small>
               </span>
             </button>

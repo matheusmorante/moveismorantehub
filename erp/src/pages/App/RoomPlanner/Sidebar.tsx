@@ -2,18 +2,26 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  Box, Columns3, DoorOpen, Eye, EyeOff, Grid2X2, Hand, Layers, Lock, Mouse, MousePointer2,
+  Box, Columns3, DoorOpen, Eye, EyeOff, Glasses, Grid2X2, Hand, Layers, Lock, Mouse, MousePointer2,
   Move3D, Package, PaintRoller, PanelLeftClose, PanelsTopLeft, PencilRuler, Ruler, Scan, Search,
-  Sofa, SquareDashed, StickyNote, TrendingUp, Type, Unlock, X,
+  Sofa, SquareDashed, StickyNote, TrendingUp, Type, Unlock, User, UtensilsCrossed, X,
 } from 'lucide-react';
 import { z } from 'zod';
+import {
+  buildFlorencaModelId, FLORENCA_CATEGORIES, FLORENCA_FINISH_LIST, FLORENCA_FINISHES,
+  FLORENCA_MODULES, type FlorencaCategory, type FlorencaFinish,
+} from './florencaCatalog';
+import {
+  LOCAL_FURNITURE_CATEGORIES, LOCAL_FURNITURE_MODELS,
+  type LocalFurnitureCategory,
+} from './localFurnitureCatalog';
 import {
   EXTERNAL_FURNITURE_MODELS, EXTERNAL_MODEL_CATEGORIES,
   type ExternalModelCategory,
 } from './polyHavenCatalog';
 import {
   FLOOR_MATERIALS, FLOOR_TOPICS, WALL_MATERIALS, WALL_TOPICS,
-  getFloorMaterial, getWallMaterial, materialSwatchStyle,
+  getFloorMaterial, materialSwatchStyle,
 } from './materials';
 import {
   furniture, furnitureCategories, furnitureKinds, meters,
@@ -63,7 +71,7 @@ const wallViewOptions = [
 ] as const;
 
 type Rail2D = 'build' | 'furniture' | 'materials' | 'annotations' | 'layers';
-type Rail3D = 'walls' | 'materials' | 'rooms' | 'layers';
+type Rail3D = 'walls' | 'furniture' | 'materials' | 'rooms' | 'layers';
 
 const rail2DItems: readonly [Rail2D, string, typeof PencilRuler][] = [
   ['build', 'Construir', PencilRuler],
@@ -75,9 +83,22 @@ const rail2DItems: readonly [Rail2D, string, typeof PencilRuler][] = [
 
 const rail3DItems: readonly [Rail3D, string, typeof Box][] = [
   ['walls', 'Paredes', Box],
+  ['furniture', 'Móveis', Sofa],
   ['materials', 'Materiais', PaintRoller],
   ['rooms', 'Ambientes', SquareDashed],
   ['layers', 'Camadas', Layers],
+];
+
+type ModelSource = 'local' | 'kenney' | 'quaternius' | 'polyhaven';
+
+const localKenneyCount = LOCAL_FURNITURE_MODELS.filter(m => m.pack === 'kenney').length;
+const localQuatCount = LOCAL_FURNITURE_MODELS.filter(m => m.pack === 'quaternius').length;
+
+const modelSourceOptions: readonly [ModelSource, string][] = [
+  ['local', `Locais (${LOCAL_FURNITURE_MODELS.length})`],
+  ['kenney', `Kenney (${localKenneyCount})`],
+  ['quaternius', `Quaternius (${localQuatCount})`],
+  ['polyhaven', `Poly Haven (${EXTERNAL_FURNITURE_MODELS.length})`],
 ];
 
 const filterSchema = z.object({ query: z.string().max(60) });
@@ -98,6 +119,9 @@ type Props = {
   rooms: Room[];
   annotations?: (Note | Guide)[];
   three: boolean;
+  vrMode?: boolean;
+  onToggleVr?: (vr: boolean) => void;
+  eyeHeight?: number;
   fullHeight: boolean;
   setFullHeight: (v: boolean) => void;
   wallView: WallView;
@@ -114,14 +138,19 @@ type Props = {
 
 export default function Sidebar({
   open, close, tool, choose, layers, toggle, locks, toggleLock, rooms, annotations = [], three,
+  vrMode = false, onToggleVr, eyeHeight = 1.65,
   fullHeight, setFullHeight, wallView, setWallView, floorBrush, onPickFloor, wallBrush,
   onPickWallMaterial, activeProductId, onPickProduct, onSelectShape, onSelectSurface,
 }: Props) {
   const [rail2D, setRail2D] = useState<Rail2D>('build');
   const [rail3D, setRail3D] = useState<Rail3D>('walls');
   const [collapsed, setCollapsed] = useState(false);
-  const [furnitureTab, setFurnitureTab] = useState<'library' | 'free3d' | 'erp'>('library');
+  const [furnitureTab, setFurnitureTab] = useState<'library' | 'florenca' | 'free3d' | 'erp'>('library');
   const [category, setCategory] = useState<'all' | FurnitureCategory>('all');
+  const [florencaFinish, setFlorencaFinish] = useState<FlorencaFinish>('canary');
+  const [florencaCategory, setFlorencaCategory] = useState<'all' | FlorencaCategory>('all');
+  const [modelSource, setModelSource] = useState<ModelSource>('local');
+  const [localCategory, setLocalCategory] = useState<'all' | LocalFurnitureCategory>('all');
   const [free3dCategory, setFree3dCategory] = useState<'all' | ExternalModelCategory>('all');
   const [materialTab, setMaterialTab] = useState<'floors' | 'walls'>('floors');
   const [materialTopic, setMaterialTopic] = useState<string>('all');
@@ -136,6 +165,20 @@ export default function Sidebar({
     if (category !== 'all' && furniture[k][3] !== category) return false;
     if (!searchQuery) return true;
     return normalizeText(`${furniture[k][0]} ${furniture[k][3]}`).includes(searchQuery);
+  });
+
+  const visibleFlorencaModels = FLORENCA_MODULES.filter(m => {
+    if (florencaCategory !== 'all' && m.category !== florencaCategory) return false;
+    if (!searchQuery) return true;
+    return normalizeText(`${m.name} ${m.shortName} ${m.category} ${m.erpCodes.join(' ')}`).includes(searchQuery);
+  });
+
+  const visibleLocalModels = LOCAL_FURNITURE_MODELS.filter(m => {
+    if (modelSource === 'kenney' && m.pack !== 'kenney') return false;
+    if (modelSource === 'quaternius' && m.pack !== 'quaternius') return false;
+    if (localCategory !== 'all' && m.category !== localCategory) return false;
+    if (!searchQuery) return true;
+    return normalizeText(`${m.name} ${m.category} ${m.source}`).includes(searchQuery);
   });
 
   const visibleExternalModels = EXTERNAL_FURNITURE_MODELS.filter(m => {
@@ -266,12 +309,16 @@ export default function Sidebar({
               </section>
             </>}
 
-            {!three && rail2D === 'furniture' && (
+            {((!three && rail2D === 'furniture') || (three && rail3D === 'furniture')) && (
               <section className="rp-catalog">
-                <div className="rp-sidebar-tabs" role="tablist" aria-label="Origem dos móveis">
+                <div className="rp-sidebar-tabs rp-sidebar-tabs-4" role="tablist" aria-label="Origem dos móveis">
                   <button type="button" role="tab" aria-selected={furnitureTab === 'library'}
                     onClick={() => setFurnitureTab('library')}>
                     <Sofa /> Básicos
+                  </button>
+                  <button type="button" role="tab" aria-selected={furnitureTab === 'florenca'}
+                    onClick={() => setFurnitureTab('florenca')}>
+                    <UtensilsCrossed /> Florença
                   </button>
                   <button type="button" role="tab" aria-selected={furnitureTab === 'free3d'}
                     onClick={() => setFurnitureTab('free3d')}>
@@ -332,49 +379,180 @@ export default function Sidebar({
                   ) : <p className="rp-erp-status">Nenhum móvel encontrado para esta busca.</p>}
                 </>}
 
-                {furnitureTab === 'free3d' && <>
-                  <div className="rp-sidebar-pills" role="group" aria-label="Categorias de modelos 3D gratuitos">
-                    <button type="button" aria-pressed={free3dCategory === 'all'} onClick={() => setFree3dCategory('all')}>
-                      Todos ({EXTERNAL_FURNITURE_MODELS.length})
+                {furnitureTab === 'florenca' && <>
+                  <div className="rp-florenca-finishes" role="group" aria-label="Acabamento Cozinha Florença">
+                    {FLORENCA_FINISH_LIST.map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className="rp-florenca-finish-btn"
+                        aria-pressed={florencaFinish === opt.id}
+                        onClick={() => setFlorencaFinish(opt.id)}
+                      >
+                        <span
+                          className="rp-florenca-dot"
+                          style={{ background: `linear-gradient(135deg, ${opt.woodHex} 50%, ${opt.doorHex} 50%)` }}
+                        />
+                        <span>{opt.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="rp-sidebar-pills" role="group" aria-label="Categorias Cozinha Florença">
+                    <button type="button" aria-pressed={florencaCategory === 'all'}
+                      onClick={() => setFlorencaCategory('all')}>
+                      Todos ({FLORENCA_MODULES.length})
                     </button>
-                    {EXTERNAL_MODEL_CATEGORIES.map(cat => (
-                      <button key={cat} type="button" aria-pressed={free3dCategory === cat}
-                        onClick={() => setFree3dCategory(cat)}>
+                    {FLORENCA_CATEGORIES.map(cat => (
+                      <button key={cat} type="button" aria-pressed={florencaCategory === cat}
+                        onClick={() => setFlorencaCategory(cat)}>
                         {cat}
                       </button>
                     ))}
                   </div>
-                  {visibleExternalModels.length ? (
+                  {visibleFlorencaModels.length ? (
                     <div className="rp-model-grid">
-                      {visibleExternalModels.map(model => (
-                        <button
-                          key={model.modelId}
-                          type="button"
-                          className="rp-model-card"
-                          aria-pressed={tool === 'product' && activeProductId === model.modelId}
-                          title={`${model.name} (${meters(model.w)} × ${meters(model.d)} m) · ${model.source}`}
-                          onClick={() => {
-                            onPickProduct({
-                              kind: model.kind,
-                              w: model.w,
-                              d: model.d,
-                              h: model.h,
-                              label: model.name,
-                              modelId: model.modelId,
-                            });
-                            close();
-                          }}
-                        >
-                          <span className="rp-model-thumb">
-                            <img src={model.thumbUrl} alt={model.name} loading="lazy" />
-                          </span>
-                          <strong>{model.name}</strong>
-                          <small>{meters(model.w)} × {meters(model.d)} m</small>
+                      {visibleFlorencaModels.map(mod => {
+                        const modelId = buildFlorencaModelId(mod.moduleId, florencaFinish);
+                        const finishLabel = FLORENCA_FINISHES[florencaFinish].shortName;
+                        const ratio = Math.min(54 / mod.w, 40 / mod.d);
+                        return (
+                          <button
+                            key={modelId}
+                            type="button"
+                            className="rp-model-card"
+                            aria-pressed={tool === 'product' && activeProductId === modelId}
+                            title={`${mod.name} — ${FLORENCA_FINISHES[florencaFinish].name} (${meters(mod.w)} × ${meters(mod.d)} × ${meters(mod.h)} m)`}
+                            onClick={() => {
+                              onPickProduct({
+                                kind: mod.kind,
+                                w: mod.w,
+                                d: mod.d,
+                                h: mod.h,
+                                label: `${mod.name} (${finishLabel})`,
+                                modelId,
+                              });
+                              close();
+                            }}
+                          >
+                            <span className="rp-model-thumb rp-model-thumb-local">
+                              <span style={{ width: Math.max(18, mod.w * ratio), height: Math.max(18, mod.d * ratio) }}>
+                                <FurnitureSymbol kind={mod.kind} modelId={modelId} />
+                              </span>
+                              <span className="rp-model-badge">{mod.badge}</span>
+                            </span>
+                            <strong>{mod.shortName}</strong>
+                            <small>{meters(mod.w)} × {meters(mod.d)} × {meters(mod.h)} m</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : <p className="rp-erp-status">Nenhum módulo Florença encontrado.</p>}
+                  <p className="rp-credit">Cozinha Modulada Florença — Móveis Sul (3D procedural).</p>
+                </>}
+
+                {furnitureTab === 'free3d' && <>
+                  <div className="rp-sidebar-pills rp-source-pills" role="group" aria-label="Origem dos modelos 3D">
+                    {modelSourceOptions.map(([key, label]) => (
+                      <button key={key} type="button" aria-pressed={modelSource === key}
+                        onClick={() => { setModelSource(key); setLocalCategory('all'); setFree3dCategory('all'); }}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {modelSource !== 'polyhaven' ? <>
+                    <div className="rp-sidebar-pills" role="group" aria-label="Categorias de móveis 3D locais">
+                      <button type="button" aria-pressed={localCategory === 'all'} onClick={() => setLocalCategory('all')}>
+                        Todos ({modelSource === 'kenney' ? localKenneyCount : modelSource === 'quaternius' ? localQuatCount : LOCAL_FURNITURE_MODELS.length})
+                      </button>
+                      {LOCAL_FURNITURE_CATEGORIES.map(cat => (
+                        <button key={cat} type="button" aria-pressed={localCategory === cat}
+                          onClick={() => setLocalCategory(cat)}>
+                          {cat}
                         </button>
                       ))}
                     </div>
-                  ) : <p className="rp-erp-status">Nenhum modelo 3D encontrado.</p>}
-                  <p className="rp-credit">Modelos 3D PBR gratuitos (CC0) por Poly Haven.</p>
+                    {visibleLocalModels.length ? (
+                      <div className="rp-model-grid">
+                        {visibleLocalModels.map(model => {
+                          const ratio = Math.min(54 / model.w, 40 / model.d);
+                          return (
+                            <button
+                              key={model.modelId}
+                              type="button"
+                              className="rp-model-card"
+                              aria-pressed={tool === 'product' && activeProductId === model.modelId}
+                              title={`${model.name} (${meters(model.w)} × ${meters(model.d)} m) · ${model.source}`}
+                              onClick={() => {
+                                onPickProduct({
+                                  kind: model.kind,
+                                  w: model.w,
+                                  d: model.d,
+                                  h: model.h,
+                                  label: model.name,
+                                  modelId: model.modelId,
+                                });
+                                close();
+                              }}
+                            >
+                              <span className="rp-model-thumb rp-model-thumb-local">
+                                <span style={{ width: Math.max(18, model.w * ratio), height: Math.max(18, model.d * ratio) }}>
+                                  <FurnitureSymbol kind={model.kind} />
+                                </span>
+                                <span className="rp-model-badge">{model.pack === 'kenney' ? 'Kenney' : 'Quat.'}</span>
+                              </span>
+                              <strong>{model.name}</strong>
+                              <small>{meters(model.w)} × {meters(model.d)} m</small>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : <p className="rp-erp-status">Nenhum móvel 3D local encontrado.</p>}
+                    <p className="rp-credit">Modelos GLB instalados localmente (CC0) — Kenney &amp; Quaternius.</p>
+                  </> : <>
+                    <div className="rp-sidebar-pills" role="group" aria-label="Categorias de modelos 3D gratuitos">
+                      <button type="button" aria-pressed={free3dCategory === 'all'} onClick={() => setFree3dCategory('all')}>
+                        Todos ({EXTERNAL_FURNITURE_MODELS.length})
+                      </button>
+                      {EXTERNAL_MODEL_CATEGORIES.map(cat => (
+                        <button key={cat} type="button" aria-pressed={free3dCategory === cat}
+                          onClick={() => setFree3dCategory(cat)}>
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    {visibleExternalModels.length ? (
+                      <div className="rp-model-grid">
+                        {visibleExternalModels.map(model => (
+                          <button
+                            key={model.modelId}
+                            type="button"
+                            className="rp-model-card"
+                            aria-pressed={tool === 'product' && activeProductId === model.modelId}
+                            title={`${model.name} (${meters(model.w)} × ${meters(model.d)} m) · ${model.source}`}
+                            onClick={() => {
+                              onPickProduct({
+                                kind: model.kind,
+                                w: model.w,
+                                d: model.d,
+                                h: model.h,
+                                label: model.name,
+                                modelId: model.modelId,
+                              });
+                              close();
+                            }}
+                          >
+                            <span className="rp-model-thumb">
+                              <img src={model.thumbUrl} alt={model.name} loading="lazy" />
+                            </span>
+                            <strong>{model.name}</strong>
+                            <small>{meters(model.w)} × {meters(model.d)} m</small>
+                          </button>
+                        ))}
+                      </div>
+                    ) : <p className="rp-erp-status">Nenhum modelo 3D encontrado.</p>}
+                    <p className="rp-credit">Modelos 3D PBR via CDN (CC0) por Poly Haven.</p>
+                  </>}
                 </>}
 
                 {furnitureTab === 'erp' && (
@@ -548,6 +726,20 @@ export default function Sidebar({
             </>}
 
             {three && rail3D === 'walls' && <>
+              {onToggleVr && (
+                <section>
+                  <h3>Modo de câmera</h3>
+                  <button type="button" className="rp-tool" aria-pressed={!vrMode}
+                    onClick={() => { onToggleVr(false); close(); }}>
+                    <Box /> Maquete 3D orbital
+                  </button>
+                  <button type="button" className="rp-tool" aria-pressed={vrMode}
+                    onClick={() => { onToggleVr(true); close(); }}>
+                    <Glasses /> Realidade Virtual (FPS)
+                  </button>
+                  {vrMode && <p><User /> Câmera na cabeça a {meters(eyeHeight)} m. Ajuste no painel da cena.</p>}
+                </section>
+              )}
               <section>
                 <h3>Visualização</h3>
                 {wallViewOptions.map(([key, title, Icon]) => (
@@ -577,37 +769,27 @@ export default function Sidebar({
 
             {three && rail3D === 'materials' && (
               <section>
-                <h3>Acabamentos por ambiente</h3>
-                <p><MousePointer2 /> Clique direto no piso ou em uma parede da maquete 3D, ou escolha abaixo:</p>
+                <h3>Pisos por ambiente</h3>
+                <p><MousePointer2 /> Clique direto no piso ou em um móvel no 3D para mover e editar.</p>
+                <p>Edição e materiais de parede ficam disponíveis apenas no 2D.</p>
                 <div className="rp-3d-mat-list">
                   {rooms.map(room => {
                     const floorMat = getFloorMaterial(room.floorMaterial, room.name);
-                    const wallMat = getWallMaterial(room.wallMaterials?.['0']);
                     return (
                       <div key={room.id} className="rp-3d-mat-room">
                         <strong>{room.name}</strong>
-                        <div className="rp-3d-mat-actions">
-                          <button
-                            type="button"
-                            className="rp-3d-mat-btn"
-                            onClick={() => { onSelectSurface?.({ kind: 'floor', roomId: room.id }); close(); }}
-                          >
-                            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(floorMat)} />
-                            <span>Piso</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="rp-3d-mat-btn"
-                            onClick={() => { onSelectSurface?.({ kind: 'room-walls', roomId: room.id }); close(); }}
-                          >
-                            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
-                            <span>Paredes</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="rp-3d-mat-btn"
+                          onClick={() => { onSelectSurface?.({ kind: 'floor', roomId: room.id }); close(); }}
+                        >
+                          <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(floorMat)} />
+                          <span>Piso — {floorMat.name}</span>
+                        </button>
                       </div>
                     );
                   })}
-                  {!rooms.length && <p>Crie ambientes no 2D para aplicar materiais.</p>}
+                  {!rooms.length && <p>Crie ambientes no 2D para aplicar pisos.</p>}
                 </div>
               </section>
             )}
@@ -616,18 +798,30 @@ export default function Sidebar({
               <section>
                 <h3>Ambientes ({rooms.length})</h3>
                 {rooms.map(room => (
-                  <div className="rp-room" key={room.id}>
+                  <button
+                    type="button"
+                    className="rp-room-btn"
+                    key={room.id}
+                    onClick={() => { onSelectShape?.(room.id); close(); }}
+                  >
                     <span>{room.name}</span><span>{meters(room.w * room.d)} m²</span>
-                  </div>
+                  </button>
                 ))}
                 {!rooms.length && <p>Crie ambientes na planta 2D.</p>}
               </section>
               <section>
                 <h3>Navegação</h3>
-                <p><Move3D /> Arraste para girar.</p>
-                <p><Mouse /> Role para ampliar.</p>
-                <p><Hand /> Arraste com o botão direito para mover.</p>
-                <p><MousePointer2 /> Clique no piso ou parede para mudar cor e material.</p>
+                {vrMode ? <>
+                  <p><Glasses /> Clique na cena e mova o mouse para girar a câmera (estilo FPS).</p>
+                  <p><Move3D /> Use W A S D ou Setas para caminhar e Shift para andar mais rápido.</p>
+                  <p><User /> Use Q / E ou o painel flutuante para ajustar a altura dos olhos ({meters(eyeHeight)} m).</p>
+                  <p><MousePointer2 /> Clique em um ambiente acima para ir direto até ele.</p>
+                </> : <>
+                  <p><Move3D /> Arraste para girar.</p>
+                  <p><Mouse /> Role para ampliar.</p>
+                  <p><Hand /> Arraste com o botão direito para mover.</p>
+                  <p><MousePointer2 /> Clique em pisos e móveis para editar e arrastar. Paredes são editadas apenas no 2D.</p>
+                </>}
               </section>
             </>}
 

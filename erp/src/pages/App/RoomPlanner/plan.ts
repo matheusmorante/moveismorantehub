@@ -90,7 +90,7 @@ const shapeSchema = z.discriminatedUnion('type', [
   z.object({
     ...position, type: z.literal('item'), kind: z.enum(kinds), w: size, d: size,
     rotation: z.number().min(0).max(360),
-    h: size.optional(),
+    h: z.number().min(0.01).max(100).optional(),
     label: z.string().trim().min(1).max(80).optional(),
     productId: z.string().min(1).max(80).optional(),
     modelId: z.string().min(1).max(80).optional(),
@@ -130,6 +130,9 @@ export const HEIGHT = 2.4;
 export const DOOR_HEIGHT = 2.12;
 export const WINDOW_HEIGHT = 1.22;
 export const WINDOW_SILL = 0.9;
+export const DEFAULT_EYE_HEIGHT = 1.65;
+export const MIN_EYE_HEIGHT = 0.8;
+export const MAX_EYE_HEIGHT = 2.2;
 export const newId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 export const round = (n: number) => Math.round(n * 1000) / 1000;
 export const snap = (n: number) => Math.round(n * 10) / 10;
@@ -480,6 +483,7 @@ export const defaultLocks = { structure: false, items: false, annotations: false
 export const planSettingsSchema = z.object({
   wallView: z.enum(['none', 'facing', 'all']).default('none'),
   fullHeight: z.boolean().default(true),
+  eyeHeight: z.number().min(MIN_EYE_HEIGHT).max(MAX_EYE_HEIGHT).default(DEFAULT_EYE_HEIGHT),
   layers: z.object({
     items: z.boolean().default(true),
     labels: z.boolean().default(true),
@@ -497,6 +501,7 @@ export type PlanSettings = z.infer<typeof planSettingsSchema>;
 export const defaultPlanSettings: PlanSettings = {
   wallView: 'none',
   fullHeight: true,
+  eyeHeight: DEFAULT_EYE_HEIGHT,
   layers: defaultLayers,
   locks: defaultLocks,
 };
@@ -504,6 +509,7 @@ export function resolvePlanSettings(settings?: Partial<PlanSettings>): PlanSetti
   return {
     wallView: settings?.wallView ?? defaultPlanSettings.wallView,
     fullHeight: settings?.fullHeight ?? defaultPlanSettings.fullHeight,
+    eyeHeight: clamp(settings?.eyeHeight ?? defaultPlanSettings.eyeHeight, MIN_EYE_HEIGHT, MAX_EYE_HEIGHT),
     layers: { ...defaultLayers, ...settings?.layers },
     locks: { ...defaultLocks, ...settings?.locks },
   };

@@ -6,6 +6,8 @@ import {
   type Item, type Point, type Shape, type SurfaceSelection, type WallTarget,
 } from './plan';
 import { getFloorMaterial, getWallMaterial, type MaterialOption } from './materials';
+import { parseFlorencaModelId } from './florencaCatalog';
+import { buildFlorenca3D } from './florencaModels';
 import { createMaterialTexture } from './textures';
 
 const oak = 0xc99563;
@@ -70,19 +72,31 @@ function wallBox(
   return mesh;
 }
 
-function matchesWallSelection(
-  selection: SurfaceSelection | undefined,
-  posTarget: WallTarget | null,
-  negTarget: WallTarget | null,
+function markItemPickable(
+  root: THREE.Object3D,
+  itemId: string,
+  itemGroup: THREE.Group,
+  pickables: THREE.Mesh[],
 ) {
-  if (!selection || selection.kind === 'floor') return false;
-  if (selection.kind === 'room-walls') {
-    return posTarget?.shapeId === selection.roomId || negTarget?.shapeId === selection.roomId;
-  }
-  return (
-    (posTarget?.shapeId === selection.shapeId && posTarget.side === selection.side) ||
-    (negTarget?.shapeId === selection.shapeId && negTarget.side === selection.side)
+  const surface: PickableSurface = { kind: 'item', itemId };
+  root.traverse(node => {
+    if (node instanceof THREE.Mesh) {
+      node.userData.surface = surface;
+      node.userData.itemGroup = itemGroup;
+      pickables.push(node);
+    }
+  });
+}
+
+function addSelectionOutline(parent: THREE.Object3D, w: number, d: number, y = 0.012) {
+  const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.06, 0.02, d + 0.06));
+  const outline = new THREE.LineSegments(
+    geo,
+    new THREE.LineBasicMaterial({ color: 0x2469e6 }),
   );
+  outline.position.set(0, y, 0);
+  parent.add(outline);
+  return outline;
 }
 
 function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
@@ -408,6 +422,7 @@ function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true) {
       break;
     }
   }
+  return group;
 }
 
 function resolveWallDimensions(
@@ -441,13 +456,14 @@ export type ExternalModelBinding = {
 };
 export type PickableSurface =
   | { kind: 'floor'; roomId: string }
-  | { kind: 'wall'; posTarget: WallTarget | null; negTarget: WallTarget | null };
+  | { kind: 'item'; itemId: string };
 
 export function buildModel(
   shapes: Shape[],
   fullHeight: boolean,
   showItems: boolean,
   selectedSurface?: SurfaceSelection,
+  selectedId?: string,
 ) {
   const model = new THREE.Group();
   const walls: WallEntry[] = [];
@@ -461,21 +477,35 @@ export function buildModel(
   const cuts = locateOpenings(shapes, lines);
   for (const s of shapes) {
     if (s.type === 'item' && (showItems || isStructuralKind(s.kind))) {
-      if (s.modelId) {
+      const florenca = parseFlorencaModelId(s.modelId);
+      if (florenca) {
+        const itemGroup = buildFlorenca3D(model, s, florenca);
+        if (selectedId === s.id) {
+          addSelectionOutline(itemGroup, s.w, s.d, 0.015);
+          if (florenca.module.aerial) {
+            const targetH = s.h ?? florenca.module.h;
+            addSelectionOutline(itemGroup, s.w, s.d, Math.max(0.8, 2.2 - targetH));
+          }
+        }
+        markItemPickable(itemGroup, s.id, itemGroup, pickables);
+      } else if (s.modelId) {
         const holder = new THREE.Group();
         holder.position.set(s.x, 0, s.y);
         holder.rotation.y = -s.rotation * Math.PI / 180;
-        const fallback = new THREE.Group();
-        furnishing(fallback, { ...s, x: 0, y: 0, rotation: 0 }, fullHeight);
+        const fallback = furnishing(new THREE.Group(), { ...s, x: 0, y: 0, rotation: 0 }, fullHeight);
         holder.add(fallback);
+        if (selectedId === s.id) addSelectionOutline(holder, s.w, s.d, 0.015);
         model.add(holder);
+        markItemPickable(fallback, s.id, holder, pickables);
         externalBindings.push({ holder, fallback, item: s, modelId: s.modelId });
       } else {
-        furnishing(model, s, fullHeight);
+        const itemGroup = furnishing(model, s, fullHeight);
+        if (selectedId === s.id) addSelectionOutline(itemGroup, s.w, s.d, 0.015);
+        markItemPickable(itemGroup, s.id, itemGroup, pickables);
       }
     }
     if (s.type !== 'room') continue;
-    box(model, 0x526071, s.w, 0.13, s.d, s.x + s.w / 2, -0.15, s.y + s.d / 2, 0, 0.9);
+    const slab = box(model, 0x526071, s.w, 0.13, s.d, s.x + s.w / 2, -0.15, s.y + s.d / 2, 0, 0.9);
     const floorOption = getFloorMaterial(s.floorMaterial, s.name);
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(s.w, 0.02, s.d),
@@ -485,10 +515,15 @@ export function buildModel(
     floor.castShadow = false;
     floor.receiveShadow = true;
     floor.userData.surface = { kind: 'floor', roomId: s.id } satisfies PickableSurface;
+    floor.userData.slab = slab;
     model.add(floor);
     pickables.push(floor);
-    if (selectedSurface?.kind === 'floor' && selectedSurface.roomId === s.id) {
-      addEdges(model, floor, 0.95, 0x2469e6);
+    const floorSelected =
+      selectedId === s.id || (selectedSurface?.kind === 'floor' && selectedSurface.roomId === s.id);
+    if (floorSelected) {
+      const floorOutline = addSelectionOutline(model, s.w, s.d, 0.008);
+      floorOutline.position.set(s.x + s.w / 2, 0.008, s.y + s.d / 2);
+      floor.userData.outline = floorOutline;
     }
   }
   for (const seg of wallSegments(shapes, lines, cuts)) {
@@ -501,14 +536,8 @@ export function buildModel(
     const posOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.posTarget ?? seg.negTarget));
     const negOpt = getWallMaterial(wallTargetMaterialId(shapes, seg.negTarget ?? seg.posTarget));
     const body = wallBox(group, seg.length, h + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt);
-    body.userData.surface = {
-      kind: 'wall',
-      posTarget: seg.posTarget ?? seg.negTarget,
-      negTarget: seg.negTarget ?? seg.posTarget,
-    } satisfies PickableSurface;
-    pickables.push(body);
-    const isSelected = matchesWallSelection(selectedSurface, seg.posTarget, seg.negTarget);
-    addEdges(group, body, isSelected ? 0.9 : 0.14, isSelected ? 0x2469e6 : 0x364559);
+    // Paredes são apenas visualizadas no 3D; edição e seleção ficam restritas ao 2D.
+    addEdges(group, body, 0.14, 0x364559);
     const capOffset = Math.abs(Math.sin(seg.angle)) > 0.7 ? 0.0004 : 0;
     box(group, 0x3c4b60, seg.length, 0.025, thickness, 0, h + capOffset, 0, 0, 0.84);
     if (inward) {
@@ -541,7 +570,6 @@ export function buildModel(
     const effectiveNeg = negTarget ?? posTarget;
     const posOpt = getWallMaterial(wallTargetMaterialId(shapes, effectivePos));
     const negOpt = getWallMaterial(wallTargetMaterialId(shapes, effectiveNeg));
-    const wallSurface: PickableSurface = { kind: 'wall', posTarget: effectivePos, negTarget: effectiveNeg };
     const w = cut.w;
     const isDoor = cut.kind === 'door';
     const rawSill = isDoor ? 0 : (cut.sill ?? WINDOW_SILL);
@@ -549,9 +577,7 @@ export function buildModel(
     const rawTop = isDoor ? (cut.h ?? DOOR_HEIGHT) : (rawSill + (cut.h ?? WINDOW_HEIGHT));
     const top = Math.min(rawTop, h);
     if (sill > 0.01) {
-      const under = wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt);
-      under.userData.surface = wallSurface;
-      pickables.push(under);
+      wallBox(group, w, sill + 0.15, thickness, 0, -0.15, 0, posOpt, negOpt);
       box(group, slate, w, 0.045, thickness + 0.02, 0, sill, 0);
       if (top > sill + 0.05) {
         const glass = box(group, 0x93cce3, w, top - sill, 0.03, 0, sill, 0);
@@ -579,11 +605,9 @@ export function buildModel(
       }
     }
     if (h > top + 0.005) {
-      const lintel = wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt);
-      lintel.userData.surface = wallSurface;
-      pickables.push(lintel);
+      wallBox(group, w, h - top, thickness, 0, top, 0, posOpt, negOpt);
       box(group, 0x3c4b60, w, 0.025, thickness, 0, h, 0);
     }
   }
-  return { model, walls, pickables, externalBindings };
+  return { model, walls, pickables, externalBindings, offset: { cx, cy } };
 }

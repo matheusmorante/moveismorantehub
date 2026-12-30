@@ -1,11 +1,13 @@
 import {
   Box, Check, ChevronDown, Copy, DraftingCompass, Eye, EyeOff, FilePenLine, FolderOpen,
-  Grid2X2, Hand, LayoutTemplate, Magnet, Menu, MousePointer2, PenLine, Plus, Redo2, RotateCw,
-  Ruler, Save, Scan, SquareDashed, Trash2, Undo2,
+  Glasses, Grid2X2, Hand, LayoutTemplate, Magnet, Menu, MousePointer2, PenLine, Plus, Redo2,
+  RotateCw, Ruler, Save, Scan, SquareDashed, Trash2, Undo2, User,
 } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type { Layers } from './Drawing';
-import { DEFAULT_ITEM_SNAP, type ItemSnap, type Plan, type Shape, type Tool, type WallView } from './plan';
+import {
+  DEFAULT_ITEM_SNAP, meters, type ItemSnap, type Plan, type Shape, type Tool, type WallView,
+} from './plan';
 
 type ProjectItem = { id: string; plan: Plan };
 
@@ -26,6 +28,9 @@ type Props = {
   onDownload: () => void;
   three: boolean;
   switchView: (three: boolean) => void;
+  vrMode: boolean;
+  onSwitchVr: (vr: boolean) => void;
+  eyeHeight: number;
   tool: Tool;
   choose: (tool: Tool) => void;
   canUndo: boolean;
@@ -53,7 +58,8 @@ const snapLabels: Record<ItemSnap, string> = {
 
 export default function Toolbar({
   back, plan, projects, menu, setMenu, projectMenuRef, pickerRef, openDrawer, onRename, onNew,
-  onOpenExample, onOpenProject, onImportFile, onDownload, three, switchView, tool, choose,
+  onOpenExample, onOpenProject, onImportFile, onDownload, three, switchView, vrMode, onSwitchVr,
+  eyeHeight, tool, choose,
   canUndo, canRedo, onHistory, selectedShape, selectedLocked, onDuplicate, onRotate, onDelete, onCycleSnap,
   layers, toggleLayer, wallView, setWallView, fullHeight, setFullHeight,
 }: Props) {
@@ -94,7 +100,14 @@ export default function Toolbar({
         </div>
         <div role="group" aria-label="Vista da planta" className="rp-modes">
           <button type="button" aria-pressed={!three} onClick={() => switchView(false)}><Grid2X2 /> 2D</button>
-          <button type="button" aria-pressed={three} onClick={() => switchView(true)}><Box /> 3D</button>
+          <button type="button" aria-pressed={three && !vrMode} onClick={() => { switchView(true); onSwitchVr(false); }}>
+            <Box /> 3D
+          </button>
+          <button type="button" aria-pressed={three && vrMode}
+            title="Modo Realidade Virtual (caminhar com WASD e girar câmera com o mouse)"
+            onClick={() => onSwitchVr(true)}>
+            <Glasses /> RV
+          </button>
         </div>
         <div className="rp-actions">
           <button type="button" className="rp-new" onClick={onNew} aria-label="Nova planta" title="Nova planta">
@@ -169,7 +182,27 @@ export default function Toolbar({
               <Ruler /><span>Cotas</span>
             </button>
           </div>
+        </> : vrMode ? <>
+          <div className="rp-edit-group">
+            <button type="button" onClick={() => onSwitchVr(false)}>
+              <Box /><span>Voltar ao 3D</span>
+            </button>
+          </div>
+          <span className="rp-sep" aria-hidden="true" />
+          <div className="rp-edit-group rp-vr-bar-tip">
+            <User />
+            <span>Olhos: <strong>{meters(eyeHeight)} m</strong></span>
+            <span className="rp-sep" aria-hidden="true" />
+            <span>WASD / Setas caminham · Mouse gira câmera · Shift corre · Q/E altura · Esc solta mouse</span>
+          </div>
         </> : <>
+          <div className="rp-edit-group">
+            <button type="button" title="Entrar no modo Realidade Virtual (WASD + Mouse)"
+              onClick={() => onSwitchVr(true)}>
+              <Glasses /><span>Passeio RV</span>
+            </button>
+          </div>
+          <span className="rp-sep" aria-hidden="true" />
           <div className="rp-edit-group">
             <button type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled={!canUndo}
               onClick={() => onHistory(false)}>
@@ -178,6 +211,31 @@ export default function Toolbar({
             <button type="button" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled={!canRedo}
               onClick={() => onHistory(true)}>
               <Redo2 />
+            </button>
+          </div>
+          <span className="rp-sep" aria-hidden="true" />
+          <div className="rp-edit-group">
+            <button type="button" title="Duplicar selecionado (Ctrl+D)" aria-label="Duplicar"
+              disabled={!canDuplicate} onClick={onDuplicate}>
+              <Copy /><span>Duplicar</span>
+            </button>
+            <button type="button" title="Rotacionar 90° (R)" aria-label="Rotacionar"
+              disabled={!canRotate} onClick={onRotate}>
+              <RotateCw /><span>Girar</span>
+            </button>
+            <button type="button" className="rp-danger-btn" title={selectedLocked ? 'Elemento bloqueado' : 'Excluir selecionado (Del)'}
+              aria-label="Excluir" disabled={!selectedShape || selectedLocked} onClick={onDelete}>
+              <Trash2 />
+            </button>
+            <button
+              type="button"
+              title={canRotate ? 'Alternar nível de encaixe magnético (Desligado / Paredes / Máximo)' : 'Selecione um móvel para alterar o encaixe magnético'}
+              aria-label="Encaixe magnético"
+              disabled={!canRotate}
+              aria-pressed={canRotate && currentSnap !== 'off'}
+              onClick={onCycleSnap}
+            >
+              <Magnet /><span>{snapLabels[currentSnap]}</span>
             </button>
           </div>
           <span className="rp-sep" aria-hidden="true" />

@@ -1,0 +1,21 @@
+Modelos 3D de Móveis — Licença CC0 1.0 Universal (Domínio Público)
+==================================================================
+
+Todos os arquivos .glb instalados nesta pasta são gratuitos para uso pessoal
+e comercial, sem exigência de atribuição obrigatória, obtidos de pacotes
+originais liberados sob CC0 1.0 Universal:
+
+1. Pasta kenney/
+   - Pacote original: Kenney Furniture Kit (https://kenney.nl/assets/furniture-kit)
+   - Espelho GLB: https://github.com/shorepine/kenney (3d/furniture/)
+   - Autor: Kenney (https://kenney.nl)
+   - Licença: CC0 1.0 Universal
+
+2. Pasta quaternius/
+   - Pacote original: Ultimate House Interior Pack (https://quaternius.com)
+   - Espelho GLB: https://github.com/trebeljahr/quaternius-showcase (public/glb/house_interior_pack/)
+   - Autor: Quaternius (https://quaternius.com)
+   - Licença: CC0 1.0 Universal
+
+Somente peças de mobiliário residencial foram incluídas (sem paredes, portas,
+janelas, pisos, talheres ou objetos avulsos fora do escopo de móveis).

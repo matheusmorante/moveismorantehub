@@ -65,6 +65,7 @@ describe('Rascunhos locais de ambientes', () => {
     act(() => editor.result.current.updateSettings({
       wallView: 'facing',
       fullHeight: false,
+      eyeHeight: 1.78,
       layers: { grid: false, dimensions: false },
     }));
     act(() => editor.result.current.commit({ ...editor.result.current.plan, name: 'Projeto A' }));
@@ -73,6 +74,7 @@ describe('Rascunhos locais de ambientes', () => {
     expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
       wallView: 'facing',
       fullHeight: false,
+      eyeHeight: 1.78,
       layers: { items: true, labels: true, dimensions: false, grid: false, annotations: true },
       locks: { structure: false, items: false, annotations: false },
     });
@@ -83,10 +85,11 @@ describe('Rascunhos locais de ambientes', () => {
     expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
       wallView: 'none',
       fullHeight: true,
+      eyeHeight: 1.65,
       layers: { items: true, labels: true, dimensions: true, grid: true, annotations: true },
       locks: { structure: false, items: false, annotations: false },
     });
-    act(() => editor.result.current.updateSettings({ wallView: 'all', layers: { labels: false }, locks: { structure: true } }));
+    act(() => editor.result.current.updateSettings({ wallView: 'all', eyeHeight: 1.52, layers: { labels: false }, locks: { structure: true } }));
     await waitFor(() => expect(localStorage.getItem('morantehub:ambientes:v1:operador-cfg')).toContain('"wallView":"all"'));
     editor.unmount();
 
@@ -95,6 +98,7 @@ describe('Rascunhos locais de ambientes', () => {
     expect(resolvePlanSettings(reopened.result.current.plan.settings)).toEqual({
       wallView: 'all',
       fullHeight: true,
+      eyeHeight: 1.52,
       layers: { items: true, labels: false, dimensions: true, grid: true, annotations: true },
       locks: { structure: true, items: false, annotations: false },
     });
@@ -102,6 +106,7 @@ describe('Rascunhos locais de ambientes', () => {
     expect(resolvePlanSettings(projectA.plan.settings)).toEqual({
       wallView: 'facing',
       fullHeight: false,
+      eyeHeight: 1.78,
       layers: { items: true, labels: true, dimensions: false, grid: false, annotations: true },
       locks: { structure: false, items: false, annotations: false },
     });

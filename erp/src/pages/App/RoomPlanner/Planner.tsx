@@ -2,8 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { CircleHelp, DraftingCompass, HardDrive, X } from 'lucide-react';
 import { getFloorMaterial, getWallMaterial } from './materials';
 import {
-  applySurfaceMaterial, area, DEFAULT_ITEM_SNAP, duplicateShape, furniture, isShapeLocked,
-  isStructuralKind, kinds, newId, removeShape, replaceShape, resolvePlanSettings,
+  applySurfaceMaterial, area, bounds, createItem, DEFAULT_ITEM_SNAP, duplicateShape, furniture,
+  isShapeLocked, isStructuralKind, kinds, meters, newId, removeShape, replaceShape,
+  resolvePlanSettings,
   type Guide, type ItemPreset, type ItemSnap, type Kind, type Note, type Plan, type PlanSettings,
   type Shape, type SurfaceSelection, type Tool,
 } from './plan';
@@ -55,6 +56,8 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
   const [floorBrush, setFloorBrush] = useState<string>();
   const [wallBrush, setWallBrush] = useState<string>();
   const [three, setThree] = useState(false);
+  const [vrMode, setVrMode] = useState(false);
+  const [vrTeleport, setVrTeleport] = useState<{ roomId: string; seq: number }>();
   const [tool, setTool] = useState<Tool>('select');
   const [menu, setMenu] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -76,7 +79,27 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
           ? instructions[tool as keyof typeof instructions]
           : `Clique na planta para posicionar o item “${furniture[tool as Kind][0]}”.`;
 
+  function insertItemIn3D(kind: Kind, extra?: Partial<ItemPreset>) {
+    const firstRoom = rooms[0];
+    const pos = firstRoom
+      ? { x: Math.round((firstRoom.x + firstRoom.w / 2) * 10) / 10, y: Math.round((firstRoom.y + firstRoom.d / 2) * 10) / 10 }
+      : { x: Math.round(bounds(plan.shapes).cx * 10) / 10, y: Math.round(bounds(plan.shapes).cy * 10) / 10 };
+    const nextItem = createItem(kind, pos, newId(), 0, extra);
+    if (!settings.layers.items && !isStructuralKind(kind)) updateSettings({ layers: { items: true } });
+    if (commit({ ...plan, shapes: [...plan.shapes, nextItem] })) {
+      setSurface(undefined);
+      select(nextItem.id);
+      notify(`“${nextItem.label || furniture[kind][0]}” adicionado. Arraste na maquete 3D para posicionar.`);
+    }
+  }
+
   function choose(next: Tool) {
+    if (three && kinds.includes(next as Kind)) {
+      insertItemIn3D(next as Kind);
+      setDrawer(false);
+      setMenu(false);
+      return;
+    }
     setTool(next);
     if (next !== 'product') setProductPreset(undefined);
     if (next !== 'floor') setFloorBrush(undefined);
@@ -94,6 +117,12 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     setMessage('');
   }
   function pickProduct(preset: ItemPreset) {
+    if (three) {
+      insertItemIn3D(preset.kind, preset);
+      setDrawer(false);
+      setMenu(false);
+      return;
+    }
     setProductPreset(preset);
     setFloorBrush(undefined);
     setWallBrush(undefined);
@@ -150,8 +179,45 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     }
   }
   function switchView(next: boolean) {
-    choose('select');
+    setTool('select');
+    setProductPreset(undefined);
+    setFloorBrush(undefined);
+    setWallBrush(undefined);
+    setDrawer(false);
+    setMenu(false);
+    setMessage('');
+    if (!next) setVrMode(false);
+    if (next) {
+      // No 3D, paredes/aberturas não podem ser selecionadas nem editadas.
+      if (shape && (shape.type === 'wall' || shape.type === 'opening' || shape.type === 'note' || shape.type === 'guide')) {
+        select(undefined);
+      }
+      if (surface && surface.kind !== 'floor') setSurface(undefined);
+    }
     setThree(next);
+  }
+  function switchVr(next: boolean) {
+    if (!next) {
+      setVrMode(false);
+      return;
+    }
+    if (!plan.shapes.length) {
+      switchView(true);
+      setVrMode(false);
+      notify('Crie pelo menos um ambiente no 2D para iniciar o passeio em Realidade Virtual.');
+      return;
+    }
+    setTool('select');
+    setProductPreset(undefined);
+    setFloorBrush(undefined);
+    setWallBrush(undefined);
+    select(undefined);
+    setSurface(undefined);
+    setDrawer(false);
+    setMenu(false);
+    setMessage('');
+    setThree(true);
+    setVrMode(true);
   }
   function open(next: Plan, id = newId()) {
     if (id === projects[0].id) {
@@ -163,6 +229,10 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
     if (!next.shapes.length) choose('room');
   }
   function apply(next: Shape) {
+    if (three && (next.type === 'wall' || next.type === 'opening')) {
+      notify('Paredes e aberturas podem ser editadas apenas no 2D.');
+      return false;
+    }
     if (!commit({ ...plan, shapes: replaceShape(plan.shapes, next) })) return false;
     choose('select');
     select(next.id);
@@ -170,10 +240,15 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
   }
   function applyMaterial(materialId: string, scope: 'single' | 'room' | 'all') {
     if (!surface) return;
+    if (three && surface.kind !== 'floor') {
+      notify('Materiais de parede podem ser alterados apenas no 2D.');
+      return;
+    }
     commit({ ...plan, shapes: applySurfaceMaterial(plan.shapes, surface, materialId, scope) });
   }
   function duplicate() {
-    if (!selected) return;
+    if (!selected || !shape) return;
+    if (three && (shape.type === 'wall' || shape.type === 'opening')) return;
     const copy = duplicateShape(plan.shapes, selected);
     if (!copy) {
       notify('Não foi possível duplicar este item sem sobrepor ambientes.');
@@ -226,19 +301,22 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       if (naming || (e.target as Element)?.matches?.('input, textarea, [contenteditable]')) return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
+        if (key === 's') { e.preventDefault(); void download(); return; }
+        if (vrMode) return;
         if (key === 'z' || key === 'y') { e.preventDefault(); history(key === 'y' || e.shiftKey); }
-        if (key === 's') { e.preventDefault(); void download(); }
-        if (key === 'd' && !three) { e.preventDefault(); duplicate(); }
+        if (key === 'd') { e.preventDefault(); duplicate(); }
         return;
       }
+      if (vrMode) return;
       if (key === 'escape') {
         setSurface(undefined);
         choose('select');
       }
-      if (three || e.altKey) return;
-      if (shortcuts[key]) choose(shortcuts[key]);
+      if (e.altKey) return;
       if (key === 'delete' || key === 'backspace') remove();
       if (key === 'r' && shape?.type === 'item') rotateSelected();
+      if (three) return;
+      if (shortcuts[key]) choose(shortcuts[key]);
     }
     window.addEventListener('keydown', keydown);
     window.addEventListener('pointerdown', outside);
@@ -269,6 +347,9 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
       onDownload={() => void download()}
       three={three}
       switchView={switchView}
+      vrMode={vrMode}
+      onSwitchVr={switchVr}
+      eyeHeight={settings.eyeHeight}
       tool={tool}
       choose={choose}
       canUndo={canUndo}
@@ -301,6 +382,9 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
         rooms={rooms}
         annotations={annotations}
         three={three}
+        vrMode={vrMode}
+        onToggleVr={switchVr}
+        eyeHeight={settings.eyeHeight}
         fullHeight={settings.fullHeight}
         setFullHeight={fullHeight => updateSettings({ fullHeight })}
         wallView={settings.wallView}
@@ -311,8 +395,21 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
         onPickWallMaterial={pickWallBrush}
         activeProductId={productPreset?.modelId ?? productPreset?.productId}
         onPickProduct={pickProduct}
-        onSelectShape={shapeId => { choose('select'); select(shapeId); }}
-        onSelectSurface={setSurface}
+        onSelectShape={shapeId => {
+          const target = plan.shapes.find(s => s.id === shapeId);
+          if (vrMode && target?.type === 'room') {
+            setVrTeleport(prev => ({ roomId: target.id, seq: (prev?.seq ?? 0) + 1 }));
+            notify(`Posicionado em “${target.name}”.`);
+            return;
+          }
+          if (three && target && (target.type === 'wall' || target.type === 'opening')) return;
+          setSurface(undefined);
+          select(shapeId);
+        }}
+        onSelectSurface={next => {
+          if (three && next.kind !== 'floor') return;
+          setSurface(next);
+        }}
       />
       <div className="rp-main">
         <div className="rp-board">
@@ -321,16 +418,30 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
               tool={tool} selected={selected} productPreset={productPreset} floorBrush={floorBrush}
               wallBrush={wallBrush} select={id => { select(id); setSurface(undefined); }} apply={apply}
               paintFloor={paintFloor} paintWall={paintWall} notify={notify} hint={hint} />
-            {shape && !surface && <Properties key={JSON.stringify(shape)} shape={shape}
-              lockedByLayer={selectedLockedByLayer} close={() => select(undefined)}
-              apply={apply} remove={remove} pickSurface={setSurface} />}
           </div>
           {three && !!plan.shapes.length && <Suspense fallback={<div className="rp-empty">Preparando a maquete…</div>}>
             <Plan3D key={projects[0].id} shapes={plan.shapes} fullHeight={settings.fullHeight}
               showItems={settings.layers.items} wallView={settings.wallView}
-              selectedSurface={surface} onSelectSurface={setSurface} />
+              locks={settings.locks} selectedId={selected} selectedSurface={surface}
+              vrMode={vrMode} eyeHeight={settings.eyeHeight} vrTeleport={vrTeleport}
+              onChangeEyeHeight={eyeHeight => updateSettings({ eyeHeight })}
+              onExitVr={() => setVrMode(false)}
+              onSelectShape={id => { setSurface(undefined); select(id); }}
+              onMoveShape={next => {
+                if (!commit({ ...plan, shapes: replaceShape(plan.shapes, next) })) return;
+                select(next.id);
+              }} />
           </Suspense>}
-          {surface && <MaterialPicker shapes={plan.shapes} selection={surface}
+          {shape && !surface && !vrMode && (!three || (shape.type !== 'wall' && shape.type !== 'opening' && shape.type !== 'note' && shape.type !== 'guide')) && (
+            <Properties key={JSON.stringify(shape)} shape={shape} allowWallEdit={!three}
+              lockedByLayer={selectedLockedByLayer} close={() => select(undefined)}
+              apply={apply} remove={remove}
+              pickSurface={next => {
+                if (three && next.kind !== 'floor') return;
+                setSurface(next);
+              }} />
+          )}
+          {surface && !vrMode && (!three || surface.kind === 'floor') && <MaterialPicker shapes={plan.shapes} selection={surface}
             onSelect={applyMaterial} onClose={() => setSurface(undefined)} />}
           {three && !plan.shapes.length && <div className="rp-empty">
             <DraftingCompass />
@@ -346,7 +457,11 @@ export default function Planner({ owner, back }: { owner: string; back?: ReactNo
           </div>
         </div>
         <footer className="rp-footer">
-          <span><CircleHelp /> {three ? 'Clique no piso ou na parede para escolher material e cor. Arraste para girar.' : hint}</span>
+          <span><CircleHelp /> {vrMode
+            ? `Modo Realidade Virtual (olhos a ${meters(settings.eyeHeight)} m): WASD ou Setas caminham, mouse gira a câmera, Shift corre, Q/E ajusta altura e Esc libera o mouse.`
+            : three
+              ? 'Clique em pisos e móveis para editar e arrastar. Paredes são editadas apenas no 2D.'
+              : hint}</span>
           {saved && <span><HardDrive /> Salvo neste navegador</span>}
         </footer>
       </div>

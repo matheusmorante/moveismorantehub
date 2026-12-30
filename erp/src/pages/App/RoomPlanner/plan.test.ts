@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { example } from './example';
 import { inferFurnitureKind, mapErpProductRow, toMeters } from './erpProducts';
+import {
+  buildFlorencaModelId, FLORENCA_CATEGORIES, FLORENCA_MODULES, inferFlorencaProduct,
+  isAerialFlorencaModel, parseFlorencaModelId,
+} from './florencaCatalog';
+import {
+  applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, stepVrPosition,
+  VR_MAX_PITCH, VR_SPRINT_SPEED, VR_WALK_SPEED,
+} from './vrNavigation';
 import { FLOOR_MATERIALS, FLOOR_TOPICS, WALL_MATERIALS, WALL_TOPICS } from './materials';
+import {
+  getLocalFurnitureModel, LOCAL_FURNITURE_CATEGORIES, LOCAL_FURNITURE_MODELS,
+  parseLocalFurniturePath, resolveLocalFurnitureUrl,
+} from './localFurnitureCatalog';
 import {
   computeExternalModelFit, EXTERNAL_FURNITURE_MODELS, EXTERNAL_MODEL_CATEGORIES,
   getExternalModel, parsePolyHavenAssetId, resolvePolyHavenUrl,
@@ -299,5 +311,130 @@ describe('Plantas e ambientes', () => {
     expect(isShapeLocked(pillar, { structure: true, items: false, annotations: false })).toBe(true);
     expect(isShapeLocked(note, { structure: false, items: false, annotations: true })).toBe(true);
     expect(isShapeLocked({ ...note, locked: true }, { structure: false, items: false, annotations: false })).toBe(true);
+  });
+
+  it('valida o catálogo local de 135 móveis GLB CC0 (Kenney + Quaternius) e URLs dev/prod', () => {
+    expect(LOCAL_FURNITURE_MODELS).toHaveLength(135);
+    expect(new Set(LOCAL_FURNITURE_MODELS.map(m => m.modelId)).size).toBe(135);
+    for (const model of LOCAL_FURNITURE_MODELS) {
+      expect(LOCAL_FURNITURE_CATEGORIES).toContain(model.category);
+      expect(parseLocalFurniturePath(model.modelId)).toBe(`${model.pack}/${model.file}.glb`);
+      const item = createItem(model.kind, { x: 2, y: 2 }, 'loc-' + model.pack + '-' + model.file, 0, model);
+      expect(valid([item])).toBe(true);
+    }
+
+    expect(getLocalFurnitureModel('local:kenney/loungeSofa')?.name).toBe('Sofá Lounge 3 Lugares');
+    expect(resolveLocalFurnitureUrl('local:kenney/loungeSofa', '/')).toBe('/models/furniture/kenney/loungeSofa.glb');
+    expect(resolveLocalFurnitureUrl('local:quaternius/Couch_L', '/erp/')).toBe('/erp/models/furniture/quaternius/Couch_L.glb');
+    expect(resolveLocalFurnitureUrl('local:kenney/../hack', '/')).toBeNull();
+  });
+
+  it('valida os 13 módulos procedurais da Cozinha Florença (Móveis Sul), acabamentos e vínculo automático com ERP', () => {
+    expect(FLORENCA_MODULES).toHaveLength(13);
+    expect(new Set(FLORENCA_MODULES.map(m => m.moduleId)).size).toBe(13);
+
+    for (const mod of FLORENCA_MODULES) {
+      expect(FLORENCA_CATEGORIES).toContain(mod.category);
+      for (const finish of ['canary', 'angelin'] as const) {
+        const modelId = buildFlorencaModelId(mod.moduleId, finish);
+        const parsed = parseFlorencaModelId(modelId);
+        expect(parsed).not.toBeNull();
+        expect(parsed?.finish).toBe(finish);
+        expect(parsed?.moduleId).toBe(mod.moduleId);
+        expect(isAerialFlorencaModel(modelId)).toBe(Boolean(mod.aerial));
+        const item = createItem(mod.kind, { x: 2, y: 2 }, `fl-${mod.moduleId}-${finish}`, 0, {
+          w: mod.w, d: mod.d, h: mod.h, label: mod.name, modelId,
+        });
+        expect(valid([item])).toBe(true);
+      }
+    }
+
+    expect(parseFlorencaModelId('florenca:inexistente:canary')).toBeNull();
+    expect(parseFlorencaModelId('local:kenney/loungeSofa')).toBeNull();
+
+    // Reconhecimento automático de produtos reais cadastrados no ERP
+    expect(inferFlorencaProduct('Torre Quente Florença 70cm Angelin', '000215')).toMatchObject({
+      finish: 'angelin',
+      modelId: 'florenca:torre-quente-70:angelin',
+    });
+
+    // Corrige inversão de altura/profundidade no cadastro do Aéreo 80cm (000305)
+    const aereo80 = mapErpProductRow({
+      id: '305',
+      name: 'Armário Aéreo 80cm 2 Portas Florença Móveis Sul',
+      code: '000305',
+      width: 80,
+      height: 32,
+      depth: 61,
+    });
+    expect(aereo80).toMatchObject({
+      modelId: 'florenca:aereo-80:canary',
+      w: 0.8,
+      d: 0.32,
+      h: 0.61,
+      hasRealMeasures: true,
+    });
+
+    // Aplica medidas oficiais nos módulos de canto oblíquo cadastrados sem medidas no ERP
+    const balcaoCanto = mapErpProductRow({
+      id: '4055',
+      name: 'Balcão Florença Canto Oblíquo',
+      code: '004055',
+      width: 0,
+      height: 0,
+      depth: 0,
+    });
+    expect(balcaoCanto).toMatchObject({
+      modelId: 'florenca:balcao-canto:canary',
+      w: 0.8,
+      d: 0.8,
+      h: 0.9,
+      hasRealMeasures: true,
+    });
+  });
+
+  it('calcula movimentação FPS (WASD/mouse), altura dos olhos, colisão em paredes e passagem livre em portas', () => {
+    expect(clampEyeHeight(0.3)).toBe(0.8);
+    expect(clampEyeHeight(3.1)).toBe(2.2);
+    expect(clampEyeHeight(1.72)).toBe(1.72);
+
+    // Giro de câmera FPS com limite de pitch (não vira de ponta-cabeça)
+    const look = applyVrLook(0, 0, 100, -5000);
+    expect(look.yaw).toBeLessThan(0);
+    expect(look.pitch).toBeCloseTo(VR_MAX_PITCH);
+
+    // Caminhada normal e diagonal normalizada (não excede velocidade máxima)
+    const idle = { forward: false, backward: false, left: false, right: false, sprint: false };
+    const fwd = stepVrPosition({ x: 2, y: 2 }, 0, { ...idle, forward: true }, 0.1, [], false);
+    expect(fwd.x).toBeCloseTo(2);
+    expect(fwd.y).toBeCloseTo(2 - VR_WALK_SPEED * 0.1);
+
+    const diag = stepVrPosition({ x: 2, y: 2 }, 0, { ...idle, forward: true, right: true }, 0.1, [], false);
+    expect(Math.hypot(diag.x - 2, diag.y - 2)).toBeCloseTo(VR_WALK_SPEED * 0.1);
+
+    const sprint = stepVrPosition({ x: 2, y: 2 }, 0, { ...idle, forward: true, sprint: true }, 0.1, [], false);
+    expect(Math.abs(sprint.y - 2)).toBeCloseTo(VR_SPRINT_SPEED * 0.1);
+
+    // Colisão: parede sólida barra, mas vão de porta (x=5, y=1.5, w=0.9) permite passagem!
+    const colliders = buildVrWallColliders([room, neighbor, door]);
+    // Tentando atravessar parede fechada em y=3.2 (longe da porta em y=1.5)
+    const blocked = stepVrPosition({ x: 4.65, y: 3.2 }, 0, { ...idle, right: true }, 0.1, colliders, true);
+    expect(blocked.x).toBeCloseTo(4.65);
+
+    // Passando pelo vão da porta em y=1.5
+    const throughDoor = stepVrPosition({ x: 4.65, y: 1.5 }, 0, { ...idle, right: true }, 0.1, colliders, true);
+    expect(throughDoor.x).toBeGreaterThan(4.8);
+
+    // Com colisão desligada, atravessa mesmo a parede fechada
+    const ghost = stepVrPosition({ x: 4.65, y: 3.2 }, 0, { ...idle, right: true }, 0.1, colliders, false);
+    expect(ghost.x).toBeGreaterThan(4.8);
+
+    // Spawn nasce dentro do ambiente escolhido e evita o móvel no centro
+    const centerSofa = createItem('sofa', { x: 2.5, y: 2 }, 'sofa-center');
+    const spawn = computeVrSpawn([room, centerSofa], room.id);
+    expect(spawn.x).toBeGreaterThan(room.x);
+    expect(spawn.x).toBeLessThan(room.x + room.w);
+    expect(spawn.y).toBeGreaterThan(room.y);
+    expect(spawn.y).toBeLessThan(room.y + room.d);
   });
 });

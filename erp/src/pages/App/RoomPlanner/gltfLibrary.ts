@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { resolveLocalFurnitureUrl } from './localFurnitureCatalog';
 import { computeExternalModelFit, parsePolyHavenAssetId, resolvePolyHavenUrl } from './polyHavenCatalog';
 
 type PolyHavenFilesPayload = {
@@ -12,6 +13,29 @@ type PolyHavenFilesPayload = {
 };
 
 const templateCache = new Map<string, Promise<THREE.Group | null>>();
+
+function prepareRoot(scene: THREE.Object3D): THREE.Group {
+  const root = new THREE.Group();
+  root.add(scene);
+  root.traverse(node => {
+    node.userData.sharedAsset = true;
+    if (node instanceof THREE.Mesh) {
+      node.castShadow = true;
+      node.receiveShadow = true;
+    }
+  });
+  return root;
+}
+
+async function fetchLocalGlbScene(url: string): Promise<THREE.Group | null> {
+  try {
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    return prepareRoot(gltf.scene);
+  } catch {
+    return null;
+  }
+}
 
 async function fetchPolyHavenScene(assetId: string): Promise<THREE.Group | null> {
   const controller = new AbortController();
@@ -36,16 +60,7 @@ async function fetchPolyHavenScene(assetId: string): Promise<THREE.Group | null>
     const loader = new GLTFLoader(manager);
     loader.setCrossOrigin('anonymous');
     const gltf = await loader.loadAsync(gltfUrl);
-    const root = new THREE.Group();
-    root.add(gltf.scene);
-    root.traverse(node => {
-      node.userData.sharedAsset = true;
-      if (node instanceof THREE.Mesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-      }
-    });
-    return root;
+    return prepareRoot(gltf.scene);
   } catch {
     return null;
   } finally {
@@ -56,14 +71,25 @@ async function fetchPolyHavenScene(assetId: string): Promise<THREE.Group | null>
 export function loadExternalModelTemplate(modelId: string): Promise<THREE.Group | null> {
   const existing = templateCache.get(modelId);
   if (existing) return existing;
-  const assetId = parsePolyHavenAssetId(modelId);
-  if (!assetId) return Promise.resolve(null);
-  const promise = fetchPolyHavenScene(assetId).then(scene => {
+
+  const baseUrl = import.meta.env?.BASE_URL || '/';
+  const localUrl = resolveLocalFurnitureUrl(modelId, baseUrl);
+  let promise: Promise<THREE.Group | null>;
+
+  if (localUrl) {
+    promise = fetchLocalGlbScene(localUrl);
+  } else {
+    const assetId = parsePolyHavenAssetId(modelId);
+    if (!assetId) return Promise.resolve(null);
+    promise = fetchPolyHavenScene(assetId);
+  }
+
+  const cached = promise.then(scene => {
     if (!scene) templateCache.delete(modelId);
     return scene;
   });
-  templateCache.set(modelId, promise);
-  return promise;
+  templateCache.set(modelId, cached);
+  return cached;
 }
 
 export function instantiateExternalModel(

@@ -1,4 +1,5 @@
 import { supabase } from '@/pages/utils/supabaseConfig';
+import { inferFlorencaProduct } from './florencaCatalog';
 import { clamp, furniture, round, type ItemPreset, type Kind } from './plan';
 
 export const ROOM_PLANNER_PRODUCT_COLUMNS =
@@ -85,23 +86,32 @@ export function mapErpProductRow(row: ErpProductRow): ErpFurnitureProduct {
   const categoryObj = Array.isArray(row.category_details) ? row.category_details[0] : row.category_details;
   const category = (categoryObj?.name || row.category || '').trim() || undefined;
   const name = (row.name || row.marketplace_title || 'Móvel ERP').trim().slice(0, 80);
-  const kind = inferFurnitureKind(name, category ?? '');
+  const code = row.code ? String(row.code).trim() : undefined;
+  const florenca = inferFlorencaProduct(name, code);
+  const kind = florenca?.module.kind ?? inferFurnitureKind(name, category ?? '');
   const [, defaultW, defaultD] = furniture[kind];
   const realW = toMeters(row.width);
-  const realD = toMeters(row.depth);
-  const realH = toMeters(row.height);
+  let realD = toMeters(row.depth);
+  let realH = toMeters(row.height);
+
+  // Corrige eventual inversão de altura/profundidade em aéreos Florença cadastrados no ERP.
+  if (florenca?.module.aerial && realD && realH && realD > 0.45 && realH < 0.42) {
+    [realD, realH] = [realH, realD];
+  }
+
   return {
     id: String(row.id),
     productId: String(row.id),
     name,
     label: name,
-    code: row.code ? String(row.code).trim() : undefined,
+    code,
     category,
     kind,
-    w: realW ?? defaultW,
-    d: realD ?? defaultD,
-    h: realH,
-    hasRealMeasures: Boolean(realW && realD),
+    w: realW ?? florenca?.module.w ?? defaultW,
+    d: realD ?? florenca?.module.d ?? defaultD,
+    h: realH ?? florenca?.module.h,
+    ...(florenca ? { modelId: florenca.modelId } : {}),
+    hasRealMeasures: Boolean((realW && realD) || florenca),
   };
 }
 

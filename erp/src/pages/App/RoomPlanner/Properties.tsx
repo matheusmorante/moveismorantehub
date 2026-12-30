@@ -3,6 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, FlipHorizontal2, Lock, Magnet, PaintRoller, RotateCw, Trash2, Unlock, X } from 'lucide-react';
 import { z } from 'zod';
+import {
+  buildFlorencaModelId, FLORENCA_FINISH_LIST, parseFlorencaModelId,
+} from './florencaCatalog';
 import { getFloorMaterial, getWallMaterial, materialSwatchStyle } from './materials';
 import {
   DEFAULT_ITEM_SNAP, DOOR_HEIGHT, furniture, HEIGHT, meters, names, round, WALL, WINDOW_HEIGHT,
@@ -64,7 +67,7 @@ const dimensionsSchema = z.object({
   guideLabel: z.string().trim().max(48, 'Use até 48 caracteres.').optional(),
   w: positiveMeasure(0.1, 100).optional(),
   d: positiveMeasure(0.1, 100).optional(),
-  h: optionalMeasure(0.1, 8),
+  h: optionalMeasure(0.01, 8),
   thickness: optionalMeasure(0.05, 1),
   ceilingHeight: optionalMeasure(1.5, 8),
   sill: optionalMeasure(0, 4),
@@ -73,9 +76,12 @@ const dimensionsSchema = z.object({
 
 const numberText = (n: number) => String(round(n)).replace('.', ',');
 
-export default function Properties({ shape, lockedByLayer = false, close, apply, remove, pickSurface }: {
+export default function Properties({
+  shape, lockedByLayer = false, allowWallEdit = true, close, apply, remove, pickSurface,
+}: {
   shape: Shape;
   lockedByLayer?: boolean;
+  allowWallEdit?: boolean;
   close: () => void;
   apply: (shape: Shape) => boolean;
   remove: () => void;
@@ -255,6 +261,39 @@ export default function Properties({ shape, lockedByLayer = false, close, apply,
         }}><RotateCw /> Girar</button>
       </div>
       {(() => {
+        const florenca = parseFlorencaModelId(s.modelId);
+        if (!florenca) return null;
+        return <div className="rp-snap-control">
+          <span className="rp-snap-title">Acabamento Florença</span>
+          <div className="rp-scope" role="group" aria-label="Acabamento do módulo Florença">
+            {FLORENCA_FINISH_LIST.map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={florenca.finish === opt.id}
+                onClick={() => {
+                  const nextLabel = s.label
+                    ? s.label.replace(/\((Canary|Angelin)\)$/, `(${opt.shortName})`)
+                    : undefined;
+                  apply({
+                    ...s,
+                    modelId: buildFlorencaModelId(florenca.moduleId, opt.id),
+                    ...(nextLabel ? { label: nextLabel } : {}),
+                  });
+                }}
+              >
+                <span
+                  className="rp-florenca-dot"
+                  style={{ background: `linear-gradient(135deg, ${opt.woodHex} 50%, ${opt.doorHex} 50%)` }}
+                />
+                {opt.shortName}
+              </button>
+            ))}
+          </div>
+          <small>{florenca.palette.name}</small>
+        </div>;
+      })()}
+      {(() => {
         const currentSnap = s.snap ?? DEFAULT_ITEM_SNAP;
         const desc = snapOptions.find(([key]) => key === currentSnap)?.[2];
         return <div className="rp-snap-control">
@@ -285,15 +324,17 @@ export default function Properties({ shape, lockedByLayer = false, close, apply,
           <span><small>Piso</small><strong>{floorMat.name}</strong></span>
           <PaintRoller />
         </button>
-        <button type="button" className="rp-finish-btn" onClick={() => pickSurface({ kind: 'room-walls', roomId: s.id })}>
-          <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
-          <span><small>Paredes</small><strong>{wallMat.name}</strong></span>
-          <PaintRoller />
-        </button>
+        {allowWallEdit && (
+          <button type="button" className="rp-finish-btn" onClick={() => pickSurface({ kind: 'room-walls', roomId: s.id })}>
+            <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
+            <span><small>Paredes</small><strong>{wallMat.name}</strong></span>
+            <PaintRoller />
+          </button>
+        )}
       </div>;
     })()}
 
-    {s.type === 'wall' && (() => {
+    {allowWallEdit && s.type === 'wall' && (() => {
       const wallMat = getWallMaterial(s.wallMaterial);
       return <button type="button" className="rp-finish-btn" onClick={() => pickSurface({ kind: 'wall', shapeId: s.id, side: 0 })}>
         <span className="rp-swatch rp-swatch-xs" style={materialSwatchStyle(wallMat)} />
