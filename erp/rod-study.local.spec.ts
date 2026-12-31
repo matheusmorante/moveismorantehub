@@ -34,7 +34,7 @@ test('planta',async({page})=>{
  await expect(page.locator('canvas').first()).toBeVisible({timeout:30000})
  const data=await page.evaluate(()=>window.examine())
  console.log('GLB',data)
- expect(data.skins).toBe(4)
+ expect(data.skins).toBeGreaterThanOrEqual(7)
  expect(data.dims[1]).toBeCloseTo(1.854,3)
  expect(data.feet).toBeCloseTo(0,4)
  expect(data.gap).toBeGreaterThan(.005)

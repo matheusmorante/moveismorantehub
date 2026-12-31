@@ -4,7 +4,7 @@ export const RODRIGO = {
   name: 'Rodrigo Morante',
   height: 1.8,
   heightWithHat: 1.854,
-  width: 0.603,
+  width: 0.59,
   depth: 0.432,
   asset: 'models/people/rodrigo-morante.glb',
   thumbnail: 'models/people/rodrigo-morante.png',

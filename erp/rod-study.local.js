@@ -13,169 +13,421 @@ function fabric(name,color,roughness=0.9,metalness=0,map=null,extra={}){
   return m
 }
 
-// Monta atlas facial limpo (1536x1536) + roughnessMap PBR a partir da foto frontal real (1254x1254):
-// - [0..1254, 0..1254]: rosto frontal nítido fundido com pele micro-texturizada real (zero fundo cinza e zero streaking)
-// - [1260..1536, 0..420]: textura limpa da orelha real (sem vazamento do fundo cinza nas bordas)
-// - [1260..1536, 440..1254]: textura limpa e contínua do pescoço/nuca com poros reais
-function buildFaceTextures(img){
-  const S=1536, F=1254
-  const src=document.createElement('canvas')
-  src.width=F; src.height=F
-  const sctx=src.getContext('2d')
-  sctx.drawImage(img,0,0,F,F)
+// Gera texturas PBR 100% PINTADAS (albedo, normalMap e roughnessMap) para rosto, pescoço e orelhas — ZERO foto colada!
+// Usa zonas cromáticas anatômicas + micro-cavity AO calibradas na paleta real do Rodrigo, alinhadas 1:1 com a geometria 3D.
+function buildPaintedFaceTextures(evalCoords){
+  const W=768, H=768, M=256
+  const albedo=document.createElement('canvas'); albedo.width=W; albedo.height=H
+  const actx=albedo.getContext('2d')
+  const rough=document.createElement('canvas'); rough.width=M; rough.height=M
+  const rctx=rough.getContext('2d')
+  const normH=document.createElement('canvas'); normH.width=M; normH.height=M
+  const hctx=normH.getContext('2d')
 
-  const atlas=document.createElement('canvas')
-  atlas.width=S; atlas.height=S
-  const ctx=atlas.getContext('2d')
+  const aImg=actx.createImageData(W,H), ad=aImg.data
+  const rImg=rctx.createImageData(M,M), rd=rImg.data
+  const hImg=hctx.createImageData(M,M), hd=hImg.data
 
-  // Cor base real da pele da foto (média de bochechas/testa) + textura orgânica de poros reais.
-  ctx.fillStyle='#cfa08f'
-  ctx.fillRect(0,0,S,S)
-  // Semeia patches suaves da bochecha/testa real em todo o fundo para manter grão e tonalidade idênticos à foto.
-  const patches=[[420,700,110,110],[745,700,110,110],[560,340,140,95],[580,1010,120,75]]
-  ctx.save()
-  ctx.globalAlpha=.28
-  for(let y=0;y<S;y+=64){
-    for(let x=0;x<S;x+=64){
-      const p=patches[Math.floor(rand()*patches.length)]
-      ctx.drawImage(src,p[0],p[1],p[2],p[3],x-20,y-20,108,108)
+  const hash=(x,y)=>{
+    let n=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)
+    n=Math.imul(n^(n>>>13),1274126177)
+    return ((n^(n>>>16))>>>0)/4294967296
+  }
+  const vnoise=(x,y)=>{
+    const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi
+    const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf)
+    const a=hash(xi,yi), b=hash(xi+1,yi), c=hash(xi,yi+1), d=hash(xi+1,yi+1)
+    return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v
+  }
+
+  // Constantes anatômicas idênticas à escultura 3D (alinhamento 1:1!).
+  const eyeX=.0312, eyeY=1.678, mouthY=1.6135
+
+  for(let py=0;py<H;py++){
+    const tAll=1-py/(H-1)
+    for(let px=0;px<W;px++){
+      const sU=px/(W-1)
+      const [lx,ly,a,front]=evalCoords(sU,tAll)
+      const side=abs(lx)
+
+      // Base de pele masculina caucasiana natural (unificada com braços/mãos/orelhas).
+      let r=213, gv=161, b=143
+
+      // Micro-variação orgânica multi-escala (melanina suave + poros finos).
+      const macro=(vnoise(px*.032,py*.032)-.5)*7.5+(vnoise(px*.09,py*.09)-.5)*4.5
+      const pore=(vnoise(px*.46,py*.46)-.5)*5.0
+      r+=macro+pore*.78; gv+=macro*.88+pore*.70; b+=macro*.80+pore*.66
+
+      if(front>.02){
+        // 1. Zonas cromáticas anatômicas (testa levemente dourada, bochechas/nariz rosados, mandíbula masculina barbeada).
+        const forehead=g(ly-1.720,.034)*g(side,.052)*front
+        r+=forehead*5; gv+=forehead*3.5; b-=forehead*1.5
+
+        const cheekBlush=g(side-.038,.024)*g(ly-1.648,.026)*front
+        const noseBlush=g(side,.014)*g(ly-1.646,.019)*front
+        const blush=clamp(cheekBlush*.88+noseBlush*1.05,0,1)
+        r+=blush*12; gv-=blush*6.5; b-=blush*5.5
+
+        // Sombra masculina muito sutil de barba recém-barbeada na zona perioral e queixo.
+        const beardZone=(g(side,.044)*g(ly-1.592,.022)+g(side-.038,.018)*g(ly-1.608,.020)*.55)*front
+        const beardMask=clamp(beardZone,0,1)*(1-g(side,.027)*g(ly-mouthY,.010))
+        r-=beardMask*9.5; gv-=beardMask*7.0; b-=beardMask*3.0
+
+        // 2. Região periocular: olhar calmo/firme (pálpebra superior baixa cobrindo o topo da íris + AO sob a arcada!).
+        const uEye=(side-eyeX)/.0148
+        const yUp=eyeY+.0034*(1-uEye*uEye)-.0005*uEye
+        const yLo=eyeY-.0036*(1-uEye*uEye)+.0005*uEye
+        const inEyeX=clamp((1.05-abs(uEye))/.18)
+
+        // Sombra natural profunda sob a arcada supraorbital (dá olhar masculino marcante e realismo!).
+        const browShadow=g(ly-(yUp+.0062),.0052)*g(side-eyeX,.019)*front
+        const creaseShade=g(ly-(yUp+.0036),.0024)*inEyeX*front
+        const underEye=g(ly-(yLo-.0040),.0044)*g(side-eyeX,.016)*front
+        r-=browShadow*16+creaseShade*24+underEye*11
+        gv-=browShadow*17+creaseShade*24+underEye*13
+        b-=browShadow*14+creaseShade*20+underEye*9
+
+        // Margem ciliar superior (linha natural dos cílios) e inferior muito suave.
+        const lashLine=g(ly-(yUp+.0004),.0013)*clamp((.98-abs(uEye))/.14)*front
+        const loLash=g(ly-(yLo-.0005),.0011)*clamp((.88-abs(uEye))/.16)*front
+        r-=lashLine*62+loLash*18; gv-=lashLine*58+loLash*18; b-=lashLine*52+loLash*16
+
+        // Cavidade orbital interna (atrás do globo 3D) + carúncula rosada no canto interno.
+        const insideSocket=clamp((yUp-ly)/.0010)*clamp((ly-yLo)/.0010)*clamp((.98-abs(uEye))/.10)*front
+        if(insideSocket>0){
+          r=r*(1-insideSocket)+82*insideSocket
+          gv=gv*(1-insideSocket)+48*insideSocket
+          b=b*(1-insideSocket)+46*insideSocket
+        }
+        const caruncle=g(side-.0166,.0024)*g(ly-(eyeY-.0005),.0020)*front
+        r=r*(1-caruncle*.65)+194*caruncle*.65
+        gv=gv*(1-caruncle*.65)+106*caruncle*.65
+        b=b*(1-caruncle*.65)+102*caruncle*.65
+
+        // 3. Sombreamento lateral da ponte nasal, sulco alar e narinas discretas apontadas para baixo.
+        const noseSideAO=g(side-.0115,.0055)*g(ly-1.656,.018)*front
+        const nostrilAO=g(side-.0078,.0034)*g(ly-1.6350,.0019)*front
+        const alarAO=g(side-.0175,.0032)*g(ly-1.6395,.0058)*front
+        const underTipAO=g(side,.011)*g(ly-1.6345,.0032)*front
+        r-=noseSideAO*9+alarAO*16+underTipAO*14
+        gv-=noseSideAO*10+alarAO*16+underTipAO*15
+        b-=noseSideAO*8+alarAO*13+underTipAO*12
+        r=r*(1-nostrilAO*.76)+58*nostrilAO*.76
+        gv=gv*(1-nostrilAO*.76)+34*nostrilAO*.76
+        b=b*(1-nostrilAO*.76)+30*nostrilAO*.76
+
+        // 4. Lábios masculinos naturais (sem vinco central, cor rosada-terrosa rica, fenda oral bem definida).
+        const lipSpan=clamp((.0268-side)/.0048)
+        const smileCurve=.0010*pow(clamp(side/.026),2.2)
+        const lineY=mouthY+smileCurve
+        // Arco do cupido suave e simétrico (sem cúspide em x = 0!).
+        const cupid=(g(lx-.0058,.0095)+g(lx+.0058,.0095))*.0038+.0020*g(lx,.016)
+        const upLipTop=lineY+cupid*lipSpan
+        const loLipBot=lineY-.0074*g(lx,.0185)*lipSpan
+        const lipMask=clamp((upLipTop-ly)/.0015)*clamp((ly-loLipBot)/.0018)*lipSpan*front
+        if(lipMask>0){
+          const lipTex=(vnoise(px*.65,py*.16)-.5)*9
+          // Lábio superior levemente mais sombreado; centro do lábio inferior mais iluminado/hidratado.
+          const upperShade=ly>lineY ? .91 : 1.04
+          const lr=(191+lipTex)*upperShade, lg=(115+lipTex*.62)*upperShade, lb=(111+lipTex*.62)*upperShade
+          r=r*(1-lipMask)+lr*lipMask
+          gv=gv*(1-lipMask)+lg*lipMask
+          b=b*(1-lipMask)+lb*lipMask
+          // Fenda oral (linha de contato natural dos lábios).
+          const slit=g(ly-lineY,.0012)*lipSpan*front
+          r=r*(1-slit*.64)+76*slit*.64
+          gv=gv*(1-slit*.64)+40*slit*.64
+          b=b*(1-slit*.64)+42*slit*.64
+        }
+        // Sombra natural nas comissuras (cantos da boca), sob o lábio inferior e sulcos nasolabiais leves.
+        const cornerAO=g(side-.0262,.0034)*g(ly-(mouthY+.0009),.0030)*front
+        const chinCrease=g(lx,.018)*g(ly-1.598,.0042)*front
+        const nasolabial=g(side-(.020+clamp(1.638-ly,0,.025)*.38),.0035)*g(ly-1.624,.012)*front
+        r-=cornerAO*24+chinCrease*15+nasolabial*8
+        gv-=cornerAO*22+chinCrease*15+nasolabial*9
+        b-=cornerAO*19+chinCrease*12+nasolabial*7
+      }
+
+      // Sombra submandibular suave (separa visualmente o queixo/mandíbula do pescoço sem linha dura).
+      const subNeck=g(ly-1.564,.016)*clamp(front*.85+.25)
+      r-=subNeck*15; gv-=subNeck*15; b-=subNeck*12
+
+      const k=(py*W+px)*4
+      ad[k]=clamp(Math.round(r),0,255)
+      ad[k+1]=clamp(Math.round(gv),0,255)
+      ad[k+2]=clamp(Math.round(b),0,255)
+      ad[k+3]=255
     }
   }
-  ctx.restore()
-  // Leve suavização e micro-grão de pele natural nas áreas laterais/nuca.
-  ctx.save()
-  ctx.globalAlpha=.35
-  const sideGrad=ctx.createRadialGradient(655,660,260,655,660,760)
-  sideGrad.addColorStop(0,'rgba(214,155,141,0)')
-  sideGrad.addColorStop(.65,'rgba(196,143,128,0.45)')
-  sideGrad.addColorStop(1,'rgba(176,127,112,0.72)')
-  ctx.fillStyle=sideGrad
-  ctx.fillRect(0,0,F,F)
-  ctx.restore()
+  actx.putImageData(aImg,0,0)
 
-  // Recorta o rosto frontal real com máscara orgânica esfumada (preserva olhos, sobrancelhas, nariz, boca, queixo e bochechas
-  // 100% nítidos e exclui o fundo cinza e a borda dura do cabelo).
-  const masked=document.createElement('canvas')
-  masked.width=F; masked.height=F
-  const mctx=masked.getContext('2d')
-  mctx.drawImage(src,0,0)
-  mctx.globalCompositeOperation='destination-in'
-  mctx.filter='blur(22px)'
-  mctx.fillStyle='#ffffff'
-  mctx.beginPath()
-  mctx.moveTo(650,248)
-  mctx.bezierCurveTo(835,248,956,340,972,498)
-  mctx.bezierCurveTo(982,618,974,775,938,898)
-  mctx.bezierCurveTo(902,1018,808,1124,655,1134)
-  mctx.bezierCurveTo(498,1124,404,1018,368,898)
-  mctx.bezierCurveTo(332,775,324,618,334,498)
-  mctx.bezierCurveTo(350,340,468,248,650,248)
-  mctx.closePath()
-  mctx.fill()
-  mctx.filter='none'
-  ctx.drawImage(masked,0,0)
-
-  // Faixa limpa de orelha [1264..1524, 10..410]: fundo de cor da orelha + orelha esquerda real com borda dilatada/suave.
-  const earX=1264, earY=10, earW=260, earH=400
-  ctx.fillStyle='#d39a8c'
-  ctx.fillRect(earX,earY,earW,earH)
-  const earSrc=document.createElement('canvas')
-  earSrc.width=earW; earSrc.height=earH
-  const ectx=earSrc.getContext('2d')
-  ectx.fillStyle='#d39a8c'
-  ectx.fillRect(0,0,earW,earH)
-  const earMask=document.createElement('canvas')
-  earMask.width=earW; earMask.height=earH
-  const emctx=earMask.getContext('2d')
-  // Orelha esquerda na foto: x ∈ [172..312], y ∈ [600..885].
-  emctx.drawImage(src,172,600,140,285,0,0,earW,earH)
-  const idata=emctx.getImageData(0,0,earW,earH)
-  const d=idata.data
-  for(let i=0;i<d.length;i+=4){
-    const r=d[i], gv=d[i+1], b=d[i+2]
-    const distBg=Math.hypot(r-196,gv-189,b-187)
-    const warmth=r-b
-    const alpha=clamp((distBg-18)/26)*clamp((warmth-16)/26)
-    // Suaviza leve vermelhidão excessiva da borda superior para harmonizar com a pele da têmpora.
-    d[i]=Math.round(r*.88+211*.12)
-    d[i+1]=Math.round(gv*.85+154*.15)
-    d[i+2]=Math.round(b*.85+140*.15)
-    d[i+3]=Math.round(alpha*255)
-  }
-  emctx.putImageData(idata,0,0)
-  ectx.drawImage(earMask,0,0)
-  ctx.drawImage(earSrc,earX,earY)
-
-  // Faixa limpa de pescoço/nuca [1264..1524, 440..1240]: pele real do pescoço/bochecha com sombra suave sob a mandíbula.
-  const nkX=1264, nkY=440, nkW=260, nkH=800
-  const nkGrad=ctx.createLinearGradient(nkX,nkY,nkX,nkY+nkH)
-  nkGrad.addColorStop(0,'#b88272')
-  nkGrad.addColorStop(.26,'#c89281')
-  nkGrad.addColorStop(.68,'#d09a89')
-  nkGrad.addColorStop(1,'#c38c7b')
-  ctx.fillStyle=nkGrad
-  ctx.fillRect(nkX,nkY,nkW,nkH)
-  ctx.save()
-  ctx.globalAlpha=.24
-  for(let y=nkY;y<nkY+nkH;y+=56){
-    for(let x=nkX;x<nkX+nkW;x+=56){
-      const p=patches[Math.floor(rand()*patches.length)]
-      ctx.drawImage(src,p[0],p[1],p[2],p[3],x-10,y-10,84,84)
+  // Pintura de fios das sobrancelhas: BAIXAS, RETAS e MASCULINAS (fiel ao olhar firme do Rodrigo na foto!).
+  for(const sign of [-1,1]){
+    // Base sutil difusa sob os fios para dar corpo sem borda dura.
+    for(let i=0;i<1800;i++){
+      const t=rand() // 0 glabela -> 1 cauda lateral
+      const xWorld=sign*(.0110+t*.0395)
+      // Desenho masculino quase reto e baixo (y ≈ 1.6885), acompanhando a arcada sem arcar para cima!
+      const arch=.0016*sin(t*PI*.82)-.0018*pow(t,2.0)
+      const yWorld=1.6885+arch+(rand()-.5)*(.0056*(1-.42*t*t))
+      const aApprox=Math.asin(clamp(xWorld/.0765,-.95,.95))
+      let aRaw=aApprox
+      for(let k=0;k<4;k++) aRaw-=(aRaw-.58*sin(aRaw)-aApprox)/(1-.58*cos(aRaw))
+      const u=.5+aRaw/tau
+      let lo=.50, hi=.82
+      for(let k=0;k<8;k++){
+        const mid=(lo+hi)*.5
+        if(evalCoords(u,mid)[1]<yWorld) lo=mid; else hi=mid
+      }
+      const v=(lo+hi)*.5
+      const px=u*W, py=(1-v)*H
+      const dirX=sign*(2.6+rand()*2.5)
+      const dirY=-(1.2*(1-t)-1.4*t+(rand()-.5)*.9)
+      const tone=66+Math.floor(rand()*44)
+      const alpha=(.15+.26*rand())*sin(t*PI*.92+.10)
+      actx.strokeStyle=`rgba(${tone+14},${tone+4},${tone-3},${alpha})`
+      actx.lineWidth=.65+rand()*.65
+      actx.beginPath(); actx.moveTo(px,py); actx.lineTo(px+dirX,py+dirY); actx.stroke()
     }
   }
-  ctx.restore()
 
-  // RoughnessMap PBR: pele fosca (~0.78), nariz/testa sutis (~0.64), lábios hidratados (~0.48), olhos com brilho úmido (~0.14).
-  const rCanvas=document.createElement('canvas')
-  rCanvas.width=512; rCanvas.height=512
-  const rctx=rCanvas.getContext('2d')
-  rctx.fillStyle='rgb(198,198,198)' // ~0.78
-  rctx.fillRect(0,0,512,512)
-  const toR=v=>v/S*512
-  const paintGloss=(cx,cy,rx,ry,val)=>{
-    rctx.save()
-    rctx.translate(toR(cx),toR(cy))
-    rctx.scale(toR(rx),toR(ry))
-    const gr=rctx.createRadialGradient(0,0,0,0,0,1)
-    gr.addColorStop(0,`rgba(${val},${val},${val},1)`)
-    gr.addColorStop(.65,`rgba(${val},${val},${val},0.75)`)
-    gr.addColorStop(1,'rgba(198,198,198,0)')
-    rctx.fillStyle=gr
-    rctx.beginPath(); rctx.arc(0,0,1,0,tau); rctx.fill()
-    rctx.restore()
+  // RoughnessMap (256x256) + NormalMap (256x256) leves (mantém GLB <= 4.3 MB com micro-poros nítidos!).
+  for(let py=0;py<M;py++){
+    const tAll=1-py/(M-1)
+    for(let px=0;px<M;px++){
+      const sU=px/(M-1)
+      const [lx,ly,a,front]=evalCoords(sU,tAll)
+      const side=abs(lx)
+      let rv=.76
+      let hv=.50+(vnoise(px*.85,py*.85)-.5)*.16+(vnoise(px*.30,py*.30)-.5)*.08
+      if(front>.05){
+        const tZone=(g(side,.018)*g(ly-1.656,.032)+g(side,.034)*g(ly-1.716,.024)*.7)*front
+        rv-=clamp(tZone,0,1)*.17
+        const lipSpan=clamp((.0268-side)/.0048)
+        const lineY=mouthY+.0010*pow(clamp(side/.026),2.2)
+        const lipM=clamp((lineY+.0054*lipSpan-ly)/.0018)*clamp((ly-(lineY-.0072*lipSpan))/.0018)*lipSpan*front
+        if(lipM>0){
+          rv=rv*(1-lipM)+.40*lipM
+          hv+=(vnoise(px*1.2,py*.20)-.5)*.22*lipM
+        }
+        const browM=g(ly-1.689,.0048)*clamp((.051-side)/.006)*clamp((side-.010)/.005)*front
+        rv+=browM*.16
+        hv+=(vnoise(px*1.0,py*.45)-.5)*.18*browM
+      }
+      const rByte=clamp(Math.round(rv*255),40,245)
+      const hByte=clamp(Math.round(hv*255),40,215)
+      const k=(py*M+px)*4
+      rd[k]=rd[k+1]=rd[k+2]=rByte; rd[k+3]=255
+      hd[k]=hd[k+1]=hd[k+2]=hByte; hd[k+3]=255
+    }
   }
-  // Olhos (córnea úmida)
-  paintGloss(502,592,42,20,34)
-  paintGloss(809,592,42,20,34)
-  // Ponta/dorso do nariz e maçãs (brilho natural sutil de pele)
-  paintGloss(662,748,46,68,158)
-  paintGloss(655,390,170,70,172)
-  // Lábios
-  paintGloss(660,912,115,34,120)
+  rctx.putImageData(rImg,0,0)
+  hctx.putImageData(hImg,0,0)
 
-  const faceMap=new T.CanvasTexture(atlas)
-  faceMap.colorSpace=T.SRGBColorSpace
-  faceMap.userData.mimeType='image/jpeg'
-  const roughMap=new T.CanvasTexture(rCanvas)
-  roughMap.userData.mimeType='image/jpeg'
-  return {faceMap, roughMap, S}
+  const faceMap=new T.CanvasTexture(albedo); faceMap.colorSpace=T.SRGBColorSpace; faceMap.userData.mimeType='image/jpeg'
+  const roughMap=new T.CanvasTexture(rough)
+  const faceNormal=heightToNormalTexture(normH,.50,1,1)
+  return {faceMap,roughMap,faceNormal}
 }
 
-const tex=new T.TextureLoader()
+// Textura 256x256 do globo ocular 3D: esclera natural (nunca branco fluorescente) + íris cinza-azulada sóbria fiel ao Rodrigo.
+function buildEyeTexture(){
+  const E=256
+  const c=document.createElement('canvas'); c.width=c.height=E
+  const ctx=c.getContext('2d')
+  const bg=ctx.createRadialGradient(E/2,E/2,E*.06,E/2,E/2,E*.52)
+  bg.addColorStop(0,'#ded6d0')
+  bg.addColorStop(.48,'#cfc3bc')
+  bg.addColorStop(.80,'#b89a93')
+  bg.addColorStop(1,'#946f69')
+  ctx.fillStyle=bg; ctx.fillRect(0,0,E,E)
+
+  for(let i=0;i<24;i++){
+    const ang=rand()*tau, r0=E*.16+rand()*E*.18
+    ctx.strokeStyle=`rgba(175,98,94,${.05+.06*rand()})`
+    ctx.lineWidth=.6+rand()*.5
+    ctx.beginPath()
+    let x=E/2+cos(ang)*r0, y=E/2+sin(ang)*r0
+    ctx.moveTo(x,y)
+    for(let s=0;s<3;s++){
+      x+=cos(ang+(rand()-.5)*.9)*(4+rand()*5)
+      y+=sin(ang+(rand()-.5)*.9)*(4+rand()*5)
+      ctx.lineTo(x,y)
+    }
+    ctx.stroke()
+  }
+
+  // Compensação 2:1 equiretangular para a íris sair perfeitamente circular na esfera.
+  const rx=E*.074, ry=E*.148
+  ctx.save()
+  ctx.translate(E/2,E/2)
+  ctx.scale(rx,ry)
+
+  // Íris cinza-azulada sóbria e natural (como na foto real do Rodrigo, sem turquesa artificial!).
+  const irisG=ctx.createRadialGradient(0,0,.20,0,0,1.02)
+  irisG.addColorStop(0,'#0e1214')
+  irisG.addColorStop(.32,'#585c4f') // colarete cinza-avelã discreto
+  irisG.addColorStop(.54,'#5c6e73') // cinza-azulado sóbrio
+  irisG.addColorStop(.82,'#3f4f57') // ardósia escuro
+  irisG.addColorStop(.95,'#232d33') // anel límbico escuro
+  irisG.addColorStop(1,'rgba(35,45,51,0)')
+  ctx.fillStyle=irisG
+  ctx.beginPath(); ctx.arc(0,0,1.03,0,tau); ctx.fill()
+
+  for(let i=0;i<200;i++){
+    const a=rand()*tau, r1=.32+rand()*.12, r2=.84+rand()*.12
+    const light=rand()>.44
+    ctx.strokeStyle=light?`rgba(130,148,152,${.14+.20*rand()})`:`rgba(28,38,44,${.15+.20*rand()})`
+    ctx.lineWidth=.014+rand()*.016
+    ctx.beginPath()
+    ctx.moveTo(cos(a)*r1,sin(a)*r1)
+    ctx.lineTo(cos(a+(rand()-.5)*.08)*r2,sin(a+(rand()-.5)*.08)*r2)
+    ctx.stroke()
+  }
+
+  // Pupila negra profunda (~36% da íris para olhar natural, nunca arregalado!).
+  const pupG=ctx.createRadialGradient(0,0,0,0,0,.38)
+  pupG.addColorStop(0,'#050709')
+  pupG.addColorStop(.80,'#080b0e')
+  pupG.addColorStop(1,'rgba(12,16,20,0)')
+  ctx.fillStyle=pupG
+  ctx.beginPath(); ctx.arc(0,0,.39,0,tau); ctx.fill()
+  ctx.restore()
+
+  // Sombra forte da pálpebra superior sobre o topo do globo ocular (elimina 100% o efeito "olho de boneca"!).
+  const lidAO=ctx.createLinearGradient(0,E*.34,0,E*.51)
+  lidAO.addColorStop(0,'rgba(24,14,14,0.62)')
+  lidAO.addColorStop(.55,'rgba(24,14,14,0.28)')
+  lidAO.addColorStop(1,'rgba(24,14,14,0)')
+  ctx.fillStyle=lidAO; ctx.fillRect(0,E*.22,E,E*.30)
+
+  const eyeMap=new T.CanvasTexture(c)
+  eyeMap.colorSpace=T.SRGBColorSpace
+  eyeMap.userData.mimeType='image/jpeg'
+  return eyeMap
+}
+
+// Gera normalMap GLTF-compatível (espaço tangente) a partir de um canvas de altura (canal R).
+function heightToNormalTexture(hCanvas,strength=1.4,repeatX=1,repeatY=1){
+  const w=hCanvas.width, h=hCanvas.height
+  const src=hCanvas.getContext('2d').getImageData(0,0,w,h).data
+  const out=document.createElement('canvas')
+  out.width=w; out.height=h
+  const octx=out.getContext('2d')
+  const img=octx.createImageData(w,h), dst=img.data
+  const sample=(x,y)=>src[(((y+h)%h)*w+((x+w)%w))*4]/255
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const tl=sample(x-1,y-1), tc=sample(x,y-1), tr=sample(x+1,y-1)
+      const ml=sample(x-1,y),                   mr=sample(x+1,y)
+      const bl=sample(x-1,y+1), bc=sample(x,y+1), br=sample(x+1,y+1)
+      const dx=((tr+2*mr+br)-(tl+2*ml+bl))*strength
+      const dy=((bl+2*bc+br)-(tl+2*tc+tr))*strength
+      const nz=1, inv=1/sqrt(dx*dx+dy*dy+nz*nz)
+      const k=(y*w+x)*4
+      dst[k]=Math.round((-dx*inv*.5+.5)*255)
+      dst[k+1]=Math.round((-dy*inv*.5+.5)*255)
+      dst[k+2]=Math.round((nz*inv*.5+.5)*255)
+      dst[k+3]=255
+    }
+  }
+  octx.putImageData(img,0,0)
+  const tex=new T.CanvasTexture(out)
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  tex.repeat.set(repeatX,repeatY)
+  return tex
+}
+
+function buildBodyPBRTextures(){
+  // Texturas PBR leves (128x128 com RepeatWrapping) para manter o GLB enxuto (<= 4 MB) sem perder micro-relevo real.
+  // 1. Pele corporal (braços/mãos): tom natural calibrado com a foto frontal + poros finos em normalMap.
+  const skC=document.createElement('canvas'), skH=document.createElement('canvas')
+  skC.width=skC.height=skH.width=skH.height=128
+  const sctx=skC.getContext('2d'), shctx=skH.getContext('2d')
+  sctx.fillStyle='#d6a391'; sctx.fillRect(0,0,128,128)
+  shctx.fillStyle='#808080'; shctx.fillRect(0,0,128,128)
+  for(let i=0;i<5500;i++){
+    const x=rand()*128, y=rand()*128, r=.6+rand()*1.2
+    const warm=rand()>.5
+    sctx.fillStyle=warm?`rgba(224,174,158,${.05+.07*rand()})`:`rgba(182,128,112,${.05+.06*rand()})`
+    sctx.fillRect(x,y,r,r)
+    const hv=Math.round(114+rand()*28)
+    shctx.fillStyle=`rgb(${hv},${hv},${hv})`
+    shctx.fillRect(x,y,r,r)
+  }
+  const skinMap=new T.CanvasTexture(skC)
+  skinMap.wrapS=skinMap.wrapT=T.RepeatWrapping; skinMap.repeat.set(4,8)
+  skinMap.colorSpace=T.SRGBColorSpace
+  const skinNormal=heightToNormalTexture(skH,.45,4,8)
+
+  // 2. Jeans sarja fina (twill diagonal 45° limpo, sem efeito ondulado/zebra) + micro-relevo real.
+  const dnC=document.createElement('canvas'), dnH=document.createElement('canvas')
+  dnC.width=dnC.height=dnH.width=dnH.height=128
+  const dctx=dnC.getContext('2d'), dhctx=dnH.getContext('2d')
+  for(let y=0;y<128;y++){
+    for(let x=0;x<128;x++){
+      const twill=((x+y)%4)<2 ? 1 : -1
+      const warp=((x%2)===0 ? .6 : -.6)
+      const n=(rand()-.5)*7
+      const r=clamp(Math.round(30+twill*3+warp*2+n),20,52)
+      const gv=clamp(Math.round(43+twill*4+warp*2.5+n),28,68)
+      const b=clamp(Math.round(62+twill*5.5+warp*3.5+n),42,92)
+      dctx.fillStyle=`rgb(${r},${gv},${b})`; dctx.fillRect(x,y,1,1)
+      const hv=clamp(Math.round(128+twill*15+warp*6+n),80,176)
+      dhctx.fillStyle=`rgb(${hv},${hv},${hv})`; dhctx.fillRect(x,y,1,1)
+    }
+  }
+  const denimMap=new T.CanvasTexture(dnC)
+  denimMap.wrapS=denimMap.wrapT=T.RepeatWrapping; denimMap.repeat.set(10,22)
+  denimMap.colorSpace=T.SRGBColorSpace
+  const denimNormal=heightToNormalTexture(dnH,.55,10,22)
+
+  // 3. Malha de algodão (normalMap leve para camiseta/mangas).
+  const teH=document.createElement('canvas')
+  teH.width=teH.height=128
+  const thctx=teH.getContext('2d')
+  for(let y=0;y<128;y+=2){
+    for(let x=0;x<128;x+=2){
+      const knit=(((x>>1)+(y>>1))&1)?140:116
+      const hv=clamp(Math.round(knit+(rand()-.5)*14),88,168)
+      thctx.fillStyle=`rgb(${hv},${hv},${hv})`; thctx.fillRect(x,y,2,2)
+    }
+  }
+  const cottonNormal=heightToNormalTexture(teH,.45,14,16)
+
+  // 4. Couro granulado para a bota.
+  const btC=document.createElement('canvas'), btH=document.createElement('canvas')
+  btC.width=btC.height=btH.width=btH.height=128
+  const bctx=btC.getContext('2d'), bhctx=btH.getContext('2d')
+  bctx.fillStyle='#5c3a28'; bctx.fillRect(0,0,128,128)
+  bhctx.fillStyle='#808080'; bhctx.fillRect(0,0,128,128)
+  for(let i=0;i<3600;i++){
+    const x=rand()*128, y=rand()*128, w=1+rand()*2.0, h=1+rand()*1.8
+    const delta=(rand()-.5)*20
+    bctx.fillStyle=`rgba(${clamp(Math.round(92+delta),52,126)},${clamp(Math.round(58+delta*.7),32,88)},${clamp(Math.round(40+delta*.5),22,66)},.30)`
+    bctx.fillRect(x,y,w,h)
+    const hv=clamp(Math.round(128+delta*1.6),78,178)
+    bhctx.fillStyle=`rgb(${hv},${hv},${hv})`; bhctx.fillRect(x,y,w,h)
+  }
+  const bootMap=new T.CanvasTexture(btC)
+  bootMap.wrapS=bootMap.wrapT=T.RepeatWrapping; bootMap.repeat.set(4,4)
+  bootMap.colorSpace=T.SRGBColorSpace
+  const bootNormal=heightToNormalTexture(btH,.70,4,4)
+
+  return {skinMap,skinNormal,denimMap,denimNormal,cottonNormal,bootMap,bootNormal}
+}
+
 async function build(){
- const rawImg=await new Promise((resolve,reject)=>{
-   const im=new Image()
-   im.crossOrigin='anonymous'
-   im.onload=()=>resolve(im)
-   im.onerror=reject
-   im.src='/estudo-rosto.png'
- })
- const {faceMap, roughMap, S}=buildFaceTextures(rawImg)
- const face=fabric('Pele · rosto',0xffffff,1,0,faceMap,{roughnessMap:roughMap})
- // Braços e mãos calibrados para o mesmo tom natural da foto (sem alaranjado excessivo).
- const skin=fabric('Pele',0xd19b8a,.75)
+ const pbr=buildBodyPBRTextures()
+ const eyeMap=buildEyeTexture()
+ // Braços, mãos e orelhas com tom unificado ao rosto pintado + micro-poros PBR em normalMap.
+ const skin=fabric('Pele',0xffffff,.76,0,pbr.skinMap,{normalMap:pbr.skinNormal,normalScale:new T.Vector2(.28,.28)})
+ // Material PBR dos globos oculares 3D (córnea úmida com brilho especular real dinâmico).
+ const eyeMat=fabric('Olhos',0xffffff,.07,.02,eyeMap)
+ const lashMat=fabric('Cílios',0x32261f,.88)
  const accents=fabric('Aço',0xc4b8a8,.26,.78), watch=fabric('Relógio',0x18191e,.4,.38)
- const denim=fabric('Jeans',0x202d40,.88), thread=fabric('Pesponto',0x72593a)
+ const denim=fabric('Jeans',0xffffff,.90,0,pbr.denimMap,{normalMap:pbr.denimNormal,normalScale:new T.Vector2(.24,.24)})
+ const thread=fabric('Pesponto',0x72593a)
  // Feltro tabaco fiel à foto de perfil (marrom médio rico com textura fina de feltro).
  const nap=document.createElement('canvas')
  nap.width=nap.height=384
@@ -192,7 +444,9 @@ async function build(){
  wool.colorSpace=T.SRGBColorSpace
  wool.userData.mimeType='image/jpeg'
  const felt=fabric('Feltro tabaco',0x61473b,.96,0,wool), welt=fabric('Couro',0x3d291f,.64)
- const boot=fabric('Bota',0x5e3b29,.58), sole=fabric('Sola',0x231c17,.82), tee=fabric('Camiseta',0x181a22,.88)
+ const boot=fabric('Bota',0xffffff,.48,0,pbr.bootMap,{normalMap:pbr.bootNormal,normalScale:new T.Vector2(.38,.38)})
+ const sole=fabric('Sola',0x231c17,.82)
+ const tee=fabric('Camiseta',0x181a22,.91,0,null,{normalMap:pbr.cottonNormal,normalScale:new T.Vector2(.22,.22)})
  const cloth=document.createElement('canvas')
  cloth.width=1024; cloth.height=1024
  const ctx=cloth.getContext('2d')
@@ -213,7 +467,7 @@ async function build(){
  print('87',512,226,40,23,red)
  ctx.beginPath();ctx.arc(512,213,36,0,tau);ctx.strokeStyle='#775258';ctx.lineWidth=2;ctx.stroke()
  const printMap=new T.CanvasTexture(cloth); printMap.colorSpace=T.SRGBColorSpace
- const shirt=fabric('Malha estampada',0xffffff,.9,0,printMap)
+ const shirt=fabric('Malha estampada',0xffffff,.92,0,printMap,{normalMap:pbr.cottonNormal,normalScale:new T.Vector2(.20,.20)})
 
  let frame=new T.Matrix4()
  function add(mat,geo,light=1){
@@ -224,7 +478,7 @@ async function build(){
     for(let i=0;i<color.count;i++)color.setXYZ(i,light,light,light)
     geo.setAttribute('color',color)
    }
-   if(!mat.map && !mat.roughnessMap) geo.deleteAttribute('uv')
+   if(!mat.map && !mat.roughnessMap && !mat.normalMap) geo.deleteAttribute('uv')
    if(!parts.has(mat))parts.set(mat,[])
    parts.get(mat).push(geo)
  }
@@ -281,31 +535,43 @@ async function build(){
    grid(mat,cols,(rows.length-1)*sub,(u,v)=>sample(tau*(u-.5),v))
    return sample
  }
+ // Loft anatômico orientado ao eixo do osso (Bishop / parallel-transport frame):
+ // evita torções e garante seções transversais perpendiculares ao membro/dedo (fim do aspecto tubular).
+ function loftLimb(mat,spineFn,upRef,nu,nv,sectionFn,reverse=false){
+   const pts=[], tangents=[], normals=[], binormals=[]
+   for(let j=0;j<=nv;j++)pts.push(vec(...spineFn(j/nv)))
+   for(let j=0;j<=nv;j++){
+     const p0=pts[max(0,j-1)], p1=pts[min(nv,j+1)]
+     tangents.push(p1.clone().sub(p0).normalize())
+   }
+   const n0=vec(...upRef).addScaledVector(tangents[0],-vec(...upRef).dot(tangents[0])).normalize()
+   normals.push(n0)
+   binormals.push(new T.Vector3().crossVectors(tangents[0],n0).normalize())
+   const q=new T.Quaternion()
+   for(let j=1;j<=nv;j++){
+     q.setFromUnitVectors(tangents[j-1],tangents[j])
+     const nj=normals[j-1].clone().applyQuaternion(q)
+     nj.addScaledVector(tangents[j],-nj.dot(tangents[j])).normalize()
+     normals.push(nj)
+     binormals.push(new T.Vector3().crossVectors(tangents[j],nj).normalize())
+   }
+   grid(mat,nu,nv,(u,v)=>{
+     const j=Math.round(v*nv), a=tau*(u-.5)
+     const [rB,rN,dT=0,light=1,uvS=u,uvT=v]=sectionFn(a,v,tangents[j],normals[j],binormals[j])
+     const P=pts[j], N=normals[j], B=binormals[j], Tvec=tangents[j]
+     return [
+       P.x+B.x*rB+N.x*rN+Tvec.x*dT,
+       P.y+B.y*rB+N.y*rN+Tvec.y*dT,
+       P.z+B.z*rB+N.z*rN+Tvec.z*dT,
+       light,uvS,uvT
+     ]
+   },reverse,true)
+   return {pts,tangents,normals,binormals}
+ }
  const ring=(fn,n=36)=>Array.from({length:n},(_,i)=>fn(tau*i/n).slice(0,3))
  const line=(fn,n=22)=>Array.from({length:n+1},(_,i)=>fn(i/n).slice(0,3))
 
  const turn=.22
- // Pescoço anatômico: encaixa na gola (1.46..1.52) e entra limpo na base do crânio (1.60..1.66) sem vazar na nuca.
- profile(face,[
-   [1.435,0,-.012,.094,.076],[1.475,0,-.011,.078,.070],[1.508,0,-.010,.063,.064],
-   [1.542,0,-.009,.0585,.061],[1.572,0,-.009,.058,.061],[1.600,0,-.010,.0575,.060],
-   [1.628,0,-.013,.054,.058],[1.656,0,-.016,.048,.052]
- ],64,4,([x,y,z],a,t)=>{
-   const c=cos(a), s=sin(a), front=max(c,0)
-   const rot=turn*clamp((t-.18)/.62)
-   const tendon=g(abs(a-rot)-(.36+.92*t),.15)*g(t-.48,.32)
-   const adam=.0026*g(a-rot,.22)*g(y-1.538,.014)*front
-   const trap=.0065*g(abs(abs(a)-PI/2),.42)*g(t-.16,.18)
-   const d=.003*tendon+adam+trap
-   const rx=x+d*s, rz=z+d*c
-   const shade=(.965+.035*sin(t*PI))*(1-.26*front*g(y-1.575,.030))*(1+.04*tendon+.012*rand())
-   // Mapeia na faixa limpa do pescoço no atlas [1264..1524, 440..1240] -> zero listras/emendas.
-   const u=(1394+sin(a)*104)/S
-   const v=1-(1210-clamp((y-1.44)/.21)*720)/S
-   return [rx,y,rz,[shade,shade*.99,shade*.98],u,v]
- })
-
- frame.makeRotationY(turn).setPosition(0,0,.008)
  // Crânio, queixo oval-firme, linha da mandíbula limpa e nuca contínua com o pescoço.
  // Colunas: [y, larguraLateral r, zTraseiro back, zFrontal front]
  const skull=[
@@ -320,78 +586,235 @@ async function build(){
    [1.780,.0575,-.071,.057],[1.794,.0365,-.048,.033],
    [1.800,.0002,-.010,-.008]
  ]
- const head=(a,t)=>{
+ // ESCULTURA FACIAL 3D 100% SIMÉTRICA E C∞ SUAVE (zero cúspide vertical no meio da boca/nariz, olhar calmo masculino,
+ // contorno facial oval-firme fiel ao Rodrigo, pálpebras 3D abraçando globos oculares reais e nariz bem definido!).
+ const eyeX=.0312, eyeY=1.678, eyeZ=.0704, eyeR=.0124
+ const mouthY=1.6135
+ const headLocal=(a,t)=>{
    const [y,r,back,front]=interp(skull,t)
    const c=cos(a), s=sin(a), fade=clamp(c*3.2)
-   const x=r*s, side=abs(x)
+   // Contorno facial oval-masculino real: afina suavemente a mandíbula inferior (abaixo de y=1.62) em direção ao queixo firme!
+   const jawTaper=1-.13*clamp((1.626-y)/.052)*pow(max(0,c),.75)
+   const x=r*s*jawTaper, side=abs(x)
    const bump=(x0,y0,wx,wy)=>g(side-x0,wx)*g(y-y0,wy)
-   // Afinamento suave da mandíbula/queixo na frente e seção craniana arredondada no alto.
+   // Helper bilateral C∞ (soma de duas gaussianas simétricas -> ZERO vinco/cúspide em x = 0!).
+   const pair=(x0,y0,wx,wy)=>(g(x-x0,wx)+g(x+x0,wx))*g(y-y0,wy)
    const chinMask=clamp((1.622-y)/.055)
-   const expFront=.92-.14*clamp((y-1.61)/.07)+.22*chinMask
+   const expFront=.90-.14*clamp((y-1.61)/.07)+.34*chinMask
    const mid=(front+back)*.5, half=(front-back)*.5
    let z=mid+half*(c>0?pow(c,expFront):-pow(-c,.96))
-   // Ramo ascendente e ângulo goníaco suaves (sem bloco quadrado).
-   z+=.0032*g(side-.056,.014)*g(y-1.608,.018)*clamp(c*2+.3)
-   const eyeY=1.678+.0006*x/.031
-   const eyeX=.0311
-   const eye=side-eyeX
-   const lid=eyeY+.0040-.0010*eye/.014-.0036*(eye/.0145)**2
-   // Órbitas, arcada supraorbital, pálpebras superior/inferior e maçãs do rosto.
+   // Ângulo goníaco masculino suave (sem bloco quadrado na mandíbula).
+   z+=.0026*g(side-.054,.014)*g(y-1.610,.018)*clamp(c*2+.3)
+
+   // 1. Arcada supraorbital masculina baixa/firme, zigomático (maçãs do rosto) e cavidade orbital real.
    z+=fade*(
-      .0036*bump(eyeX,1.693,.029,.0095)-.0072*bump(eyeX,eyeY,.022,.014)
-      +.0054*bump(eyeX,eyeY,.0138,.0076)
-      +.0018*bump(eyeX,lid,.0138,.0017)-.0011*bump(eyeX+.001,lid+.0027,.0135,.0013)
-      +.0013*bump(eyeX+.001,eyeY-.0048+.0018*(eye/.0145)**2,.0135,.0022)
-      +.0054*bump(.043,1.654,.025,.018)+.0028*bump(.026,1.640,.020,.022)
-      -.0026*bump(.052,1.620,.019,.017)-.0022*bump(.067,1.684,.011,.022))
-   // Nariz masculino bem projetado: ponte reta, ponta firme, asas limpas e narinas sombreadas.
-   const noseRadius=.0102+.0038*g(y-1.644,.014)
-   z+=fade*(.0148*bump(0,1.659,noseRadius,.031)
-     +.0112*bump(0,1.644,.0128,.0115)+.0032*bump(0,1.643,.0075,.008)
-     +.0088*bump(.0130,1.640,.0072,.0078)-.0024*bump(.0192,1.637,.0034,.0065)
-     -.0032*bump(.0098,1.636,.0042,.0020)+.0036*bump(0,1.636,.0035,.0055)
-     -.0016*bump(0,1.630,.013,.0038)+.0016*bump(.0038,1.624,.0026,.0055))
-   // Boca natural (expressão calma/serena da foto), filtro, arco do cupido e queixo firme.
-   const mouthY=1.6138+.0008*g(x-.014,.011)-.0007*g(x+.022,.008)+.0009*g(side-.0245,.003)
-   z+=fade*(.0052*bump(.0055,mouthY+.0032,.0155,.0048)
-     +.0048*bump(.001,mouthY-.0048,.0175,.0050)-.0023*bump(0,mouthY,.022,.0014)
-     -.0026*bump(.0255,mouthY,.0042,.0038)-.0013*bump(.021+clamp(1.637-y,0,.024)*.40,1.624,.003,.013)
-     +.0034*bump(0,1.576,.022,.013)-.0020*bump(.002,1.596,.019,.0055))
+      .0056*bump(eyeX,1.6905,.028,.0085)   // arcada supraorbital masculina baixa (olhar firme!)
+      +.0022*g(x,.014)*g(y-1.690,.008)     // glabela suave
+      -.0062*bump(eyeX,eyeY,.021,.0132)    // concavidade orbital profunda
+      +.0064*bump(.042,1.653,.024,.017)    // zigomático (maçã do rosto)
+      +.0032*bump(.025,1.639,.019,.021)    // volume malar
+      -.0026*bump(.050,1.618,.018,.017)    // plano submalar
+      -.0024*bump(.067,1.685,.011,.022)    // têmpora
+   )
 
-   // Projeção UV contínua sem jamais cruzar o centro da foto:
-   // Na frente (|a| <= 1.0) usa a projeção ortogonal exata da foto; nas laterais e nuca (|a| > 1.0)
-   // continua monotonicamente para a faixa de pele limpa do MESMO lado no atlas [24..295] ou [1005..1230].
-   const pxFront=655.5+4935*x
-   const sideOut=clamp((abs(a)-.95)/.75)
-   const pxSide=a>=0 ? 995+sideOut*220 : 305-sideOut*220
-   const px=pxFront*(1-sideOut)+pxSide*sideOut
-   const py=592+(1.678-y)*4935
-   const u=clamp(px/S,20/S,1234/S)
-   const v=1-clamp(py/S,20/S,1234/S)
+   // 2. Abertura palpebral calma/masculina (pálpebra superior cobre o quarto superior da íris, zero olhar arregalado!).
+   if(fade>.15 && side>.011 && side<.051 && y>1.663 && y<1.693){
+     const uEye=(side-eyeX)/.0148
+     const yUp=eyeY+.0034*(1-uEye*uEye)-.0005*uEye
+     const yLo=eyeY-.0036*(1-uEye*uEye)+.0005*uEye
+     const dx=side-eyeX, dy=y-eyeY
+     const r2=eyeR*eyeR-dx*dx-dy*dy
+     const zSphere=eyeZ+sqrt(max(0,r2))
+     const inX=clamp((1.03-abs(uEye))/.14)
+     const openMask=clamp((yUp-y)/.0012)*clamp((y-yLo)/.0012)*inX*fade
+     if(openMask>0){
+       const targetBack=.0670
+       z=z*(1-openMask)+min(z,targetBack)*openMask
+     }
+     // Borda espessa das pálpebras + peso masculino da dobra palpebral superior.
+     const upRim=g(y-(yUp+.0013),.0021)*clamp((1.06-abs(uEye))/.18)*fade
+     const loRim=g(y-(yLo-.0012),.0021)*clamp((1.06-abs(uEye))/.18)*fade
+     const lidTarget=max(z,zSphere+.0022)
+     const rimW=clamp(upRim*.94+loRim*.86,0,1)
+     z=z*(1-rimW)+lidTarget*rimW
+     z-=fade*.0026*g(y-(yUp+.0040),.0018)*clamp((1.00-abs(uEye))/.18) // sulco palpebral
+     z+=fade*.0024*g(y-(yUp+.0068),.0028)*clamp((1.06-abs(uEye))/.20) // dobra masculina encapuzada
+     z-=fade*.0012*g(y-(yLo-.0042),.0024)*clamp((.94-abs(uEye))/.22)  // prega infraorbital
+   }
 
-   const dim=(.992+.010*rand())*(1-.085*clamp((1.576-y)/.026))
-     *(1-.19*clamp((y-1.702)/.045))*(1-.045*sideOut)
-     *(1-.08*g(c-.02,.40)*g(y-1.678,.035))
-   return [x,y,z,[dim,dim*.996,dim*.992],u,v]
+   // 3. Nariz masculino 3D refinado (C∞ em x = 0!): dorso mais definido, ponta levemente alongada, narinas discretas para baixo.
+   const noseWidth=.0078+.0042*g(y-1.642,.015)
+   z+=fade*(
+     -.0026*g(x,.0095)*g(y-1.678,.0075)       // násio
+     +.0164*g(x,noseWidth)*g(y-1.656,.029)    // dorso nasal masculino limpo
+     +.0128*g(x,.0112)*g(y-1.6415,.0108)      // ponta do nariz firme e proporcional
+     +.0042*g(x,.0064)*g(y-1.6410,.0068)      // definição da ponta (tip)
+     +.0088*pair(.0128,1.6395,.0064,.0068)    // asas do nariz compactas (C∞!)
+     -.0036*pair(.0182,1.6390,.0034,.0062)    // sulco alar
+     +.0040*g(x,.0034)*g(y-1.6352,.0050)      // columela
+     -.0052*pair(.0078,1.6350,.0032,.0018)    // narinas escavadas discretas voltadas para baixo
+     -.0020*g(x,.012)*g(y-1.629,.0035)        // subnasal
+     -.0014*g(x,.0032)*g(y-1.623,.0042)       // canaleta suave do filtro (só entre nariz e lábio superior!)
+     +.0012*pair(.0052,1.623,.0028,.0040)     // cristas suaves do filtro (NUNCA desce para os lábios!)
+   )
+
+   // 4. Boca e lábios 3D perfeitamente C∞ (ZERO vinco vertical no meio da boca!), expressão calma/confiante e queixo oval-firme.
+   const lipSpan=clamp((.0272-side)/.0052)
+   const lineY=mouthY+.0010*pow(clamp(side/.026),2.2)
+   const upLipPeak=lineY+.0034+.0007*(g(x-.0058,.0055)+g(x+.0058,.0055))-.0005*g(x,.0038)
+   const loLipPeak=lineY-.0046
+   z+=fade*(
+     (.0046*pair(.0065,upLipPeak,.0115,.0038)+.0024*g(x,.016)*g(y-upLipPeak,.0038))*lipSpan // lábio superior C∞
+     +.0068*g(x,.0175)*g(y-loLipPeak,.0046)*lipSpan                                         // lábio inferior cheio C∞
+     -.0046*g(x,.0235)*g(y-lineY,.0015)*lipSpan                                             // fenda oral 3D limpa
+     -.0032*pair(.0262,mouthY+.0009,.0038,.0034)                                            // comissuras suaves
+     -.0016*pair(.020+clamp(1.638-y,0,.025)*.38,1.624,.0034,.0120)                          // sulco nasolabial jovem
+     -.0034*g(x,.018)*g(y-1.597,.0048)                                                      // sulco mentolabial
+     +.0054*g(x,.019)*g(y-1.577,.0120)                                                      // queixo masculino oval-firme
+   )
+
+   const dim=(.992+.008*rand())*(1-.075*clamp((1.576-y)/.026))
+     *(1-.17*clamp((y-1.705)/.045))
+     *(1-.05*g(c-.02,.40)*g(y-1.678,.035))
+   return [x,y,z,[dim,dim*.996,dim*.992]]
  }
- grid(face,148,152,(s,t)=>{const a=tau*(s-.5);return head(a-.60*sin(a),t)})
+ const head=headLocal
 
- // Orelhas anatômicas arredondadas (contorno elíptico-orgânico sem ponta triangular, hélice dobrada, concha e lóbulo).
+ // MALHA ÚNICA CONTÍNUA PESCOÇO + SUBMENTO + MANDÍBULA + CABEÇA (contorno inferior oval-firme, sem maxilar quadrado!).
+ const neckJoin=[
+   [1.435, 1.435, 1.435, .104, -.096,  .060, 0.00], // base trapézio / gola
+   [1.475, 1.475, 1.475, .084, -.089,  .055, 0.08], // base do pescoço
+   [1.508, 1.508, 1.508, .066, -.080,  .050, 0.22], // fúrcula esternal
+   [1.540, 1.542, 1.544, .0580,-.073,  .049, 0.44], // pomo de Adão / pescoço médio
+   [1.556, 1.568, 1.580, .0565,-.070,  .049, 0.68], // garganta / pescoço alto
+   [1.560, 1.582, 1.594, .0565,-.070,  .068, 0.86], // submento (avança sob o queixo)
+   [1.566, 1.592, 1.605, .0575,-.071,  .086, 0.96], // linha inferior da mandíbula (oval, sem bloco!)
+   [1.574, 1.600, 1.612, .0585,-.072,  .093, 1.00], // acoplamento suave com skull linha 5
+ ]
+ const neckHeadSplit=.32
+
+ // Avaliador compartilhado de coordenadas locais (lx, ly, a, front) para garantir alinhamento 1:1 entre escultura 3D e pintura PBR!
+ const evalHeadNeckLocalCoords=(sU,tAll)=>{
+   const aRaw=tau*(sU-.5)
+   const a=aRaw-.58*sin(aRaw)
+   const c=cos(a), s=sin(a), front=max(c,0), back=max(-c,0)
+   if(tAll<=neckHeadSplit){
+     const tn=tAll/neckHeadSplit
+     const [yF,yL,yB,rLat]=interp(neckJoin,tn)
+     const wF=pow(front,1.35), wB=pow(back,1.35), wL=max(0,1-wF-wB)
+     return [rLat*s, yF*wF+yL*wL+yB*wB, a, front]
+   }
+   const tc=(tAll-neckHeadSplit)/(1-neckHeadSplit)
+   const tSkull=.2778+tc*(1-.2778)
+   const [y,r]=interp(skull,tSkull)
+   const jawTaper=1-.13*clamp((1.626-y)/.052)*pow(max(0,c),.75)
+   let lx=r*s*jawTaper, ly=y
+   const blendZone=clamp(1-tc/.18)
+   if(blendZone>0){
+     const k=blendZone*blendZone*(3-2*blendZone)
+     const [yF,yL,yB,rLat]=neckJoin[neckJoin.length-1]
+     const wF=pow(front,1.35), wB=pow(back,1.35), wL=max(0,1-wF-wB)
+     lx=lx*(1-k)+(rLat*s)*k
+     ly=ly*(1-k)+(yF*wF+yL*wL+yB*wB)*k
+   }
+   return [lx,ly,a,front]
+ }
+
+ // Pinta o atlas PBR (albedo + roughnessMap + normalMap) perfeitamente sincronizado com a escultura 3D!
+ const {faceMap, roughMap, faceNormal}=buildPaintedFaceTextures(evalHeadNeckLocalCoords)
+ const face=fabric('Pele · rosto',0xffffff,1,0,faceMap,{
+   roughnessMap:roughMap,
+   normalMap:faceNormal,
+   normalScale:new T.Vector2(.24,.24)
+ })
+
+ // Malha otimizada de alta nitidez (144 x 184) para pálpebras, narinas e lábios sem inflar o GLB!
+ grid(face,144,184,(sU,tAll)=>{
+   const aRaw=tau*(sU-.5)
+   const a=aRaw-.58*sin(aRaw)
+   const c=cos(a), s=sin(a), front=max(c,0), back=max(-c,0)
+   if(tAll<=neckHeadSplit){
+     const tn=tAll/neckHeadSplit
+     const [yF,yL,yB,rLat,zB,zF,rotF]=interp(neckJoin,tn)
+     const wF=pow(front,1.35), wB=pow(back,1.35), wL=max(0,1-wF-wB)
+     const y=yF*wF+yL*wL+yB*wB
+     const mid=(zF+zB)*.5, half=(zF-zB)*.5
+     const expF=1.08+.16*clamp((tn-.60)/.40)
+     let lx=rLat*s
+     let lz=mid+half*(c>0?pow(c,expF):-pow(-c,.96))
+     const neckEnv=clamp((.85-tn)/.28)
+     const scmAngle=.26+1.00*clamp((tn-.12)/.68)
+     const scm=g(abs(a)-scmAngle,.15)*g(tn-.42,.28)*neckEnv
+     const notch=-.0042*g(a,.20)*g(tn-.25,.11)*front
+     const adam=.0028*g(a,.19)*g(y-1.540,.013)*front*neckEnv
+     const trap=.0095*g(abs(abs(a)-PI/2),.44)*g(tn-.14,.18)
+     const napeGroove=-.0016*g(abs(a)-PI,.22)*g(tn-.42,.24)*back*neckEnv
+     const d=.0034*scm+notch+adam+trap+napeGroove
+     lx+=d*s; lz+=d*c
+     const rotY=turn*rotF
+     const zOff=.008*rotF
+     const cr=cos(rotY), sr=sin(rotY)
+     const wx=lx*cr+lz*sr
+     const wz=-lx*sr+lz*cr+zOff
+     const subShadow=1-.12*g(tn-.72,.15)*clamp(front*.85+.30)-.035*abs(notch)/.0042+.030*scm
+     const shade=(.985+.008*rand())*subShadow
+     return [wx,y,wz,[shade,shade*.996,shade*.992],sU,tAll]
+   }
+   const tc=(tAll-neckHeadSplit)/(1-neckHeadSplit)
+   const tSkull=.2778+tc*(1-.2778)
+   const [hx,hy,hz,hCol]=headLocal(a,tSkull)
+   let lx=hx, ly=hy, lz=hz
+   const blendZone=clamp(1-tc/.18)
+   if(blendZone>0){
+     const k=blendZone*blendZone*(3-2*blendZone)
+     const [yF,yL,yB,rLat,zB,zF]=neckJoin[neckJoin.length-1]
+     const wF=pow(front,1.35), wB=pow(back,1.35), wL=max(0,1-wF-wB)
+     const ny=yF*wF+yL*wL+yB*wB
+     const mid=(zF+zB)*.5, half=(zF-zB)*.5
+     const nx=rLat*s
+     const nz=mid+half*(c>0?pow(c,1.22):-pow(-c,.96))
+     lx=lx*(1-k)+nx*k
+     ly=ly*(1-k)+ny*k
+     lz=lz*(1-k)+nz*k
+   }
+   const subTail=1-.035*clamp(1-tc/.15)*clamp(front*.85+.30)
+   const col=[hCol[0]*subTail,hCol[1]*subTail,hCol[2]*subTail]
+   const cr=cos(turn), sr=sin(turn)
+   const wx=lx*cr+lz*sr
+   const wz=-lx*sr+lz*cr+.008
+   return [wx,ly,wz,col,sU,tAll]
+ })
+
+ frame.makeRotationY(turn).setPosition(0,0,.008)
+
+ // GLOBOS OCULARES 3D REAIS + LINHA DISCRETA DE CÍLIOS SUPERIORES (encaixados dentro das órbitas esculpidas!).
+ for(const sign of [-1,1]){
+   const eyeball=new T.SphereGeometry(eyeR,32,22)
+   eyeball.rotateY(-PI/2).translate(sign*eyeX,eyeY,eyeZ)
+   add(eyeMat,eyeball,1)
+   const lashPts=[]
+   for(let i=0;i<=16;i++){
+     const u=-.92+i/16*1.84
+     const sx=eyeX+u*.0148
+     const sy=eyeY+.0034*(1-u*u)-.0005*u+.0003
+     const dx=sx-eyeX, dy=sy-eyeY
+     const sz=eyeZ+sqrt(max(0,eyeR*eyeR-dx*dx-dy*dy))+.0017
+     lashPts.push([sign*sx,sy,sz])
+   }
+   cord(lashMat,lashPts,.00068,5,false,.95)
+ }
+
+ // Orelhas anatômicas arredondadas usando o material PBR unificado da pele (zero recorte de foto!).
  for(const sign of [-1,1]){
    const earP=(p,v,h=0)=>{
-     // Raiz ancorada dentro da têmpora (0.068) abrindo ~1,7 cm como na foto real, voltando suavemente no topo.
      const outScale=1-.20*pow(max(0,v),2.1)
      const xx=.068+.0265*p*outScale
-     const yy=1.652+.0315*v+.0004*sign
+     const yy=1.652+.0315*v
      const zz=.001-.0275*p-.0085*v+h
-     // Mapeamento UV dentro da faixa limpa da orelha [1264..1524, 10..410] do atlas (sem fundo cinza!).
-     const u=(1504-clamp(p,0,1)*216)/S
-     const tv=1-(210-v*178)/S
-     return [sign*xx,yy,zz,.965,u,tv]
+     return [sign*xx,yy,zz,.965,p*.5,v*.5+.5]
    }
-   grid(face,44,28,(u,v)=>{
+   grid(skin,44,28,(u,v)=>{
      const a=(u-.5)*tau
-     // Seção arredondada de baixo (lóbulo) até o topo (hélice semicircular cheia — zero ponta de elfo!).
      const [y,cx,rx,rz]=interp([
        [-1.00, .18, .02, .0002],
        [-0.90, .24, .21, .0038],
@@ -412,7 +835,10 @@ async function build(){
      const concha=-.0040*g(p-.30,.22)*g(y+.02,.32)
      const fold=helix+antihelix+tragus+concha
      const pos=earP(p,y,rz*cos(a)+fold*clamp(cos(a)*2.6))
-     pos[3]=.965+14*fold-.11*max(0,-cos(a))
+     // Leve rubor sanguíneo natural na hélice/lóbulo e sombra suave dentro da concha!
+     const baseL=.97+14*fold-.12*max(0,-cos(a))
+     const blush=.035*clamp(p)
+     pos[3]=[baseL*(1+blush),baseL*(1-blush*.5),baseL*(1-blush*.45)]
      return pos
    },sign<0)
  }
@@ -531,15 +957,15 @@ async function build(){
  })
  frame.identity()
 
- // Torso e camiseta preta AÉROPOSTALE USA com gola ribana limpa (sem serrilhado) e caimento atlético natural.
+ // Torso e camiseta preta AÉROPOSTALE USA com ombros estruturados, escápulas suaves nas costas e gola ribana limpa.
  const torso=profile(shirt,[
   [ .958,.006,.013,.180,.130],[.964,.006,.014,.181,.132],[.990,.006,.014,.180,.129],
   [1.020,.008,.010,.175,.125],[1.057,.006,.006,.171,.118],[1.104,.004,.007,.170,.120],
-  [1.180,.003,.005,.174,.123],[1.252,0,.002,.184,.130],[1.335,-.002,0,.195,.132],
-  [1.394,-.004,-.002,.208,.130],[1.444,-.006,-.005,.222,.111],
-  [1.472,-.005,-.008,.216,.100],[1.494,-.002,-.009,.186,.092],
-  [1.508,0,-.011,.136,.086],[1.519,0,-.010,.086,.075],
-  [1.523,0,-.010,.069,.070],[1.518,0,-.010,.064,.065]
+  [1.180,.003,.005,.174,.123],[1.252,0,.002,.184,.130],[1.335,-.002,0,.197,.132],
+  [1.398,-.004,-.002,.213,.129],[1.448,-.005,-.005,.226,.110],
+  [1.478,-.004,-.008,.220,.098],[1.500,-.002,-.009,.188,.090],
+  [1.512,0,-.011,.138,.084],[1.521,0,-.010,.088,.075],
+  [1.524,0,-.010,.069,.070],[1.518,0,-.010,.064,.065]
  ],72,3,([x,y,z],a,t)=>{
    const flank=abs(sin(a)), c=cos(a)
    // Zera completamente dobras perto da gola (t > 0.80) para manter a gola circular e lisa.
@@ -547,11 +973,13 @@ async function build(){
    const fold=(.0032*sin(12*a+7*t)+.0020*sin(27*a-5*t)+.0012*sin(48*a+11*t))*g(t-.35,.32)*collarQuiet
    const underarm=flank**3*(.0032*sin(y*50+sin(a*5)*2)+.0024*sin(21*a+y*3))*collarQuiet
    const creases=g(t-.21,.18)*(.0020*sin(115*y+5*a)+.0020*sin(78*y-7*a))*collarQuiet
+   const scapula=.0055*g(abs(x)-.082,.048)*g(y-1.39,.065)*max(0,-c)
+   const spineGroove=-.0040*g(x,.026)*g(y-1.26,.16)*max(0,-c)
    const v=fold+underarm+creases
    x+=sin(a)*v
-   z+=c*v+.008*g(abs(x)-.074,.057)*g(y-1.373,.051)*max(0,c)
+   z+=c*v+.008*g(abs(x)-.074,.057)*g(y-1.373,.051)*max(0,c)-(scapula+spineGroove)
    y-=.031*g(t-1,.14)*pow(max(0,c),2)+.0028*sin(3*a+.2)*(1-t)*collarQuiet
-   const shade=.96+v*11+.04*rand()-.20*g(t,.075)
+   const shade=.96+v*11+.04*rand()-.20*g(t,.075)+scapula*8
    return [x,y,z,shade,clamp(.5+a*.442),clamp(1-(1.526-y)/.52)]
  })
  // Bainha inferior e gola ribana limpa.
@@ -561,79 +989,276 @@ async function build(){
 
  for(const s of [-1,1]){
    const armLift=s===1?.010:0
+   // Manga integrada ao deltoide e escápulas (sem degrau quadrado nas costas).
    const sleeve=profile(tee,[
-   [1.275,.220*s,-.005,.055,.058],[1.276,.220*s,-.005,.072,.078],[1.298,.216*s,-.008,.074,.081],
-   [1.356,.206*s,-.012,.075,.087],[1.412,.197*s,-.012,.070,.091],[1.458,.180*s,-.012,.062,.078],
-   [1.488,.158*s,-.012,.042,.060],[1.498,.138*s,-.010,.022,.036]
-   ],34,3,([x,y,z],a,t)=>{
-     const fold=(.0030*sin(7*a+4*t)+.0014*cos(13*a+3*t))*(1-.8*t)
-     return [x+sin(a)*fold,y+(x*s-.212)*.24*(1-t)+armLift*.35,z+cos(a)*fold,.97+fold*18+.045*rand()]
+   [1.272,.222*s,-.004,.054,.057],[1.276,.222*s,-.004,.069,.075],[1.298,.217*s,-.007,.073,.081],
+   [1.356,.206*s,-.010,.076,.089],[1.414,.195*s,-.011,.074,.095],[1.462,.176*s,-.011,.066,.087],
+   [1.490,.150*s,-.011,.046,.070],[1.502,.128*s,-.010,.024,.044]
+   ],44,3,([x,y,z],a,t)=>{
+     const fold=(.0026*sin(7*a+4*t)+.0013*cos(13*a+3*t))*(1-.82*t)
+     return [x+sin(a)*fold,y+(x*s-.212)*.22*(1-t)+armLift*.35,z+cos(a)*fold,.965+fold*16+.04*rand(),(a/tau+.5)*1.2,t]
    })
    cord(tee,ring(a=>sleeve(a,.195)),.0014,5,true,1.18)
-   profile(skin,[
-    [.870,.174*s,.118,.017,.014],[.898,.192*s,.112,.031,.025],[.930,.208*s,.108,.033,.028],
-    [.992,.228*s,.092,.038,.034],[1.066,.245*s,.069,.046,.044],[1.122,.251*s,.048,.050,.053],
-    [1.170,.248*s,.025,.046,.050],[1.192,.246*s,.020,.048,.054],[1.226,.238*s,.009,.052,.061],
-    [1.275,.223*s,0,.052,.059],[1.342,.212*s,-.008,.047,.063]],34,3,([x,y,z],a,t)=>{
-     const muscle=.0028*sin(3*a+2*t)*g(t-.46,.16)+.0018*cos(4*a)*g(t-.24,.14)
-     return [x+muscle*sin(a),y+armLift,z+muscle*cos(a),.88-.24*g(t-.89,.10)-.06*g(t-.68,.07)+.038*rand()+.06*s*sin(a)+.032*sin(4*a-2*t)]
-   })
-   // Mãos mais naturais e coesas junto aos bolsos frontais (sem bolinhas soltas nem unhas brancas gritantes).
-   const px=.166*s, py=.878+armLift, pz=.122
-   profile(skin,[
-     [py-.046,.150*s,.124,.026,.010],[py-.032,.156*s,.126,.035,.017],[py-.010,.165*s,.124,.041,.021],
-     [py+.018,.182*s,.117,.035,.023],[py+.040,.193*s,.109,.028,.024],[py+.052,.198*s,.105,.022,.019]
-   ],24,3,([x,y,z],a,t)=>[x,y-.26*(x*s-.164),z-(x*s-.164)*.24,.93+rand()*.038-.07*g(t-.03,.12)+.02*cos(a*4)])
-   for(let n=0;n<4;n++){
-     const base=px+s*((n-1.5)*.0145-.010), bY=py-.031+.0055*(1.5-n), bZ=pz+.004-.0035*(n-1)
-     const length=[.064,.071,.066,.051][n]
-     const finger=t=>[base-s*length*(.46+(1.5-n)*.042+(s<0?.11:0))*t,bY-length*(.96*t-(s<0?.22:.08)*t*t),bZ+.004*sin(t*PI)-.012*t*t]
-     const radius=.0085-n*.00045
-     cord(skin,line(finger,8),radius,8,false,.965-.018*n)
-     ellipse(skin,finger(1),[radius*.94,radius*.94,radius*.94],undefined,.95,10)
+
+   // Braço + Antebraço + Pulso + Palma em UMA ÚNICA malha contínua orientada ao eixo do osso
+   // (zero emenda ou corte no punho; transição orgânica da pronação do antebraço direto para o dorso/palma).
+   const wristPos=[.194*s,.916+armLift,.114]
+   const O_wrist=vec(...wristPos)
+   // Referencial de orientação da mão:
+   // T_hand: pulso -> nós MCP; N_dorsum: dorso da mão (fora-frente); B_thumb: lado radial/polegar (+Z).
+   const T_hand=vec(-.31*s,-.935,.165).normalize()
+   const N_dorsum=vec(.78*s,-.22,.59)
+   N_dorsum.addScaledVector(T_hand,-N_dorsum.dot(T_hand)).normalize()
+   const B_thumb=new T.Vector3().crossVectors(T_hand,N_dorsum).multiplyScalar(s).normalize()
+   const handPoint=(tDist,bOff,nOff)=>vec(
+     O_wrist.x+T_hand.x*tDist+B_thumb.x*bOff+N_dorsum.x*nOff,
+     O_wrist.y+T_hand.y*tDist+B_thumb.y*bOff+N_dorsum.y*nOff,
+     O_wrist.z+T_hand.z*tDist+B_thumb.z*bOff+N_dorsum.z*nOff
+   )
+   const palmLen=.092
+   const armHandPts=[
+     [.209*s, 1.356+armLift, -.008],
+     [.222*s, 1.288+armLift, -.001],
+     [.237*s, 1.224+armLift,  .008],
+     [.248*s, 1.164+armLift,  .025], // cotovelo
+     [.244*s, 1.102+armLift,  .050], // antebraço proximal (braquiorradial)
+     [.228*s, 1.030+armLift,  .078],
+     [.211*s,  .966+armLift,  .101],
+     [.202*s,  .938+armLift,  .109], // relógio
+     wristPos,                        // punho (idx 8 -> vWrist = 8/12 = 0.6667)
+     handPoint(.024,0,0).toArray(),   // carpo
+     handPoint(.050,0,0).toArray(),   // palma média
+     handPoint(.074,0,0).toArray(),   // linha dos nós MCP
+     handPoint(palmLen,0,0).toArray(),// borda distal / membranas interdigitais
+   ]
+   const vWrist=8/12
+   const armHandSpine=t=>interp(armHandPts,t)
+   // Pré-calcula o frame de transporte paralelo no pulso para alinhar exatamente a pronação ao dorso (N_dorsum).
+   const nvAH=72
+   const ptsAH=[], tanAH=[], norAH=[], binAH=[]
+   for(let j=0;j<=nvAH;j++)ptsAH.push(vec(...armHandSpine(j/nvAH)))
+   for(let j=0;j<=nvAH;j++){
+     const p0=ptsAH[max(0,j-1)], p1=ptsAH[min(nvAH,j+1)]
+     tanAH.push(p1.clone().sub(p0).normalize())
    }
-   cord(skin,[[s*.168,py+.014,.117],[s*.151,py+.015,.111],[s*.141,py+.020,.098],[s*.135,py+.025,.074]],.0115,9,.96)
-   ellipse(skin,[s*.135,py+.025,.074],[.010,.0105,.010],undefined,.95,10)
+   const upA=vec(0,0,1)
+   const n0A=upA.clone().addScaledVector(tanAH[0],-upA.dot(tanAH[0])).normalize()
+   norAH.push(n0A)
+   binAH.push(new T.Vector3().crossVectors(tanAH[0],n0A).normalize())
+   const qAH=new T.Quaternion()
+   for(let j=1;j<=nvAH;j++){
+     qAH.setFromUnitVectors(tanAH[j-1],tanAH[j])
+     const nj=norAH[j-1].clone().applyQuaternion(qAH)
+     nj.addScaledVector(tanAH[j],-nj.dot(tanAH[j])).normalize()
+     norAH.push(nj)
+     binAH.push(new T.Vector3().crossVectors(tanAH[j],nj).normalize())
+   }
+   const jWrist=Math.round(vWrist*nvAH)
+   // Ângulo exato que leva (norAH[jWrist], binAH[jWrist]) até N_dorsum e B_thumb.
+   const targetPhi=Math.atan2(N_dorsum.dot(binAH[jWrist]),N_dorsum.dot(norAH[jWrist]))
+
+   grid(skin,48,nvAH,(u,v)=>{
+     const j=Math.round(v*nvAH), a=tau*(u-.5)
+     const P=ptsAH[j], Tvec=tanAH[j], N=norAH[j], B=binAH[j]
+     // Na porção do braço/antebraço (v <= vWrist), faz pronação suave até casar 100% com (N_dorsum, B_thumb) no pulso.
+     if(v<=vWrist){
+       const va=v/vWrist // 0 ombro -> 1 pulso
+       const [rB0,rN0]=interp([
+         [.050, .062], // sob a manga (deltoide/úmero)
+         [.052, .059], // bíceps/tríceps
+         [.049, .055], // braço distal
+         [.045, .048], // cotovelo
+         [.048, .050], // antebraço proximal (braquiorradial)
+         [.042, .042], // meio do antebraço
+         [.034, .031], // antebraço distal
+         [.0295,.0235],// região do relógio
+         [.0285,.0195],// punho (idêntico à base da palma!)
+       ],va)
+       const pronBlend=clamp((va-.42)/.58)
+       const pron=targetPhi*(pronBlend*pronBlend*(3-2*pronBlend))
+       // Orientação local rotacionada por pron: eN caminha para N_dorsum, eB caminha para B_thumb (com sinal s).
+       const cp=cos(pron), sp=sin(pron)
+       const eN=N.clone().multiplyScalar(cp).addScaledVector(B,sp).normalize()
+       const eB=new T.Vector3().crossVectors(Tvec,eN).multiplyScalar(s).normalize()
+       const ca=cos(a), sa=sin(a) // ca=+1 frente/dorso, sa=+1 radial/polegar
+       const biceps=.0050*g(va-.24,.15)*pow(max(0,ca),1.6)
+       const triceps=.0042*g(va-.22,.16)*pow(max(0,-ca),1.5)
+       const cubital=-.0030*g(va-.42,.08)*pow(max(0,ca),2.0)
+       const olecranon=.0034*g(va-.43,.07)*pow(max(0,-ca),2.6)
+       const brachio=.0046*g(va-.54,.12)*pow(max(0,sa*.55+ca*.75),1.7)
+       const ulnaKnob=.0020*g(va-.95,.055)*pow(max(0,-sa),1.8)*pow(max(0,ca),1.2)
+       const rB=rB0+brachio*.65+ulnaKnob*.5
+       const rN=rN0+biceps+triceps+cubital+olecranon+brachio*.45+ulnaKnob*.5
+       const xP=P.x+eB.x*(rB*sa)+eN.x*(rN*ca)
+       const yP=P.y+eB.y*(rB*sa)+eN.y*(rN*ca)
+       const zP=P.z+eB.z*(rB*sa)+eN.z*(rN*ca)
+       const shade=.955-.18*g(va,.09)-.045*g(va-.42,.06)+.028*biceps/.005+.016*rand()+.025*max(0,ca)
+       return [xP,yP,zP,[shade,shade*.992,shade*.986],(a/tau+.5)*1.2,v*2.6]
+     }
+     // Porção da palma contínua a partir do punho (vp: 0 punho -> 1 borda distal fechada nos nós MCP).
+     const vp=(v-vWrist)/(1-vWrist)
+     const ca=cos(a), sa=sin(a) // ca=+1 dorso (+N_dorsum), ca=-1 palma (-N_dorsum), sa=+1 radial/polegar (+B_thumb)
+     // Afinamento progressivo até a espessura exata dos dedos (1.08 cm cada lado) — elimina a "prateleira" sobre os nós MCP!
+     const [bRad,bUln,dThick,pThick]=interp([
+       [.0285,.0285,.0195,.0195], // punho (100% contínuo com va=1!)
+       [.0345,.0310,.0180,.0210], // carpo
+       [.0440,.0355,.0165,.0240], // eminência tenar (base do polegar)
+       [.0430,.0380,.0148,.0192], // palma média
+       [.0410,.0385,.0130,.0145], // metacarpos distais (abraça 100% a raiz do indicador e mínimo!)
+       [.0398,.0372,.0116,.0118], // linha dos nós MCP (casa rente ao dorso/palma dos dedos!)
+       [.0365,.0338,.0090,.0092], // membrana interdigital
+       [.002, .002, .0010,.0010], // fechamento interno oculto dentro dos dedos
+     ],vp)
+     const bSide=sa>=0 ? bRad*sa : bUln*sa
+     const arch=.0038*(1-sa*sa)*g(vp-.58,.32)
+     const thenar=.0078*g(vp-.35,.22)*pow(max(0,sa),1.3)*pow(max(0,-ca),1.3)
+     const hypothenar=.0038*g(vp-.46,.24)*pow(max(0,-sa),1.5)*pow(max(0,-ca),1.3)
+     const tendons=.0010*sin(sa*10.5)**2*g(vp-.56,.26)*pow(max(0,ca),2)
+     const knuckles=.0022*g(vp-.82,.09)*(.55+.45*cos(sa*11.5))*pow(max(0,ca),1.8)
+     const thick=ca>=0 ? (dThick+tendons+knuckles)*ca : -(pThick+thenar+hypothenar)*(-ca)
+     // Arco anatômico dos nós MCP (indicador/médio mais avançados, mínimo recuado).
+     const knuckleArc=(.0040*g(sa-.30,.45)-.0085*pow(max(0,-sa),1.6))*clamp((vp-.28)/.72)
+     // Fecha o último anel da palma recuando suavemente para dentro da linha MCP (evita bico entre o médio e anelar).
+     const dist=(vp>.88 ? .88-(vp-.88)*.45 : vp)*palmLen+knuckleArc
+     const Ppalm=handPoint(dist,bSide,thick+arch)
+     const palmAO=1-.08*pow(max(0,-ca),1.5)*g(vp-.58,.30)*(1-sa*sa*.6)
+     const webAO=1-.08*g(vp-.92,.06)
+     const knuckleTint=knuckles/.0022
+     const l=.955*palmAO*webAO+.014*rand()
+     return [Ppalm.x,Ppalm.y,Ppalm.z,[l*(1+.022*knuckleTint),l*(1-.012*knuckleTint),l*(1-.016*knuckleTint)],(a/tau+.5)*1.2,v*2.6]
+   },s<0,true)
+
+   // Helper de dedo anatômico em 3 falanges (ou 2 no polegar) usando loftLimb perpendicular ao eixo.
+   const buildFinger=(cfg)=>{
+     const {root,dir0,nUp,len,rBase,j1,j2,bend1,bend2,isThumb=false}=cfg
+     const N0=nUp.clone().addScaledVector(dir0,-nUp.dot(dir0)).normalize()
+     const spineFn=t=>{
+       const steps=24, dt=t/steps
+       let px=root.x, py=root.y, pz=root.z
+       const d=dir0.clone(), n=N0.clone()
+       for(let k=0;k<steps;k++){
+         const tk=(k+.5)*dt
+         const flex=bend1*clamp((tk-j1+.08)/.16)+(j2<1?bend2*clamp((tk-j2+.07)/.14):0)+.10*tk
+         const cf=cos(flex), sf=sin(flex)
+         const vx=d.x*cf-n.x*sf, vy=d.y*cf-n.y*sf, vz=d.z*cf-n.z*sf
+         px+=vx*len*dt; py+=vy*len*dt; pz+=vz*len*dt
+       }
+       return [px,py,pz]
+     }
+     loftLimb(skin,spineFn,[N0.x,N0.y,N0.z],24,34,(a,v)=>{
+       const ca=cos(a), sa=sin(a) // ca=+1 dorso, ca=-1 palma
+       const capStart=.90
+       const cap=v>capStart?sqrt(max(.0004,1-((v-capStart)/(1-capStart))**2)):1
+       // Afina suavemente os primeiros 14% embutidos dentro da palma (zero quina/rebarba nas laterais do indicador e mínimo!).
+       const rootTaper=isThumb?clamp(v/.09,.55,1):clamp(v/.14,.70,1)
+       const rootFlare=(isThumb?.22:.16)*exp(-v*7.5)*rootTaper
+       const pipKnob=.065*g(v-j1,.052)
+       const dipKnob=j2<1?.045*g(v-j2,.046):0
+       const pad=.060*g(v-.88,.072)*pow(max(0,-ca),1.6)
+       const taper=(1.03-(isThumb?.30:.34)*v)*rootTaper
+       const rB=rBase*(taper+rootFlare+pipKnob+dipKnob)*cap
+       const nailFlat=v>.79 && ca>.32 ? -.11*g(v-.88,.082)*pow((ca-.32)/.68,1.5) : 0
+       const cuticleGroove=ca>.35 ? -.024*g(v-.79,.014)*pow((ca-.35)/.65,1.4) : 0
+       const palmFlat=-.05*pow(max(0,-ca),2.2)
+       const rN=rBase*(.85+pad+nailFlat+cuticleGroove+palmFlat)*(taper+rootFlare*.92+pipKnob*.85+dipKnob*.8)*cap
+       const dT=v>capStart?rBase*.42*sin(((v-capStart)/(1-capStart))*PI*.5):0
+       const crease=1-.060*(g(v-j1,.025)+(j2<1?g(v-j2,.022):0))*pow(max(0,-ca),1.5)
+       const rootAO=1-.06*g(v-.16,.07)
+       const nailMask=clamp((v-.80)/.04)*clamp((.95-v)/.04)*clamp((ca-.38)/.30)
+       const l=.96*crease*rootAO+.012*rand()
+       const col=[
+         l*(1+.055*nailMask),
+         l*(1-.008*nailMask),
+         l*(1-.002*nailMask)
+       ]
+       return [rB*sa,rN*ca,dT,col,(a/tau+.5)*.35,v*.6]
+     })
+   }
+
+   // 4 dedos alinhados ao dorso dos nós MCP (sem degrau/prateleira) e com curvatura relaxada natural.
+   const fingerSpecs=[
+     {b: .0272, v0:.70, len:.088, r:.0093, splay: .04, curl1:.32, curl2:.22}, // indicador
+     {b: .0092, v0:.73, len:.095, r:.0096, splay: .00, curl1:.40, curl2:.26}, // médio
+     {b:-.0092, v0:.71, len:.089, r:.0090, splay:-.04, curl1:.48, curl2:.30}, // anelar
+     {b:-.0260, v0:.67, len:.073, r:.0079, splay:-.08, curl1:.56, curl2:.34}, // mínimo
+   ]
+   for(const f of fingerSpecs){
+     const root=handPoint(f.v0*palmLen,f.b,.0004)
+     const dir0=T_hand.clone().addScaledVector(B_thumb,f.splay).addScaledVector(N_dorsum,-.10).normalize()
+     buildFinger({
+       root,dir0,nUp:N_dorsum,len:f.len,rBase:f.r,
+       j1:.54,j2:.79,bend1:f.curl1,bend2:f.curl2
+     })
+   }
+
+   // Polegar anatômico nascendo profundamente dentro da eminência tenar, acompanhando naturalmente a lateral do bolso.
+   const thumbRoot=handPoint(.25*palmLen,.016,-.003)
+   const thumbDir=T_hand.clone().multiplyScalar(.76).addScaledVector(B_thumb,.56).addScaledVector(N_dorsum,-.30).normalize()
+   const thumbUp=N_dorsum.clone().multiplyScalar(.68).addScaledVector(B_thumb,.73).normalize()
+   buildFinger({
+     root:thumbRoot,dir0:thumbDir,nUp:thumbUp,len:.076,rBase:.0112,
+     j1:.58,j2:2,bend1:.28,bend2:0,isThumb:true
+   })
  }
 
- // Relógio discreto e bem ajustado ao pulso esquerdo.
- frame.makeRotationZ(-.28).setPosition(.204,.938,.107)
- profile(watch,[[-.014,0,0,.032,.028],[-.012,0,0,.035,.031],[.012,0,0,.035,.031],[.014,0,0,.033,.029]],32,1)
+ // Relógio discreto e bem ajustado ao pulso esquerdo (abraçando o pulso inteiro sem cortar a pele).
+ frame.makeRotationZ(-.28).multiply(new T.Matrix4().makeRotationY(.22)).setPosition(.202,.940,.108)
+ profile(watch,[[-.012,0,0,.0325,.0285],[-.010,0,0,.0345,.0305],[.010,0,0,.0345,.0305],[.012,0,0,.0330,.0290]],32,1)
  for(let n=0;n<3;n++){
-   const disk=new T.CylinderGeometry([.0215,.020,.016][n],[.0215,.020,.016][n],[.0085,.004,.0025][n],32)
-   disk.rotateX(PI/2).translate(.009,.001,[.030,.035,.0365][n])
+   const disk=new T.CylinderGeometry([.0205,.019,.0155][n],[.0205,.019,.0155][n],[.0080,.0038,.0024][n],32)
+   disk.rotateX(PI/2).translate(.006,.001,[.029,.0335,.035][n])
    add(n===1?accents:watch,disk)
  }
- for(let i=0;i<12;i++)ellipse(accents,[.009+sin(tau*i/12)*.0135,.001+cos(tau*i/12)*.0135,.038],[.0011,.0011,.0008],undefined,.82,6)
- cord(accents,[[.001,.005,.038],[.009,.001,.038],[.015,.010,.038]],.0007)
+ for(let i=0;i<12;i++)ellipse(accents,[.006+sin(tau*i/12)*.0128,.001+cos(tau*i/12)*.0128,.0365],[.0010,.0010,.0007],undefined,.82,6)
+ cord(accents,[[.000,.005,.0365],[.006,.001,.0365],[.012,.009,.0365]],.0007)
  frame.identity()
 
- // Calça jeans com caimento natural (sem efeito sanfona exagerado nas canelas).
+ // Calça jeans com transição uniforme quadril-coxas (sem "V/sunga"), braguilha em J, bolsos traseiros e sarja PBR.
  const hip=profile(denim,[
-  [.812,0,.013,.070,.053],[.824,0,.008,.118,.082],[.845,0,.005,.163,.113],[.882,.001,.009,.182,.127],
-  [.929,.003,.010,.183,.126],[.958,.004,.011,.174,.123],[.982,.005,.011,.168,.120],[1.001,.005,.010,.156,.109]
- ],46,3,([x,y,z],a,t)=>[x,y,z+.0022*sin(8*a-4*t),.85+.18*sin(3*a+1.4)+.045*rand()])
- for(const c of [.026,.061])cord(thread,line(t=>hip(c,.29+.63*t)),.00088,4,false,.72)
+  [.812,0,.005,.062,.048],[.832,0,.004,.118,.082],[.858,0,.004,.164,.111],[.888,.001,.005,.181,.120],
+  [.930,.003,.008,.183,.123],[.958,.004,.010,.175,.122],[.982,.005,.011,.168,.120],[1.001,.005,.010,.156,.109]
+ ],56,3,([x,y,z],a,t)=>{
+   const ca=cos(a)
+   const glute=.007*pow(max(0,-ca),1.8)*g(y-.885,.052)
+   // Mesmo padrão tonal das coxas (leg) para fundir suavemente a frente e o bumbum sem linha escura em "V".
+   const wash=.91+.09*g(abs(a)-.35,1.0)*g(t-.45,.45)+.045*rand()
+   return [x,y,z-glute+.0018*sin(8*a-4*t),wash,(a/tau+.5)*1.4,t*.45]
+ })
+ // Braguilha realista em "J" na frente do jeans.
+ cord(thread,line(t=>hip(.026+pow(clamp((.22-t)/.22),1.7)*.075,.34+.56*t),18),.00095,5,false,.78)
+ cord(thread,line(t=>hip(-.005,.32+.58*t),14),.00080,4,false,.68)
  for(const s of [-1,1]){
    const leg=profile(denim,[
    [.099,.143*s,.012,.066,.080],[.111,.142*s,.011,.075,.084],[.132,.141*s,.010,.072,.082],
-   [.163,.140*s,.010,.068,.075],[.195,.140*s,.008,.071,.075],[.237,.140*s,.005,.067,.070],
-   [.325,.136*s,-.003,.068,.076],[.403,.130*s,-.001,.067,.079],[.469,.122*s,.016,.066,.078],
-   [.504,.120*s,.022,.067,.079],[.538,.117*s,.021,.069,.080],[.588,.112*s,.016,.072,.087],
-   [.664,.103*s,.007,.079,.097],[.754,.095*s,.003,.088,.114],[.835,.089*s,0,.094,.118],
-   [.894,.086*s,.004,.092,.119],[.933,.085*s,.006,.087,.108]
-   ],42,3,([x,y,z],a,t)=>{
-     const cr=.0034*g(y-.155,.065)+.0028*g(y-.48,.070)+.0032*g(y-.815,.045)
-     const v=cr*(sin(68*y+2.2*sin(a+1.2)+s*1.1)+.48*sin(130*y+3.5*cos(a)-s*1.5))+.0014*sin(8*a+5*y)*(.4+g(y-.31,.2))
-     return [x+sin(a)*v,y+.003*sin(a*2)*g(y-.125,.03),z+cos(a)*v+.036*s*(1-t),.85+v*24+.30*g(abs(a)-.4,1)*g(y-.55,.26)+.14*rand()]
+   [.163,.140*s,.010,.068,.075],[.195,.140*s,.008,.070,.075],[.237,.140*s,.005,.067,.071],
+   [.325,.136*s,-.003,.068,.077],[.403,.130*s,-.001,.066,.078],[.469,.122*s,.016,.066,.077],
+   [.504,.120*s,.022,.067,.078],[.538,.117*s,.021,.069,.080],[.588,.112*s,.016,.073,.088],
+   [.664,.103*s,.007,.080,.098],[.754,.095*s,.003,.089,.115],[.835,.089*s,.002,.094,.119],
+   [.894,.086*s,.005,.093,.120],[.938,.085*s,.007,.089,.111]
+   ],48,3,([x,y,z],a,t)=>{
+     const ca=cos(a), sa=sin(a)
+     const quad=.0065*g(y-.70,.11)*pow(max(0,ca),1.8)
+     const backKnee=-.0055*g(y-.48,.055)*pow(max(0,-ca),2.0)
+     const calf=.0048*g(y-.33,.085)*pow(max(0,-ca),1.6)
+     const innerFlat=-.0040*g(y-.76,.10)*pow(max(0,-s*sa),2.2)
+     const cr=.0032*g(y-.155,.065)+.0028*g(y-.48,.065)+.0030*g(y-.815,.045)
+     const v=cr*(sin(64*y+2.2*sin(a+1.2)+s*1.1)+.44*sin(124*y+3.5*cos(a)-s*1.5))+.0013*sin(8*a+5*y)*(.4+g(y-.31,.2))
+     const wash=.91+v*18+.16*g(abs(a)-.35,.95)*g(y-.58,.24)+.05*rand()
+     return [x+sa*(v+innerFlat),y+.003*sin(a*2)*g(y-.125,.03),z+ca*(v+quad+backKnee+calf)+.036*s*(1-t),wash,(a/tau+.5)*1.1,t*1.2]
    })
    for(const offset of [0,.068])cord(thread,line(t=>leg(s*(PI/2+offset),t),46),.00082,5,false,.84)
    cord(denim,ring(a=>leg(a,.062)),.0028,5,true,.70)
    cord(thread,ring(a=>leg(a,.079)),.001,5,true,.86)
    cord(thread,line(t=>hip(s*(.54+.95*t),.74-.26*sin(t*PI/2))),.0013,5,false,.99)
    cord(denim,line(t=>hip(s*(.54+.95*t),.76-.26*sin(t*PI/2))),.0038,6,false,.65)
-   for(const off of [0,.026])cord(thread,[[-.04*s,.948-off,-.116],[-.071*s,.944-off,-.118],[-.132*s,.94-off,-.085]],.001)
-   // Botina texana com bico mais natural, peito do pé suave e sola/salto bem definidos.
+   // Bolsos traseiros pentagonais sutis com pesponto de jeans (pala + contorno do bolso).
+   const pTop=a=>hip(s*(PI-a),.69)
+   const pMid=a=>hip(s*(PI-a),.36)
+   const pBot=hip(s*(PI-.44),.26)
+   const pushOut=p=>[p[0]*1.012,p[1],p[2]*1.018]
+   cord(thread,[pushOut(pTop(.16)),pushOut(pTop(.44)),pushOut(pTop(.74))],.0011,4,false,.86)
+   cord(thread,[pushOut(pTop(.18)),pushOut(pMid(.20)),pushOut(pBot),pushOut(pMid(.72)),pushOut(pTop(.72))],.0010,4,false,.82)
+   // Botina texana com bico esculpido, salto chanfrado e cava plantar real apoiada exatamente em y = 0.
    frame.makeRotationY(s*.15).setPosition(.142*s,0,.017+.036*s)
    const foot=(p,a,t)=>[p[0]*(.97+.07*cos(a))*(1+.12*(1-abs(sin(a)))),p[1],p[2]+.026*(1-abs(sin(a)))*clamp(cos(a))*g(t-.34,.30),.93+.06*rand()]
    const shoe=profile(boot,[
@@ -641,9 +1266,15 @@ async function build(){
     [.076,0,.027,.055,.110],[.104,0,.002,.053,.085],[.118,0,-.004,.052,.062],[.148,0,-.005,.043,.044]
    ],40,3,foot)
    const outsole=profile(sole,[
-    [.0005,0,.046,.001,.001],[.001,0,.043,.055,.138],[.006,0,.040,.063,.143],
-    [.021,0,.040,.063,.145],[.026,0,.040,.062,.144]
-   ],40,2,([x,y,z],a,t)=>[x,y+.012*pow(max(0,cos(a)),6)+.008*g(z+.005,.04)*(1-t),z+.024*(1-abs(sin(a)))*max(0,cos(a))**3])
+    [.0000,0,.046,.001,.001],[.0005,0,.043,.055,.138],[.006,0,.040,.063,.143],
+    [.022,0,.040,.063,.145],[.027,0,.040,.062,.144]
+   ],44,2,([x,y,z],a,t)=>{
+     // Cava plantar (arco sob o meio do pé entre salto traseiro z<-0.025 e planta dianteira z>0.045) + bico levemente elevado.
+     const archLift=.0085*g(z-.008,.034)*clamp((.62-t)/.45)
+     const toeSpring=.011*pow(max(0,cos(a)),6)
+     const heelDrop=.0035*g(z+.072,.038)*clamp((t-.35)/.45)
+     return [x,y+toeSpring+archLift+heelDrop,z+.024*(1-abs(sin(a)))*max(0,cos(a))**3]
+   })
    cord(thread,ring(a=>outsole(a,.88)),.0015,5,true)
    cord(welt,ring(a=>shoe(a,.22)),.0019,6,true,1.12)
    cord(thread,line(t=>shoe(-1.17+t*2.34,.51+.09*abs(t-.5))),.001)
@@ -698,7 +1329,11 @@ window.preview=(view)=>{
    frente:[0,.94,.01,.08,.1,3.76,440,1000],
    mini:[0,1.37,.01,.05,.03,1.98,192,266],
    lado:[0,.94,.01,1.67,.14,3.8,520,1000],
-   cima:[0,1.2,.01,0,1.5,.001,780,670]
+   cima:[0,1.2,.01,0,1.5,.001,780,670],
+   maos:[0,.86,.12,0,.03,.66,840,620],
+   maoEsq:[.165,.855,.12,.48,.04,.38,760,760],
+   maoDir:[-.165,.845,.12,-.48,.04,.38,760,760],
+   braco:[.19,1.08,.06,.75,.04,.94,680,900]
  }[view]
  camera.aspect=width/height; camera.updateProjectionMatrix()
  renderer.setSize(width,height)
