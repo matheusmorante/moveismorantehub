@@ -146,6 +146,16 @@ describe('consulta e confirmação de cancelamento na página', () => {
     expect(options.onAction).toHaveBeenCalledWith('generateReturn', baseOrder); expect(options.onStatusUpdate).not.toHaveBeenCalled(); expect(mocks.read).not.toHaveBeenCalled();
   });
 
+  it('não exibe o botão Cancelar venda quando o pedido já está atendido ou entregue', () => {
+    for (const status of ['fulfilled', 'atendido', 'delivered', 'entregue', 'retirado']) {
+      const { container } = render(
+        <CancelScheduledSaleButton {...props()} order={{ ...baseOrder, status }} />
+      );
+      expect(container.firstChild).toBeNull();
+      cleanup();
+    }
+  });
+
   it('não abre devolução de outro contexto após uma leitura tardia', async () => {
     fetchMock.mockResolvedValue(response({ ...preview, action: 'return', returnOrderId: 'return-1' })); const pending = deferred<any>(); mocks.read.mockReturnValue(pending.promise);
     const options = props(); const view = render(<CancelScheduledSaleButton {...options} />); await open(); await confirm();

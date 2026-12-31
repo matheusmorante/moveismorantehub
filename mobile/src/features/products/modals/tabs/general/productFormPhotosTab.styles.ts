@@ -135,4 +135,85 @@ export const styles = StyleSheet.create({
     color: '#ffffff',
     letterSpacing: 0.5,
   },
+  collectionCard: {
+    width: '48%',
+    gap: 6,
+  },
+  collectionCover: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  collectionEmptyCover: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#f1f5f9',
+  },
+  darkCollectionEmptyCover: {
+    backgroundColor: '#0f172a',
+  },
+  collectionEmptyText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#64748b',
+    letterSpacing: 0.8,
+  },
+  collectionEmptyTextDark: {
+    color: '#94a3b8',
+  },
+  collectionMeta: {
+    paddingHorizontal: 2,
+    gap: 2,
+  },
+  collectionTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1e293b',
+    lineHeight: 16,
+  },
+  collectionCount: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  collectionCountDark: {
+    color: '#94a3b8',
+  },
+  backCard: {
+    width: '48%',
+    aspectRatio: 1,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  darkBackCard: {
+    borderColor: '#475569',
+    backgroundColor: '#1e293b',
+  },
+  backCardText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#334155',
+    letterSpacing: 0.8,
+  },
+  emptyCollectionNote: {
+    width: '100%',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+    paddingVertical: 6,
+  },
+  emptyCollectionNoteDark: {
+    color: '#94a3b8',
+  },
 });

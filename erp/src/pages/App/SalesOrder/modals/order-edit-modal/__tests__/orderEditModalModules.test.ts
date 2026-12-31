@@ -8,7 +8,8 @@ import { useOrderEditJsonImport } from '../hooks/useOrderEditJsonImport';
 import { useOrderEditActions } from '../hooks/useOrderEditActions';
 import { buildUpdatedOrder } from '../utils/orderEditPayload';
 
-import { fetchOrderById, updateOrder } from '@/pages/utils/orderHistoryService';
+import { toast } from 'react-toastify';
+import { fetchOrderById, updateOrder, shouldAutoFulfillScheduledSaleOnEdit } from '@/pages/utils/orderHistoryService';
 
 // Mocks
 vi.mock('react-router-dom', () => ({
@@ -145,6 +146,28 @@ describe('OrderEditModal Modular Architecture', () => {
       );
       expect(onSaveSuccess).toHaveBeenCalledWith('ord-test-1', mockOrder);
       expect(onClose).toHaveBeenCalled();
+    });
+
+    it('propaga a mensagem real de erro no toast quando a atualização falha', async () => {
+      const onClose = vi.fn();
+      const onSaveSuccess = vi.fn();
+      vi.mocked(updateOrder).mockRejectedValueOnce(
+        new Error('O pedido mudou durante o salvamento. Reabra a edição para revisar os dados atuais.')
+      );
+      const { result } = renderHook(() =>
+        useOrderEditPersistence({
+          effectiveOrder: mockOrder,
+          onClose,
+          onSaveSuccess,
+        })
+      );
+
+      const savedId = await result.current.persistUpdate(mockOrder, '2026-10-20T10:00:00Z');
+      expect(savedId).toBe(false);
+      expect(toast.error).toHaveBeenCalledWith(
+        'O pedido mudou durante o salvamento. Reabra a edição para revisar os dados atuais.'
+      );
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 
@@ -329,6 +352,61 @@ describe('OrderEditModal Modular Architecture', () => {
       expect(updated.id).toBe('ord-test-1');
       expect(updated.items).toBe(mockOrder.items);
       expect(updated.shipping.scheduling?.date).toBe('2026-10-25');
+    });
+
+    it('preserva autoFulfillExempt e não reatende automaticamente pedido retornado a agendado quando a data não mudou', () => {
+      vi.mocked(shouldAutoFulfillScheduledSaleOnEdit).mockReturnValueOnce(true);
+      const returnedOrder: Order = {
+        ...mockOrder,
+        status: 'scheduled',
+        autoFulfillExempt: true,
+        shipping: {
+          deliveryMethod: 'delivery',
+          scheduling: { date: '2026-12-30' },
+        },
+      };
+
+      const updated = buildUpdatedOrder({
+        effectiveOrder: returnedOrder,
+        formState: {
+          items: mockOrder.items,
+          shipping: {
+            deliveryMethod: 'delivery',
+            scheduling: { date: '2026-12-30' },
+          },
+          currentOrder: { ...returnedOrder, autoFulfillExempt: undefined },
+        } as any,
+      });
+
+      expect(updated.autoFulfillExempt).toBe(true);
+      expect(updated.status).toBe('scheduled');
+    });
+
+    it('limpa autoFulfillExempt quando o operador altera o agendamento na edição', () => {
+      const returnedOrder: Order = {
+        ...mockOrder,
+        status: 'scheduled',
+        autoFulfillExempt: true,
+        shipping: {
+          deliveryMethod: 'delivery',
+          scheduling: { date: '2026-12-30' },
+        },
+      };
+
+      const updated = buildUpdatedOrder({
+        effectiveOrder: returnedOrder,
+        formState: {
+          items: mockOrder.items,
+          shipping: {
+            deliveryMethod: 'delivery',
+            scheduling: { date: '2027-01-05' },
+          },
+          currentOrder: { ...returnedOrder, autoFulfillExempt: undefined },
+        } as any,
+      });
+
+      expect(updated.autoFulfillExempt).toBeUndefined();
+      expect(updated.shipping.scheduling?.date).toBe('2027-01-05');
     });
   });
 });

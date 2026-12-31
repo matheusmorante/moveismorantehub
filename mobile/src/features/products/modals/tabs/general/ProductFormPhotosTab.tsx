@@ -13,6 +13,15 @@ import {
 import { ProductSquareImageCropModal } from '../../components/ProductSquareImageCropModal';
 import { ProductPhotoUploadProgressBand } from '../../components/ProductPhotoUploadProgressBand';
 import { removeProductImageGlobally } from '../../../../../../../shared-utils/productImageOperations';
+import {
+  buildProductGalleryCollections,
+  formatGalleryPhotoCount,
+  reorderVariationGalleryImages,
+} from '../../../../../../../shared-utils/productGalleryCollections';
+import {
+  ProductGalleryBackCard,
+  ProductGalleryCollectionCards,
+} from './photos/ProductGalleryCollectionCards';
 import { ProductPhotoActionsModal } from './photos/ProductPhotoActionsModal';
 import { useProductFormPhotosUpload } from './photos/useProductFormPhotosUpload';
 import { styles } from './productFormPhotosTab.styles';
@@ -24,16 +33,37 @@ interface Props {
 }
 
 /**
- * Product gallery tab in mobile form, showing photos, limits, beam upload feedback, and actions.
+ * Product gallery tab in mobile form, showing collections for multi-variation products,
+ * upload progress feedback, and photo actions.
  */
 export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, dark }) => {
   const images: string[] = Array.isArray(formData.images) ? formData.images : [];
   const maxPhotos = MAX_PARENT_PRODUCT_IMAGES;
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState<number | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [croppingPhotoUrl, setCroppingPhotoUrl] = useState('');
   const { uploadState, uploading, pickImages } = useProductFormPhotosUpload(() =>
     setSelectedPhotoIdx(null)
   );
+
+  const collections = buildProductGalleryCollections(formData);
+  const hasCollections = collections.length > 0;
+  const selectedCollection = hasCollections
+    ? collections.find((collection) => collection.id === selectedCollectionId) ?? null
+    : null;
+  const showingCollectionsGrid = hasCollections && !selectedCollection;
+  const isAllCollection = !hasCollections || selectedCollection?.kind === 'all';
+  const visibleImages: readonly string[] = selectedCollection ? selectedCollection.images : images;
+
+  const handleSelectCollection = (collectionId: string) => {
+    setSelectedPhotoIdx(null);
+    setSelectedCollectionId(collectionId);
+  };
+
+  const handleBackToCollections = () => {
+    setSelectedPhotoIdx(null);
+    setSelectedCollectionId(null);
+  };
 
   const handleAddPhoto = () => {
     const currentCount = images.length;
@@ -55,13 +85,22 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
   };
 
   const handleReplacePhoto = (idx: number) => {
-    const oldUrl = images[idx];
+    const oldUrl = visibleImages[idx];
+    if (!oldUrl) return;
+    const globalIndex = images.indexOf(oldUrl);
     pickImages({
       multiple: false,
-      uploadTarget: { kind: 'replace', index: idx },
+      uploadTarget: { kind: 'replace', index: globalIndex >= 0 ? globalIndex : idx },
       onImagesPicked: ([newUrl]) => {
-        if (!newUrl || !oldUrl) return;
-        setFormData((prev) => replaceMobileProductImageGlobally(prev, oldUrl, newUrl, idx));
+        if (!newUrl) return;
+        setFormData((prev) =>
+          replaceMobileProductImageGlobally(
+            prev,
+            oldUrl,
+            newUrl,
+            globalIndex >= 0 ? globalIndex : undefined
+          )
+        );
         setSelectedPhotoIdx(null);
       },
     });
@@ -69,30 +108,47 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
 
   const handleMakeCover = (idx: number) => {
     if (idx === 0) return;
-    setFormData((prev) => moveMobileProductImageGlobally(prev, idx, 0));
+    if (selectedCollection?.kind === 'variation' && selectedCollection.variationIndex !== undefined) {
+      const targetVariationIndex = selectedCollection.variationIndex;
+      setFormData((prev) =>
+        reorderVariationGalleryImages(prev, targetVariationIndex, idx, 0)
+      );
+    } else {
+      setFormData((prev) => moveMobileProductImageGlobally(prev, idx, 0));
+    }
     setSelectedPhotoIdx(null);
   };
 
   const handleMovePhoto = (idx: number, direction: -1 | 1) => {
-    setFormData((prev) => moveMobileProductImageGlobally(prev, idx, idx + direction));
+    const targetIdx = idx + direction;
+    if (selectedCollection?.kind === 'variation' && selectedCollection.variationIndex !== undefined) {
+      const targetVariationIndex = selectedCollection.variationIndex;
+      setFormData((prev) =>
+        reorderVariationGalleryImages(prev, targetVariationIndex, idx, targetIdx)
+      );
+    } else {
+      setFormData((prev) => moveMobileProductImageGlobally(prev, idx, targetIdx));
+    }
     setSelectedPhotoIdx(null);
   };
 
   const handleRemovePhoto = (idx: number) => {
-    const imageUrl = images[idx];
+    const imageUrl = visibleImages[idx];
     if (!imageUrl) return;
     setFormData((prev) => removeProductImageGlobally(prev, imageUrl));
     setSelectedPhotoIdx(null);
   };
 
-  const activePhotoUrl = selectedPhotoIdx !== null ? images[selectedPhotoIdx] : null;
+  const activePhotoUrl = selectedPhotoIdx !== null ? visibleImages[selectedPhotoIdx] ?? null : null;
 
   return (
     <View style={styles.container}>
       <View style={[styles.infoBar, dark && styles.darkInfoBar]}>
         <Camera size={16} color="#2563eb" />
-        <Text style={[styles.infoText, dark && styles.lightText]}>
-          {`Fotos do Produto (${images.length}/${maxPhotos}) · Armazenamento do catálogo`}
+        <Text style={[styles.infoText, dark && styles.lightText]} numberOfLines={2}>
+          {selectedCollection
+            ? `Fotos do Produto (${images.length}/${maxPhotos}) · ${selectedCollection.label} (${formatGalleryPhotoCount(selectedCollection.images.length)})`
+            : `Fotos do Produto (${images.length}/${maxPhotos}) · Armazenamento do catálogo`}
         </Text>
       </View>
 
@@ -127,71 +183,98 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
         </View>
       </View>
 
-      <View style={styles.grid}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleAddPhoto}
-          disabled={uploading || images.length >= maxPhotos}
-          style={[styles.addCard, dark && styles.darkAddCard]}
-        >
-          <View style={styles.addIconCircle}>
-            <Plus size={24} color="#2563eb" />
-          </View>
-          <Text style={styles.addCardText}>Adicionar Fotos</Text>
-          <Text style={styles.addCardSubtext}>Galeria / Múltiplas imagens</Text>
-        </TouchableOpacity>
+      {showingCollectionsGrid ? (
+        <ProductGalleryCollectionCards
+          collections={collections}
+          dark={dark}
+          onSelectCollection={handleSelectCollection}
+        />
+      ) : (
+        <View style={styles.grid}>
+          {hasCollections && (
+            <ProductGalleryBackCard dark={dark} onBack={handleBackToCollections} />
+          )}
 
-        {images.map((url, idx) => (
-          <TouchableOpacity
-            key={url}
-            activeOpacity={0.88}
-            onPress={() => setSelectedPhotoIdx(idx)}
-            disabled={uploading}
-            style={[styles.photoCard, dark && styles.darkCard]}
-          >
-            {idx === 0 && (
-              <View style={styles.coverBadge}>
-                <Star size={10} color="#ffffff" fill="#ffffff" />
-                <Text style={styles.coverBadgeText}>CAPA</Text>
-              </View>
-            )}
-            {idx === 1 && (
-              <View style={styles.secondaryBadge}>
-                <Text style={styles.coverBadgeText}>SECUNDÁRIA</Text>
-              </View>
-            )}
-
-            <Image source={{ uri: url }} style={styles.photoImg} resizeMode="cover" />
-            {uploadState?.kind === 'replace' && uploadState.index === idx && (
-              <View
-                pointerEvents="none"
-                style={styles.photoUploadOverlay}
-                accessibilityRole="progressbar"
-                accessibilityLabel="Enviando substituição da foto"
-              >
-                <ProductPhotoUploadProgressBand onImage />
-              </View>
-            )}
-          </TouchableOpacity>
-        ))}
-
-        {uploadState?.kind === 'add' &&
-          Array.from({ length: uploadState.count }, (_, index) => (
-            <View
-              key={`uploading-photo-${index}`}
-              style={[styles.photoUploadCard, dark && styles.darkPhotoUploadCard]}
-              accessibilityRole="progressbar"
-              accessibilityLabel={`Enviando foto ${index + 1}`}
+          {isAllCollection && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleAddPhoto}
+              disabled={uploading || images.length >= maxPhotos}
+              style={[styles.addCard, dark && styles.darkAddCard]}
             >
-              <ProductPhotoUploadProgressBand dark={dark} />
-            </View>
-          ))}
-      </View>
+              <View style={styles.addIconCircle}>
+                <Plus size={24} color="#2563eb" />
+              </View>
+              <Text style={styles.addCardText}>Adicionar Fotos</Text>
+              <Text style={styles.addCardSubtext}>Galeria / Múltiplas imagens</Text>
+            </TouchableOpacity>
+          )}
+
+          {visibleImages.map((url, idx) => {
+            const globalIndex = images.indexOf(url);
+            const isReplacing =
+              uploadState?.kind === 'replace' && globalIndex >= 0 && uploadState.index === globalIndex;
+
+            return (
+              <TouchableOpacity
+                key={url}
+                activeOpacity={0.88}
+                onPress={() => setSelectedPhotoIdx(idx)}
+                disabled={uploading}
+                style={[styles.photoCard, dark && styles.darkCard]}
+              >
+                {idx === 0 && (
+                  <View style={styles.coverBadge}>
+                    <Star size={10} color="#ffffff" fill="#ffffff" />
+                    <Text style={styles.coverBadgeText}>CAPA</Text>
+                  </View>
+                )}
+                {idx === 1 && (
+                  <View style={styles.secondaryBadge}>
+                    <Text style={styles.coverBadgeText}>SECUNDÁRIA</Text>
+                  </View>
+                )}
+
+                <Image source={{ uri: url }} style={styles.photoImg} resizeMode="cover" />
+                {isReplacing && (
+                  <View
+                    pointerEvents="none"
+                    style={styles.photoUploadOverlay}
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Enviando substituição da foto"
+                  >
+                    <ProductPhotoUploadProgressBand onImage />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+
+          {isAllCollection &&
+            uploadState?.kind === 'add' &&
+            Array.from({ length: uploadState.count }, (_, index) => (
+              <View
+                key={`uploading-photo-${index}`}
+                style={[styles.photoUploadCard, dark && styles.darkPhotoUploadCard]}
+                accessibilityRole="progressbar"
+                accessibilityLabel={`Enviando foto ${index + 1}`}
+              >
+                <ProductPhotoUploadProgressBand dark={dark} />
+              </View>
+            ))}
+
+          {selectedCollection?.kind === 'variation' && visibleImages.length === 0 && (
+            <Text style={[styles.emptyCollectionNote, dark && styles.emptyCollectionNoteDark]}>
+              Nenhuma foto vinculada a esta variação.
+            </Text>
+          )}
+        </View>
+      )}
 
       <ProductPhotoActionsModal
         selectedPhotoIdx={selectedPhotoIdx}
         activePhotoUrl={activePhotoUrl}
-        totalPhotos={images.length}
+        totalPhotos={visibleImages.length}
         dark={dark}
         onClose={() => setSelectedPhotoIdx(null)}
         onStartCrop={setCroppingPhotoUrl}
@@ -210,7 +293,14 @@ export const ProductFormPhotosTab: React.FC<Props> = ({ formData, setFormData, d
         onConfirm={(newUrl) => {
           const oldUrl = croppingPhotoUrl;
           const fallbackIndex = images.indexOf(oldUrl);
-          setFormData((prev) => replaceMobileProductImageGlobally(prev, oldUrl, newUrl, fallbackIndex));
+          setFormData((prev) =>
+            replaceMobileProductImageGlobally(
+              prev,
+              oldUrl,
+              newUrl,
+              fallbackIndex >= 0 ? fallbackIndex : undefined
+            )
+          );
           setCroppingPhotoUrl('');
         }}
       />

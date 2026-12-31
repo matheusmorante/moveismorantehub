@@ -292,9 +292,7 @@ const persistAndFinalizeOrderUpdate = async (
     throw new Error(
       boundary.isActive
         ? 'A devolução comercial mudou. Atualize o histórico antes de confirmar a operação.'
-        : expectedUpdatedAt
-          ? 'O pedido mudou durante a conferência fiscal. Reabra a edição para revisar os dados atuais.'
-          : 'O pedido mudou durante o salvamento. Reabra a edição para revisar os dados atuais.'
+        : 'O pedido mudou durante o salvamento. Reabra a edição para revisar os dados atuais.'
     );
   }
   if (rpcError) throw rpcError;

@@ -42,6 +42,10 @@ export function buildUpdatedOrder({
     };
   }
 
+  const scheduleUnchanged =
+    JSON.stringify(effectiveOrder.shipping?.scheduling ?? null) ===
+    JSON.stringify(resolvedScheduling ?? null);
+
   const updatedOrder = {
     ...formState.currentOrder,
     id: effectiveOrder.id,
@@ -51,11 +55,17 @@ export function buildUpdatedOrder({
       scheduling: resolvedScheduling,
       orderType: firstHandling || currentShipping.orderType || '',
     },
+    ...(effectiveOrder.autoFulfillExempt && scheduleUnchanged
+      ? { autoFulfillExempt: true }
+      : {}),
     isButtonsClicked:
       effectiveOrder.isButtonsClicked || formState.currentOrder.isButtonsClicked,
   } as Order;
 
-  if (shouldAutoFulfillScheduledSaleOnEdit(effectiveOrder, updatedOrder)) {
+  if (
+    !(effectiveOrder.autoFulfillExempt && scheduleUnchanged) &&
+    shouldAutoFulfillScheduledSaleOnEdit(effectiveOrder, updatedOrder)
+  ) {
     updatedOrder.status = 'fulfilled';
   }
 

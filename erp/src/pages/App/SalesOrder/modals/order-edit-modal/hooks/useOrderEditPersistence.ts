@@ -35,7 +35,11 @@ export function useOrderEditPersistence({
         return targetOrderId;
       } catch (error) {
         console.error('Erro ao atualizar pedido:', error);
-        toast.error('Falha ao atualizar pedido.');
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Falha ao atualizar pedido.'
+        );
         return false;
       }
     },

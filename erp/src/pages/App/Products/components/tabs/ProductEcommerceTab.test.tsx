@@ -90,6 +90,7 @@ describe('ProductEcommerceTab image limits', () => {
   it('does not render cover badge or define cover button on gallery photos', () => {
     renderTab(2, ['photo-1.jpg', 'photo-2.jpg']);
 
+    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Todos/ }));
     expect(screen.queryByText('Capa')).toBeNull();
     expect(screen.queryByText('Definir Capa')).toBeNull();
   });
@@ -172,6 +173,7 @@ describe('ProductEcommerceTab image limits', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Todos/ }));
     const cropBtn = screen.getAllByTitle('Recortar foto em 1:1')[0];
     fireEvent.click(cropBtn);
 
@@ -215,6 +217,7 @@ describe('ProductEcommerceTab image limits', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Todos/ }));
     const removeBgBtn = screen.getByLabelText('Remover fundo da foto 1');
     expect(removeBgBtn.getAttribute('title')).toBe('Remover fundo da foto (BiRefNet)');
     fireEvent.click(removeBgBtn);
@@ -231,6 +234,117 @@ describe('ProductEcommerceTab image limits', () => {
       expect(onImagesSaved).toHaveBeenCalledOnce();
       expect(screen.queryByRole('status', { name: 'Removendo fundo da foto 1' })).toBeNull();
     });
+  });
+
+  it('exibe coleções (Todos + variações) para produto com várias variações, mostra fotos compartilhadas e card Voltar', () => {
+    render(
+      <ProductEcommerceTab
+        formData={{
+          name: 'Guarda-Roupa',
+          hasVariations: true,
+          images: ['shared.jpg', 'branco.jpg', 'preto.jpg'],
+          variations: [
+            { id: 'v1', sku: 'SKU-1', name: 'Guarda-Roupa Branco 6 Portas', stock: 0, unitPrice: 0, active: true, attributes: [], images: ['shared.jpg', 'branco.jpg'] },
+            { id: 'v2', sku: 'SKU-2', name: 'Guarda-Roupa', stock: 0, unitPrice: 0, active: true, attributes: [], images: ['shared.jpg', 'preto.jpg'] },
+          ],
+        } as any}
+        setFormData={vi.fn()}
+        handleFileChange={vi.fn()}
+        removePhoto={vi.fn()}
+      />
+    );
+
+    // Tela inicial: apenas coleções, sem fotos diretas
+    expect(screen.queryByAltText('Foto 1')).toBeNull();
+    const collectionButtons = screen.getAllByRole('button', { name: /^Abrir coleção / });
+    expect(collectionButtons.map((btn) => btn.getAttribute('aria-label'))).toEqual([
+      'Abrir coleção Todos (3 fotos)',
+      'Abrir coleção Guarda-Roupa Branco 6 Portas (2 fotos)',
+      'Abrir coleção Variação 2 (2 fotos)',
+    ]);
+
+    // Abre variação 1
+    fireEvent.click(collectionButtons[1]);
+    expect(screen.queryByRole('button', { name: /^Abrir coleção / })).toBeNull();
+    const backBtn = screen.getByRole('button', { name: 'Voltar para coleções' });
+    expect(backBtn.nextElementSibling?.querySelector('img')?.getAttribute('src')).toBe('shared.jpg');
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
+      'shared.jpg',
+      'branco.jpg',
+    ]);
+
+    // Volta para coleções e abre variação 2 — foto compartilhada aparece nas duas
+    fireEvent.click(backBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Variação 2/ }));
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
+      'shared.jpg',
+      'preto.jpg',
+    ]);
+  });
+
+  it('reordena apenas a variação aberta e recorta pela URL correta dentro da coleção da variação', async () => {
+    let state = {
+      name: 'Sofá',
+      hasVariations: true,
+      images: ['p1.jpg', 'p2.jpg', 'p3.jpg'],
+      variations: [
+        { id: 'v1', sku: 'S-1', name: 'Sofá Azul', stock: 0, unitPrice: 0, active: true, attributes: [], images: ['p1.jpg', 'p2.jpg'] },
+        { id: 'v2', sku: 'S-2', name: 'Sofá Cinza', stock: 0, unitPrice: 0, active: true, attributes: [], images: ['p3.jpg', 'p2.jpg'] },
+      ],
+    };
+    const setFormData = vi.fn((updater) => {
+      state = typeof updater === 'function' ? updater(state) : updater;
+    });
+    const onImagesSaved = vi.fn();
+
+    const { rerender } = render(
+      <ProductEcommerceTab
+        formData={state as any}
+        setFormData={setFormData}
+        handleFileChange={vi.fn()}
+        removePhoto={vi.fn()}
+        onImagesSaved={onImagesSaved}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Sofá Cinza/ }));
+
+    const source = screen.getByAltText('Foto 1').closest('div[draggable="true"]');
+    const target = screen.getByAltText('Foto 2').closest('div[draggable="true"]');
+    fireEvent.dragStart(source!, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    fireEvent.dragOver(target!, { dataTransfer: { dropEffect: '' } });
+
+    expect(state.images).toEqual(['p1.jpg', 'p2.jpg', 'p3.jpg']);
+    expect(state.variations[0].images).toEqual(['p1.jpg', 'p2.jpg']);
+    expect(state.variations[1].images).toEqual(['p2.jpg', 'p3.jpg']);
+
+    rerender(
+      <ProductEcommerceTab
+        formData={state as any}
+        setFormData={setFormData}
+        handleFileChange={vi.fn()}
+        removePhoto={vi.fn()}
+        onImagesSaved={onImagesSaved}
+      />
+    );
+
+    // Recorta a 2ª foto exibida da variação (p3.jpg, que está no índice 2 do pai)
+    fireEvent.click(screen.getAllByTitle('Recortar foto em 1:1')[1]);
+    expect(await screen.findByText('Cropping: p3.jpg')).toBeTruthy();
+    fireEvent.click(screen.getByText('Salvar Recorte'));
+
+    await vi.waitFor(() => {
+      expect(state.images).toEqual(['p1.jpg', 'p2.jpg', 'photo-1-cropped.webp']);
+      expect(state.variations[1].images).toEqual(['p2.jpg', 'photo-1-cropped.webp']);
+    });
+  });
+
+  it('mantém grade direta sem coleções nem card Voltar para produto com uma variação', () => {
+    renderTab(1, ['photo-1.jpg']);
+
+    expect(screen.queryByRole('button', { name: /^Abrir coleção / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Voltar para coleções' })).toBeNull();
+    expect(screen.getByAltText('Foto 1')).toBeTruthy();
   });
 
   it('exibe apenas o feixe de luz nos cards ao adicionar imagens, sem letras e sem barra', () => {

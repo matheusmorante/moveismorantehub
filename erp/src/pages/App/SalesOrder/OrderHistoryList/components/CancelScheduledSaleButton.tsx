@@ -43,10 +43,21 @@ const CancelScheduledSaleButton = ({
 
   const orderType = order.orderType || 'sale';
   if (!['sale', 'showroom'].includes(orderType)) return null;
-  const orderStatus = String(order.status || '').toLowerCase();
+  const orderStatus = String(order.status || '').trim().toLowerCase();
+  const isFulfilledStatus = [
+    'fulfilled',
+    'atendido',
+    'delivered',
+    'entregue',
+    'retirado',
+    'completed',
+    'concluido',
+    'concluído',
+  ].includes(orderStatus);
   const canInspectCancellation =
-    ['scheduled', 'agendado', 'aguardando retirada'].includes(orderStatus) ||
-    getGoodsCirculationState(order) !== 'none';
+    !isFulfilledStatus &&
+    ['scheduled', 'agendado', 'aguardando retirada'].includes(orderStatus) &&
+    getGoodsCirculationState(order) !== 'completed';
   if (
     ['cancelled', 'cancelado', 'draft'].includes(orderStatus) ||
     !canInspectCancellation ||
