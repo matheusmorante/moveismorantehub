@@ -16,13 +16,12 @@ interface ProductGalleryPhotoCardProps {
   onDragEnd: () => void;
   onOpenCrop: () => void;
   onReplaceFile: (file: File) => void;
-  onRemoveBackground: () => void;
   onDelete: () => void;
 }
 
 /**
  * Interactive gallery tile displaying a product photo with drag-to-reorder,
- * status badges, and hover/tap actions (crop, replace, background removal, delete).
+ * status badges, and hover/tap actions (crop, replace, delete).
  */
 export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = ({
   url,
@@ -40,7 +39,6 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
   onDragEnd,
   onOpenCrop,
   onReplaceFile,
-  onRemoveBackground,
   onDelete,
 }) => {
   const isCover = isSimpleProduct && index === 0;
@@ -170,20 +168,6 @@ export const ProductGalleryPhotoCard: React.FC<ProductGalleryPhotoCardProps> = (
               }}
             />
           </label>
-
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemoveBackground();
-            }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white p-2 rounded-xl transition-all shadow-md hover:scale-110 active:scale-95 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            title="Remover fundo da foto (BiRefNet)"
-            aria-label={`Remover fundo da foto ${index + 1}`}
-          >
-            <i className="bi bi-eraser-fill text-xs" aria-hidden="true" />
-          </button>
 
           <button
             type="button"

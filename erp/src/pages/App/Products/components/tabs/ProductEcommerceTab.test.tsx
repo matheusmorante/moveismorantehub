@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductEcommerceTab from './ProductEcommerceTab';
 import { uploadOptimizedProductImage } from './images/productImageUpload';
-import { createBackgroundRemovedPngFile } from '@/pages/utils/images/backgroundRemoval';
 
 vi.mock('./images/SquareImageCropper', () => ({
   SquareImageCropper: ({ imageUrl, onConfirm }: any) => (
@@ -24,17 +23,10 @@ vi.mock('./images/productImageUpload', () => ({
   uploadOptimizedProductImage: vi.fn(),
 }));
 
-vi.mock('@/pages/utils/images/backgroundRemoval', () => ({
-  createBackgroundRemovedPngFile: vi.fn(),
-}));
-
 describe('ProductEcommerceTab image limits', () => {
   afterEach(() => cleanup());
   beforeEach(() => {
     vi.mocked(uploadOptimizedProductImage).mockResolvedValue('photo-1-cropped.webp');
-    vi.mocked(createBackgroundRemovedPngFile).mockResolvedValue(
-      new File(['png'], 'produto-1-sem-fundo.png', { type: 'image/png' })
-    );
   });
 
   const renderTab = (variationCount: number, images: string[] = []) =>
@@ -188,52 +180,11 @@ describe('ProductEcommerceTab image limits', () => {
     });
   });
 
-  it('exibe botão de remover fundo no card e substitui a foto usando BiRefNet', async () => {
-    let resolveRemoval!: (file: File) => void;
-    vi.mocked(createBackgroundRemovedPngFile).mockImplementation(
-      () => new Promise<File>((resolve) => { resolveRemoval = resolve; })
-    );
-    vi.mocked(uploadOptimizedProductImage).mockResolvedValue('photo-1-sem-fundo.png');
+  it('não exibe botão de remover fundo nos cards da galeria do produto', () => {
+    renderTab(1, ['photo-1.jpg', 'photo-2.jpg']);
 
-    let state = {
-      images: ['photo-1.jpg', 'photo-2.jpg'],
-      variations: [
-        { id: 'v1', name: 'Var 1', images: ['photo-1.jpg', 'other.jpg'] },
-        { id: 'v2', name: 'Var 2', images: ['photo-2.jpg'] },
-      ],
-    };
-    const setFormData = vi.fn((updater) => {
-      state = typeof updater === 'function' ? updater(state) : updater;
-    });
-    const onImagesSaved = vi.fn();
-
-    render(
-      <ProductEcommerceTab
-        formData={state as any}
-        setFormData={setFormData}
-        handleFileChange={vi.fn()}
-        removePhoto={vi.fn()}
-        onImagesSaved={onImagesSaved}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Abrir coleção Todos/ }));
-    const removeBgBtn = screen.getByLabelText('Remover fundo da foto 1');
-    expect(removeBgBtn.getAttribute('title')).toBe('Remover fundo da foto (BiRefNet)');
-    fireEvent.click(removeBgBtn);
-
-    expect(await screen.findByRole('status', { name: 'Removendo fundo da foto 1' })).toBeTruthy();
-    expect(createBackgroundRemovedPngFile).toHaveBeenCalledWith('photo-1.jpg', 'produto-1');
-
-    resolveRemoval(new File(['png'], 'produto-1-sem-fundo.png', { type: 'image/png' }));
-
-    await vi.waitFor(() => {
-      expect(state.images).toEqual(['photo-1-sem-fundo.png', 'photo-2.jpg']);
-      expect(state.variations[0].images).toEqual(['photo-1-sem-fundo.png', 'other.jpg']);
-      expect(state.variations[1].images).toEqual(['photo-2.jpg']);
-      expect(onImagesSaved).toHaveBeenCalledOnce();
-      expect(screen.queryByRole('status', { name: 'Removendo fundo da foto 1' })).toBeNull();
-    });
+    expect(screen.queryByLabelText(/Remover fundo/i)).toBeNull();
+    expect(screen.queryByTitle(/Remover fundo/i)).toBeNull();
   });
 
   it('exibe coleções (Todos + variações) para produto com várias variações, mostra fotos compartilhadas e card Voltar', () => {

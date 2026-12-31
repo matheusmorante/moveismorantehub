@@ -1,5 +1,4 @@
 import { imageAlphaContentBounds } from '../imageContentBounds';
-import { loadHtmlImage } from '../imageHtmlLoader';
 import { hasTransparentBackground } from './backgroundRemovalPostProcess';
 import {
   createAbortError,
@@ -135,32 +134,4 @@ export async function removeImageBackground(
     analysis.width = 0;
     analysis.height = 0;
   }
-}
-
-/**
- * Loads a product photo URL, removes its background, and encodes a centered transparent PNG File.
- */
-export async function createBackgroundRemovedPngFile(imageUrl: string, fileName: string): Promise<File> {
-  const image = await loadHtmlImage(imageUrl, {
-    timeoutMs: 8_000,
-    corsMode: 'http-and-https',
-    errorMessage: 'Não foi possível carregar a foto para remover o fundo.',
-  });
-  let result: BackgroundRemovalResult;
-  try {
-    result = await removeImageBackground(image, image.naturalWidth, image.naturalHeight);
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('A ferramenta')) throw error;
-    throw new Error('Não foi possível carregar ou executar a remoção de fundo. Tente novamente.', { cause: error });
-  }
-  if (result.alreadyTransparent) throw new Error('Esta foto já tem o fundo transparente.');
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    result.canvas.toBlob(
-      (value) => (value ? resolve(value) : reject(new Error('Não foi possível gerar o PNG transparente.'))),
-      'image/png',
-    );
-  });
-  const baseName = fileName.replace(/\.[^.]+$/, '') || 'produto';
-  return new File([blob], `${baseName}-sem-fundo.png`, { type: 'image/png' });
 }
