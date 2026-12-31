@@ -13,6 +13,7 @@ import {
   FURNITURE_BACK_BOARD_COLOR,
 } from './florencaModels';
 import { resolveSceneDoorLimits } from './doorCollision';
+import { RODRIGO } from './personModel';
 import { addOpeningModel } from './openingModels';
 import { openingDefaults } from './openingCatalog';
 import { createMaterialTexture } from './textures';
@@ -52,7 +53,7 @@ function createSurfaceMaterial(
   const texture = createMaterialTexture(option, width, height, uv);
   return new THREE.MeshStandardMaterial({
     color: texture ? 0xffffff : option.color,
-    map: texture ?? undefined,
+    map: texture ?? null,
     roughness: option.roughness,
   });
 }
@@ -473,6 +474,23 @@ export function furnishing(parent: THREE.Object3D, item: Item, fullHeight = true
     case 'rug':
       part(0xd9cfc1, w, 0.014, d, 0, 0, 0, 0.004, 0.96).castShadow = false;
       break;
+    case 'person': {
+      // Silhueta provisória. Mantém seleção e obstáculos até o GLB estar pronto.
+      const scale = (item.h ?? RODRIGO.height) / RODRIGO.height;
+      const figure = new THREE.Group();
+      figure.scale.setScalar(scale);
+      group.add(figure);
+      const block = box.bind(null, figure);
+      for (const side of [-1, 1]) {
+        block(0x232d40, 0.16, 0.99, 0.23, side * 0.1, 0, 0, 0.06);
+        block(0xc28a70, 0.105, 0.61, 0.13, side * 0.246, 0.8, 0.04, 0.048);
+      }
+      block(0x191c25, 0.43, 0.57, 0.25, 0, 0.95, 0, 0.09);
+      block(0xc28a70, 0.17, 0.26, 0.19, 0, 1.5, 0, 0.075);
+      block(0x56382a, 0.36, 0.025, 0.34, 0, 1.73, 0, 0.01);
+      block(0x56382a, 0.18, RODRIGO.heightWithHat - 1.74, 0.22, 0, 1.74, 0, 0.038);
+      break;
+    }
     case 'plant': {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.33, w * 0.23, 0.4, 20),
         new THREE.MeshStandardMaterial({ color: ivory }));

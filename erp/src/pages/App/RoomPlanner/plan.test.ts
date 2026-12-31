@@ -6,7 +6,7 @@ import {
   isAerialFlorencaModel, parseFlorencaModelId,
 } from './florencaCatalog';
 import {
-  applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, stepVrPosition,
+  applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, findVrDoorTarget, stepVrPosition,
   VR_MAX_PITCH, VR_SPRINT_SPEED, VR_WALK_SPEED,
 } from './vrNavigation';
 import { FLOOR_MATERIALS, FLOOR_TOPICS, WALL_MATERIALS, WALL_TOPICS } from './materials';
@@ -178,9 +178,20 @@ describe('Plantas e ambientes', () => {
     expect(sharedSeg.negTarget).toEqual({ shapeId: 'b', side: 3 });
   });
 
+  it('preserva Rodrigo na planta com a estatura sem chapéu, escala uniforme e rotação', () => {
+    const figure = createItem('person', { x: 1, y: 2 }, 'pessoa', 90);
+    expect(figure).toMatchObject({ modelId: 'person:rodrigo-morante', h: 1.8, rotation: 90 });
+    expect(furniture[figure.kind]).toEqual(['Rodrigo Morante', figure.w, figure.d, 'Pessoas']);
+    const half = createItem('person', { x: 3, y: 3 }, 'escala', 0, { h: 0.9 });
+    expect(half.w).toBeCloseTo(figure.w / 2);
+    expect(half.d).toBeCloseTo(figure.d / 2);
+    const saved = planSchema.parse({ version: 1, name: 'Pessoas', shapes: [figure] });
+    expect(saved.shapes[0]).toEqual(figure);
+  });
+
   it('cobre biblioteca expandida de móveis e converte produtos do ERP com medidas reais', () => {
-    expect(furnitureKinds.length).toBe(41);
-    expect(kinds.length).toBe(43);
+    expect(furnitureKinds.length).toBe(42);
+    expect(kinds.length).toBe(44);
     for (const kind of kinds) {
       if (isStructuralKind(kind)) expect(furniture[kind][3]).toBe('Estrutura');
       else expect(furnitureCategories).toContain(furniture[kind][3]);
@@ -471,5 +482,79 @@ describe('Plantas e ambientes', () => {
     expect(spawn.x).toBeLessThan(room.x + room.w);
     expect(spawn.y).toBeGreaterThan(room.y);
     expect(spawn.y).toBeLessThan(room.y + room.d);
+  });
+
+  it('detecta móvel Florença ou porta próxima e mirada no RV para o tooltip da tecla F', () => {
+    const balcao: Shape = {
+      ...createItem('cabinet', { x: 2, y: 0.45 }, 'balcao-1'),
+      w: 1.2,
+      d: 0.53,
+      h: 0.9,
+      elevation: 0,
+      modelId: buildFlorencaModelId('balcao-pia-120', 'canary'),
+      label: 'Balcão Pia 1,20m',
+    };
+    const aereo: Shape = {
+      ...createItem('cabinet', { x: 2, y: 0.34 }, 'aereo-1'),
+      w: 1.2,
+      d: 0.32,
+      h: 0.61,
+      elevation: 1.59,
+      modelId: buildFlorencaModelId('aereo-120', 'canary'),
+      label: 'Aéreo 1,20m',
+    };
+    const sofa = createItem('sofa', { x: 3.5, y: 0.8 }, 'sofa-1');
+    const scene: Shape[] = [room, neighbor, door, balcao, aereo, sofa];
+
+    // Próximo (1,4 m na frente) olhando reto/levemente para baixo -> seleciona o balcão
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, 0, -0.5, 1.65, scene)).toMatchObject({
+      id: 'balcao-1',
+      kind: 'furniture',
+      label: 'Balcão Pia 1,20m',
+    });
+
+    // Olhando para cima no mesmo ponto -> seleciona o aéreo acima do balcão
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, 0, 0.22, 1.65, scene)).toMatchObject({
+      id: 'aereo-1',
+      kind: 'furniture',
+      label: 'Aéreo 1,20m',
+    });
+
+    // Perto do móvel, mas olhando para o chão / vão entre móveis (mira fora do alvo) -> sem tooltip
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, 0, -0.05, 1.65, scene)).toBeNull();
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, 0.55, -0.5, 1.65, scene)).toBeNull();
+
+    // Olhando para o lado oposto (costas para o móvel) -> sem tooltip
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, Math.PI, 0, 1.65, scene)).toBeNull();
+
+    // Longe demais (> 2,0 m) -> sem tooltip
+    expect(findVrDoorTarget({ x: 2, y: 3.6 }, 0, -0.2, 1.65, scene)).toBeNull();
+
+    // Móvel comum sem portas articuláveis -> sem tooltip
+    expect(findVrDoorTarget({ x: 3.5, y: 1.9 }, 0, -0.4, 1.65, [room, sofa])).toBeNull();
+
+    // Porta arquitetônica próxima (x=5, y=1.5), jogador em x=3.9 olhando para +X (yaw = -PI/2)
+    expect(findVrDoorTarget({ x: 3.9, y: 1.5 }, -Math.PI / 2, 0, 1.65, scene)).toMatchObject({
+      id: door.id,
+      kind: 'door',
+      label: expect.stringMatching(/^Porta · /),
+    });
+
+    // Camada de móveis oculta ignora móveis Florença, mas mantém portas arquitetônicas
+    expect(findVrDoorTarget({ x: 2, y: 1.85 }, 0, -0.5, 1.65, scene, { includeFurniture: false })).toBeNull();
+    expect(findVrDoorTarget({ x: 3.9, y: 1.5 }, -Math.PI / 2, 0, 1.65, scene, { includeFurniture: false })).toMatchObject({
+      id: door.id,
+      kind: 'door',
+    });
+
+    // Móvel atrás da parede fechada entre os ambientes (x=5, y=3.2) -> bloqueado pela parede
+    const behindWall: Shape = {
+      ...balcao,
+      id: 'balcao-vizinho',
+      x: 5.55,
+      y: 3.2,
+      rotation: 90,
+    };
+    expect(findVrDoorTarget({ x: 4.3, y: 3.2 }, -Math.PI / 2, -0.35, 1.65, [room, neighbor, door, behindWall])).toBeNull();
   });
 });

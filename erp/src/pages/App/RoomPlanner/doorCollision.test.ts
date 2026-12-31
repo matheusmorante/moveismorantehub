@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
-import { measureMinObbGap, stepSpringDoor } from './doorCollision';
+import { measureMinObbGap, resolveSceneDoorLimits, stepSpringDoor } from './doorCollision';
 import { buildFlorencaModelId, FLORENCA_MODULES } from './florencaCatalog';
 import { disposeFlorencaFinishes } from './florencaFinishes';
 import { setFlorencaOpenFactor, type FlorencaArticulation } from './florencaModels';
 import { buildModel } from './model';
+import { openingModels } from './openingCatalog';
 import { setOpeningOpenFactor, type OpeningArticulation } from './openingModels';
 import { attach, createItem, createOpening, edges, planSchema, type Room, type Shape } from './plan';
 
@@ -83,7 +84,29 @@ describe('Animação suave, estado persistente e anti-colisão 3D de portas', ()
     expect(built.constrainedDoors['b80-1']).toBeUndefined();
   });
 
-  it('limita abertura de portas do ambiente (single e barn) para não encostar em sofá ou parede próxima', () => {
+  it.each(openingModels.door)('abre $name sem raspar nos batentes, no piso ou na outra folha', ({ id }) => {
+    const door = attach(edges([room]), { x: 2.5, y: 0 }, createOpening('door', 'porta', id), 0.3)!;
+    const built = buildModel([room, door], true, true);
+    expect(built.constrainedDoors[door.id]).toBeUndefined();
+    const root = built.openingRoots.get(door.id)!;
+    const frame = root.getObjectByName(id)!;
+    const jambs = frame.children.filter((node): node is THREE.Mesh => node instanceof THREE.Mesh);
+    const leaves = frame.children.filter(node => node instanceof THREE.Group)
+      .map(node => node.children.filter((mesh): mesh is THREE.Mesh => mesh instanceof THREE.Mesh));
+    let frameGap = Infinity;
+    let leafGap = Infinity;
+    for (let i = 0; i <= 90; i++) {
+      setOpeningOpenFactor(root, i / 90);
+      root.updateMatrixWorld(true);
+      for (const leaf of leaves) frameGap = Math.min(frameGap, measureMinObbGap(leaf, jambs));
+      if (leaves.length > 1) leafGap = Math.min(leafGap, measureMinObbGap(leaves[0], leaves[1]));
+    }
+    expect(frameGap).toBeGreaterThan(0.0005);
+    // Na camarão, o eixo da dobradiça é comum às duas quinas das folhas.
+    expect(leafGap).toBeGreaterThan(id === 'fold' ? -1e-6 : 0.0005);
+  });
+
+  it('limita a abertura de uma porta do ambiente para não encostar no sofá', () => {
     const lines = edges([room]);
     const door = attach(lines, { x: 2.5, y: 0 }, createOpening('door', 'porta-sala', 'single'), 0.3)!;
     // Sofá colocado 45 cm atrás da parede Norte (porta tem 80 cm de largura -> pararia antes de bater no sofá!).
@@ -141,6 +164,80 @@ describe('Animação suave, estado persistente e anti-colisão 3D de portas', ()
         const size = inter.isEmpty() ? new THREE.Vector3() : inter.getSize(new THREE.Vector3());
         expect(Math.min(size.x, size.y, size.z)).toBeLessThan(0.002);
       }
+    }
+  });
+
+  it('mantém as folhas da camarão unidas quando só uma delas encontra um obstáculo', () => {
+    const door = attach(edges([room]), { x: 2.5, y: 0 }, createOpening('door', 'camarao', 'fold'), 0.3)!;
+    const pillar = createItem('pillar', { x: 2.29, y: 0.28 }, 'pilar', 0, { w: 0.11, d: 0.11 });
+    const scene = buildModel([room, door, pillar], true, true);
+    const root = scene.openingRoots.get(door.id)!;
+    const [left, right] = root.userData.openingArticulations as OpeningArticulation[];
+    expect(left.safeFactor).toBeGreaterThan(0);
+    expect(left.safeFactor).toBeLessThan(1);
+    expect(right.safeFactor).toBe(left.safeFactor);
+    const pin = (art: OpeningArticulation, side: number) => {
+      const panel = art.target.children[0] as THREE.Mesh<THREE.BoxGeometry>;
+      return panel.localToWorld(new THREE.Vector3(side * panel.geometry.parameters.width / 2, 0, -0.02));
+    };
+    for (let i = 0; i <= 30; i++) {
+      setOpeningOpenFactor(root, i / 30);
+      expect(pin(left, 1).distanceTo(pin(right, -1))).toBeLessThan(1e-5);
+    }
+  });
+
+  it('reserva as posições intermediárias para duas folhas que se cruzam em tempos diferentes', () => {
+    const model = new THREE.Group();
+    const roots = new Map<string, THREE.Group>();
+    function track(id: string, x: number, z: number, dx: number, dz: number) {
+      const root = new THREE.Group();
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.9, 0.035));
+      root.add(panel);
+      model.add(root);
+      roots.set(id, root);
+      const art: OpeningArticulation = {
+        target: panel, apply: t => { panel.position.set(x + dx * t, 1, z + dz * t); },
+      };
+      root.userData.openingArticulations = [art];
+      return { panel, art };
+    }
+    const a = track('a', -0.35, 0, 1, 0);
+    const b = track('b', 0, -0.55, 0, 1);
+    const params = { model, openingRoots: roots, florencaRoots: new Map(), wallGroups: [] };
+    expect(resolveSceneDoorLimits(params)).toEqual({ b: true });
+    expect(b.art.safeFactor).toBeGreaterThan(0.48);
+    expect(b.art.safeFactor).toBeLessThan(0.55);
+    for (let i = 0; i <= 40; i++) {
+      setOpeningOpenFactor(roots.get('a')!, i / 40);
+      setOpeningOpenFactor(roots.get('b')!, 1);
+      model.updateMatrixWorld(true);
+      expect(measureMinObbGap([a.panel], [b.panel])).toBeGreaterThan(0.006);
+    }
+    model.remove(roots.get('a')!);
+    roots.delete('a');
+    expect(resolveSceneDoorLimits(params)).toEqual({});
+    expect(b.art.safeFactor).toBeUndefined();
+  });
+
+  it('mantém folga se o obstáculo está quase no fim do curso, mesmo após a volta', () => {
+    const root = new THREE.Group();
+    const model = new THREE.Group();
+    const moving = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05));
+    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05));
+    stop.position.set(0, 1, 1.054);
+    const art: OpeningArticulation = {
+      target: moving, apply: t => { moving.position.set(0, 1, t); },
+    };
+    root.userData.openingArticulations = [art];
+    root.add(moving);
+    model.add(root, stop);
+    const openingRoots = new Map([['fim', root]]);
+    expect(resolveSceneDoorLimits({ model, openingRoots, florencaRoots: new Map(), wallGroups: [] })).toEqual({ fim: true });
+    expect(art.safeFactor).toBeCloseTo(0.996, 3);
+    for (const t of [0, 0.5, 1, 0.75, 0, 1]) {
+      setOpeningOpenFactor(root, t);
+      model.updateMatrixWorld(true);
+      expect(measureMinObbGap([moving], [stop])).toBeGreaterThanOrEqual(0.00799);
     }
   });
 

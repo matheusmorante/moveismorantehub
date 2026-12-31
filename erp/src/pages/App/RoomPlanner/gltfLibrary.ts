@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { resolveLocalFurnitureUrl } from './localFurnitureCatalog';
+import { RODRIGO } from './personModel';
 import { computeExternalModelFit, parsePolyHavenAssetId, resolvePolyHavenUrl } from './polyHavenCatalog';
 
 type PolyHavenFilesPayload = {
@@ -73,7 +74,7 @@ export function loadExternalModelTemplate(modelId: string): Promise<THREE.Group 
   if (existing) return existing;
 
   const baseUrl = import.meta.env?.BASE_URL || '/';
-  const localUrl = resolveLocalFurnitureUrl(modelId, baseUrl);
+  const localUrl = modelId === RODRIGO.id ? baseUrl + RODRIGO.asset : resolveLocalFurnitureUrl(modelId, baseUrl);
   let promise: Promise<THREE.Group | null>;
 
   if (localUrl) {
@@ -94,7 +95,7 @@ export function loadExternalModelTemplate(modelId: string): Promise<THREE.Group 
 
 export function instantiateExternalModel(
   template: THREE.Group,
-  target: { w: number; d: number; h?: number },
+  target: { w: number; d: number; h?: number; modelId?: string; elevation?: number },
 ): THREE.Group {
   const instance = template.clone(true);
   instance.traverse(node => {
@@ -105,10 +106,18 @@ export function instantiateExternalModel(
     }
   });
   const box = new THREE.Box3().setFromObject(instance);
-  const fit = computeExternalModelFit(box.min, box.max, target);
-  if (fit) {
-    instance.scale.set(...fit.scale);
-    instance.position.set(...fit.position);
+  // O chapéu acrescenta altura. Escalar a caixa até 1,80 m encurtaria o corpo.
+  if (target.modelId === RODRIGO.id) {
+    const scale = (target.h ?? RODRIGO.height) / RODRIGO.height;
+    const center = box.getCenter(new THREE.Vector3());
+    instance.scale.setScalar(scale);
+    instance.position.set(-center.x * scale, (target.elevation ?? 0) - box.min.y * scale, -center.z * scale);
+  } else {
+    const fit = computeExternalModelFit(box.min, box.max, target);
+    if (fit) {
+      instance.scale.set(...fit.scale);
+      instance.position.set(...fit.position);
+    }
   }
 
   const wrapper = new THREE.Group();

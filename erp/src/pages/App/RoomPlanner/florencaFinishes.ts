@@ -17,33 +17,39 @@ export function florencaReflections() {
   const heights = Array.from({ length: height }, (_, y) =>
     Math.tan(((y + 0.5) / height - 0.5) * Math.PI));
 
-  // Panorama linear HDR. Luz lateral, duas folhas de janela separadas por
-  // um montante e uma faixa mais quente se repetem nas quatro orientações.
+  // Panorama linear HDR calibrado para laca Off-White: interior com contraste real
+  // (sem inundar a irradiância difusa e branquear a porta) + duas folhas amplas de
+  // janela clara e silhuetas suaves de ambiente refletidas nitidamente no verniz.
   for (let x = 0; x < width; x++) {
     const angle = (((x + 0.5) / (width / 4) + 0.5) % 1 - 0.5) * Math.PI / 2;
     const u = Math.tan(angle);
     const depth = 1 / Math.cos(angle);
     const strip = (center: number, radius: number, fade: number) =>
       1 - smooth(Math.abs(u - center), radius, radius + fade);
-    const sky = 26 * strip(0.14, 0.043, 0.012) + 21 * strip(0.279, 0.039, 0.012);
-    const edge = 7 * strip(-0.48, 0.033, 0.025) + 6 * strip(0.64, 0.044, 0.035);
-    const bounce = 0.75 * strip(0.22, 0.1, 0.22) + 0.32 * strip(-0.46, 0.1, 0.26);
-    const daylight = strip(-0.26, 0.17, 0.38);
+    // Janela dupla bem marcada (aparece como faixa vertical clara atravessando as portas)
+    const sky = 5.4 * strip(0.11, 0.088, 0.014) + 4.8 * strip(0.32, 0.084, 0.014);
+    // Entrada secundária de luz suave + contraste de ambiente interno (silhueta de mobília)
+    const edge = 1.9 * strip(-0.58, 0.055, 0.025) + 1.6 * strip(0.72, 0.06, 0.03);
+    const bounce = 0.24 * strip(0.22, 0.14, 0.25) + 0.14 * strip(-0.24, 0.16, 0.24);
+    const roomObjects = 0.12 * strip(-0.18, 0.055, 0.025)
+      + 0.11 * strip(-0.34, 0.045, 0.022)
+      + 0.09 * strip(-0.46, 0.035, 0.02);
+    const daylight = strip(-0.22, 0.22, 0.34);
     for (let y = 0; y < height; y++) {
       const v = heights[y] * depth;
-      const windowLight = smooth(v, -0.34, -0.315) * (1 - smooth(v, 0.34, 0.375));
-      const ambient = 0.04 + 0.11 * smooth(v, -0.86, 0.64) + 0.18 * smooth(v, 0.57, 1.8);
-      const light = sky * windowLight * (0.13 + 0.87 * smooth(Math.abs(v + 0.215), 0.015, 0.022));
-      const warm = edge * smooth(v, -0.45, -0.07) * (1 - smooth(v, 0.52, 1.05));
-      // Abaixo do horizonte aparece a luz difusa do vão e do piso. A
-      // sombra oblíqua do caixilho acompanha o observador no verniz.
-      const floor = daylight * smooth(-v, 0.15, 0.44) * (1 - smooth(-v, 0.85, 1.7))
-        * (1.4 + 1.7 * smooth(v - u * 0.8, -0.37, -0.34));
-      const fill = ambient + bounce * (1 - smooth(Math.abs(v), 0.26, 1.65));
+      const windowLight = smooth(v, -0.58, -0.53) * (1 - smooth(v, 0.44, 0.49));
+      const ambient = 0.045 + 0.065 * smooth(v, -0.78, 0.55) + 0.08 * smooth(v, 0.52, 1.75);
+      const mullion = 0.12 + 0.88 * smooth(Math.abs(v + 0.12), 0.014, 0.022);
+      const light = sky * windowLight * mullion;
+      const warm = edge * smooth(v, -0.52, -0.1) * (1 - smooth(v, 0.52, 1.02));
+      const floor = daylight * smooth(-v, 0.14, 0.44) * (1 - smooth(-v, 0.9, 1.75))
+        * (0.32 + 0.45 * smooth(v - u * 0.65, -0.36, -0.31));
+      const interiorShade = roomObjects * smooth(-v, -0.22, 0.12) * (1 - smooth(-v, 0.58, 0.92));
+      const fill = Math.max(0.015, ambient + bounce * (1 - smooth(Math.abs(v), 0.28, 1.65)) - interiorShade);
       const offset = 4 * (y * width + x);
-      data[offset] = half(fill * 0.86 + light * 0.75 + warm + floor * 0.38);
-      data[offset + 1] = half(fill + light + warm * 0.89 + floor * 0.78);
-      data[offset + 2] = half(fill * 1.12 + light * 1.18 + warm * 0.74 + floor);
+      data[offset] = half(fill * 1.04 + light * 1.02 + warm * 1.04 + floor * 1.02);
+      data[offset + 1] = half(fill * 0.98 + light * 0.99 + warm * 0.97 + floor * 0.95);
+      data[offset + 2] = half(fill * 0.90 + light * 0.93 + warm * 0.88 + floor * 0.85);
       data[offset + 3] = half(1);
     }
   }
@@ -151,7 +157,7 @@ function woodImage(palette: FlorencaFinishSpec) {
 export function mapFlorencaWood(
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>,
   pivot?: THREE.Vector3,
-  frame?: 'rail' | 'stile',
+  _frame?: 'rail' | 'stile',
 ) {
   const { geometry, material, position } = mesh;
   const woodMat = (Array.isArray(material) ? material : [material]).find(
@@ -163,7 +169,6 @@ export function mapFlorencaWood(
   const normals = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
   const colors = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-  const angelin = woodMat.map?.userData.finish === 'angelin';
   // Amostrar a chapa com a folha fechada. O recorte acompanha a dobradiça
   // durante a abertura, sem duplicar o padrão nas folhas de mesmo tamanho.
   const origin = position.clone();
@@ -177,18 +182,9 @@ export function mapFlorencaWood(
       ? Math.floor(i * 3 / vertices.count)
       : Math.abs(normals.getY(i)) > 0.7 ? 1 : Math.abs(normals.getX(i)) > 0.7 ? 0 : 2;
     uv.setXY(i, axis === 0 ? z : x, axis === 1 ? z : y);
-
-    // O tampo recebe mais luz do céu que a fita vertical. Compensar em
-    // espaço linear seguindo a normal mantém a transição suave no raio.
-    const up = Math.max(0, normals.getY(i)) ** 2;
-    const depth = THREE.MathUtils.clamp(z / 0.53 + 0.5, 0, 1);
-    const top = angelin ? 0.26 + 0.56 * depth : 0.63 + 0.18 * depth;
-    // A travessa inferior da moldura tem a face mais escura que o montante.
-    const bottom = frame === 'rail' && vertices.getY(i) < 0.05;
-    const shade = bottom ? 0.75 : frame === 'stile' ? 0.94 : 1;
-    const light = shade * THREE.MathUtils.lerp(1, top, up);
-    const blue = 1 - (angelin ? 0.18 : 0.04) * up + (bottom ? 0.06 : 0);
-    colors.setXYZ(i, light, light, light * blue);
+    // Sem sombreamento pintado nos vértices: luz e sombra ficam exclusivamente
+    // a cargo da iluminação da cena e da camada real de sombras.
+    colors.setXYZ(i, 1, 1, 1);
   }
   geometry.setAttribute('color', colors);
 }

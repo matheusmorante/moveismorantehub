@@ -2,12 +2,22 @@ import {
   along, bounds, clamp, edges, locateOpenings, MAX_EYE_HEIGHT, MIN_EYE_HEIGHT, round, WALL,
   wallPieces, type Item, type Room, type Shape,
 } from './plan';
+import { parseFlorencaModelId } from './florencaCatalog';
+import { openingDefaults, openingModel } from './openingCatalog';
 
 export const VR_WALK_SPEED = 2.4;
 export const VR_SPRINT_SPEED = 4.2;
 export const VR_MOUSE_SENSITIVITY = 0.0022;
 export const VR_MAX_PITCH = Math.PI * 0.44;
 export const VR_PLAYER_RADIUS = 0.22;
+export const VR_INTERACT_DISTANCE = 2.0;
+
+export type VrDoorTarget = {
+  id: string;
+  kind: 'furniture' | 'door';
+  label: string;
+  distance: number;
+};
 
 export type VrEyeHeightPreset = {
   label: string;
@@ -206,4 +216,184 @@ export function computeVrSpawn(
   const yaw = Math.hypot(dx, dy) > 0.3 ? Math.atan2(-dx, -dy) : 0;
 
   return { x: round(freeSpot.x), y: round(freeSpot.y), yaw };
+}
+
+function segmentsCross(
+  ax: number, ay: number, bx: number, by: number,
+  cx: number, cy: number, dx: number, dy: number,
+) {
+  const rx = bx - ax;
+  const ry = by - ay;
+  const sx = dx - cx;
+  const sy = dy - cy;
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) < 1e-8) return false;
+  const qpx = cx - ax;
+  const qpy = cy - ay;
+  const t = (qpx * sy - qpy * sx) / denom;
+  const u = (qpx * ry - qpy * rx) / denom;
+  return t > 0.02 && t < 0.98 && u > 0.001 && u < 0.999;
+}
+
+function isBlockedByWall(
+  ax: number, ay: number, bx: number, by: number,
+  colliders: readonly VrWallCollider[],
+) {
+  for (const seg of colliders) {
+    if (segmentsCross(ax, ay, bx, by, seg.x1, seg.y1, seg.x2, seg.y2)) return true;
+  }
+  return false;
+}
+
+function rayIntersectLocalBox(
+  ox: number, oy: number, oz: number,
+  dx: number, dy: number, dz: number,
+  halfW: number, minY: number, maxY: number, halfD: number,
+): number | null {
+  let tMin = 0;
+  let tMax = Infinity;
+  const axes: readonly [number, number, number, number][] = [
+    [ox, dx, -halfW, halfW],
+    [oy, dy, minY, maxY],
+    [oz, dz, -halfD, halfD],
+  ];
+  for (const [origin, dir, lo, hi] of axes) {
+    if (Math.abs(dir) < 1e-7) {
+      if (origin < lo || origin > hi) return null;
+      continue;
+    }
+    let t1 = (lo - origin) / dir;
+    let t2 = (hi - origin) / dir;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return null;
+  }
+  return tMin >= 0 ? tMin : null;
+}
+
+type DoorCandidate = {
+  id: string;
+  kind: 'furniture' | 'door';
+  label: string;
+  cx: number;
+  cz: number;
+  angleRad: number;
+  halfW: number;
+  halfD: number;
+  minY: number;
+  maxY: number;
+  checkWalls: boolean;
+};
+
+/**
+ * Encontra o móvel articulável (Cozinha Florença) ou porta arquitetônica mais
+ * próxima na direção do olhar do jogador no modo RV para exibir o prompt `[F]`.
+ */
+export function findVrDoorTarget(
+  pos: { x: number; y: number },
+  yaw: number,
+  pitch: number,
+  eyeHeight: number,
+  shapes: Shape[],
+  options: {
+    maxDistance?: number;
+    colliders?: readonly VrWallCollider[];
+    includeFurniture?: boolean;
+  } = {},
+): VrDoorTarget | null {
+  const maxDistance = options.maxDistance ?? VR_INTERACT_DISTANCE;
+  const includeFurniture = options.includeFurniture ?? true;
+  const lines = edges(shapes);
+  const candidates: DoorCandidate[] = [];
+
+  if (includeFurniture) {
+    for (const s of shapes) {
+      if (s.type !== 'item') continue;
+      const parsed = parseFlorencaModelId(s.modelId);
+      if (!parsed) continue;
+      const h = s.h ?? parsed.module.h;
+      const minY = s.elevation ?? parsed.module.elevation;
+      candidates.push({
+        id: s.id,
+        kind: 'furniture',
+        label: s.label || parsed.module.shortName,
+        cx: s.x,
+        cz: s.y,
+        angleRad: (s.rotation * Math.PI) / 180,
+        halfW: Math.max(0.1, s.w / 2),
+        halfD: Math.max(0.1, s.d / 2),
+        minY,
+        maxY: minY + h,
+        checkWalls: true,
+      });
+    }
+  }
+
+  for (const cut of locateOpenings(shapes, lines)) {
+    if (cut.kind !== 'door') continue;
+    const defaults = openingDefaults('door', cut.variant);
+    const meta = openingModel('door', cut.variant);
+    candidates.push({
+      id: cut.id,
+      kind: 'door',
+      label: `Porta · ${meta.name}`,
+      cx: cut.x,
+      cz: cut.y,
+      angleRad: cut.angle,
+      halfW: Math.max(0.25, cut.w / 2),
+      halfD: WALL / 2 + 0.08,
+      minY: 0,
+      maxY: cut.h ?? defaults.h,
+      checkWalls: false,
+    });
+  }
+
+  if (!candidates.length) return null;
+
+  const colliders = options.colliders ?? buildVrWallColliders(shapes);
+  // Direção 3D unitária do olhar (YXZ): yaw=0 olha para -Z (eixo -Y no plano 2D).
+  const cosPitch = Math.cos(pitch);
+  const dirX = -Math.sin(yaw) * cosPitch;
+  const dirY = Math.sin(pitch);
+  const dirZ = -Math.cos(yaw) * cosPitch;
+
+  let best: { target: VrDoorTarget; distance: number } | null = null;
+
+  for (const c of candidates) {
+    const cosA = Math.cos(c.angleRad);
+    const sinA = Math.sin(c.angleRad);
+    const dx = pos.x - c.cx;
+    const dz = pos.y - c.cz;
+    // Transforma posição e direção para o espaço local do móvel/porta (rotation.y = -angleRad).
+    const lx = dx * cosA + dz * sinA;
+    const lz = -dx * sinA + dz * cosA;
+    const clx = clamp(lx, -c.halfW, c.halfW);
+    const clz = clamp(lz, -c.halfD, c.halfD);
+    const edgeDist = Math.hypot(lx - clx, lz - clz);
+    if (edgeDist > maxDistance) continue;
+
+    const dlx = dirX * cosA + dirZ * sinA;
+    const dly = dirY;
+    const dlz = -dirX * sinA + dirZ * cosA;
+    const tHit = rayIntersectLocalBox(lx, eyeHeight, lz, dlx, dly, dlz, c.halfW, c.minY, c.maxY, c.halfD);
+    if (tHit === null || tHit > maxDistance + 0.35) continue;
+
+    if (c.checkWalls) {
+      const hitLx = lx + dlx * tHit;
+      const hitLz = lz + dlz * tHit;
+      const hitWorldX = c.cx + hitLx * cosA - hitLz * sinA;
+      const hitWorldZ = c.cz + hitLx * sinA + hitLz * cosA;
+      if (isBlockedByWall(pos.x, pos.y, hitWorldX, hitWorldZ, colliders)) continue;
+    }
+
+    if (!best || tHit < best.distance) {
+      best = {
+        target: { id: c.id, kind: c.kind, label: c.label, distance: round(tHit) },
+        distance: tHit,
+      };
+    }
+  }
+
+  return best?.target ?? null;
 }

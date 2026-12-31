@@ -12,6 +12,7 @@ import {
 import { getFloorMaterial, getWallMaterial, materialSwatchStyle } from './materials';
 import { openingDefaults, openingModel, openingModels, openingVariantSchema } from './openingCatalog';
 import { OpeningThumbnail } from './OpeningGallery';
+import { personSize } from './personModel';
 import {
   defaultItemElevation, furniture, HEIGHT, isItemSnapEnabled, isStructuralKind, meters, names, round, WALL, wallSideLabel,
   type Shape, type SurfaceSelection, type WallSide,
@@ -197,9 +198,7 @@ export default function Properties({
     }
     return apply({
       ...s,
-      w: values.w!,
-      d: values.d!,
-      h: values.h,
+      ...(s.kind === 'person' ? personSize(values.h) : { w: values.w!, d: values.d!, h: values.h }),
       elevation: values.elevation,
       rotation: (values.rotation ?? 0) % 360,
     });
@@ -271,7 +270,7 @@ export default function Properties({
       </label>
     </div>}
 
-    {(s.type === 'room' || s.type === 'item' || s.type === 'wall' || s.type === 'opening') && (
+    {(s.type === 'room' || (s.type === 'item' && s.kind !== 'person') || s.type === 'wall' || s.type === 'opening') && (
       <div className="rp-row">
         <label>{s.type === 'wall' ? 'Comprimento' : 'Largura'} (m)<input inputMode="decimal" {...register('w')} /></label>
         {'d' in s && <label>Profundidade (m)<input inputMode="decimal" {...register('d')} /></label>}
@@ -294,7 +293,7 @@ export default function Properties({
 
     {s.type === 'item' && <>
       <div className="rp-row">
-        <label>Altura (m)<input placeholder="Padrão" inputMode="decimal" {...register('h')} /></label>
+        <label>{s.kind === 'person' ? 'Estatura sem chapéu (m)' : 'Altura (m)'}<input placeholder="Padrão" inputMode="decimal" {...register('h')} /></label>
         <label>Rotação (°)<input type="number" min="0" max="360" {...register('rotation', { valueAsNumber: true })} /></label>
         <button type="button" className="rp-secondary" onClick={() => {
           setValue('rotation', ((getValues('rotation') || 0) + 90) % 360);

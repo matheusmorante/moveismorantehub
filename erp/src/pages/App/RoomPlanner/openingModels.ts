@@ -35,7 +35,8 @@ export function addOpeningModel(
   const height = top - sill;
   const jamb = Math.min(0.042, cut.w * 0.065, height * 0.11);
   const width = cut.w - jamb * 2;
-  const clearH = height - jamb * (door ? 1 : 2);
+  // A folha fica 7 mm acima da soleira e 3 mm abaixo da travessa.
+  const clearH = height - (door ? jamb + 0.01 : 2 * jamb);
   const outer = new THREE.Group();
   outer.name = id;
   outer.position.y = sill;
@@ -126,45 +127,57 @@ export function addOpeningModel(
 
   // Soleira e ferragens. O trilho de correr fica por fora da parede.
   box(outer, 'trim', cut.w, 0.14, depth, 0, -0.07, 0);
+  // Rodapé de 15 mm, folga de 11 mm e meia espessura da folha de 40 mm.
+  const slidingZ = depth / 2 + 0.015 + 0.011 + 0.02;
   if (id === 'barn') {
-    box(outer, 'metal', cut.w * 2, 0.037, 0.026, -cut.w / 2, height - 0.02, depth / 2 + 0.049);
+    box(outer, 'metal', cut.w * 2, 0.037, 0.026, -cut.w / 2, height - 0.02, slidingZ + 0.012);
   }
-  const w = width / panels;
+  // A quina da chapa avança alguns milímetros antes de afastar-se do batente.
+  // Na camarão o deslocamento é a soma dos dois avanços na dobra central.
+  const cornerAdvance = (arm: number, offset: number) => Math.hypot(arm, offset) - arm;
+  const sideClearance = id === 'fold' ? 0.003 + 2 * cornerAdvance(width / 2, 0.04)
+    : id === 'pivot' ? 0.003 + cornerAdvance(width * PIVOT_OFFSET, 0.02) : 0.004;
+  const centerGap = id === 'double' || id === 'french' ? 0.006 : 0;
+  const span = width - 2 * sideClearance;
+  const w = (span - centerGap) / panels;
+  const centerY = clearH / 2 + 0.007;
   const articulations: OpeningArticulation[] = [];
   for (let i = 0; i < panels; i++) {
     const side = i === 0 ? -1 : 1;
-    const panel = leaf(0, clearH / 2, 0);
+    const panel = leaf(0, centerY, 0);
 
     // Posicionamento contínuo em torno da dobradiça / eixo / trilho (0 = fechada no batente, 1 = aberta).
     const applyPose = (f: number) => {
       const t = Math.max(0, Math.min(1, f));
       if (id === 'pivot') {
-        const pivotX = -width / 2 + w * PIVOT_OFFSET;
+        const pivotX = -span / 2 + w * PIVOT_OFFSET;
         const arm = w * (0.5 - PIVOT_OFFSET);
         const angle = -t * (Math.PI / 2);
-        panel.position.set(pivotX + arm * Math.cos(angle), clearH / 2, -arm * Math.sin(angle));
+        panel.position.set(pivotX + arm * Math.cos(angle), centerY, -arm * Math.sin(angle));
         panel.rotation.y = angle;
       } else if (id === 'fold') {
         const angle = side * t * FOLD_ANGLE;
         const halfCos = Math.cos(t * FOLD_ANGLE);
         const halfSin = Math.sin(t * FOLD_ANGLE);
+        // Pinos externos na frente e pino central no verso da chapa de 40 mm.
+        const pitch = w * halfCos + 0.04 * halfSin;
         panel.position.set(
-          -width / 2 + (i + 0.5) * w * halfCos,
-          clearH / 2,
-          w * halfSin / 2,
+          -span / 2 + (i + 0.5) * pitch,
+          centerY,
+          w * halfSin / 2 + 0.02 * (1 - halfCos),
         );
         panel.rotation.y = angle;
       } else if (id === 'barn') {
-        panel.position.set(-cut.w * t, clearH / 2, depth / 2 + 0.037);
+        panel.position.set(-cut.w * t, centerY, slidingZ);
         panel.rotation.y = 0;
       } else if (id === 'patio') {
-        const closedX = side * (width / 4);
-        const openX = -width / 4;
-        panel.position.set(i === 0 ? openX : closedX + (openX - closedX) * t, clearH / 2, side * 0.021);
+        const closedX = side * w / 2;
+        const openX = -w / 2;
+        panel.position.set(i === 0 ? openX : closedX + (openX - closedX) * t, centerY, side * 0.021);
         panel.rotation.y = 0;
       } else {
         // Portas de abrir (single, double, french, vented): dobradiça na quina externa do batente (sem sobreposição ao fechar).
-        const hingeX = side * (width / 2);
+        const hingeX = side * (span / 2);
         const hingeZ = 0.02;
         const theta = side * t * (Math.PI / 2);
         const lx = -side * (w / 2);
@@ -173,7 +186,7 @@ export function addOpeningModel(
         const sin = Math.sin(theta);
         panel.position.set(
           hingeX + lx * cos + lz * sin,
-          clearH / 2,
+          centerY,
           hingeZ - lx * sin + lz * cos,
         );
         panel.rotation.y = theta;
@@ -199,18 +212,29 @@ export function addOpeningModel(
         box(panel, 'wood', w * 0.73, clearH * 0.85, 0.05, 0, 0, 0);
       }
       if (id === 'barn') {
-        for (const edge of [-1, 1]) box(panel, 'metal', 0.035, 0.125, 0.015, edge * w * 0.38, clearH / 2 - 0.022, 0.026);
+        for (const edge of [-1, 1]) {
+          const x = edge * w * 0.38;
+          box(panel, 'metal', 0.035, 0.125, 0.015, x, clearH / 2 - 0.022, 0.034);
+          box(panel, 'metal', 0.024, 0.04, 0.007, x, clearH / 2 - 0.05, 0.0235);
+        }
       }
     }
     if ((id === 'fold' && !i) || (id === 'patio' && !i)) continue;
     const pull = id === 'pivot' || id === 'barn' || id === 'patio';
     const gripX = (id === 'fold' || id === 'patio' ? 1 : -side) * (w / 2 - Math.min(0.065, w * 0.23));
-    const gripY = Math.min(0.98, clearH / 2) - clearH / 2;
+    const gripY = Math.min(0.98, centerY) - centerY;
     const gripH = pull ? Math.min(id === 'pivot' ? 0.84 : 0.28, clearH / 2) : 0.03;
-    box(panel, 'metal', 0.032, 0.04, 0.085, gripX, gripY, 0);
+    // Na face que corre rente à parede ou ao vidro fixo o puxador é embutido.
+    const sliding = id === 'barn' || id === 'patio';
+    box(panel, 'metal', 0.032, 0.04, sliding ? 0.054 : 0.085, gripX, gripY, sliding ? 0.015 : 0);
     for (const face of [-1, 1]) {
+      if (sliding && face === -1) {
+        box(panel, 'metal', 0.028, gripH, 0.002, gripX, gripY, id === 'barn' ? -0.02 : -0.005);
+        continue;
+      }
       box(panel, 'metal', pull ? 0.024 : Math.min(w * 0.33, 0.115), gripH, 0.024, gripX, gripY, face * 0.044);
     }
   }
   parent.userData.openingArticulations = articulations;
+  parent.userData.coupledLeaves = id === 'fold';
 }

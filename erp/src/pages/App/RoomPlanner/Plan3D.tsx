@@ -11,11 +11,20 @@ import {
   along, attach, bounds, clamp, DEFAULT_ITEM_SNAP, edges, HEIGHT, isShapeLocked, isWallVisible, snapItemPosition,
   type Item, type Opening, type PlanSettings, type Shape, type SurfaceSelection, type WallTarget, type WallView,
 } from './plan';
-import { openingDefaults } from './openingCatalog';
+import { parseFlorencaModelId } from './florencaCatalog';
+import { openingDefaults, openingModel } from './openingCatalog';
 import {
-  applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, stepVrPosition,
-  type VrInputState, type VrWallCollider,
+  applyVrLook, buildVrWallColliders, clampEyeHeight, computeVrSpawn, stepVrPosition, VR_INTERACT_DISTANCE,
+  type VrDoorTarget, type VrInputState, type VrWallCollider,
 } from './vrNavigation';
+import {
+  applyLightingProfile,
+  computeSunShadowFrustum,
+  createRealisticShadowPipeline,
+  DOOR_SHADOW_UPDATE_INTERVAL_MS,
+  getShadowMapResolution,
+  type RealisticShadowPipeline,
+} from './realisticShadows';
 import VrControlsHud from './VrControlsHud';
 import ZoomBar from './ZoomBar';
 
@@ -92,6 +101,52 @@ function isTextInput(target: EventTarget | null) {
   return Boolean((target as Element | null)?.matches?.('input, textarea, select, [contenteditable]'));
 }
 
+function isVrRayOccluder(mesh: THREE.Mesh) {
+  if (mesh.userData?.collisionIgnore || mesh.userData?.florencaLedGlow) return false;
+  if (!Array.isArray(mesh.material) && (mesh.material as THREE.MeshBasicMaterial).colorWrite === false) {
+    return false;
+  }
+  return true;
+}
+
+function indexVrDoorMeshes(
+  shapes: Shape[],
+  florencaRoots: Map<string, THREE.Group>,
+  openingRoots: Map<string, THREE.Group>,
+): Map<THREE.Object3D, VrDoorTarget> {
+  const map = new Map<THREE.Object3D, VrDoorTarget>();
+  const shapesById = new Map(shapes.map(s => [s.id, s]));
+
+  for (const [itemId, root] of florencaRoots) {
+    const shape = shapesById.get(itemId);
+    const parsed = shape?.type === 'item' ? parseFlorencaModelId(shape.modelId) : null;
+    const label = (shape?.type === 'item' && shape.label) || parsed?.module.shortName || 'Móvel';
+    const arts = root.userData.florencaArticulations as { target?: THREE.Object3D }[] | undefined;
+    if (!arts?.length) continue;
+    const info: VrDoorTarget = { id: itemId, kind: 'furniture', label, distance: 0 };
+    for (const art of arts) {
+      art.target?.traverse(node => {
+        if (node instanceof THREE.Mesh) map.set(node, info);
+      });
+    }
+  }
+
+  for (const [openingId, root] of openingRoots) {
+    const shape = shapesById.get(openingId);
+    const meta = shape?.type === 'opening' ? openingModel('door', shape.variant) : openingModel('door');
+    const info: VrDoorTarget = { id: openingId, kind: 'door', label: `Porta · ${meta.name}`, distance: 0 };
+    const arts = root.userData.openingArticulations as { target?: THREE.Object3D }[] | undefined;
+    if (!arts?.length) continue;
+    for (const art of arts) {
+      art.target?.traverse(node => {
+        if (node instanceof THREE.Mesh) map.set(node, info);
+      });
+    }
+  }
+
+  return map;
+}
+
 type DragState =
   | {
       kind: 'item';
@@ -142,25 +197,36 @@ type SceneHandle = {
   renderer: THREE.WebGLRenderer;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
+  hemi: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
   fill: THREE.DirectionalLight;
   ground: THREE.Mesh;
+  shadowPipeline: RealisticShadowPipeline | null;
+  shadowPipelineFailed: boolean;
+  shadowMapSizeApplied: number;
   model: THREE.Group | null;
   walls: WallEntry[];
   pickables: THREE.Mesh[];
+  vrOccluders: THREE.Mesh[];
   florencaRoots: Map<string, THREE.Group>;
   openingRoots: Map<string, THREE.Group>;
+  vrDoorMeshes: Map<THREE.Object3D, VrDoorTarget>;
+  modelMatrixDirty: boolean;
   modelOffset: { cx: number; cy: number };
+  ensureShadowPipeline: () => void;
   fit: (shapes: Shape[], fullHeight: boolean) => void;
   draw: () => void;
+  scheduleDraw: () => void;
   zoom: (by: number) => void;
   syncVrCamera: () => void;
+  updateVrDoorTarget: () => void;
   teleportVr: (roomId?: string) => void;
   requestPointerLock: () => void;
 };
 
 export default function Plan3D({
   shapes, fullHeight, showItems, wallView, locks, selectedId, selectedSurface, selectedWallTarget,
+  shadows = false,
   vrMode = false, eyeHeight = 1.65, vrTeleport,
   openDoorIds, allDoorsOpen = false, openDoorsCount = 0, florencaCount = 0,
   onToggleDoors, onToggleAllDoors, onConstrainedDoorsChange,
@@ -174,6 +240,7 @@ export default function Plan3D({
   selectedId?: string;
   selectedSurface?: SurfaceSelection;
   selectedWallTarget?: WallTarget;
+  shadows?: boolean;
   vrMode?: boolean;
   eyeHeight?: number;
   vrTeleport?: { roomId: string; seq: number };
@@ -200,10 +267,12 @@ export default function Plan3D({
   const changeEyeHeightRef = useRef(onChangeEyeHeight);
   const shapesRef = useRef(shapes);
   const fullHeightRef = useRef(fullHeight);
+  const shadowsRef = useRef(shadows);
   const vrModeRef = useRef(vrMode);
   const eyeHeightRef = useRef(eyeHeight);
   const wallCollisionRef = useRef(true);
   const collidersRef = useRef<VrWallCollider[]>([]);
+  const vrDoorTargetRef = useRef<VrDoorTarget | null>(null);
   const vrStateRef = useRef<VrRuntime>({
     x: 0,
     y: 0,
@@ -224,6 +293,7 @@ export default function Plan3D({
   const [error, setError] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [wallCollision, setWallCollision] = useState(true);
+  const [vrDoorTarget, setVrDoorTarget] = useState<VrDoorTarget | null>(null);
 
   openDoorIdsRef.current = openDoorIds ?? {};
   allDoorsOpenRef.current = allDoorsOpen;
@@ -241,6 +311,7 @@ export default function Plan3D({
   changeEyeHeightRef.current = onChangeEyeHeight;
   shapesRef.current = shapes;
   fullHeightRef.current = effectiveFullHeight;
+  shadowsRef.current = shadows;
   vrModeRef.current = vrMode;
   eyeHeightRef.current = eyeHeight;
   wallCollisionRef.current = wallCollision;
@@ -258,16 +329,15 @@ export default function Plan3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = shadowsRef.current;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = shadowsRef.current;
     root.appendChild(canvas);
 
     const scene = new THREE.Scene();
     const studioEnv = createStudioEnvironment(renderer);
     scene.environment = studioEnv.texture;
-    scene.environmentIntensity = 0.52;
     const camera = new THREE.PerspectiveCamera(ORBIT_FOV, 1, 0.1, 200);
     const controls = new OrbitControls(camera, canvas);
     controls.maxPolarAngle = Math.PI * 0.485;
@@ -275,38 +345,98 @@ export default function Plan3D({
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.ShadowMaterial({ opacity: 0.14 }),
+      new THREE.ShadowMaterial({ opacity: 0.24 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.152;
     ground.receiveShadow = true;
+    ground.userData.aoIgnore = true;
 
     const hemi = new THREE.HemisphereLight(0xf6f8ff, 0xeadbcc, 1.35);
     const sun = new THREE.DirectionalLight(0xfff5e4, 1.9);
-    sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.normalBias = 0.005;
-    sun.shadow.bias = -0.0002;
-    sun.shadow.radius = 2.5;
     const fill = new THREE.DirectionalLight(0xdce8f8, 0.45);
+    applyLightingProfile(scene, hemi, sun, fill, ground, shadowsRef.current);
     scene.add(ground, hemi, sun, fill);
 
     let baseDistance = 12;
+    let drawRafId = 0;
+    const vrRaycaster = new THREE.Raycaster();
+    const vrCenterNdc = new THREE.Vector2(0, 0);
     const handle: SceneHandle = {
       scene,
       canvas,
       renderer,
       camera,
       controls,
+      hemi,
       sun,
       fill,
       ground,
+      shadowPipeline: null,
+      shadowPipelineFailed: false,
+      shadowMapSizeApplied: 2048,
       model: null,
       walls: [],
       pickables: [],
+      vrOccluders: [],
       florencaRoots: new Map(),
       openingRoots: new Map(),
+      vrDoorMeshes: new Map(),
+      modelMatrixDirty: true,
       modelOffset: { cx: 0, cy: 0 },
+      ensureShadowPipeline() {
+        const enabled = shadowsRef.current;
+        renderer.shadowMap.enabled = enabled;
+        applyLightingProfile(scene, hemi, sun, fill, ground, enabled);
+        if (!enabled) {
+          if (handle.shadowPipeline) {
+            handle.shadowPipeline.dispose();
+            handle.shadowPipeline = null;
+          }
+          return;
+        }
+        const targetSize = getShadowMapResolution(renderer);
+        if (handle.shadowMapSizeApplied !== targetSize) {
+          sun.shadow.mapSize.set(targetSize, targetSize);
+          sun.shadow.map?.dispose();
+          sun.shadow.map = null;
+          handle.shadowMapSizeApplied = targetSize;
+        }
+        renderer.shadowMap.needsUpdate = true;
+        if (!handle.shadowPipeline && !handle.shadowPipelineFailed && root.clientWidth > 0 && root.clientHeight > 0) {
+          try {
+            handle.shadowPipeline = createRealisticShadowPipeline(
+              renderer, scene, camera, root.clientWidth, root.clientHeight,
+            );
+          } catch (err) {
+            handle.shadowPipelineFailed = true;
+            console.warn('Falha ao iniciar oclusão de ambiente GTAO; mantendo shadow map direto.', err);
+          }
+        }
+      },
+      updateVrDoorTarget() {
+        let next: VrDoorTarget | null = null;
+        if (vrModeRef.current && handle.vrDoorMeshes.size > 0) {
+          camera.updateMatrixWorld();
+          if (handle.modelMatrixDirty) {
+            handle.model?.updateMatrixWorld(true);
+            handle.modelMatrixDirty = false;
+          }
+          vrRaycaster.setFromCamera(vrCenterNdc, camera);
+          const visibleOccluders = handle.vrOccluders.filter(isHierarchyVisible);
+          const hit = vrRaycaster.intersectObjects(visibleOccluders, false)[0];
+          if (hit && hit.distance <= VR_INTERACT_DISTANCE) {
+            const matched = handle.vrDoorMeshes.get(hit.object);
+            if (matched) next = { ...matched, distance: hit.distance };
+          }
+        }
+        const prev = vrDoorTargetRef.current;
+        if (prev?.id !== next?.id || prev?.label !== next?.label || prev?.kind !== next?.kind) {
+          vrDoorTargetRef.current = next;
+          setVrDoorTarget(next);
+        }
+      },
       syncVrCamera() {
         const st = vrStateRef.current;
         camera.rotation.order = 'YXZ';
@@ -316,6 +446,7 @@ export default function Plan3D({
           st.y - handle.modelOffset.cy,
         );
         camera.rotation.set(st.pitch, st.yaw, 0);
+        handle.updateVrDoorTarget();
       },
       teleportVr(roomId) {
         const spawn = computeVrSpawn(shapesRef.current, roomId);
@@ -378,12 +509,24 @@ export default function Plan3D({
             changed = true;
           }
         }
-        if (changed) renderer.shadowMap.needsUpdate = true;
-        renderer.render(scene, camera);
+        if (changed && shadowsRef.current) renderer.shadowMap.needsUpdate = true;
+        if (shadowsRef.current && handle.shadowPipeline) {
+          handle.shadowPipeline.render();
+        } else {
+          renderer.render(scene, camera);
+        }
         if (!vrModeRef.current) {
           const distance = Math.max(0.01, camera.position.distanceTo(controls.target));
           setZoom(clamp(baseDistance / distance, 0.2, 8));
         }
+      },
+      scheduleDraw() {
+        if (drawRafId) return;
+        drawRafId = requestAnimationFrame(() => {
+          drawRafId = 0;
+          if (vrModeRef.current) handle.syncVrCamera();
+          handle.draw();
+        });
       },
       zoom(by) {
         if (vrModeRef.current) return;
@@ -392,7 +535,7 @@ export default function Plan3D({
         offset.setLength(nextDistance);
         camera.position.copy(controls.target).add(offset);
         controls.update();
-        handle.draw();
+        handle.scheduleDraw();
       },
     };
     handleRef.current = handle;
@@ -516,8 +659,7 @@ export default function Plan3D({
           const next = applyVrLook(vrStateRef.current.yaw, vrStateRef.current.pitch, dx, dy);
           vrStateRef.current.yaw = next.yaw;
           vrStateRef.current.pitch = next.pitch;
-          handle.syncVrCamera();
-          handle.draw();
+          handle.scheduleDraw();
         }
         return;
       }
@@ -540,7 +682,8 @@ export default function Plan3D({
         dragging.lastShape = attached;
         dragging.group.position.set(pos.x, 0, pos.y);
         dragging.group.rotation.y = -line.angle;
-        handle.draw();
+        handle.modelMatrixDirty = true;
+        handle.scheduleDraw();
         return;
       }
 
@@ -555,7 +698,8 @@ export default function Plan3D({
       const snapped = snapItemPosition(shapesRef.current, raw, dragging.item.snap ?? DEFAULT_ITEM_SNAP);
       dragging.lastShape = { ...dragging.item, x: snapped.x, y: snapped.y };
       dragging.group.position.set(snapped.x, 0, snapped.y);
-      handle.draw();
+      handle.modelMatrixDirty = true;
+      handle.scheduleDraw();
     }
 
     function cancelDrag() {
@@ -640,8 +784,7 @@ export default function Plan3D({
       const next = applyVrLook(vrStateRef.current.yaw, vrStateRef.current.pitch, e.movementX, e.movementY);
       vrStateRef.current.yaw = next.yaw;
       vrStateRef.current.pitch = next.pitch;
-      handle.syncVrCamera();
-      handle.draw();
+      handle.scheduleDraw();
     }
 
     function onPointerLockChange() {
@@ -658,6 +801,11 @@ export default function Plan3D({
     function resize() {
       if (!root.clientWidth || !root.clientHeight) return;
       renderer.setSize(root.clientWidth, root.clientHeight);
+      if (handle.shadowPipeline) {
+        handle.shadowPipeline.setSize(root.clientWidth, root.clientHeight);
+      } else if (shadowsRef.current) {
+        handle.ensureShadowPipeline();
+      }
       if (!initialized) {
         initialized = true;
         handle.fit(shapesRef.current, fullHeightRef.current);
@@ -691,12 +839,13 @@ export default function Plan3D({
     canvas.addEventListener('dblclick', onDoubleClick);
     document.addEventListener('mousemove', onMouseMoveLocked);
     document.addEventListener('pointerlockchange', onPointerLockChange);
-    controls.addEventListener('change', handle.draw);
+    controls.addEventListener('change', handle.scheduleDraw);
     const observer = new ResizeObserver(resize);
     observer.observe(root);
     resize();
 
     return () => {
+      if (drawRafId) cancelAnimationFrame(drawRafId);
       if (document.pointerLockElement === canvas) document.exitPointerLock?.();
       observer.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -706,8 +855,10 @@ export default function Plan3D({
       canvas.removeEventListener('dblclick', onDoubleClick);
       document.removeEventListener('mousemove', onMouseMoveLocked);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
-      controls.removeEventListener('change', handle.draw);
+      controls.removeEventListener('change', handle.scheduleDraw);
       controls.dispose();
+      handle.shadowPipeline?.dispose();
+      handle.shadowPipeline = null;
       handleRef.current = null;
       scene.environment = null;
       studioEnv.dispose();
@@ -730,11 +881,16 @@ export default function Plan3D({
     const { w, d } = bounds(shapes);
     const height = effectiveFullHeight ? HEIGHT : 1.05;
     const radius = Math.max(3, Math.hypot(w, d, height));
+    const sunFrustum = computeSunShadowFrustum(w, d, height);
     handle.ground.scale.set(radius * 5, radius * 5, 1);
-    handle.sun.position.set(-radius * 0.65, radius * 1.45, radius * 0.88);
-    const extent = radius * 0.72;
+    handle.sun.position.set(...sunFrustum.position);
     Object.assign(handle.sun.shadow.camera, {
-      left: -extent, right: extent, top: extent, bottom: -extent, near: 0.1, far: radius * 4,
+      left: -sunFrustum.extent,
+      right: sunFrustum.extent,
+      top: sunFrustum.extent,
+      bottom: -sunFrustum.extent,
+      near: sunFrustum.near,
+      far: sunFrustum.far,
     });
     handle.sun.shadow.camera.updateProjectionMatrix();
     handle.fill.position.set(radius * 0.8, radius * 0.9, -radius * 0.6);
@@ -750,9 +906,13 @@ export default function Plan3D({
     handle.model = built.model;
     handle.walls = built.walls;
     handle.pickables = built.pickables;
+    handle.vrOccluders = built.pickables.filter(isVrRayOccluder);
     handle.florencaRoots = built.florencaRoots;
     handle.openingRoots = built.openingRoots;
+    handle.vrDoorMeshes = indexVrDoorMeshes(shapes, built.florencaRoots, built.openingRoots);
+    handle.modelMatrixDirty = true;
     handle.modelOffset = built.offset;
+    handle.shadowPipeline?.invalidateScene();
     onConstrainedDoorsChangeRef.current?.(built.constrainedDoors);
     for (const id of Array.from(doorMotionRef.current.keys())) {
       if (!built.florencaRoots.has(id) && !built.openingRoots.has(id)) {
@@ -774,7 +934,7 @@ export default function Plan3D({
     collidersRef.current = buildVrWallColliders(shapes);
     handle.scene.add(built.model);
     if (vrModeRef.current) handle.syncVrCamera();
-    handle.renderer.shadowMap.needsUpdate = true;
+    if (shadowsRef.current) handle.renderer.shadowMap.needsUpdate = true;
     handle.draw();
 
     let cancelled = false;
@@ -793,6 +953,9 @@ export default function Plan3D({
           }
         });
         binding.holder.add(instance);
+        handle.vrOccluders = handle.pickables.filter(isVrRayOccluder);
+        handle.modelMatrixDirty = true;
+        handle.shadowPipeline?.invalidateScene();
         // Recalcula limites anti-colisão usando a geometria GLB real carregada.
         const updatedConstrained = resolveSceneDoorLimits({
           model: built.model,
@@ -807,7 +970,7 @@ export default function Plan3D({
         for (const [openingId, root] of built.openingRoots) {
           setOpeningOpenFactor(root, doorMotionRef.current.get(openingId)?.value ?? 0);
         }
-        handle.renderer.shadowMap.needsUpdate = true;
+        if (shadowsRef.current) handle.renderer.shadowMap.needsUpdate = true;
         handle.draw();
       });
     }
@@ -824,6 +987,8 @@ export default function Plan3D({
     if (!vrMode) {
       if (document.pointerLockElement === handle.canvas) document.exitPointerLock?.();
       setPointerLocked(false);
+      vrDoorTargetRef.current = null;
+      setVrDoorTarget(null);
       vrStateRef.current.keys = {
         forward: false, backward: false, left: false, right: false, sprint: false,
       };
@@ -874,6 +1039,14 @@ export default function Plan3D({
       if (e.code === 'KeyE' || e.key.toLowerCase() === 'e') {
         e.preventDefault();
         changeEyeHeightRef.current?.(clampEyeHeight(eyeHeightRef.current + 0.05));
+        return;
+      }
+      if (e.code === 'KeyF' || e.key.toLowerCase() === 'f') {
+        const target = vrDoorTargetRef.current;
+        if (target && !e.repeat) {
+          e.preventDefault();
+          onToggleDoorsRef.current?.(target.id);
+        }
         return;
       }
       if (e.code === 'KeyO' || e.key.toLowerCase() === 'o') {
@@ -947,48 +1120,37 @@ export default function Plan3D({
     if (!handle || (!handle.florencaRoots.size && !handle.openingRoots.size)) return;
     cancelAnimationFrame(doorRafRef.current);
     let lastTime = performance.now();
+    let lastShadowRefresh = -Infinity;
 
     function step(now: number) {
-      const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
+      const dt = (now - lastTime) / 1000;
       lastTime = now;
       let animating = false;
       let changed = false;
 
-      for (const [itemId, root] of handle!.florencaRoots) {
-        const target = (allDoorsOpenRef.current || openDoorIdsRef.current[itemId]) ? 1 : 0;
-        const current = doorMotionRef.current.get(itemId) ?? { value: 0, velocity: 0 };
-        if (Math.abs(target - current.value) > 0.0012 || Math.abs(current.velocity) > 0.004) {
-          const { state: next, settled } = stepSpringDoor(current, target, dt);
-          doorMotionRef.current.set(itemId, next);
-          setFlorencaOpenFactor(root, next.value);
-          changed = true;
-          if (!settled) animating = true;
-        } else if (current.value !== target || current.velocity !== 0) {
-          doorMotionRef.current.set(itemId, { value: target, velocity: 0 });
-          setFlorencaOpenFactor(root, target);
+      function advance(id: string, root: THREE.Group, apply: (group: THREE.Group, value: number) => void) {
+        const target = (allDoorsOpenRef.current || openDoorIdsRef.current[id]) ? 1 : 0;
+        const current = doorMotionRef.current.get(id) ?? { value: 0, velocity: 0 };
+        if (current.value === target && current.velocity === 0) return;
+        const { state, settled } = stepSpringDoor(current, target, dt);
+        doorMotionRef.current.set(id, state);
+        if (state.value !== current.value) {
+          apply(root, state.value);
           changed = true;
         }
+        if (!settled) animating = true;
       }
-
-      for (const [openingId, root] of handle!.openingRoots) {
-        const target = (allDoorsOpenRef.current || openDoorIdsRef.current[openingId]) ? 1 : 0;
-        const current = doorMotionRef.current.get(openingId) ?? { value: 0, velocity: 0 };
-        if (Math.abs(target - current.value) > 0.0012 || Math.abs(current.velocity) > 0.004) {
-          const { state: next, settled } = stepSpringDoor(current, target, dt);
-          doorMotionRef.current.set(openingId, next);
-          setOpeningOpenFactor(root, next.value);
-          changed = true;
-          if (!settled) animating = true;
-        } else if (current.value !== target || current.velocity !== 0) {
-          doorMotionRef.current.set(openingId, { value: target, velocity: 0 });
-          setOpeningOpenFactor(root, target);
-          changed = true;
-        }
-      }
+      for (const [id, root] of handle!.florencaRoots) advance(id, root, setFlorencaOpenFactor);
+      for (const [id, root] of handle!.openingRoots) advance(id, root, setOpeningOpenFactor);
 
       if (changed) {
-        handle!.renderer.shadowMap.needsUpdate = true;
+        handle!.modelMatrixDirty = true;
+        if (shadowsRef.current && (!animating || now - lastShadowRefresh >= DOOR_SHADOW_UPDATE_INTERVAL_MS)) {
+          handle!.renderer.shadowMap.needsUpdate = true;
+          lastShadowRefresh = now;
+        }
         handle!.draw();
+        if (vrModeRef.current) handle!.updateVrDoorTarget();
       }
       if (animating) doorRafRef.current = requestAnimationFrame(step);
     }
@@ -999,6 +1161,13 @@ export default function Plan3D({
   useEffect(() => {
     handleRef.current?.draw();
   }, [wallView]);
+
+  useEffect(() => {
+    const handle = handleRef.current;
+    if (!handle) return;
+    handle.ensureShadowPipeline();
+    handle.draw();
+  }, [shadows]);
 
   const handleRequestLock = useCallback(() => {
     handleRef.current?.requestPointerLock();
@@ -1019,20 +1188,35 @@ export default function Plan3D({
       <strong>O navegador não conseguiu iniciar o 3D.</strong>
       Ative a aceleração gráfica em um navegador com WebGL 2. O projeto continua disponível em 2D.
     </div> : vrMode ? (
-      <VrControlsHud
-        eyeHeight={eyeHeight}
-        onChangeEyeHeight={h => onChangeEyeHeight?.(h)}
-        pointerLocked={pointerLocked}
-        wallCollision={wallCollision}
-        onToggleWallCollision={() => setWallCollision(v => !v)}
-        allDoorsOpen={allDoorsOpen}
-        openDoorsCount={openDoorsCount}
-        florencaCount={florencaCount}
-        onToggleAllDoors={onToggleAllDoors}
-        onRequestLock={handleRequestLock}
-        onResetPosition={handleResetPosition}
-        onExit={() => onExitVr?.()}
-      />
+      <>
+        {vrDoorTarget && (
+          <div className="rp-vr-interact" role="status" aria-live="polite">
+            <kbd>F</kbd>
+            <span>
+              {(() => {
+                const isOpen = Boolean(allDoorsOpen || openDoorIds?.[vrDoorTarget.id]);
+                if (vrDoorTarget.kind === 'door') return isOpen ? 'Fechar porta' : 'Abrir porta';
+                return isOpen ? 'Fechar portas' : 'Abrir portas';
+              })()}
+            </span>
+            <small>{vrDoorTarget.label}</small>
+          </div>
+        )}
+        <VrControlsHud
+          eyeHeight={eyeHeight}
+          onChangeEyeHeight={h => onChangeEyeHeight?.(h)}
+          pointerLocked={pointerLocked}
+          wallCollision={wallCollision}
+          onToggleWallCollision={() => setWallCollision(v => !v)}
+          allDoorsOpen={allDoorsOpen}
+          openDoorsCount={openDoorsCount}
+          florencaCount={florencaCount}
+          onToggleAllDoors={onToggleAllDoors}
+          onRequestLock={handleRequestLock}
+          onResetPosition={handleResetPosition}
+          onExit={() => onExitVr?.()}
+        />
+      </>
     ) : (
       <ZoomBar zoom={zoom} onZoom={by => handleRef.current?.zoom(by)}
         onFit={() => handleRef.current?.fit(shapes, fullHeight)} />

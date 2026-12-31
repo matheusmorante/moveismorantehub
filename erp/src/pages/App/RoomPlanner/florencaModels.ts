@@ -372,8 +372,7 @@ function createMaterials(palette: FlorencaFinishSpec): MaterialSet {
     woodDark: new THREE.MeshStandardMaterial({
       map: florencaWood(palette),
       vertexColors: true,
-      color: 0xc6bab1,
-      roughness: 0.72,
+      roughness: 0.51,
     }),
     backBoard: new THREE.MeshStandardMaterial({
       name: 'furniture-back-board',
@@ -392,20 +391,21 @@ function createMaterials(palette: FlorencaFinishSpec): MaterialSet {
     woodReveal: new THREE.MeshStandardMaterial({
       map: florencaWood(palette, true),
       vertexColors: true,
-      color: palette.id === 'canary' ? 0xe0d6c2 : 0xb5aaa4,
-      roughness: 0.58,
+      roughness: 0.51,
     }),
     door: new THREE.MeshPhysicalMaterial({
-      // Canary/Off-White usa laca alto brilho creme-pérola claro (#EDDFD7/#EADDD3 na foto de referência).
-      // Angelin/Cinza é cor sólida fosca sem brilho/envMap: usa albedo cheio calibrado (#c4beb9).
-      color: new THREE.Color(palette.door).multiplyScalar(palette.id === 'canary' ? 1.32 : 1),
+      // Canary/Off-White usa laca alto brilho Off-White creme-marfim (#E4D6CB/#EADFD6 na referência, sem estourar
+      // para branco sob ACES) com reflexo nítido de janela e ambiente. Angelin/Cinza é sólido fosco (#c4beb9).
+      color: new THREE.Color(palette.door),
       roughness: palette.doorRoughness,
       metalness: 0,
       clearcoat: palette.doorClearcoat,
       clearcoatRoughness: palette.doorClearcoatRoughness,
-      reflectivity: palette.id === 'canary' ? 0.94 : 0,
+      ior: palette.id === 'canary' ? 1.62 : 1.5,
+      reflectivity: palette.id === 'canary' ? 1 : 0,
+      specularIntensity: palette.id === 'canary' ? 1 : 0,
       envMap,
-      envMapIntensity: palette.id === 'canary' ? 0.28 : 0,
+      envMapIntensity: palette.id === 'canary' ? 1.35 : 0,
     }),
     foot: new THREE.MeshStandardMaterial({
       color: palette.foot,
@@ -672,7 +672,9 @@ export function setFlorencaOpenFactor(root: THREE.Object3D, factor: number) {
       const start = item.start ?? 0;
       const end = item.end ?? 1;
       const local = clamped <= start ? 0 : clamped >= end ? 1 : (clamped - start) / Math.max(0.001, end - start);
-      const eased = easeInOutCubic(local);
+      // O integrador já acelera e freia as folhas comuns. Uma segunda curva
+      // concentrava quase todo o giro nos primeiros quadros da animação.
+      const eased = start === 0 && end === 1 ? local : easeInOutCubic(local);
       const targetOpen = item.safeOpen ?? item.open;
       const val = item.closed + (targetOpen - item.closed) * eased;
       if (item.kind === 'hinge-y') item.target.rotation.y = val;
@@ -1606,7 +1608,7 @@ function addBalcaoBase(
   const bodyH = isOpenSink ? (h - footH) : (h - footH - topH); // 0.734m -> corpo de madeira 0.14..0.874m
   const bodyD = d - 0.02;
   const zFront = d / 2 - 0.009;
-  const topRevealH = 0.018; // Travessa/sombra amadeirada contínua logo abaixo da pia/tampo
+  const topRevealH = 0.018; // Travessa amadeirada contínua logo abaixo da pia/tampo
   const frontDoorH = bodyH - topRevealH - 0.002; // Alinhamento contínuo de todas as portas inferiores (0.142..0.856m)
 
   addFourFeet(g, mat, w, d, w >= 1.15);
@@ -2252,7 +2254,6 @@ function addTorreQuente(
   addPart(g, mat.woodHoriz, w - board * 2, board, boxD - 0.004, 0, midShelfY, boxZ);
   addPart(g, mat.woodHoriz, w - board * 2, board, boxD - 0.004, 0, upperBoxY, boxZ);
   addPart(g, mat.woodHoriz, w, capH, d + 0.01, 0, h - capH, 0.003, 0.0018);
-  addPart(g, mat.seam, w - 0.006, 0.005, 0.012, 0, h - capH - 0.004, zFront - 0.001);
 
   // Costas externas 3 mm da Torre Quente (Ref. 5553: 695 mm em 700 mm) —
   // 2 chapas inferiores com Perfil H + nicho forno + nicho micro-ondas + armário superior.

@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ArrowLeft, Box, Columns3, DoorOpen, Eye, EyeOff, Glasses, Grid2X2, Hand, Layers, Lock, Mouse, MousePointer2,
   Move3D, Package, PaintRoller, PanelLeftClose, PanelsTopLeft, PencilRuler, Ruler, Scan, Search,
-  Sofa, SquareDashed, StickyNote, TrendingUp, Type, Unlock, User, UtensilsCrossed, X,
+  Sofa, SquareDashed, StickyNote, Sun, TrendingUp, Type, Unlock, User, UtensilsCrossed, X,
 } from 'lucide-react';
 import { z } from 'zod';
 import {
@@ -126,6 +126,8 @@ type Props = {
   vrMode?: boolean;
   onToggleVr?: (vr: boolean) => void;
   eyeHeight?: number;
+  shadows?: boolean;
+  onToggleShadows?: () => void;
   fullHeight: boolean;
   setFullHeight: (v: boolean) => void;
   wallView: WallView;
@@ -142,7 +144,7 @@ type Props = {
 
 export default function Sidebar({
   open, close, tool, choose, openingVariant, layers, toggle, locks, toggleLock, rooms, annotations = [], three,
-  vrMode = false, onToggleVr, eyeHeight = 1.65,
+  vrMode = false, onToggleVr, eyeHeight = 1.65, shadows = false, onToggleShadows,
   fullHeight, setFullHeight, wallView, setWallView, floorBrush, onPickFloor, wallBrush,
   onPickWallMaterial, activeProductId, onPickProduct, onSelectShape, onSelectSurface,
 }: Props) {
@@ -385,7 +387,7 @@ export default function Sidebar({
                             key={kind}
                             type="button"
                             className="rp-model-card rp-basic-card"
-                            title={`${name} (${meters(w)} × ${meters(d)} m)`}
+                            title={kind === 'person' ? `${name} · 1,80 m sem chapéu` : `${name} (${meters(w)} × ${meters(d)} m)`}
                             aria-label={name}
                             aria-pressed={tool === kind}
                             onClick={() => choose(kind)}
@@ -394,7 +396,7 @@ export default function Sidebar({
                               <FurnitureFrontPreview kind={kind} />
                             </span>
                             <strong>{name}</strong>
-                            <small>{meters(w)} × {meters(d)} m</small>
+                            <small>{kind === 'person' ? 'Estatura de 1,80 m' : `${meters(w)} × ${meters(d)} m`}</small>
                           </button>
                         );
                       })}
@@ -876,6 +878,18 @@ export default function Sidebar({
                 >
                   <Sofa />Móveis{layers.items ? <Eye /> : <EyeOff />}
                 </button>
+                {onToggleShadows && (
+                  <button
+                    type="button"
+                    className="rp-layer"
+                    onClick={onToggleShadows}
+                    aria-pressed={shadows}
+                    aria-label="Sombras realistas"
+                    title="Ativa sombras projetadas em alta resolução e oclusão de ambiente em tempo real (GTAO)"
+                  >
+                    <Sun />Sombras realistas{shadows ? <Eye /> : <EyeOff />}
+                  </button>
+                )}
               </section>
             )}
           </div>

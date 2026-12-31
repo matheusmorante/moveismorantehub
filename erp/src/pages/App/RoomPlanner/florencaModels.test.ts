@@ -60,10 +60,23 @@ describe('Acabamentos da cozinha Florença', () => {
       expect(satin.metalness).toBe(0);
       expect(satin.clearcoat).toBe(0);
       expect(satin.reflectivity).toBe(0);
+      expect(satin.specularIntensity).toBe(0);
       expect(satin.envMapIntensity).toBe(0);
       expect(satin.roughness).toBeGreaterThanOrEqual(0.9);
       expect(FLORENCA_FINISHES.angelin.doorHex).toBe('#c4beb9');
       expect(satin.color.getHex()).toBe(0xc4beb9);
+      expect(FLORENCA_FINISHES.canary.doorHex).toBe('#e4d6cb');
+      expect(lacquer.color.getHex()).toBe(FLORENCA_FINISHES.canary.door);
+      expect(lacquer.color.r).toBeLessThanOrEqual(1);
+      expect(lacquer.color.r).toBeGreaterThan(lacquer.color.g);
+      expect(lacquer.color.g).toBeGreaterThan(lacquer.color.b);
+      expect(lacquer.clearcoat).toBe(1);
+      expect(lacquer.clearcoatRoughness).toBeLessThanOrEqual(0.02);
+      expect(lacquer.roughness).toBeLessThanOrEqual(0.06);
+      expect(lacquer.reflectivity).toBe(1);
+      expect(lacquer.specularIntensity).toBe(1);
+      expect(lacquer.ior).toBeGreaterThan(1.5);
+      expect(lacquer.envMapIntensity).toBeGreaterThanOrEqual(0.8);
       expect(lacquer.clearcoat).toBeGreaterThan(satin.clearcoat);
       expect(lacquer.clearcoatRoughness).toBeLessThan(satin.clearcoatRoughness);
       expect(lacquer.roughness).toBeLessThan(satin.roughness);
@@ -109,23 +122,31 @@ describe('Acabamentos da cozinha Florença', () => {
     expect(cuts()).toEqual(closed);
   });
 
-  it('preserva a cor da fita e compensa a luz incidente apenas no topo do tampo Angelin', () => {
-    const mod = FLORENCA_MODULES.find(entry => entry.moduleId === 'balcao-40')!;
-    const root = buildModel(mod, 'angelin');
-    const top = root.getObjectsByProperty('type', 'Mesh').find(node =>
-      node instanceof THREE.Mesh && node.geometry instanceof THREE.BoxGeometry
-        && node.geometry.parameters.height === 0.026 && node.material.map === florencaWood(FLORENCA_FINISHES.angelin, true));
-    expect(top).toBeInstanceOf(THREE.Mesh);
-    const geometry = (top as THREE.Mesh).geometry;
-    const normal = geometry.getAttribute('normal');
-    const colors = geometry.getAttribute('color');
-    const values = Array.from({ length: normal.count }, (_, i) => i);
-    const edge = values.filter(i => normal.getZ(i) > 0.999);
-    const surface = values.filter(i => normal.getY(i) > 0.999);
-    expect(edge.length).toBeGreaterThan(0);
-    expect(surface.length).toBeGreaterThan(0);
-    expect(edge.every(i => colors.getY(i) === 1)).toBe(true);
-    expect(surface.every(i => colors.getY(i) < 1 && colors.getZ(i) > 0)).toBe(true);
+  it.each(['canary', 'angelin'] as const)('mantém tampos, molduras e internos sem sombras pintadas na textura (%s)', finish => {
+    for (const moduleId of ['balcao-40', 'balcao-canto', 'paneleiro-vidro-50', 'torre-quente-70'] as const) {
+      const mod = FLORENCA_MODULES.find(entry => entry.moduleId === moduleId)!;
+      const root = buildModel(mod, finish);
+      let checkedWoodMeshes = 0;
+      root.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        const woodMat = materials.find(
+          (mat): mat is THREE.MeshStandardMaterial =>
+            mat instanceof THREE.MeshStandardMaterial && mat.map?.name === 'florenca-wood',
+        );
+        if (!woodMat) return;
+        checkedWoodMeshes++;
+        expect(woodMat.color.getHex()).toBe(0xffffff);
+        const colors = node.geometry.getAttribute('color');
+        expect(colors).toBeDefined();
+        for (let i = 0; i < colors.count; i++) {
+          expect(colors.getX(i)).toBe(1);
+          expect(colors.getY(i)).toBe(1);
+          expect(colors.getZ(i)).toBe(1);
+        }
+      });
+      expect(checkedWoodMeshes).toBeGreaterThan(0);
+    }
   });
 
   it.each(['canary', 'angelin'] as const)('orienta os veios e preserva a escala nas bordas do paneleiro %s', finish => {
@@ -166,6 +187,8 @@ describe('Acabamentos da cozinha Florença', () => {
       if (geometry.parameters.depth === 0.014 && node.position.z > 0) {
         revealCount++;
         expect(material.map.uuid).toBe(horizontal.uuid);
+        expect(material.color.getHex()).toBe(0xffffff);
+        expect(material.roughness).toBe(0.51);
         const face = node.position.z + size.z / 2;
         expect(face).toBeGreaterThan(mod.d / 2 - 0.020);
         expect(face).toBeLessThan(mod.d / 2 - 0.017);
@@ -174,6 +197,25 @@ describe('Acabamentos da cozinha Florença', () => {
     expect(railCount).toBe(4);
     expect(shelfCount).toBe(2);
     expect(revealCount).toBe(1);
+  });
+
+  it.each(['canary', 'angelin'] as const)('mantém os vãos das gavetas e portas no tom normal da madeira no balcão pia %s', finish => {
+    const mod = FLORENCA_MODULES.find(entry => entry.moduleId === 'balcao-pia-120')!;
+    const horizontal = florencaWood(FLORENCA_FINISHES[finish], true);
+    const reveals: THREE.MeshStandardMaterial[] = [];
+    buildModel(mod, finish).traverse(node => {
+      if (!(node instanceof THREE.Mesh) || !(node.geometry instanceof THREE.BoxGeometry)) return;
+      const mat = node.material;
+      if (mat instanceof THREE.MeshStandardMaterial && node.geometry.parameters.depth === 0.014 && node.position.z > 0.2) {
+        expect(mat.map?.uuid).toBe(horizontal.uuid);
+        reveals.push(mat);
+      }
+    });
+    expect(reveals).toHaveLength(3);
+    for (const mat of reveals) {
+      expect(mat.color.getHex()).toBe(0xffffff);
+      expect(mat.roughness).toBe(0.51);
+    }
   });
 
   it('reaproveita e libera a iluminação HDR e os mapas de madeira ao fechar o 3D', () => {

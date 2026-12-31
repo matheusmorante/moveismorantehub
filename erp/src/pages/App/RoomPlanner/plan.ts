@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { personSize, RODRIGO } from './personModel';
 import { openingDefaults, openingModel, openingVariantSchema, type OpeningKind, type OpeningVariant } from './openingCatalog';
 export { DOOR_HEIGHT, WINDOW_HEIGHT, WINDOW_SILL } from './openingCatalog';
 
@@ -44,13 +45,14 @@ export const furniture = {
   bathtub: ['Banheira', 1.7, 0.8, 'Banheiro'],
   rug: ['Tapete', 2.4, 1.7, 'Sala'],
   plant: ['Planta', 0.62, 0.62, 'Sala'],
+  person: [RODRIGO.name, RODRIGO.width, RODRIGO.depth, 'Pessoas'],
   pillar: ['Pilar', 0.3, 0.3, 'Estrutura'],
   stairs: ['Escada', 1.0, 2.8, 'Estrutura'],
 } as const;
 export type Kind = keyof typeof furniture;
 export type FurnitureCategory = (typeof furniture)[Kind][3];
 export const furnitureCategories: readonly FurnitureCategory[] = [
-  'Sala', 'Jantar', 'Quarto', 'Escritório', 'Cozinha', 'Banheiro',
+  'Sala', 'Jantar', 'Quarto', 'Escritório', 'Cozinha', 'Banheiro', 'Pessoas',
 ];
 export const kinds = Object.keys(furniture) as [Kind, ...Kind[]];
 export const structuralKinds: readonly Kind[] = ['pillar', 'stairs'];
@@ -177,6 +179,7 @@ export function createItem(
     ...(extra?.label ? { label: extra.label } : {}),
     ...(extra?.productId ? { productId: extra.productId } : {}),
     ...(extra?.modelId ? { modelId: extra.modelId } : {}),
+    ...(kind === 'person' ? { ...personSize(extra?.h), modelId: RODRIGO.id } : {}),
     ...(extra?.ledOn !== undefined ? { ledOn: extra.ledOn } : {}),
   };
 }
@@ -513,6 +516,7 @@ export const defaultLocks = { structure: false, items: false, annotations: false
 export const planSettingsSchema = z.object({
   wallView: z.enum(['none', 'facing', 'all']).default('none'),
   fullHeight: z.boolean().default(true),
+  shadows: z.boolean().default(false),
   eyeHeight: z.number().min(MIN_EYE_HEIGHT).max(MAX_EYE_HEIGHT).default(DEFAULT_EYE_HEIGHT),
   openDoors: z.record(z.string(), z.boolean()).default({}),
   layers: z.object({
@@ -532,6 +536,7 @@ export type PlanSettings = z.infer<typeof planSettingsSchema>;
 export const defaultPlanSettings: PlanSettings = {
   wallView: 'none',
   fullHeight: true,
+  shadows: false,
   eyeHeight: DEFAULT_EYE_HEIGHT,
   openDoors: {},
   layers: defaultLayers,
@@ -541,6 +546,7 @@ export function resolvePlanSettings(settings?: Partial<PlanSettings>): PlanSetti
   return {
     wallView: settings?.wallView ?? defaultPlanSettings.wallView,
     fullHeight: settings?.fullHeight ?? defaultPlanSettings.fullHeight,
+    shadows: settings?.shadows ?? defaultPlanSettings.shadows,
     eyeHeight: clamp(settings?.eyeHeight ?? defaultPlanSettings.eyeHeight, MIN_EYE_HEIGHT, MAX_EYE_HEIGHT),
     openDoors: settings?.openDoors ? { ...settings.openDoors } : {},
     layers: { ...defaultLayers, ...settings?.layers },

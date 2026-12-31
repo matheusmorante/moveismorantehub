@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import {
   Box, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Download, DraftingCompass, Eye, EyeOff, FilePenLine,
   FolderOpen, Glasses, Grid2X2, Hand, LayoutTemplate, Link2, Loader2, Magnet, Menu, MousePointer2, PenLine, Plus,
-  Redo2, RotateCw, Ruler, Save, Scan, SquareDashed, Trash2, Undo2, User, X,
+  Redo2, RotateCw, Ruler, Save, Scan, SquareDashed, Sun, Trash2, Undo2, User, X,
 } from 'lucide-react';
 import type { Layers } from './Drawing';
 import {
@@ -53,6 +53,8 @@ type Props = {
   setWallView: (v: WallView) => void;
   fullHeight: boolean;
   setFullHeight: (v: boolean) => void;
+  shadows?: boolean;
+  onToggleShadows?: () => void;
   allDoorsOpen?: boolean;
   openDoorsCount?: number;
   florencaCount?: number;
@@ -66,6 +68,7 @@ export default function Toolbar({
   eyeHeight, tool, choose,
   canUndo, canRedo, onHistory, selectedShape, selectedLocked, onDuplicate, onRotate, onDelete, onCycleSnap,
   layers, toggleLayer, wallView, setWallView, fullHeight, setFullHeight,
+  shadows = false, onToggleShadows,
   allDoorsOpen = false, openDoorsCount = 0, florencaCount = 0, hasFlorenca = false, onToggleAllDoors,
 }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -268,13 +271,20 @@ export default function Toolbar({
                 <span>{allDoorsOpen ? 'Fechar portas' : `Abrir portas${partialDoorsLabel}`}</span>
               </button>
             )}
+            {onToggleShadows && (
+              <button type="button" aria-pressed={shadows} onClick={onToggleShadows}
+                title="Ligar ou desligar sombras realistas e oclusão de ambiente no 3D">
+                <Sun />
+                <span>Sombras</span>
+              </button>
+            )}
           </div>
           <span className="rp-sep" aria-hidden="true" />
           <div className="rp-edit-group rp-vr-bar-tip">
             <User />
             <span>Olhos: <strong>{meters(eyeHeight)} m</strong></span>
             <span className="rp-sep" aria-hidden="true" />
-            <span>WASD / Setas caminham · Mouse gira câmera · Shift corre · Q/E altura · O portas · Esc solta mouse</span>
+            <span>WASD / Setas caminham · Mouse gira câmera · Shift corre · Q/E altura · F porta próxima · O portas · Esc solta mouse</span>
           </div>
         </> : <>
           <div className="rp-edit-group">
@@ -347,6 +357,15 @@ export default function Toolbar({
               <Box /><span>Altura total</span>
             </button>
           </div>
+          {onToggleShadows && <>
+            <span className="rp-sep" aria-hidden="true" />
+            <div className="rp-edit-group">
+              <button type="button" aria-pressed={shadows} onClick={onToggleShadows}
+                title="Ligar ou desligar sombras realistas e oclusão de ambiente no 3D">
+                <Sun /><span>Sombras</span>
+              </button>
+            </div>
+          </>}
         </>}
       </div>
     </div>

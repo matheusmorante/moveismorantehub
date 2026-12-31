@@ -20,7 +20,7 @@ export function stepSpringDoor(
   stiffness = 78,
 ): { state: DoorSpringState; settled: boolean } {
   const clampedTarget = Math.max(0, Math.min(1, target));
-  const stepDt = Math.min(0.04, Math.max(0.001, dt));
+  const stepDt = Math.min(0.1, Math.max(0, dt));
   const omega = Math.sqrt(stiffness);
   const x0 = state.value - clampedTarget;
   const v0 = state.velocity;
@@ -184,6 +184,51 @@ type ArticulatedCandidate = {
   commitSafeFactor: (safeFactor: number) => void;
 };
 
+function readBoxes(candidate: ArticulatedCandidate): Obb[] {
+  const boxes: Obb[] = [];
+  for (const mesh of candidate.meshes) {
+    const box = buildMeshObb(mesh, candidate.ownerId);
+    if (box) boxes.push(box);
+  }
+  return boxes;
+}
+
+function doorMotion(candidate: ArticulatedCandidate) {
+  const pose = (t: number) => {
+    candidate.applyFactor(t);
+    candidate.target.updateMatrixWorld(true);
+    return readBoxes(candidate);
+  };
+  const closed = readBoxes(candidate);
+  const open = pose(1);
+  // O arco de até 90° mede no máximo 1,111 vezes a corda. A margem maior
+  // cobre a trajetória elíptica da segunda folha da porta camarão.
+  let travel = 0;
+  open.forEach((end, i) => {
+    const start = closed[i];
+    const rotation = start.axes.reduce((sum, axis, j) =>
+      sum + axis.distanceTo(end.axes[j]) * start.half[j], 0);
+    travel = Math.max(travel, (start.center.distanceTo(end.center) + rotation) * 1.4);
+  });
+  const reach = new THREE.Box3();
+  const include = (boxes: Obb[]) => {
+    for (const box of boxes) {
+      reach.expandByPoint(_pos.set(box.minX, box.minY, box.minZ));
+      reach.expandByPoint(_pos.set(box.maxX, box.maxY, box.maxZ));
+    }
+  };
+  include(closed);
+  include(open);
+  // Um arco de 90° repartido em 8 trechos desvia menos de 1% do
+  // percurso entre duas amostras. Incluir a folga no descarte espacial.
+  for (let i = 1; i < 8; i++) include(pose(i / 8));
+  reach.expandByScalar(travel * 0.01 + TARGET_CLEARANCE);
+  candidate.applyFactor(0);
+  candidate.target.updateMatrixWorld(true);
+  const steps = Math.max(16, Math.ceil(travel / (TARGET_CLEARANCE * 0.75)));
+  return { candidate, pose, closed, open, steps, reach };
+}
+
 /**
  * Calcula a menor distância real (OBB 3D via SAT) entre duas coleções de meshes na cena.
  * Valor > 0 indica folga real sem encosto; valor <= 0 indica penetração.
@@ -241,8 +286,8 @@ export function resolveSceneDoorLimits(params: {
         },
         commitSafeFactor: safeFactor => {
           const safeVal = art.closed + (art.open - art.closed) * safeFactor;
-          art.safeOpen = safeFactor < 0.995 ? safeVal : undefined;
-          if (safeFactor < 0.985) constrained[itemId] = true;
+          art.safeOpen = safeFactor < 1 ? safeVal : undefined;
+          if (safeFactor < 1) constrained[itemId] = true;
         },
       });
     }
@@ -252,20 +297,21 @@ export function resolveSceneDoorLimits(params: {
   for (const [openingId, root] of openingRoots) {
     const arts = (root.userData.openingArticulations as OpeningArticulation[] | undefined) ?? [];
     if (!arts.length) continue;
-    for (const art of arts) {
-      art.safeFactor = undefined;
-      const meshes = collectDoorMeshes(art.target);
-      for (const m of meshes) movingMeshes.add(m);
+    // A camarão tem uma única dobradiça central. Se uma metade parar, a
+    // outra deve respeitar o mesmo curso para não soltar a articulação.
+    const groups = root.userData.coupledLeaves ? [arts] : arts.map(art => [art]);
+    for (const group of groups) {
+      const meshes = group.flatMap(art => collectDoorMeshes(art.target));
+      for (const art of group) art.safeFactor = undefined;
+      for (const mesh of meshes) movingMeshes.add(mesh);
       candidates.push({
         ownerId: openingId,
-        target: art.target,
+        target: group.length > 1 ? root : group[0].target,
         meshes,
-        applyFactor: factor => {
-          art.apply(factor);
-        },
+        applyFactor: factor => group.forEach(art => art.apply(factor)),
         commitSafeFactor: safeFactor => {
-          art.safeFactor = safeFactor < 0.995 ? safeFactor : undefined;
-          if (safeFactor < 0.985) constrained[openingId] = true;
+          for (const art of group) art.safeFactor = safeFactor < 1 ? safeFactor : undefined;
+          if (safeFactor < 1) constrained[openingId] = true;
         },
       });
     }
@@ -308,131 +354,72 @@ export function resolveSceneDoorLimits(params: {
     staticObstacles.push(obb);
   });
 
-  // Volumes de portas já resolvidas na posição aberta para evitar colisões porta-contra-porta entre módulos vizinhos.
-  const resolvedDoorObstacles: Obb[] = [];
+  // Mesmo sem comando de abertura uma folha fechada ocupa espaço. As demais
+  // podem ser acionadas em outra ordem ou inverter a direção durante o curso.
+  const motions = candidates.map(doorMotion);
+  for (const { closed } of motions) staticObstacles.push(...closed);
 
-  for (const candidate of candidates) {
-    if (!candidate.meshes.length) continue;
-
-    // Obstáculos relevantes: tudo de OUTROS módulos/paredes/móveis + portas já resolvidas de outros donos.
+  // Agrupar por dono evita comparar portas do mesmo módulo com seu próprio
+  // percurso. As folgas internas da Florença são definidas pela marcenaria.
+  const paths: { ownerId: string; reach: THREE.Box3; boxes: Obb[] }[] = [];
+  for (const [index, motion] of motions.entries()) {
+    const { candidate, closed, open, reach, pose, steps } = motion;
+    if (!closed.length) continue;
+    const { ownerId } = candidate;
     const relevant: { obb: Obb; minAllowedGap: number }[] = [];
-
-    // Mede distância inicial em t = 0 para distinguir obstáculos distantes (8 mm de folga)
-    // de paredes/módulos já encostados lateralmente na dobradiça (respeita sem invadir).
-    candidate.applyFactor(0);
-    candidate.target.updateMatrixWorld(true);
-    const closedObbs: Obb[] = [];
-    for (const m of candidate.meshes) {
-      const obb = buildMeshObb(m, candidate.ownerId);
-      if (obb) closedObbs.push(obb);
-    }
-    if (!closedObbs.length) continue;
-
-    // Encontra a faixa máxima de alcance XZ e Y desta porta para pré-filtrar obstáculos distantes.
-    let reachMinY = Infinity;
-    let reachMaxY = -Infinity;
-    let reachMinX = Infinity;
-    let reachMaxX = -Infinity;
-    let reachMinZ = Infinity;
-    let reachMaxZ = -Infinity;
-    for (const co of closedObbs) {
-      const span = Math.max(co.half[0], co.half[1], co.half[2]) * 2.4 + 0.45;
-      reachMinX = Math.min(reachMinX, co.center.x - span);
-      reachMaxX = Math.max(reachMaxX, co.center.x + span);
-      reachMinY = Math.min(reachMinY, co.minY - span);
-      reachMaxY = Math.max(reachMaxY, co.maxY + span);
-      reachMinZ = Math.min(reachMinZ, co.center.z - span);
-      reachMaxZ = Math.max(reachMaxZ, co.center.z + span);
-    }
-
-    const pool = [...staticObstacles, ...resolvedDoorObstacles];
-    for (const obs of pool) {
-      if (obs.ownerId === candidate.ownerId) continue;
-      if (
-        obs.maxX < reachMinX || obs.minX > reachMaxX ||
-        obs.maxY < reachMinY || obs.minY > reachMaxY ||
-        obs.maxZ < reachMinZ || obs.minZ > reachMaxZ
-      ) {
-        continue;
-      }
-      // Para portas de ambiente (opening), ignora o segmento de parede da própria folha/batente já encostado (gap <= 0 em t=0).
-      let initGap = Infinity;
-      for (const co of closedObbs) {
-        const g = obbSignedGap(co, obs, 0.25);
-        if (g < initGap) initGap = g;
-      }
-      if (openingRoots.has(candidate.ownerId) && obs.ownerId === '__wall__' && initGap < 0.025) {
-        // Batente/parede hospedeira da própria porta: só checa paredes distantes/perpendiculares e móveis.
-        continue;
-      }
-      // Distingue obstáculos distantes (8 mm de folga) de peças já encostadas rente em t = 0
-      // (ex.: depurador sob aéreo basculante ou módulo encostado na lateral da dobradiça),
-      // permitindo abrir quando a folha se afasta e barrando qualquer nova penetração.
-      const minAllowedGap = initGap >= TARGET_CLEARANCE
-        ? TARGET_CLEARANCE
-        : initGap > MIN_ADJACENT_GAP
-          ? Math.max(MIN_ADJACENT_GAP, initGap - 0.0006)
-          : initGap - 0.0006;
+    const consider = (obs: Obb) => {
+      if (obs.ownerId === ownerId ||
+        obs.maxX < reach.min.x || obs.minX > reach.max.x ||
+        obs.maxY < reach.min.y || obs.minY > reach.max.y ||
+        obs.maxZ < reach.min.z || obs.minZ > reach.max.z) return;
+      let gap = Infinity;
+      for (const box of closed) gap = Math.min(gap, obbSignedGap(box, obs, TARGET_CLEARANCE));
+      // Preserva folgas de fábrica menores que 8 mm sem admitir invasão nova.
+      const minAllowedGap = gap >= TARGET_CLEARANCE ? TARGET_CLEARANCE
+        : gap > MIN_ADJACENT_GAP ? Math.max(MIN_ADJACENT_GAP, gap - 0.0006) : gap - 0.0001;
       relevant.push({ obb: obs, minAllowedGap });
+    };
+    staticObstacles.forEach(consider);
+    for (const path of paths) {
+      if (path.ownerId !== ownerId && reach.intersectsBox(path.reach)) path.boxes.forEach(consider);
     }
 
-    const isPoseClear = (factor: number): boolean => {
-      candidate.applyFactor(factor);
-      candidate.target.updateMatrixWorld(true);
-      for (const m of candidate.meshes) {
-        const obb = buildMeshObb(m, candidate.ownerId);
-        if (!obb) continue;
-        for (const { obb: obs, minAllowedGap } of relevant) {
-          if (obbSignedGap(obb, obs, minAllowedGap + 0.002) < minAllowedGap) {
-            return false;
-          }
+    const clear = (boxes: Obb[]) => {
+      for (const box of boxes) {
+        for (const { obb, minAllowedGap } of relevant) {
+          if (obbSignedGap(box, obb, minAllowedGap + 0.002) < minAllowedGap) return false;
         }
       }
       return true;
     };
 
-    let safeFactor = 1;
-    if (relevant.length) {
-      // Varre o arco de abertura em 16 passos para detectar o primeiro ponto onde um obstáculo intercepta a trajetória.
-      const steps = 16;
-      let lastClear = 0;
-      let firstBlocked = -1;
+    // Reservar também os trechos intermediários para as portas de OUTROS
+    // objetos. Apenas os objetos ainda não analisados precisam dessa reserva.
+    const savePath = motions.some((other, j) =>
+      j > index && ownerId !== other.candidate.ownerId && reach.intersectsBox(other.reach));
+    const path: Obb[] = [];
+    let limit = 1;
+    if (relevant.length || savePath) {
       for (let s = 1; s <= steps; s++) {
-        const t = s / steps;
-        if (isPoseClear(t)) {
-          lastClear = t;
-        } else {
-          firstBlocked = t;
-          break;
+        const boxes = s === steps ? open : pose(s / steps);
+        if (clear(boxes)) {
+          if (savePath) path.push(...boxes);
+          continue;
         }
-      }
-
-      if (firstBlocked > 0) {
-        // Busca binária fina entre lastClear e firstBlocked (precisão ~0,0002).
-        let lo = lastClear;
-        let hi = firstBlocked;
-        for (let iter = 0; iter < 9; iter++) {
-          const mid = (lo + hi) * 0.5;
-          if (isPoseClear(mid)) lo = mid;
+        let lo = (s - 1) / steps;
+        let hi = s / steps;
+        for (let iter = 0; iter < 8; iter++) {
+          const mid = (lo + hi) / 2;
+          if (clear(pose(mid))) lo = mid;
           else hi = mid;
         }
-        safeFactor = lo < 0.03 ? 0 : lo;
+        limit = lo < 0.03 ? 0 : lo;
+        if (savePath && limit > 0) path.push(...pose(limit));
+        break;
       }
     }
-
-    candidate.commitSafeFactor(safeFactor);
-
-    // Registra a folha na posição aberta segura (se abrir) para impedir colisões com portas de outros módulos.
-    if (safeFactor > 0.04) {
-      candidate.applyFactor(safeFactor);
-      candidate.target.updateMatrixWorld(true);
-      for (const m of candidate.meshes) {
-        const obb = buildMeshObb(m, candidate.ownerId);
-        if (obb) resolvedDoorObstacles.push(obb);
-      }
-    }
-
-    // Restaura a folha para fechada (0) após a análise; o estado real será aplicado em seguida.
+    if (savePath) paths.push({ ownerId, reach, boxes: path });
+    candidate.commitSafeFactor(limit);
     candidate.applyFactor(0);
     candidate.target.updateMatrixWorld(true);
   }

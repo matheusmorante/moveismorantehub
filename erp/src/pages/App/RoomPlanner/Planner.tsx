@@ -56,7 +56,7 @@ export default function Planner({
     selectProject, createProject, deleteProject, saveNow,
     commit, updateSettings, step, canUndo, canRedo, download, readFile,
   } = usePlans(owner, notify, { projectId, onNavigateProject });
-  const settings = resolvePlanSettings(plan.settings);
+  const settings = useMemo(() => resolvePlanSettings(plan.settings), [plan.settings]);
   const [selected, select] = useState<string>();
   const [selectedWallTarget, setSelectedWallTarget] = useState<WallTarget>();
   const [surface, setSurface] = useState<SurfaceSelection>();
@@ -366,7 +366,10 @@ export default function Planner({
       notify('Elemento bloqueado. Destrave em Propriedades ou Camadas para excluir.');
       return;
     }
-    if (commit({ ...plan, shapes: removeShape(plan.shapes, selected) })) {
+    const shapes = removeShape(plan.shapes, selected);
+    // Ao excluir uma parede, também saem as portas hospedadas nela.
+    const openDoors = Object.fromEntries(shapes.filter(s => openDoorIds[s.id]).map(s => [s.id, true]));
+    if (commit({ ...plan, shapes, settings: { ...settings, openDoors } })) {
       select(undefined);
       setSelectedWallTarget(undefined);
       setSurface(undefined);
@@ -464,6 +467,8 @@ export default function Planner({
       setWallView={wallView => updateSettings({ wallView })}
       fullHeight={settings.fullHeight}
       setFullHeight={fullHeight => updateSettings({ fullHeight })}
+      shadows={settings.shadows}
+      onToggleShadows={() => updateSettings({ shadows: !settings.shadows })}
       allDoorsOpen={allDoorsOpen}
       openDoorsCount={openDoorsCount}
       florencaCount={doorTargetIds.length}
@@ -488,6 +493,8 @@ export default function Planner({
         vrMode={vrMode}
         onToggleVr={switchVr}
         eyeHeight={settings.eyeHeight}
+        shadows={settings.shadows}
+        onToggleShadows={() => updateSettings({ shadows: !settings.shadows })}
         fullHeight={settings.fullHeight}
         setFullHeight={fullHeight => updateSettings({ fullHeight })}
         wallView={settings.wallView}
@@ -528,7 +535,7 @@ export default function Planner({
             <Plan3D key={activeId ?? 'initial'} shapes={plan.shapes} fullHeight={settings.fullHeight}
               showItems={settings.layers.items} wallView={settings.wallView}
               locks={settings.locks} selectedId={selected} selectedSurface={surface}
-              selectedWallTarget={selectedWallTarget}
+              selectedWallTarget={selectedWallTarget} shadows={settings.shadows}
               vrMode={vrMode} eyeHeight={settings.eyeHeight} vrTeleport={vrTeleport}
               openDoorIds={openDoorIds} allDoorsOpen={allDoorsOpen}
               openDoorsCount={openDoorsCount} florencaCount={doorTargetIds.length}
@@ -587,7 +594,7 @@ export default function Planner({
         </div>
         <footer className="rp-footer">
           <span><CircleHelp /> {vrMode
-            ? `Modo Realidade Virtual (olhos a ${meters(settings.eyeHeight)} m): WASD ou Setas caminham, mouse gira a câmera, Shift corre, Q/E ajusta altura e Esc libera o mouse.`
+            ? `Modo Realidade Virtual (olhos a ${meters(settings.eyeHeight)} m): WASD ou Setas caminham, mouse gira a câmera, Shift corre, Q/E ajusta altura, F abre/fecha porta próxima e Esc libera o mouse.`
             : three
               ? 'Clique em pisos ou paredes para editar medidas e acabamento no painel (sem mover). Arraste móveis, portas, janelas e estruturas.'
               : hint}</span>

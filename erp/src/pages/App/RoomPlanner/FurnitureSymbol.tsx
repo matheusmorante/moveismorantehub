@@ -216,7 +216,6 @@ export function FurnitureSymbol({ kind, modelId }: { kind: Kind; modelId?: strin
   }
   const fabric = '#cfdbe6';
   const fabricMid = '#b3c4d4';
-  const fabricDark = '#8fa4b8';
   const wood = '#d8be9e';
   const woodLight = '#ead6bc';
   const woodDark = '#997a58';
@@ -628,6 +627,14 @@ export function FurnitureSymbol({ kind, modelId }: { kind: Kind; modelId?: strin
             <path key={y} d={`M1 ${y}h3M96 ${y}h3`} stroke="#8e7f6b" strokeWidth="1.2" />
           ))}
         </>;
+      case 'person':
+        return <g strokeWidth="1.4">
+          <path d="M23 54L28 91M75 54L71 80" stroke="#513728" strokeWidth="16" strokeLinecap="round" />
+          <path d="M11 54L17 75M89 54L83 75" stroke="#ba805a" strokeWidth="11" strokeLinecap="round" />
+          <rect x="2" y="17" width="96" height="47" rx="22" fill="#24232a" />
+          <ellipse cx="50" cy="42" rx="29" ry="39" fill="#6d5140" stroke="#36291e" />
+          <ellipse cx="50" cy="41" rx="15" ry="25" fill="#4b3323" stroke="#36291e" />
+        </g>;
       case 'plant':
         return <>
           <circle cx="50" cy="50" r="35" fill="#d4bfac" stroke="#8a725c" strokeWidth="1.3" />

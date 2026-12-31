@@ -14,6 +14,20 @@ import { createItem, furnitureKinds, kinds } from './plan';
 
 afterEach(cleanup);
 
+it('ajusta a estatura de Rodrigo sem deformar a figura e preserva sua posição e rotação', async () => {
+  const figure = createItem('person', { x: 1, y: 2 }, 'pessoa', 90);
+  const apply = vi.fn(() => true);
+  render(<Properties shape={figure} apply={apply} close={vi.fn()} remove={vi.fn()} pickSurface={vi.fn()} />);
+  const input = screen.getByLabelText('Estatura sem chapéu (m)') as HTMLInputElement;
+  expect(input.value).toBe('1,8');
+  fireEvent.input(input, { target: { value: '1,71' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+    id: figure.id, modelId: figure.modelId, x: 1, y: 2, rotation: 90, h: 1.71,
+    w: expect.closeTo(figure.w * 0.95, 5), d: expect.closeTo(figure.d * 0.95, 5),
+  })));
+});
+
 describe('Seletor de materiais de piso e parede', () => {
   it('exibe mais de 50 opções de piso separadas por tópicos, filtra por tópico e aplica no escopo escolhido', () => {
     const onSelect = vi.fn();
@@ -97,6 +111,13 @@ describe('Seletor de materiais de piso e parede', () => {
     expect(choose).toHaveBeenCalledWith('wardrobe');
 
     fireEvent.input(screen.getByLabelText('Pesquisar móveis'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pessoas' }));
+    const rodrigo = screen.getByRole('button', { name: 'Rodrigo Morante' });
+    expect(rodrigo.textContent).toContain('1,80 m');
+    expect(rodrigo.querySelector('image')?.getAttribute('href')).toContain('rodrigo-morante.png');
+    fireEvent.click(rodrigo);
+    expect(choose).toHaveBeenCalledWith('person');
+
     fireEvent.click(screen.getByRole('tab', { name: /3D Grátis/i }));
     // Inicia nos modelos locais (Kenney + Quaternius)
     expect(screen.getByRole('button', { name: 'Locais (135)' }).getAttribute('aria-pressed')).toBe('true');

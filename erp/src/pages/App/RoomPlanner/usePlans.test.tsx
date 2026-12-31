@@ -212,6 +212,7 @@ describe('Persistência colaborativa de projetos no banco e rotas por URL', () =
     act(() => editor.result.current.updateSettings({
       wallView: 'facing',
       fullHeight: false,
+      shadows: true,
       eyeHeight: 1.78,
       openDoors: { 'porta-a': true },
       layers: { grid: false, dimensions: false },
@@ -231,6 +232,7 @@ describe('Persistência colaborativa de projetos no banco e rotas por URL', () =
     expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
       wallView: 'facing',
       fullHeight: false,
+      shadows: true,
       eyeHeight: 1.78,
       openDoors: { 'porta-a': true },
       layers: { items: true, labels: true, dimensions: false, grid: false, annotations: true },
@@ -252,6 +254,7 @@ describe('Persistência colaborativa de projetos no banco e rotas por URL', () =
     expect(resolvePlanSettings(editor.result.current.plan.settings)).toEqual({
       wallView: 'none',
       fullHeight: true,
+      shadows: false,
       eyeHeight: 1.65,
       openDoors: {},
       layers: { items: true, labels: true, dimensions: true, grid: true, annotations: true },
@@ -270,10 +273,12 @@ describe('Persistência colaborativa de projetos no banco e rotas por URL', () =
     const savedA = store.get(projectAId)!;
     const savedB = store.get(projectBId)!;
     expect(resolvePlanSettings(savedA.plan.settings).wallView).toBe('facing');
+    expect(resolvePlanSettings(savedA.plan.settings).shadows).toBe(true);
     expect(resolvePlanSettings(savedA.plan.settings).openDoors).toEqual({ 'porta-a': true });
     expect(savedA.plan.shapes[0].type === 'room' && savedA.plan.shapes[0].floorMaterial).toBe('piso-marmore-calacatta');
     expect(savedA.plan.shapes[0].type === 'room' && savedA.plan.shapes[0].wallMaterials?.['0']).toBe('parede-ripado-freijo');
     expect(resolvePlanSettings(savedB.plan.settings).wallView).toBe('all');
+    expect(resolvePlanSettings(savedB.plan.settings).shadows).toBe(false);
     expect(resolvePlanSettings(savedB.plan.settings).openDoors).toEqual({});
     expect(resolvePlanSettings(savedB.plan.settings).locks.structure).toBe(true);
 

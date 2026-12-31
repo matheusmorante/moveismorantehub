@@ -73,7 +73,7 @@ export default function VrControlsHud({
           </div>
           <div className="rp-vr-locked-banner" role="status">
             <strong>Modo FPS ativo</strong>
-            <span>WASD / Setas caminham · Shift corre · Q / E altura ({meters(eyeHeight)} m) · O portas · Esc libera o mouse</span>
+            <span>WASD / Setas caminham · Shift corre · Q / E altura ({meters(eyeHeight)} m) · F porta próxima · O portas · Esc libera o mouse</span>
           </div>
         </>
       ) : (

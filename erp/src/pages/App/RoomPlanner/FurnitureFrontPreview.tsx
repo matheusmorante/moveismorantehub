@@ -1,4 +1,5 @@
 import type { Kind } from './plan';
+import { RODRIGO } from './personModel';
 import { parseFlorencaModelId, type ParsedFlorencaModel } from './florencaCatalog';
 
 function FlorencaFront({ parsed }: { parsed: ParsedFlorencaModel }) {
@@ -1004,7 +1005,9 @@ export function FurnitureFrontPreview({
       aria-hidden="true"
       data-preview="front"
     >
-      {florenca ? <FlorencaFront parsed={florenca} /> : <BasicFront kind={kind} />}
+      {kind === 'person' ? (
+        <image width="112" height="84" preserveAspectRatio="xMidYMid meet" href={import.meta.env.BASE_URL + RODRIGO.thumbnail} />
+      ) : florenca ? <FlorencaFront parsed={florenca} /> : <BasicFront kind={kind} />}
     </svg>
   );
 }
