@@ -11,7 +11,7 @@ export const LIGHT_COLUMNS =
 
 export const LIGHT_COLUMNS_WITH_CATS =
   LIGHT_COLUMNS +
-  ', product_categories(id, category_id, categories(id, name, slug)), product_variations(*), product_images(image_url,is_main), category_details:categories!products_category_id_fkey(id, name)';
+  ', product_categories(id, category_id, categories(id, name, slug)), product_variations(*), product_images(image_url,is_main,sort_order), category_details:categories!products_category_id_fkey(id, name)';
 
 /**
  * Full single-product detail projection used when opening/hydrating an editable product.
@@ -19,7 +19,7 @@ export const LIGHT_COLUMNS_WITH_CATS =
  * while narrowing joined category and image relations to the consumed fields.
  */
 export const FULL_PRODUCT_COLUMNS =
-  '*, product_variations(*), product_categories(id, category_id, categories(id, name, slug)), product_images(image_url, is_main)';
+  '*, product_variations(*), product_categories(id, category_id, categories(id, name, slug)), product_images(image_url, is_main, sort_order)';
 
 /** Minimal product and variation data needed to search and add items to a sale. */
 export const SALES_ORDER_AUTOCOMPLETE_COLUMNS =

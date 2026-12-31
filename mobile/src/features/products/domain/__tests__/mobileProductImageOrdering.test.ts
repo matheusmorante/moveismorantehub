@@ -3,6 +3,7 @@ import {
   moveMobileProductImageGlobally,
   replaceMobileProductImageGlobally,
 } from '../mobileProductImageOrdering';
+import { sortProductImageRows } from '../../../../../../shared-utils/productImageOrdering';
 
 describe('replaceMobileProductImageGlobally', () => {
   it('replaces the parent image and every variation reference, including the legacy primary field', () => {
@@ -63,5 +64,28 @@ describe('moveMobileProductImageGlobally', () => {
 
     expect(reordered.images).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
     expect(reordered.variations).toBe(variations);
+  });
+});
+
+describe('sortProductImageRows', () => {
+  it('orders product_images rows by sort_order and falls back to products.images order', () => {
+    expect(
+      sortProductImageRows([
+        { image_url: 'c.jpg', is_main: false, sort_order: 2 },
+        { image_url: 'a.jpg', is_main: true, sort_order: 0 },
+        { image_url: 'b.jpg', is_main: false, sort_order: 1 },
+      ]).map((img) => img.image_url)
+    ).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
+
+    expect(
+      sortProductImageRows(
+        [
+          { image_url: 'c.jpg', is_main: false },
+          { image_url: 'a.jpg', is_main: true },
+          { image_url: 'b.jpg', is_main: false },
+        ],
+        ['a.jpg', 'b.jpg', 'c.jpg']
+      ).map((img) => img.image_url)
+    ).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
   });
 });

@@ -54,7 +54,7 @@ export interface MobileProductFilterOptions {
 }
 
 const MOBILE_PRODUCT_LIST_COLUMNS =
-  '*, product_variations(*), product_categories(category_id), product_images(image_url, is_main)';
+  '*, product_variations(*), product_categories(category_id), product_images(image_url, is_main, sort_order)';
 const MOBILE_PRODUCT_SUMMARY_COLUMNS =
   'id, name, title:marketplace_title, description, code, category_id, category, brand, condition, unit_price, price, promo_price, cost_price, stock, unit, active, status, deleted, item_type, is_draft, observations, technical_specs, combo_items, product_categories(category_id), product_variations(*)';
 const mobileProductAgentSearchColumns = (allowCost: boolean) =>

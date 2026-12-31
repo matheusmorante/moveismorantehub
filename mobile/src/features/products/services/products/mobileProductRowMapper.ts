@@ -1,6 +1,7 @@
 import { restoreProductDraftSnapshot } from '../../../../../../shared-utils/productDraftSnapshot';
 import { resolveProductUnitPrice } from '../../../../../../shared-utils/productUnitPrice';
 import { parseVariationImages } from '../../../../../../shared-utils/productVariationImages';
+import { sortProductImageRows } from '../../../../../../shared-utils/productImageOrdering';
 import { toTitleCase } from '../../../../../../shared-utils/productText';
 import { parseProductVariationAttributes } from '../../../../../../shared-utils/productVariationAttributes';
 import { resolveProductVariationSku } from '../../../../../../shared-utils/productVariationSku';
@@ -25,16 +26,15 @@ export const mapMobileProductRow = (
   includeMerged: boolean
 ) => {
   const parentCode = p.sku || p.code || String(productIndex + 1).padStart(6, '0');
+  const fallbackImages = parseVariationImages(undefined, p.images);
   const orderedImageRows = Array.isArray(p.product_images)
-    ? [...p.product_images].sort(
-        (a: any, b: any) => Number(Boolean(b.is_main)) - Number(Boolean(a.is_main))
-      )
+    ? sortProductImageRows(p.product_images, fallbackImages)
     : [];
   const relationImages = orderedImageRows.map((image: any) => image.image_url).filter(Boolean);
   const productImages =
     relationImages.length > 0
       ? relationImages
-      : parseVariationImages(undefined, p.images);
+      : fallbackImages;
 
   const storedVariations = p.product_variations || [];
   const productVariationRecords = getMobileProductVariationRecords(p, true);

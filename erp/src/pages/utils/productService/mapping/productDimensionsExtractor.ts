@@ -1,45 +1,48 @@
+import { sortProductImageRows } from '../../../../../../shared-utils/productImageOrdering';
+
+const extractFallbackProductImages = (rawImages: unknown): string[] => {
+  if (Array.isArray(rawImages)) {
+    return rawImages
+      .map((img: any) => (typeof img === 'string' ? img.trim() : String(img)))
+      .filter(Boolean);
+  }
+  if (typeof rawImages === 'string' && rawImages.trim()) {
+    const trimmed = rawImages.trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((img: any) => String(img).trim()).filter(Boolean);
+        }
+      } catch {
+        return [trimmed];
+      }
+    }
+    if (trimmed.includes(',')) {
+      return trimmed
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+    }
+    return [trimmed];
+  }
+  return [];
+};
+
 /**
  * Helper para extrair lista de imagens a partir de fontes diversas do Supabase
  */
 export const extractProductImages = (data: any): string[] => {
-  let productImages: string[] = [];
+  const fallbackImages = extractFallbackProductImages(data.images);
   if (Array.isArray(data.product_images) && data.product_images.length > 0) {
-    const sortedImages = [...data.product_images].sort(
-      (a, b) => (b.is_main ? 1 : 0) - (a.is_main ? 1 : 0)
-    );
-    productImages = sortedImages
+    const sortedImages = sortProductImageRows(data.product_images, fallbackImages);
+    const relationImages = sortedImages
       .map((img: any) => (img.image_url ? String(img.image_url).trim() : ''))
       .filter(Boolean);
+    if (relationImages.length > 0) return relationImages;
   }
 
-  if (productImages.length === 0) {
-    if (Array.isArray(data.images)) {
-      productImages = data.images
-        .map((img: any) => (typeof img === 'string' ? img.trim() : String(img)))
-        .filter(Boolean);
-    } else if (typeof data.images === 'string' && data.images.trim()) {
-      const trimmed = data.images.trim();
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed)) {
-            productImages = parsed.map((img: any) => String(img).trim()).filter(Boolean);
-          }
-        } catch (e) {
-          productImages = [trimmed];
-        }
-      } else if (trimmed.includes(',')) {
-        productImages = trimmed
-          .split(',')
-          .map((s: string) => s.trim())
-          .filter(Boolean);
-      } else {
-        productImages = [trimmed];
-      }
-    }
-  }
-
-  return productImages;
+  return fallbackImages;
 };
 
 /**

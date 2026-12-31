@@ -245,6 +245,55 @@ describe('persistência sincronizada de galeria do produto e variação', () => 
     expect(reopened.variations?.[1].images).toEqual(galleryPhotos);
   });
 
+  it('reaproveita sort_order e faz fallback para products.images quando product_images vem fora de ordem', () => {
+    const ordered = [
+      'https://cdn.example.com/foto-1.jpg',
+      'https://cdn.example.com/foto-2.jpg',
+      'https://cdn.example.com/foto-3.jpg',
+      'https://cdn.example.com/foto-4.jpg',
+    ];
+
+    const bySortOrder = mapFromDB({
+      id: parentId,
+      code: '101',
+      name: 'Produto Simples',
+      item_type: 'product',
+      is_draft: false,
+      active: true,
+      status: 'published',
+      has_variations: false,
+      images: ordered,
+      product_images: [
+        { image_url: ordered[3], is_main: false, sort_order: 3 },
+        { image_url: ordered[1], is_main: false, sort_order: 1 },
+        { image_url: ordered[0], is_main: true, sort_order: 0 },
+        { image_url: ordered[2], is_main: false, sort_order: 2 },
+      ],
+      product_variations: [],
+    });
+    expect(bySortOrder.images).toEqual(ordered);
+
+    const byFallback = mapFromDB({
+      id: parentId,
+      code: '101',
+      name: 'Produto Simples Legado',
+      item_type: 'product',
+      is_draft: false,
+      active: true,
+      status: 'published',
+      has_variations: false,
+      images: ordered,
+      product_images: [
+        { image_url: ordered[2], is_main: false },
+        { image_url: ordered[0], is_main: true },
+        { image_url: ordered[3], is_main: false },
+        { image_url: ordered[1], is_main: false },
+      ],
+      product_variations: [],
+    });
+    expect(byFallback.images).toEqual(ordered);
+  });
+
   it('em produto com variação única, não sobrescreve as fotos com o cache antigo quando recebe parentImages', async () => {
     dbState.localProducts = [
       makeLocalParent({
